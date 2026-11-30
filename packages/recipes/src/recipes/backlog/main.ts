@@ -4,24 +4,27 @@ import {
     defineConfig,
     normalizeSteps,
     type Context,
+    type GetContextListFn,
     type LumpJsConfig,
     type LumpJsConfigSteps,
     type LumpVariables,
     type StepVariables,
 } from '@lumpcode/cli-utils';
+import type { MaybePromise } from '@lumpcode/core';
 
 import {
     folderBacklogContexts,
     folderSetTaskDoneStep,
     projectRootFromConfigUrl,
     resolveBacklogPaths,
+    type BacklogPaths,
 } from '../../kit';
 import { BaseBacklogItem, defineRecipe } from '../../types';
 
 import type {
     BacklogItemResolution,
-    BacklogOptions,
-    BacklogStageDefinition,
+    BacklogStageStepsDefinition,
+    BacklogStepsOptions,
 } from './types';
 import {
     BACKLOG_ITEM_DIR_VAR,
@@ -31,7 +34,13 @@ import {
     BACKLOG_TASK_VAR,
 } from './types';
 
-export type { BacklogOptions, BacklogStageDefinition, BacklogItemResolution } from './types';
+export type {
+    BacklogItemResolution,
+    BacklogOptions,
+    BacklogStageDefinition,
+    BacklogStageStepsDefinition,
+    BacklogStepsOptions,
+} from './types';
 export {
     BACKLOG_ITEM_DIR_VAR,
     BACKLOG_ITEMS_DIR_VAR,
@@ -49,7 +58,7 @@ function isIgnoredResolution<StageName extends string>(
 function buildStageSteps<
     V extends LumpVariables,
     SV extends StepVariables,
-    Stages extends Record<string, BacklogStageDefinition<V, SV>>,
+    Stages extends Record<string, BacklogStageStepsDefinition<V, SV>>,
 >(
     stages: Stages,
     stageName: Extract<keyof Stages, string>,
@@ -76,15 +85,91 @@ function buildStageSteps<
     return normalized;
 }
 
-export function backlog<
+export function backlogGetContextListFn<
+    Item extends BaseBacklogItem,
+    V extends LumpVariables = LumpVariables,
+    StageName extends string = string,
+>(options: {
+    projectRoot: string;
+    paths: BacklogPaths;
+    includeUmbrellaParents?: boolean;
+    parseItem?: (item: BaseBacklogItem, folderName: string, raw: unknown) => Item;
+    resolveItem(input: {
+        item: Item;
+        paths: BacklogPaths;
+        discoveryBranch: string;
+    }): MaybePromise<BacklogItemResolution<StageName>>;
+}): GetContextListFn<V> {
+    const { projectRoot, paths, includeUmbrellaParents, parseItem, resolveItem } = options;
+    const absoluteBacklogItemsDir = path.join(projectRoot, paths.backlogItemsDir);
+
+    return async (input) => {
+        const listFn = folderBacklogContexts<Item, V>({
+            backlogItemsDir: absoluteBacklogItemsDir,
+            includeUmbrellaParents,
+            parseItem,
+            async parseContext(item, folderName) {
+                const resolution = await resolveItem({
+                    item,
+                    paths,
+                    discoveryBranch: input.discoveryBranch,
+                });
+
+                if (isIgnoredResolution(resolution)) {
+                    return { ignored: true };
+                }
+
+                const {
+                    stage,
+                    contextName,
+                    variables,
+                    additionalDependsOnContexts,
+                } = resolution;
+
+                const dependsOnContexts = [
+                    ...(item.dependsOn ?? []),
+                    ...(additionalDependsOnContexts ?? []),
+                ];
+
+                const backlogItemDir = path.join(
+                    paths.backlogItemsDir,
+                    'todo',
+                    folderName,
+                );
+
+                return {
+                    parsed: {
+                        name: contextName ?? item.name,
+                        variables: {
+                            [BACKLOG_TASK_NAME_VAR]: item.name,
+                            [BACKLOG_TASK_VAR]: item.task,
+                            [BACKLOG_ITEMS_DIR_VAR]: paths.backlogItemsDir,
+                            [BACKLOG_ITEM_DIR_VAR]: backlogItemDir,
+                            [BACKLOG_STAGE_VAR]: stage,
+                            ...variables,
+                        },
+                        options: {
+                            priority: item.priority,
+                            dependsOnContexts:
+                                dependsOnContexts.length > 0 ? dependsOnContexts : undefined,
+                        },
+                    },
+                };
+            },
+        });
+        return listFn(input);
+    };
+}
+
+export function backlogSteps<
     Item extends BaseBacklogItem,
     V extends LumpVariables = LumpVariables,
     SV extends StepVariables = StepVariables,
-    Stages extends Record<string, BacklogStageDefinition<V, SV>> = Record<
+    Stages extends Record<string, BacklogStageStepsDefinition<V, SV>> = Record<
         string,
-        BacklogStageDefinition<V, SV>
+        BacklogStageStepsDefinition<V, SV>
     >,
->(options: BacklogOptions<Item, V, SV, Stages>): LumpJsConfig<V, SV> {
+>(options: BacklogStepsOptions<Item, V, SV, Stages>): LumpJsConfig<V, SV> {
     const {
         configUrl,
         backlogItemsDir: backlogItemsDirOverride,
@@ -98,67 +183,16 @@ export function backlog<
     const paths = resolveBacklogPaths(configUrl, {
         backlogItemsDir: backlogItemsDirOverride,
     });
-
     const projectRoot = projectRootFromConfigUrl(configUrl);
-    const absoluteBacklogItemsDir = path.join(projectRoot, paths.backlogItemsDir);
 
     return defineConfig<V, SV>({
-        getContextListFn: async (input) => {
-            const listFn = folderBacklogContexts<Item, V>({
-                backlogItemsDir: absoluteBacklogItemsDir,
-                includeUmbrellaParents,
-                parseItem,
-                async parseContext(item, folderName) {
-                    const resolution = await resolveItem({
-                        item,
-                        paths,
-                        discoveryBranch: input.discoveryBranch,
-                    });
-
-                    if (isIgnoredResolution(resolution)) {
-                        return { ignored: true };
-                    }
-
-                    const {
-                        stage,
-                        contextName,
-                        variables,
-                        additionalDependsOnContexts,
-                    } = resolution;
-
-                    const dependsOnContexts = [
-                        ...(item.dependsOn ?? []),
-                        ...(additionalDependsOnContexts ?? []),
-                    ];
-
-                    const backlogItemDir = path.join(
-                        paths.backlogItemsDir,
-                        'todo',
-                        folderName,
-                    );
-
-                    return {
-                        parsed: {
-                            name: contextName ?? item.name,
-                            variables: {
-                                [BACKLOG_TASK_NAME_VAR]: item.name,
-                                [BACKLOG_TASK_VAR]: item.task,
-                                [BACKLOG_ITEMS_DIR_VAR]: paths.backlogItemsDir,
-                                [BACKLOG_ITEM_DIR_VAR]: backlogItemDir,
-                                [BACKLOG_STAGE_VAR]: stage,
-                                ...variables,
-                            },
-                            options: {
-                                priority: item.priority,
-                                dependsOnContexts:
-                                    dependsOnContexts.length > 0 ? dependsOnContexts : undefined,
-                            },
-                        },
-                    };
-                },
-            });
-            return listFn(input);
-        },
+        getContextListFn: backlogGetContextListFn<Item, V, Extract<keyof Stages, string>>({
+            projectRoot,
+            paths,
+            includeUmbrellaParents,
+            parseItem,
+            resolveItem,
+        }),
         steps: [
             ({ context }) => {
                 const ctx = context as Context;
@@ -176,4 +210,4 @@ export function backlog<
     });
 }
 
-export const backlogRecipe = defineRecipe(backlog);
+export const backlogRecipe = defineRecipe(backlogSteps);

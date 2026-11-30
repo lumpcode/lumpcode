@@ -4,7 +4,7 @@ import {
 } from '@lumpcode/cli-utils';
 import { featureBacklog } from '@lumpcode/recipes';
 
-import { learningsPromptFns } from '../../helpers/learningsPromptFns';
+import { learningsPrompts } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';
 
 export default defineLump(featureBacklog<
@@ -21,5 +21,5 @@ export default defineLump(featureBacklog<
         'npm run check-types',
         'npm run test -w=@lumpcode/cli',
     ].join(' && '),
-    promptFns: learningsPromptFns(),
+    prompts: learningsPrompts(),
 }));

@@ -19,6 +19,7 @@ import type {
     TeardownFn,
     Context,
     ContextList,
+    WorkflowFn,
 } from "@lumpcode/core";
 import { execAsync, success, failure, pathExists, getCodeBasePaths } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
@@ -65,6 +66,11 @@ import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import type { LumpLine } from '../lumpLine';
 import { normalizeSteps } from './normalizeSteps';
+import { createCliAgent } from '../createCliAgent';
+
+const WORKFLOW_OR_STEPS = 'Use workflow or steps/prompt, not both.';
+const REGISTER_COMMANDS_WITH_WORKFLOW =
+    'registerCommands is not needed with workflow; presets load on first use.';
 
 /** CLI-only reporter: set / clear `contextName` on the active daemon lump line. */
 export type DaemonRunTelemetry = {
@@ -135,6 +141,7 @@ export async function jsConfigToRunLumpInput({
         postTeardownWorkspaceCommand,
         verbose: _configVerbose,
         skipCommitAndPush,
+        workflow: rawWorkflow,
         ...rest
     } = config;
 
@@ -150,6 +157,17 @@ export async function jsConfigToRunLumpInput({
 
     const projectRoot = path.dirname(localConfigFolderPath);
     const fnImportOptions = { importBasePath: lumpImportBasePath({ localConfigFolderPath, lumpName }) };
+
+    const workflowResult = await resolveWorkflowField({
+        rawWorkflow,
+        prompt,
+        steps: jsSteps,
+        registerCommands,
+        fnImportOptions,
+        logger,
+    });
+    if (!workflowResult.success) return workflowResult;
+    const workflow = workflowResult.data;
 
     let concreteDiscovery: string;
     if (providedEffectiveDiscoveryBranch !== undefined) {
@@ -308,16 +326,20 @@ export async function jsConfigToRunLumpInput({
         resolvedUserTeardownFn = teardownResult.data;
     }
 
-    const stepsResult = await resolveSteps({
-        prompt,
-        jsSteps,
-        defaultCommand,
-        configTimeoutMillis,
-        commandModules,
-        configPaths,
-        fnImportOptions,
-    });
-    if (!stepsResult.success) return stepsResult;
+    let steps: Steps | undefined;
+    if (workflow === undefined) {
+        const stepsResult = await resolveSteps({
+            prompt,
+            jsSteps,
+            defaultCommand,
+            configTimeoutMillis,
+            commandModules,
+            configPaths,
+            fnImportOptions,
+        });
+        if (!stepsResult.success) return stepsResult;
+        steps = stepsResult.data;
+    }
 
     const branchFnResult = await makeBranchFn({
         lumpName,
@@ -333,7 +355,11 @@ export async function jsConfigToRunLumpInput({
     });
 
     const { setupFn, teardownFn } = withDaemonContextTelemetry({
-        setupFn: composeSetupFn({ userSetupFn: resolvedUserSetupFn, commandModules }),
+        setupFn: composeSetupFn({
+            userSetupFn: resolvedUserSetupFn,
+            commandModules,
+            runCommandSetups: workflow === undefined,
+        }),
         teardownFn: composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules }),
         daemonRunTelemetry,
         lumpName,
@@ -354,7 +380,21 @@ export async function jsConfigToRunLumpInput({
         gitCommitMessageFn,
         ...(gatedGitFns ?? {}),
         ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
-        steps: stepsResult.data,
+        ...(steps !== undefined ? { steps } : {}),
+        ...(workflow !== undefined ? {
+            workflow,
+            ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
+            createAgent: createCliAgent({
+                commandModules,
+                defaultCommand,
+                loadCommandModule: (commandName) => loadWorkflowCommandModule({
+                    commandName,
+                    commandModules,
+                    configPaths,
+                    importBasePath: fnImportOptions.importBasePath,
+                }),
+            }),
+        } : {}),
         setupFn,
         teardownFn,
         setupWorkspaceFn,
@@ -366,6 +406,40 @@ export async function jsConfigToRunLumpInput({
     };
 
     return success(retConf);
+}
+
+async function resolveWorkflowField(input: {
+    rawWorkflow: unknown;
+    prompt: unknown;
+    steps: unknown;
+    registerCommands: unknown;
+    fnImportOptions: { importBasePath: string };
+    logger: Logger;
+}): Promise<Success<WorkflowFn | undefined> | Failure<string>> {
+    const { rawWorkflow, prompt, steps, registerCommands, fnImportOptions, logger } = input;
+    if (rawWorkflow === undefined) return success(undefined);
+
+    if (prompt !== undefined || steps !== undefined) {
+        return failure(WORKFLOW_OR_STEPS);
+    }
+
+    let workflowFn: unknown = rawWorkflow;
+    if (typeof rawWorkflow === 'string') {
+        const imported = await resolveFnOrDefaultImport<WorkflowFn>(rawWorkflow, fnImportOptions);
+        if (!imported.success) return imported;
+        workflowFn = imported.data;
+    }
+
+    if (typeof workflowFn !== 'function') {
+        const kind = workflowFn === null ? 'null' : typeof workflowFn;
+        return failure(`workflow must be a function (got ${kind}).`);
+    }
+
+    if (registerCommands !== undefined) {
+        logger.warn(REGISTER_COMMANDS_WITH_WORKFLOW);
+    }
+
+    return success(workflowFn as WorkflowFn);
 }
 
 async function resolveConcreteBaseBranch(input: {
@@ -462,18 +536,23 @@ function resolveGetKeepHistoryFilePathFn({
 function composeSetupFn({
     userSetupFn,
     commandModules,
+    runCommandSetups = true,
 }: {
     userSetupFn: SetupFn | undefined;
     commandModules: Map<string, CommandModule>;
+    /** Workflow sessions run command setup on first use, where `sessionId` is kept. */
+    runCommandSetups?: boolean;
 }): SetupFn {
     return async (params) => {
         const userResult = await userSetupFn?.(params);
         const contextRunState = { ...userResult?.contextRunState };
 
-        for (const [cmdName, mod] of commandModules) {
-            if (mod.setup) {
-                const cmdResult = await mod.setup(params);
-                contextRunState[`${cmdName}Setup`] = cmdResult?.contextRunState ?? {};
+        if (runCommandSetups) {
+            for (const [cmdName, mod] of commandModules) {
+                if (mod.setup) {
+                    const cmdResult = await mod.setup(params);
+                    contextRunState[`${cmdName}Setup`] = cmdResult?.contextRunState ?? {};
+                }
             }
         }
 
@@ -955,8 +1034,37 @@ async function loadCommandModule({
         setup: modData.setup,
         teardown: modData.teardown,
         ...(modData.presentOutput ? { presentOutput: modData.presentOutput } : {}),
+        ...(modData.createSession ? { createSession: modData.createSession } : {}),
     });
     return success(undefined);
+}
+
+async function loadWorkflowCommandModule({
+    commandName,
+    commandModules,
+    configPaths,
+    importBasePath,
+}: {
+    commandName: string;
+    commandModules: Map<string, CommandModule>;
+    configPaths: CommandConfigPaths;
+    importBasePath: string;
+}): Promise<CommandModule> {
+    const cached = commandModules.get(commandName);
+    if (cached !== undefined) return cached;
+
+    const fileRef = isCommandFileRef(commandName);
+    const loaded = await loadCommandModule({
+        cacheKey: commandName,
+        commandModules,
+        importPath: fileRef ? commandName : await getCommandPath(commandName, configPaths),
+        ...(fileRef ? { importBasePath } : {}),
+    });
+    if (!loaded.success) throw new Error(loaded.data);
+
+    const mod = commandModules.get(commandName);
+    if (mod === undefined) throw new Error(`Command module not found: ${commandName}`);
+    return mod;
 }
 
 async function resolvePostWorkspaceHook<T extends Function>({
