@@ -12,7 +12,6 @@ export default defineLump(featureBacklog<
     CursorPresetStepVariables
 >({
     configUrl: import.meta.url,
-    registerCommands: ['cursor'],
     maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,

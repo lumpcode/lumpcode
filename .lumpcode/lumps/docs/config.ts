@@ -21,7 +21,6 @@ export default defineLump(backlog<BaseBacklogItem, CursorPresetLumpVariables, Cu
     configUrl: import.meta.url,
     baseBranch: 'dev',
     discoveryBranch: 'dev',
-    registerCommands: ['cursor'],
     maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
