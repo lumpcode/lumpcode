@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { planLumpFromJsConfig } from '../../utils/planLumpFromJsConfig';
 import { withRepoLocalJson } from './repoLocalJsonLock';
 
-// Skipped until the impl stage. Unskip; do not rewrite.
 describe('lump-plan for every repo lump', () => {
     it('validates each lump under .lumpcode/lumps', async () => {
         const repoRoot = findRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
@@ -34,6 +33,10 @@ describe('lump-plan for every repo lump', () => {
                         depth: 'validate',
                     });
                     expect(result.success, result.success ? lumpName : `${lumpName}: ${result.data}`).toBe(true);
+                    if (result.success) {
+                        expect(result.data.run, lumpName).toBe('workflow');
+                        expect(result.data.warnings ?? [], lumpName).toEqual([]);
+                    }
                 }
             });
         } finally {

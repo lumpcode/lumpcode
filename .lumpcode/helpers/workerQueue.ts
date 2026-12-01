@@ -30,7 +30,7 @@ export function laneTodoDir(lane: BacklogLane): string {
     return path.join('.lumpcode', 'lumps', lane, 'backlogItems', 'todo');
 }
 
-function isUnblockedIdea(entry: IdeaEntry): boolean {
+export function isUnblockedIdea(entry: IdeaEntry): boolean {
     if (typeof entry.name !== 'string' || entry.name.trim() === '') return false;
     if (typeof entry.task !== 'string' || entry.task.trim() === '') return false;
     if (typeof entry.blocked === 'string' && entry.blocked.trim() !== '') return false;

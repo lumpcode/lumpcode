@@ -5,17 +5,17 @@ import { defineConfig, readYamlList } from '@lumpcode/cli-utils';
 import { projectRootFromConfigUrl } from '@lumpcode/recipes';
 
 import {
+    BACKLOG_LANES,
+    isUnblockedIdea,
+    laneTodoDir,
+    utcDateContextName,
+} from '../../helpers/workerQueue';
+import {
     IDEAS_FILE,
     launchIdeasToBacklogCloudAgent,
-    utcDateContextName,
 } from './launchIdeasCloudAgent';
 
 const MAX_TODOS_PER_LANE = 3;
-const BACKLOG_LANES = ['backlog', 'docs', 'qol', 'bugfixes'] as const;
-
-function laneTodoDir(lane: (typeof BACKLOG_LANES)[number]): string {
-    return path.join('.lumpcode', 'lumps', lane, 'backlogItems', 'todo');
-}
 
 type IdeaEntry = {
     name?: unknown;
@@ -24,13 +24,6 @@ type IdeaEntry = {
     /** Lower = more important; optional on IDEAS.yaml entries. */
     priority?: unknown;
 };
-
-function isUnblockedIdea(entry: IdeaEntry): boolean {
-    if (typeof entry.name !== 'string' || entry.name.trim() === '') return false;
-    if (typeof entry.task !== 'string' || entry.task.trim() === '') return false;
-    if (typeof entry.blocked === 'string' && entry.blocked.trim() !== '') return false;
-    return true;
-}
 
 const configUrl = import.meta.url;
 const projectRoot = projectRootFromConfigUrl(configUrl);
@@ -45,6 +38,7 @@ async function countTodoDirs(todoDir: string): Promise<number> {
     }
 }
 
+/** Every lane above 3 todo directories. Any directory counts; this is not LANE_TODO_CAP. */
 async function allLanesOverTodoCap(): Promise<boolean> {
     const counts = await Promise.all(
         BACKLOG_LANES.map((lane) => countTodoDirs(path.join(projectRoot, laneTodoDir(lane)))),
@@ -74,24 +68,16 @@ export default defineConfig({
             },
         ];
     },
-    steps: [
-        {
-            // No agent prompt in the lump worker — cloud agent is interactive.
-            async commandFn({ context, workspacePath, projectRoot }) {
-                const result = await launchIdeasToBacklogCloudAgent({
-                    cwd: workspacePath,
-                    projectRoot,
-                    contextName: context.name,
-                });
-                if (!result.launched) {
-                    console.log(`[ideasToBacklog] ${result.reason}`);
-                } else {
-                    console.log(
-                        `[ideasToBacklog] Launched cloud agent on ${result.branchName} (continue in Cursor Agents)`,
-                    );
-                }
-                return null;
-            },
-        },
-    ],
+    async workflow({ context, log, projectRoot: runRoot, workspacePath }) {
+        const result = await launchIdeasToBacklogCloudAgent({
+            cwd: workspacePath,
+            projectRoot: runRoot,
+            contextName: context.name,
+        });
+        const message = result.launched
+            ? `[ideasToBacklog] Launched cloud agent on ${result.branchName} (continue in Cursor Agents)`
+            : `[ideasToBacklog] ${result.reason}`;
+        log(message);
+        return { message };
+    },
 });
