@@ -19,7 +19,7 @@ function workflowConfigTs(lumpName: string): string {
   numberOfContextsPerBranch: 1,
   async workflow({ context, shell }) {
     await shell({
-      executable: process.execPath,
+      executable: process.env.LUMPCODE_E2E_NODE || 'node',
       args: ['-e', 'const fs=require("node:fs"); const path=require("node:path"); const file=process.env.MARKER; fs.mkdirSync(path.dirname(file),{recursive:true}); fs.writeFileSync(file,"");'],
     }, { env: { MARKER: ${marker} + context.name + '.done' } });
     return { message: 'workflow-ran' };
