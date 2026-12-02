@@ -1,15 +1,15 @@
 # Pick a lump shape
 
-Copy one folder from this skill’s `assets/lumps/` into `.lumpcode/lumps/<lumpName>/`, then change `command`, paths, and the prompt. Run `lumpcode lump-plan <lumpName>` before `run`.
+Copy one folder from this skill’s `assets/lumps/` into `.lumpcode/lumps/<lumpName>/`, then change `command`, paths, and the prompts. Run `lumpcode lump-plan <lumpName> --contexts` before `run`.
 
-JSON cannot express inline functions, retries, or dynamic steps. Prefer `config.ts` for real campaigns.
+Every asset is a `config.ts` with a `workflow`: one async function per context that prompts the agent, runs commands, and returns what happens to the branch. Loops and conditions are plain TypeScript. Write a new lump as a workflow ([workflows.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md)).
 
 | If you need… | Copy | Why |
 |--------------|------|-----|
-| Path-pattern contexts in JSON (`{NAME}` captures, optional `$upperFirst` / `$kebab` / …) | `assets/lumps/context-list-json/` | The only JSON example: `contextListJson` matching, no functions |
+| Path-pattern contexts (`{NAME}` captures, optional `$upperFirst` / `$kebab` / …) and one prompt | `assets/lumps/context-list-json/` | `contextListJson` matching, `agent.prompt`, `{ push: false }` when the agent fails |
 | Agent work that must pass a command (`npm test`, build, …) | `assets/lumps/retry-until-green/` | `retryUntilGreen` from `@lumpcode/recipes` |
-| Named steps that branch (implement → verify → retry or done) | `assets/lumps/step-graph/` | `StepFn` graph: `postCommandExecFn` returns the next named step |
-| A scan with skip logic **and** retries (e.g. untested modules) | `assets/lumps/coverage-sweep/` | Inline `contextMatchFn` + `retryUntilGreen` |
+| Work that branches (implement → verify → fix or hold back → review by a second agent) | `assets/lumps/branching-workflow/` | A hand-written fix loop with `shell`, `if`s on the result, and `agent.session('claude-code')` |
+| A scan with skip logic **and** retries (e.g. untested modules) | `assets/lumps/coverage-sweep/` | Inline `contextMatchFn` + `retryUntilGreen`, held back while red |
 
 Install authoring packages in the **user’s** repo (not only this skill):
 
@@ -17,8 +17,10 @@ Install authoring packages in the **user’s** repo (not only this skill):
 npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
 ```
 
-`retry-until-green`, `coverage-sweep`, and `step-graph` need both. `context-list-json` needs neither.
+Every asset needs `@lumpcode/cli-utils`; `retry-until-green` and `coverage-sweep` also need `@lumpcode/recipes`.
 
-Staged folder backlogs (`todo/` → `completed/`, requirements, TDD stages) are **`@lumpcode/recipes`** (`backlog`, `featureBacklog`), not these templates. Walk through `backlog` in [backlog-recipe.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md). Recipe field list: [recipes README](https://github.com/lumpcode/lumpcode/blob/main/packages/recipes/README.md).
+An existing lump with `prompt` or `steps` (deprecated, removed in 0.12) is documented in [steps.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/steps.md). Prefer converting it to one of these workflow shapes: `branching-workflow` covers what a `StepFn` graph did.
 
-More JSON-only shapes (migration, codemod, docs gen, cross-lump `dependsOnContexts`): [examples.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/examples/overview.md).
+Staged folder backlogs (`todo/` → `completed/`, requirements, TDD stages) are **`@lumpcode/recipes`** (`backlog`, `featureBacklog`), not these templates. Walk through `backlog` in [backlog.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md). Recipe field list: [recipes README](https://github.com/lumpcode/lumpcode/blob/main/packages/recipes/README.md).
+
+More shapes (migration, codemod, docs gen, cross-lump `dependsOnContexts`): [examples/overview.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/examples/overview.md).

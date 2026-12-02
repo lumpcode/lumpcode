@@ -21,8 +21,11 @@ import { defineConfig } from '@lumpcode/cli-types';
 
 export default defineConfig({
   baseBranch: 'main',
+  command: 'copilot',
   contextListJson: { FILE: 'src/{NAME}.ts' },
-  prompt: { promptTemplate: 'Fix @{FILE}', command: 'copilot' },
+  async workflow({ context, agent }) {
+    await agent.prompt(`Fix @${context.variables.FILE}`);
+  },
 });
 ```
 

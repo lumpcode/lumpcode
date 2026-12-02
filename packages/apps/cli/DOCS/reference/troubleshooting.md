@@ -64,17 +64,17 @@ Captures that include dots or spaces become illegal context names. Slug them in 
 
 `lump-plan` does not pre-flight or take the workspace lock. `run` does. Typical deltas: missing `local.json`, git fetch failure, `workspacePathBusy`, agent binary missing from `PATH` on that machine, dedicated allowlist.
 
-`--prompts` on `lump-plan` can throw inside your `promptFn` even though a default validate passed.
+`lump-plan` never calls the workflow, so a bug inside it shows up only on `run`. Watch the transcript, or set `keepHistory: true` to keep each call's prompt and output.
 
 ## Agent not found
 
-The preset needs `cursor-agent`, `copilot`, `claude`, `opencode`, or `codex` on `PATH` **on the machine that runs the lump**. A laptop install does not help the worker VM. Log in / auth that CLI on the worker too.
+The preset needs `grok`, `copilot`, `claude`, `opencode`, or `codex` on `PATH` **on the machine that runs the lump**. A laptop install does not help the worker VM. Log in / auth that CLI on the worker too.
 
 ## `systemd --user is not available`
 
-When a step ends, fails, times out, or is stopped, Lumpcode kills the processes it left behind, such as an `npm run dev &` the agent started. On Linux with a `systemd --user` session, each step runs in its own scope and nothing it starts can escape. The daemon prints this warning at startup when it cannot create a scope:
+When an agent prompt or a `shell` call ends, fails, times out, or is stopped, Lumpcode kills the processes it left behind, such as an `npm run dev &` the agent started. On Linux with a `systemd --user` session, each call runs in its own scope and nothing it starts can escape. The daemon prints this warning at startup when it cannot create a scope:
 
-- **macOS, or Linux without a user session bus:** each step runs in its own process group instead. Background processes are still killed, but a process that deliberately leaves its group (`setsid`, a tool that daemonizes) keeps running. On a Linux worker VM, enable lingering for the worker user (`loginctl enable-linger <user>`) and start the daemon from that user's session to get full cleanup.
+- **macOS, or Linux without a user session bus:** each call runs in its own process group instead. Background processes are still killed, but a process that deliberately leaves its group (`setsid`, a tool that daemonizes) keeps running. On a Linux worker VM, enable lingering for the worker user (`loginctl enable-linger <user>`) and start the daemon from that user's session to get full cleanup.
 - **Windows:** leftover processes are not cleaned up.
 
 ## Context name rejected
@@ -95,10 +95,22 @@ The cap is **per lump name**, across every discovery line. A dedicated worker no
 4. Wait for the next supervisor pass (about 30s, then every 5 minutes after a successful snapshot), or `lumpcode restart`.
 5. `lumpcode daemon-status` should show that id. `lumpcode supervisor-log --noFollow --lines 100` names parse and allowlist failures.
 
-## JSON config cannot see my function
+## A branch was not pushed
 
-Inline functions need `config.js` or `config.ts`. In JSON, `*Fn` fields are string paths to modules. Precedence if several configs exist: TypeScript wins.
+The workflow returned `push: false`, threw, or ran past the lump's `timeoutMillis` (2 hours by default). The context stays `toDo` and runs again on the next pass; with several contexts per branch, the whole batch waits. The last line of that context in the transcript (`══ <context> · workflow: …, not pushed · "<message>" ══`) says why. See [How a run works](../start/run.md#when-a-context-is-not-pushed).
+
+## A branch was pushed, but the checks were red
+
+That is `succeeded: false`: the work is pushed so you can finish it, marked as failing (`openPrPostTeardown` opens it as a draft). Return `push: false` instead when a red branch is not worth reviewing.
+
+## JSON config cannot hold a workflow
+
+A workflow is a function, so it needs `config.ts` (or `config.js`). JSON configs are deprecated and removed in 0.12, with `prompt` and `steps`. Precedence if several configs exist: TypeScript wins.
+
+## `registerCommands` warning
+
+`lump-plan` warns when a workflow lump sets `registerCommands`. A workflow loads each preset the first time it uses it; remove the field.
 
 ## First PR looks like the prompt is wrong
 
-That is the point of one context per branch. Tweak the prompt, push the lump, merge or close the bad PR. The next context uses the new prompt. Blast radius stays one review.
+That is the point of one context per branch. Tweak the workflow, push the lump, merge or close the bad PR. The next context uses the new version. Blast radius stays one review.

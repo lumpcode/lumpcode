@@ -1,11 +1,12 @@
 # Core terms
 
-Lumpcode has a small vocabulary. Five words carry most of the docs.
+Lumpcode has a small vocabulary. Six words carry most of the docs.
 
 | Term | Meaning |
 | --- | --- |
-| **Lump** | One campaign: a folder at `.lumpcode/lumps/<lumpName>/` with a config that says what to work on, what to prompt, and which agent. |
-| **Context** | One unit of work in a lump: a file, a component and its test, a ticket, a package. It has a `name` and `variables` that fill `{VAR}` in prompts. |
+| **Lump** | One software factory: a folder at `.lumpcode/lumps/<lumpName>/` with a config that says what to work on, the workflow for each piece, and which agent. |
+| **Context** | One unit of work in a lump: a file, a component and its test, a ticket, a package. It has a `name` and `variables` the workflow reads. |
+| **Workflow** | The async function that does one context's work: it prompts the agent, runs commands like your tests, and decides whether the branch is pushed. See [Write a workflow](../author/workflows.md). |
 | **Marker commit** | The commit Lumpcode writes for a finished context: `LUMP: <lumpName> - <contextName>`. Lumpcode knows what is done by finding that line on your git remote. |
 | **Worker** | A clone you never edit, running `lumpcode start`. Each **daemon** on it is one scheduler. |
 | **Project** | A git repo with a `.lumpcode/` folder. |
@@ -49,4 +50,5 @@ Each machine sets a mode in its gitignored `.lumpcode/local.json`:
 
 - **Tick** or **pass**: one scheduler round. Find lumps, run the ones with work. Default every five minutes.
 - **Supervisor**: a small process `lumpcode start` launches to restart daemons that die. You never run it yourself.
+- **Step**: the older, declarative way to describe the work (`prompt`, `steps`). Deprecated in 0.11, removed in 0.12. Workflow calls are still numbered like steps in logs and transcripts (`0.1`, `0.2`, …).
 - **Execution workspace** and **branch workspace**: the clone Lumpcode runs in, and the folder the agent edits (the same folder, or a git worktree under `.lumpcode/worktrees/`).

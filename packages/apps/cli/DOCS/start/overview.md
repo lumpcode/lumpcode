@@ -7,13 +7,13 @@ Lumpcode runs your coding agent through work too big for one chat, one reviewabl
 Some work is a list, not a task: two hundred components to migrate, forty tickets, every module that has no test. You describe that list once as a **lump**, a folder in your repo with three things:
 
 - **what to work on**: a path pattern, a ticket folder, an API you query
-- **what to tell the agent**: one prompt, or several steps gated on your build or tests
-- **which agent**: Cursor, Claude Code, Copilot, Codex, OpenCode, or your own
+- **what to do with each piece**: a [workflow](../author/workflows.md), one TypeScript function that prompts the agent, runs your build or tests, and retries with the failure output
+- **which agent**: Grok Build, Claude Code, Copilot, Codex, OpenCode, or your own
 
 Each piece of work is a **context**. Lumpcode takes the next unfinished one, runs the agent on it inside your repo, where your skills, `AGENTS.md`, and docs already are, commits the result, and pushes a branch. Open that branch as a pull request yourself, or have it [opened automatically after the push](../author/recipes.md#open-a-pull-request-after-push). Fix it if the agent missed, and merge. The next run skips what you merged.
 
 ```text
-.lumpcode/lumps/portToVue/config.json     what to work on, what to prompt, which agent
+.lumpcode/lumps/portToVue/config.ts       what to work on, the workflow, which agent
           │
           ▼
 worker (lumpcode start)                   next unfinished context, one branch
@@ -22,7 +22,7 @@ worker (lumpcode start)                   next unfinished context, one branch
 lump/portToVue/UserCard  →  PR  →  merge  →  next pass picks DataTable
 ```
 
-On your laptop, `lumpcode run` rehearses the same loop in place on your current branch, so you can check the prompt before a worker takes over.
+On your laptop, `lumpcode run` rehearses the same loop in place on your current branch, so you can check the workflow before a worker takes over.
 
 New to the idea? Read [What is a software factory?](software-factory.md) for how Lumpcode compares with prompting an agent by hand or wrapping it in a shell loop.
 

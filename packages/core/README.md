@@ -2,7 +2,7 @@
 
 The core engine of Lumpcode, mainly exporting the `runLump` function.
 
-`runLump` drives one **agent loop** over a context list in a single invocation. Each context is a unit of work (often a file or a logical group of files). Lumpcode scans your codebase, builds a list of contexts, filters out those already completed (each completed context is materialized as exactly one normalized commit on a remote branch), then runs your prompts on the rest, managing git branches and commits and tracking progress via normalized commit messages.
+`runLump` drives one **agent loop** over a context list in a single invocation. Each context is a unit of work (often a file or a logical group of files). Lumpcode scans your codebase, builds a list of contexts, filters out those already completed (each completed context is materialized as exactly one normalized commit on a remote branch), then runs your workflow on the rest, managing git branches and commits and tracking progress via normalized commit messages.
 
 **Agent loop campaigns** (`.lumpcode/lumps/` configs, daemon scheduling, `lump-status`, `clean`) are CLI-only. Core runs one agent loop per `runLump` call; use your own scheduler or the CLI to manage campaigns.
 
@@ -19,7 +19,12 @@ npm install @lumpcode/core
 ## Quick Start Example
 
 ```typescript
-import { runLump } from "@lumpcode/core";
+import { runLump, type CommandFn } from "@lumpcode/core";
+
+const claude: CommandFn = ({ prompt }) => ({
+  executable: "claude",
+  args: ["-p", prompt, "--model", "claude-sonnet-4-6"],
+});
 
 const runResult = await runLump({
   projectRoot: "/path/to/a/copy/of/your/project",
@@ -38,19 +43,12 @@ const runResult = await runLump({
     return `lump-rules-refactor/${contextList[0].name}`;
   },
 
-  steps: [
-    {
-      promptFn: ({ context }) =>
-        `Refactor @${context.variables.FILE} following all project rules`,
-      commandFn: ({ prompt, stepVariables }) => ({
-        executable: "claude",
-        args: ["-p", prompt, "--model", stepVariables.model],
-      }),
-      stepVariables: {
-        model: "claude-sonnet-4-6"
-      },
-    },
-  ],
+  async workflow({ context, agent, shell }) {
+    const session = await agent.session(claude);
+    await session.prompt(`Refactor @${context.variables.FILE} following all project rules`);
+    const tests = await shell("npm test");
+    return tests.succeeded ? {} : { push: false, message: "Tests still red." };
+  },
 });
 
 if (runResult.success) {
@@ -96,9 +94,13 @@ interface CodeBasePath {
 
 A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from `promptFn`, `commandFn`, or `postCommandExecFn`.
 
+### Workflow
+
+One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, contextRunState, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text)` sends a prompt; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Without a host `createAgent`, pass a `CommandFn` to `agent.session()`; string tags such as `cursor` are resolved by the CLI.
+
 ### Steps
 
-An array of `Step` objects that are executed sequentially for each context. Each `Step` groups the following fields:
+Steps are the older, declarative form, deprecated in favor of `workflow`. Pass one or the other, not both. An array of `Step` objects that are executed sequentially for each context. Each `Step` groups the following fields:
 
 
 | Field               | Type                            | Description                                                                                                                                                                                                                             |
@@ -157,9 +159,21 @@ type BranchFn = (params: {
 
 Generates the git branch name for a batch of contexts. Called once per branch.
 
+#### `workflow`
+
+**Type:** `WorkflowFn`
+
+The function to run for each context. See [Workflow](#workflow). Not together with `steps`.
+
+#### `timeoutMillis`
+
+**Type:** `number` -- **Default:** `7200000` (2 hours)
+
+Limit for the whole workflow of one context.
+
 #### `steps`
 
-**Type:** `Steps`
+**Type:** `Steps` (deprecated, use `workflow`)
 
 The array of prompt items (or dynamic prompt-generating functions) to execute for each context. See the [Steps](#steps) section above for the full shape.
 

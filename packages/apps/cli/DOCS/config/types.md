@@ -1,6 +1,6 @@
 # Types
 
-Hook and config shapes for `config.ts`. Each `*Fn` field is an inline function in JS/TS, or a path to a module whose default export matches.
+Workflow, hook, and config shapes for `config.ts`. Each `*Fn` field is an inline function in JS/TS, or a path to a module whose default export matches.
 
 `Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Paths in `*Fn` fields are relative to the lump folder. Prefer `defineConfig` from `@lumpcode/cli-utils`. Refine bags with `defineConfig<V, SV>`.
 
@@ -58,7 +58,91 @@ type ContextOptionsFn = (
 
 `contextMatchFn`: same `contextName` **merges**. `contextOptionsFn` only with a `contextListJson` path-template object.
 
+## Workflow
+
+```ts workflow.ts
+type WorkflowFn<V = LumpVariables, SV = StepVariables> = (
+  input: WorkflowInput<V>,
+) => Promise<WorkflowResult<SV> | void>
+
+interface WorkflowInput<V = LumpVariables> {
+  context: Context
+  lumpVariables: V
+  contextRunState: ContextRunState
+  projectRoot: string
+  workspacePath: string // the branch workspace
+  signal: AbortSignal // read-only; aborts on stop or timeout
+  agent: Agent
+  shell: Shell
+  log: (message: string) => void // run log and transcript
+}
+
+interface WorkflowResult<SV = StepVariables> {
+  succeeded?: boolean // default true; false still pushes, marked failing
+  push?: boolean // default true; false: no commit, no push, context stays toDo
+  message?: string
+  variables?: SV // stored in the context's history
+}
+
+interface Agent {
+  session(options?: SessionOptions & { command?: AgentCommand }): Promise<AgentSession>
+  session(command: AgentCommand, options?: SessionOptions): Promise<AgentSession>
+  prompt(text: string, options?: PromptOptions): Promise<AgentResult> // default command, default session
+}
+
+interface AgentSession {
+  readonly command: string // preset tag, or the CommandFn's commandName
+  readonly sessionId: string
+  prompt(text: string, options?: PromptOptions): Promise<AgentResult>
+}
+
+type AgentCommand = string | CommandFn // a preset tag, or a command function
+
+interface PromptOptions {
+  model?: string // overrides lumpVariables.model
+  permissions?: Record<string, unknown> // overrides lumpVariables.agentPermissions
+  extraArgs?: string[] // overrides lumpVariables.extraArgs
+  timeoutMillis?: number // this call only
+  label?: string // transcript and history; default: first prompt line
+}
+
+interface SessionOptions extends PromptOptions {
+  sessionId?: string // reuse a session of the same command
+}
+
+interface AgentResult {
+  output: string
+  succeeded: boolean
+  exitCode: number | null
+  timedOut: boolean
+}
+
+interface Shell {
+  (command: string | CommandDescriptor, options?: ShellOptions): Promise<ShellResult>
+}
+
+interface ShellOptions {
+  cwd?: string // default: workspacePath
+  env?: Record<string, string> // merged over process.env
+  timeoutMillis?: number // this call only
+  label?: string // default: the command text
+}
+
+interface ShellResult {
+  output: string // stdout and stderr together
+  succeeded: boolean // exit 0 and not timed out
+  exitCode: number | null // null on timeout or signal
+  timedOut: boolean
+}
+
+type CommandDescriptor = { executable: string; args: string[]; env?: Record<string, string> }
+```
+
+Options layer: the lump's `lumpVariables`, then the session, then the call. A string `command` runs with `sh -c`. Neither `agent` nor `shell` throws on a failed call. Usage: [Write a workflow](../author/workflows.md).
+
 ## Command and prompt
+
+`CommandFn` is what a command module or an inline `command` exports. `PromptFn` and `PostCommandExecFn` belong to [steps](../author/steps.md) (deprecated, removed in 0.12).
 
 ```ts command.ts
 type PromptFn<V = LumpVariables, SV = StepVariables> = (params: {

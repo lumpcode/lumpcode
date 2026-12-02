@@ -12,7 +12,7 @@ Run `lumpcode` from the repo root that contains `.lumpcode/` and a git checkout 
 
 ### `lumpcode run <lumpName>`
 
-One tick for one lump: load, discover todos, run the agent. On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful walk with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. A dedicated worker still commits and pushes `lump/…` unless the lump sets `skipCommitAndPush`, and restores the checkout.
+One tick for one lump: load, discover todos, run the workflow for each context of the batch. On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. A dedicated worker still commits and pushes `lump/…` unless the lump sets `skipCommitAndPush`, and restores the checkout.
 
 | Option | Role |
 | --- | --- |
@@ -23,18 +23,18 @@ Success includes a skipped run (`disabled`, or too many open `lump/<name>/*` bra
 
 ### `lumpcode lump-plan <lumpName>`
 
-Validate and preview. Does **not** reset git, run the agent, commit, or push.
+Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump with a `workflow` prints `run: workflow`, then any config warning (for example a `registerCommands` it does not need).
 
 | Option | Role |
 | --- | --- |
 | `--contexts` | Print resolved names and variables. |
 | `--todoOnly` | Filter the listed contexts and prompts. |
-| `--prompts` | Resolved prompt text and agent argv. |
+| `--prompts` | Steps lumps only: resolved prompt text and agent argv. A workflow builds its prompts while it runs, so nothing is printed for it. |
 | `--plan` | Dry-run of the branch, git strings, and batch `run` would pick next (remote todo). |
 | `--contextName` | One context. |
 | `--discoveryBranch` | Concrete discovery (shared: filter only). |
 
-Depth: `--plan` > `--prompts` > `--contexts` > validate only. `--prompts` / `--plan` may execute your `promptFn` / dynamic `steps`.
+Depth: `--plan` > `--prompts` > `--contexts` > validate only. On a steps lump, `--prompts` / `--plan` may execute your `promptFn` / dynamic `steps`.
 
 ### `lumpcode lump-status`
 
@@ -44,7 +44,7 @@ Recompute `contextStatusRecord.json` from remote git. `--lumpName` optional (all
 
 ### `lumpcode setup`
 
-Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.lumpcode/` or resume a hole. Already valid `local.json` plus a lump is a no-op. Resume keeps `project.json`, writes this machine’s `local.json` when missing (extra keys stay), and skips the lump stub, edit, and run when a config already exists. Shared never starts a daemon. Dedicated can start the unfiltered `global` worker when `local.json` was the hole. Does not open a pull request. Needs a TTY; `--json` fails. Scripts should use `project-setup`, which still refuses an existing `.lumpcode/`.
+Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.lumpcode/` or resume a hole. The first lump it writes is a single-`prompt` stub (deprecated, removed in 0.12) that you can rewrite as a [workflow](../author/workflows.md). Already valid `local.json` plus a lump is a no-op. Resume keeps `project.json`, writes this machine’s `local.json` when missing (extra keys stay), and skips the lump stub, edit, and run when a config already exists. Shared never starts a daemon. Dedicated can start the unfiltered `global` worker when `local.json` was the hole. Does not open a pull request. Needs a TTY; `--json` fails. Scripts should use `project-setup`, which still refuses an existing `.lumpcode/`.
 
 | Option | Default |
 | --- | --- |
@@ -63,7 +63,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, empty `lumps/` and `commands
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.json` / `--config js` / `--config ts`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`.
+Scaffolds `config.json` (default), `--config js`, or `--config ts`. The stub is a path pattern plus a single `prompt` (deprecated, removed in 0.12); in a `.ts` or `.js` stub, replace `prompt` with a [`workflow`](../author/workflows.md). Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`.
 
 ## Worker
 
@@ -94,7 +94,7 @@ A single exact `--include=myLump` auto-ids as `myLump` (then `myLump-2`, …). S
 | --- | --- |
 | `--daemonId` | Default `global`. |
 | `--all` | Every daemon for this project, then the supervisor. |
-| `--force` | Kill the daemon immediately, along with processes its running steps left behind. Does not need readable meta. |
+| `--force` | Kill the daemon immediately, along with processes its running calls left behind. Does not need readable meta. |
 
 Idle stop: SIGTERM, wait 5s, remove pid/meta/desired. Mid-run graceful stop **refuses** (`daemonBusy`). Corrupt meta without `--force` also refuses. `--all` is the only way to stop the supervisor `start` launched; you do not run that process yourself. With `--all`, a daemon still running after the 5s SIGTERM wait, or mid-run, is waited for (up to 15 min) before the supervisor stops; `--force` skips the wait.
 
@@ -106,7 +106,7 @@ Stop then start from `desired.json`. Mid-run still refuses unless you force-stop
 
 No flags: list daemons plus whether the supervisor is running. With id: one daemon’s paths, cron, filters, and live snapshot (`metaStatus` when corrupt).
 
-When `running: true` and meta is valid, `--json` always includes `inFlightRuns` (empty when idle). Each row is a lump line: `lumpName`, optional discovery branch, optional `contextName` while that context is walking (omitted before the first context or between contexts).
+When `running: true` and meta is valid, `--json` always includes `inFlightRuns` (empty when idle). Each row is a lump line: `lumpName`, optional discovery branch, optional `contextName` while that context runs (omitted before the first context or between contexts).
 
 | Field | Meaning |
 | --- | --- |
@@ -120,7 +120,7 @@ Human output names each line (`backlog / ctx-a`, or `backlog (no context yet)`).
 
 ### `lumpcode daemon-log`
 
-Follows the operational log by default. `--noFollow` prints and exits. `--lines` omitted is last 10; `--lines 0` is the whole file. `--daemonId` default `global`. `--json` with `--noFollow` prints `{ logFilePath, lines, … }`. Fails if the log file is missing. Use `lumpcode transcript` for the step session from a daemon tick.
+Follows the operational log by default. `--noFollow` prints and exits. `--lines` omitted is last 10; `--lines 0` is the whole file. `--daemonId` default `global`. `--json` with `--noFollow` prints `{ logFilePath, lines, … }`. Fails if the log file is missing. Use `lumpcode transcript` for the agent's output from a daemon tick.
 
 > [!NOTE]
 > Verbose lump logs can grow without bound. `stop --all` deletes them as part of teardown.
