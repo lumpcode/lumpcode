@@ -167,7 +167,7 @@ describe('landing install CTA', () => {
 
   it('keeps the button above the existing install snippets', () => {
     expect(page).toContain(
-      'Paste it into your coding agent. It installs the skill, sets up this repo and a dedicated worker clone, then proposes and runs a first lump.',
+      'Paste it into your coding agent. It installs Lumpcode, commits the setup on a branch for you to merge, writes and tests a first lump, then starts the worker once you merge.',
     )
     expect(page).toContain('Install the CLI.')
     expect(page).toContain('installSkillLabel')

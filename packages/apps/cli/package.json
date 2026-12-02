@@ -1,7 +1,7 @@
 {
   "name": "@lumpcode/cli",
   "version": "0.11.0",
-  "description": "The simplest software factory lives in your repo: lumps you commit as code, run by your CLI coding agent, one git branch per piece of work. Open source, git only.",
+  "description": "Stop being the loop: define the work once in a lump, a small software factory you commit as code. Your CLI coding agent works through it, one git branch per item. Open source, git only.",
   "homepage": "https://www.lumpcode.com",
   "keywords": [
     "lumpcode",
