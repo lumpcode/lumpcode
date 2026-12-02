@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: steps-deprecation-warning
+stages: [directImpl]
+task: >-
+  Steps are deprecated in 0.11.0 and removed in 0.12.0 (backlog remove-steps).
+  When a lump resolves to steps (a `steps` or `prompt` field, a JSON config,
+  or a recipe that returns steps such as featureBacklogSteps or backlogSteps),
+  warn once per lump per process in `run`, the daemon and `lump-plan` (text
+  and the `--json` warnings): `<lump>: steps are deprecated and will be removed
+  in 0.12.0; write a workflow instead.` followed by the docs link of the
+  lump config reference. A workflow lump gets no warning. Mark `steps`,
+  `prompt`, `registerCommands` and JSON configs as deprecated (removed in
+  0.12.0) in packages/apps/cli/DOCS/config/lump.md and in the descriptions of
+  lumpConfig.schema.json; the narrative docs belong to
+  workflow-first-docs-and-website. Unit tests for the warning on a steps
+  lump, a JSON lump and a `…Steps` recipe, and none on a workflow lump.
+priority: 17
+dependsOn:
+  - repo-lumps-workflow

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-steps
+stages: [manualReq, testImpl, impl]
+manual: true
+task: >-
+  0.12.0 (breaking): Lumpcode keeps one API, `workflow`. Steps leave the public
+  API and the engine: today core runs a workflow as one internal step inside
+  the steps executor (workflowToSteps, isWorkflowStep in
+  executeStepsForContextList); after this, core runs one workflow per context
+  (setup, the workflow, history and events, commit, push or not, the
+  ContextResult) and the step machinery is gone. JSON lump configs go with
+  steps, since JSON cannot hold a workflow function. No compatibility adapter:
+  the 0.11.0 deprecation warning is the transition. Start only once this
+  repo's lumps and the worker have run on workflows for a few weeks with no
+  need for steps, every recipe and kit helper has a workflow version, and the
+  deprecation warning shipped in a release. Tickets under tickets/; the human
+  writes requirements.md.
+priority: 19
+dependsOn:
+  - release-0-11-0

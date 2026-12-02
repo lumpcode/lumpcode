@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: docs
+task: >-
+  Docs, website and memory say one API. Remove the "Advanced: steps" and
+  "Experimental: JSON configs" material, step fields from
+  packages/apps/cli/DOCS/config/lump.md, steps from README and llms.txt, and
+  step-only concepts from .agents/memory (ontology steps, domain recipes and
+  engine notes). Add a "Migrate to 0.12" page under
+  packages/apps/cli/DOCS/reference/ with before/after snippets: a steps lump as
+  a workflow, each removed …Steps recipe and kit helper and its workflow
+  replacement, a JSON config as config.ts, and registerCommands removed.
+priority: 23
+dependsOn:
+  - recipes
+  - json-configs

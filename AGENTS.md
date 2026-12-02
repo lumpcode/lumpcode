@@ -62,6 +62,7 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 - Worker deployment is static for now: templates in the repo plus a website page that builds cloud-init or one-click links in the browser. No Lumpcode backend; a paid hosted worker is a later, blocked idea (`hosted-workers`).
 - Dashboard auth is one shared password with a login page, not accounts. A non-loopback bind without a password refuses to start.
 - Lumpcode is a library first, a CLI second (decided 2026-11-26): `workflow` (one async function with `agent`, `shell`, a returned `succeeded` / `push` / `message` / `variables`) is the main API and steps the second, declarative one. Workflow recipes and kit helpers take the plain names (`featureBacklog`, `retryUntilGreen`); steps versions take a `Steps` / `Step` suffix. Backlog `desc.yml` uses `stages` (`workflow` is its deprecated name). Contract: `workflow-api/requirements.md` in the backlog lump.
+- Steps leave Lumpcode (decided 2026-12-02): deprecated in 0.11.0 with a warning, removed in 0.12.0 from the public API and from core (one workflow per context), JSON lump configs with them, no compatibility adapter. Items: `steps-deprecation-warning`, `remove-steps` in the backlog lump.
 - Roadmap and order for this push: `.lumpcode/lumps/backlog/last-20-percent-requirements.md`.
 
 ## Learned Workspace Facts
