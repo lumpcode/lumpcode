@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GetContextListFn } from '@lumpcode/cli-utils';
 import { getContextStatus } from '@lumpcode/cli-utils';
 
-import { featureBacklogSteps } from './main';
-import { featureBacklog } from './workflowRecipe';
+import { featureBacklogSteps } from '../featureBacklogSteps/main';
+import { featureBacklog } from './main';
 
 vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@lumpcode/cli-utils')>();
@@ -18,7 +18,6 @@ vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
     };
 });
 
-// Skipped until the impl stage reads `stages`. Unskip; do not rewrite.
 describe('featureBacklog stages', () => {
     let projectRoot: string;
     const roots: string[] = [];

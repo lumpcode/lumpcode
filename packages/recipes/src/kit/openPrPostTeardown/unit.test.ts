@@ -243,7 +243,6 @@ describe('openPrPostTeardown', () => {
     });
 });
 
-// Skipped until the impl stage fills in the body and draft. Unskip; do not rewrite.
 describe('openPrPostTeardown context results', () => {
     beforeEach(() => {
         execBinaryMock.mockReset();

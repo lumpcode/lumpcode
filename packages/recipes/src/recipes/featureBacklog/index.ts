@@ -1,32 +1,31 @@
-export { featureBacklog } from './workflowRecipe';
+export { featureBacklog } from './main';
+export { resolveFeatureBacklogDiscoveryOptions } from './discovery';
+export { resolveFeatureBacklogItem } from './resolve';
+export { parseFeatureWorkflow } from './desc';
 export {
-    featureBacklogSteps,
-    resolveFeatureBacklogItem,
-    parseFeatureWorkflow,
-    resolveFeatureBacklogDiscoveryOptions,
-    defaultReqPrompt,
-    defaultReqFixPrompt,
-    defaultTestPlanPrompt,
-    defaultTestPlanFixPrompt,
-    defaultTestImplPrompt,
-    defaultImplPrompt,
-    defaultDirectImplPrompt,
-    FEATURE_BACKLOG_WORKFLOW_STAGES,
-    FEATURE_BACKLOG_RESERVED_NAME_SUFFIXES,
     DEFAULT_FEATURE_BACKLOG_WORKFLOW,
-    DEFAULT_PRIMARY_DISCOVERY_BRANCH,
     DEFAULT_ITEM_DISCOVERY_BRANCH_PREFIX,
+    DEFAULT_PRIMARY_DISCOVERY_BRANCH,
+    FEATURE_BACKLOG_RESERVED_NAME_SUFFIXES,
+    FEATURE_BACKLOG_WORKFLOW_STAGES,
+    type FeatureBacklogContextVariables,
+    type FeatureBacklogItem,
     type FeatureBacklogOptions,
     type FeatureBacklogPromptInput,
     type FeatureBacklogPrompts,
-    type FeatureBacklogStepsOptions,
-    type FeatureBacklogStepsPromptFns,
     type FeatureBacklogValidateCommand,
-    type FeatureBacklogItem,
-    type FeatureBacklogStage,
     type FeatureBacklogPromptStage,
-    type FeatureBacklogContextVariables,
+    type FeatureBacklogStage,
+    type FeatureBacklogTerminalStage,
     type FeatureBacklogWorkflow,
     type FeatureBacklogWorkflowStage,
-    type FeatureBacklogTerminalStage,
-} from './main';
+} from './types';
+export {
+    defaultDirectImplPrompt,
+    defaultImplPrompt,
+    defaultReqFixPrompt,
+    defaultReqPrompt,
+    defaultTestImplPrompt,
+    defaultTestPlanFixPrompt,
+    defaultTestPlanPrompt,
+} from './defaultPrompts';
