@@ -9,10 +9,9 @@ task: >-
   and the `--json` warnings): `<lump>: steps are deprecated and will be removed
   in 0.12.0; write a workflow instead.` followed by the docs link of the
   lump config reference. A workflow lump gets no warning. Mark `steps`,
-  `prompt`, `registerCommands` and JSON configs as deprecated (removed in
-  0.12.0) in packages/apps/cli/DOCS/config/lump.md and in the descriptions of
-  lumpConfig.schema.json; the narrative docs belong to
-  workflow-first-docs-and-website. Unit tests for the warning on a steps
+  `prompt`, `registerCommands` and JSON configs as
+  deprecated (removed in 0.12.0) in the descriptions of lumpConfig.schema.json;
+  the docs already say so (PR #472). Unit tests for the warning on a steps
   lump, a JSON lump and a `…Steps` recipe, and none on a workflow lump.
 priority: 17
 dependsOn:

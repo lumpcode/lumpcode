@@ -13,7 +13,8 @@ task: >-
   backlog stages.<name>.steps → workflow; desc.yml workflow → stages with the
   deprecated alias; the new workflow config field and timeoutMillis default;
   steps, prompt, registerCommands and JSON configs deprecated, removed in
-  0.12.0)
+  0.12.0; the Cursor CLI is now Grok Build: `command: 'cursor'` becomes
+  `command: 'grok'`, and the cursor preset is deprecated, removed in 0.12.0)
   and one upgrade note for the workspace lock files: per-acquisition locks
   shipped in 0.10.2 (PR #431); restart every daemon on upgrade; say whether
   0.11.0 still writes the legacy `<hash>.lock.json` (it does unless
@@ -25,5 +26,5 @@ task: >-
 priority: 18
 dependsOn:
   - repo-lumps-workflow
-  - workflow-first-docs-and-website
   - steps-deprecation-warning
+  - workflow-scaffolds

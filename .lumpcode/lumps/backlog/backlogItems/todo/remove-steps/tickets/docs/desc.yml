@@ -8,8 +8,10 @@ task: >-
   engine notes). Add a "Migrate to 0.12" page under
   packages/apps/cli/DOCS/reference/ with before/after snippets: a steps lump as
   a workflow, each removed …Steps recipe and kit helper and its workflow
-  replacement, a JSON config as config.ts, and registerCommands removed.
+  replacement, a JSON config as config.ts, registerCommands removed, and a custom
+  command module moved to the agent command module shape.
 priority: 23
 dependsOn:
   - recipes
   - json-configs
+  - agent-command-module
