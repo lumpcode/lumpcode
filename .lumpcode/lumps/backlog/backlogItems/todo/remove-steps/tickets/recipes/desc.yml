@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: recipes
+task: >-
+  @lumpcode/recipes keeps only workflow recipes and kit helpers: remove
+  featureBacklogSteps, backlogSteps, abstractionFinderSteps,
+  abstractionBacklogSteps, retryUntilGreenSteps, getValidationLoopSteps,
+  getRecursiveSteps, requireArtifactStep, setTaskDoneStep and
+  folderSetTaskDoneStep, and their option types. Logic the workflow versions
+  still borrow moves into them first (setTaskDone wraps folderSetTaskDoneStep
+  today; the workflow backlog imports backlogGetContextListFn from the steps
+  module backlog/main.ts). The workflow recipes
+  keep their names, options and behavior; this repo's lumps pass lump-plan
+  unchanged.
+priority: 22
+dependsOn:
+  - cli

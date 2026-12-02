@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: cli
+task: >-
+  @lumpcode/cli and cli-types / cli-utils: `workflow` is the required work
+  field of LumpJsConfig; `steps`, `prompt` and `registerCommands` are removed
+  and a config that still sets one fails at load and in lump-plan with a
+  message pointing to workflow. Remove normalizeSteps, resolveSteps, the
+  command-setup path that only steps used, the step transcript header, the
+  step listing and `run: steps` in lump-plan (`run` disappears from --json or
+  is always `workflow`; decide in requirements.md), and the steps-only types
+  re-exported from cli-types. Presets still load on first use through the
+  agent.
+priority: 20
+dependsOn:
+  - core

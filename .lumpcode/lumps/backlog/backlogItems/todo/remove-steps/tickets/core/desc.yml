@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: core
+task: >-
+  @lumpcode/core runs only workflows: RunLumpInput.workflow is required and
+  `steps` is gone. Replace the step walk in executeStepsForContextList with a
+  per-context workflow run that keeps the context loop, workspaces, setup and
+  teardown, abort and timeouts, history, output events, commit, push and
+  ContextResult. Remove Step, Steps, collectStepsForContext, workflowToSteps,
+  isWorkflowStep, the nested step indexes and the step-only failure reasons
+  and history fields; make live-output isolation per call instead of per step.
+  Command modules (CommandFn, setup, teardown, presentOutput) stay, since the
+  agent uses them. StepVariables keeps its name here; a rename is a separate
+  decision. The existing workflow unit, integration and E2E tests are the
+  safety net: they pass unchanged except where they assert step internals.
+priority: 19
