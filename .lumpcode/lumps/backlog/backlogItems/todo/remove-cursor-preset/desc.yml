@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-cursor-preset
+stages: [directImpl]
+manual: true
+task: >-
+  0.12.0 (breaking): the Cursor CLI became Grok Build, and the `grok` preset
+  replaced `cursor` in 0.11.0 with a deprecation warning. Delete
+  packages/apps/cli/src/presets/commands/cursor.js with presentCursorLine.js
+  and resolveCursorConfigDir.js (move Cursor's event parsing into
+  presentGrokLine.js first if Grok Build still emits those shapes), the
+  `cursor` entry of DEPRECATED_PRESETS in utils/getCommandPath/main.ts, the
+  Cursor row of setup's AGENT_PRESETS, CursorPreset* types in cli-utils, the
+  cursor cases of the preset tests and the cursor filter in
+  commands/lump-plan/repoLumps.unit.test.ts, and every docs mention of the
+  legacy preset. A config with `command: 'cursor'` then fails at load with
+  "Unknown command cursor" unless the project has its own
+  .lumpcode/commands/cursor.ts; the 0.12 migration page says to use `grok`.
+  Start only once this repo's template and the worker run on `grok`.
+priority: 19
+dependsOn:
+  - release-0-11-0

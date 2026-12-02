@@ -1,4 +1,9 @@
 export type {
+  GrokAgentPermissions,
+  GrokPresetLumpVariables,
+  GrokPresetStepVariables,
+} from './grok';
+export type {
   CursorAgentPermissions,
   CursorPresetLumpVariables,
   CursorPresetStepVariables,

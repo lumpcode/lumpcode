@@ -4,6 +4,7 @@ import { command as claudeCode } from './claude-code.js';
 import { command as codex } from './codex.js';
 import { command as copilot } from './copilot.js';
 import { command as cursor } from './cursor.js';
+import { command as grok } from './grok.js';
 import { command as opencode } from './opencode.js';
 
 const prompt = 'do the work';
@@ -30,6 +31,24 @@ const presets = [
             '--model',
             'auto',
             '--resume',
+            chatId,
+        ],
+    },
+    {
+        name: 'grok',
+        command: grok,
+        setupKey: 'grokSetup',
+        executable: 'grok',
+        args: [
+            '--no-auto-update',
+            '-p',
+            prompt,
+            '--output-format',
+            'streaming-json',
+            '--always-approve',
+            '--cwd',
+            workspacePath,
+            '--session-id',
             chatId,
         ],
     },

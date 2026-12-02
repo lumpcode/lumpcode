@@ -93,7 +93,8 @@ const COMMIT_ALLOWLIST = [
     'package-lock.json',
 ] as const;
 const AGENT_PRESETS = [
-    { bin: 'cursor-agent', tag: 'cursor', label: 'Cursor' },
+    { bin: 'grok', tag: 'grok', label: 'Grok Build' },
+    { bin: 'cursor-agent', tag: 'cursor', label: 'Cursor CLI (legacy, now Grok Build)' },
     { bin: 'copilot', tag: 'copilot', label: 'GitHub Copilot' },
     { bin: 'claude', tag: 'claude-code', label: 'Claude Code' },
     { bin: 'opencode', tag: 'opencode', label: 'OpenCode' },

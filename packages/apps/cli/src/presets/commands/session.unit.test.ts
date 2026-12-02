@@ -4,6 +4,7 @@ import * as claudeCode from './claude-code.js';
 import * as codex from './codex.js';
 import * as copilot from './copilot.js';
 import * as cursor from './cursor.js';
+import * as grok from './grok.js';
 import * as opencode from './opencode.js';
 
 vi.mock('node:child_process', async () => {
@@ -47,6 +48,19 @@ const presets = [
                 '-p', prompt, '--output-format', 'stream-json', '--force', '--trust',
                 '--workspace', workspacePath, '--sandbox', 'enabled', '--model', 'auto',
                 '--resume', id,
+            ];
+        },
+    },
+    {
+        name: 'grok',
+        mod: grok,
+        setupKey: 'grokSetup',
+        executable: 'grok',
+        createdId: UUID,
+        args(id: string) {
+            return [
+                '--no-auto-update', '-p', prompt, '--output-format', 'streaming-json',
+                '--always-approve', '--cwd', workspacePath, '--session-id', id,
             ];
         },
     },

@@ -35,7 +35,11 @@ describe('lump-plan for every repo lump', () => {
                     expect(result.success, result.success ? lumpName : `${lumpName}: ${result.data}`).toBe(true);
                     if (result.success) {
                         expect(result.data.run, lumpName).toBe('workflow');
-                        expect(result.data.warnings ?? [], lumpName).toEqual([]);
+                        // This repo stays on the deprecated cursor preset until the grok preset is tested on the worker.
+                        const warnings = (result.data.warnings ?? []).filter(
+                            (warning) => !warning.startsWith('The "cursor" preset is deprecated'),
+                        );
+                        expect(warnings, lumpName).toEqual([]);
                     }
                 }
             });

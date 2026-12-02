@@ -68,3 +68,5 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 ## Learned Workspace Facts
 
 Continual learning appends new facts here. `update-memory` moves durable ones into `.agents/memory/` and removes them from this list.
+
+- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). The `grok` preset replaces `cursor`: `cursor` stays for the legacy CLI in 0.11.x with a once-per-process deprecation warning and is removed in 0.12.0 (backlog `remove-cursor-preset`). This repo stays on `cursor` until `grok` is tested on the worker; do not move the worker to the Grok channel before that.

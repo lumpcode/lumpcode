@@ -1,9 +1,11 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getCommandPath } from './main';
+import type { Logger } from '@lumpcode/core';
+
+import { getCommandPath, resetPresetDeprecationWarnings } from './main';
 
 describe('getCommandPath', () => {
     const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
@@ -138,6 +140,61 @@ describe('getCommandPath', () => {
 
             const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
             expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'cursor.js'));
+        });
+    });
+
+    describe('deprecated presets', () => {
+        beforeEach(() => resetPresetDeprecationWarnings());
+
+        function spyLogger(): Logger & { warn: ReturnType<typeof vi.fn> } {
+            return { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logger & {
+                warn: ReturnType<typeof vi.fn>;
+            };
+        }
+
+        it('warns once per process when cursor resolves to the bundled preset', async () => {
+            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+                await fs.copyFile(
+                    path.join(bundlePresetsDir, 'cursor.js'),
+                    path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js'),
+                );
+                const logger = spyLogger();
+
+                await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
+                await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
+
+                expect(logger.warn).toHaveBeenCalledTimes(1);
+                expect(logger.warn.mock.calls[0]?.[0]).toContain("command: 'grok'");
+                expect(logger.warn.mock.calls[0]?.[0]).toContain('0.12.0');
+            });
+        });
+
+        it('does not warn for a project command named cursor', async () => {
+            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+                await fs.writeFile(
+                    path.join(localConfigFolderPath, 'commands', 'cursor.js'),
+                    'export const command = () => ({ executable: "local" });',
+                );
+                const logger = spyLogger();
+
+                await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
+
+                expect(logger.warn).not.toHaveBeenCalled();
+            });
+        });
+
+        it('does not warn for the grok preset', async () => {
+            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+                await fs.copyFile(
+                    path.join(bundlePresetsDir, 'grok.js'),
+                    path.join(globalConfigFolderPath, 'commands', 'presets', 'grok.js'),
+                );
+                const logger = spyLogger();
+
+                await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath, logger });
+
+                expect(logger.warn).not.toHaveBeenCalled();
+            });
         });
     });
 });
