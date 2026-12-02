@@ -44,12 +44,14 @@ export const exampleConfig = `export default defineConfig({
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',
   },
-  steps: retryUntilGreen({
-    steps: [{
-      promptTemplate: 'Port @{COMPONENT} to Vue 3 and update @{TEST}.',
-    }],
-    validationCommandFn: () => shellCommand('npm run test'),
-  }),
+  async workflow({ context, agent, shell }) {
+    const { COMPONENT, TEST } = context.variables
+    const session = await agent.session()
+    return retryUntilGreen({
+      session, shell, check: 'npm run test',
+      prompt: \`Port @\${COMPONENT} to Vue 3, update @\${TEST}.\`,
+    })
+  },
 })
 `
 
@@ -121,7 +123,7 @@ export const lumpsTree = `.lumpcode/lumps/
 export const asCodeTitle = 'Factories as code.'
 
 export const asCodeLead =
-  'A lump is a folder of config and prompts, committed and reviewed like the rest of your code. Changing a factory is a pull request; Lumpcode stores nothing of its own.'
+  'A lump is a small TypeScript file, committed and reviewed like the rest of your code. Changing a factory is a pull request; Lumpcode stores nothing of its own.'
 
 export const features = [
   {
@@ -138,7 +140,7 @@ export const features = [
   },
   {
     title: 'Use the agent you already have',
-    body: 'Cursor, Copilot CLI, Claude Code, Codex, and OpenCode work as they are, or you can write a small module for anything else.',
+    body: 'Grok Build (formerly Cursor), Copilot CLI, Claude Code, Codex, and OpenCode work as they are, or you can write a small module for anything else.',
   },
 ] as const
 
@@ -154,7 +156,7 @@ export const trustPoints = [
 export const steps = [
   {
     title: 'Write the lump',
-    body: 'One config file says what to work on, what to prompt, and which agent to use. Every item it matches becomes one context.',
+    body: 'One config file says what to work on, and a workflow says what to do with each item: which agent to prompt, which checks must pass. Every item it matches becomes one context.',
   },
   {
     title: 'Start a worker',
@@ -174,14 +176,16 @@ export const stepConfig = `export default defineConfig({
   contextListJson: {
     FILE: 'src/utils/{NAME}.ts',
   },
-  steps: retryUntilGreen({
-    steps: [{
-      promptTemplate: 'Add tests for @{FILE}.',
-    }],
-    validationCommandFn: () =>
-      shellCommand('npm test'),
-    maxIterations: 3,
-  }),
+  async workflow({ context, agent, shell }) {
+    const session = await agent.session()
+    return retryUntilGreen({
+      session,
+      shell,
+      prompt: \`Add tests for @\${context.variables.FILE}.\`,
+      check: 'npm test',
+      maxAttempts: 3,
+    })
+  },
 })
 `
 
@@ -252,7 +256,7 @@ export const workerBranches = [
 export const workerBranchesFooter = 'Overnight, from three different lumps.'
 
 export const agents = [
-  'Cursor',
+  'Grok Build',
   'Copilot CLI',
   'Claude Code',
   'Codex',

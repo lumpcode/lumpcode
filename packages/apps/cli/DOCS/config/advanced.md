@@ -1,6 +1,6 @@
 # Advanced
 
-When hooks run, how state flows between steps, and what happens on failure. Read [Write a lump](../author/write-a-lump.md) first.
+When hooks run around the workflow, how state flows through a context, and what happens on failure. Read [Write a lump](../author/write-a-lump.md) and [Write a workflow](../author/workflows.md) first.
 
 Every `*Fn` is an inline function in `config.js` / `config.ts`, or a string path to a module whose default export is that function. Paths are relative to the lump folder.
 
@@ -10,27 +10,26 @@ After Lumpcode has a todo list and a branch workspace:
 
 1. `postSetupWorkspaceFn` / `postSetupWorkspaceCommand` once (for example `npm ci`).
 2. For each context: lump `setupFn`, then each command module `setup`.
-3. Walk `steps` / `prompt`. Each leaf: resolve prompt → run command → `postCommandExecFn` (may return more steps).
+3. Run the `workflow`. (Steps lumps walk `steps` / `prompt` instead: resolve prompt → run command → `postCommandExecFn`.)
 4. Command module `teardown`, then lump `teardownFn`.
-5. Marker `git add` + commit. Next context, or push.
+5. Marker `git add` + commit, unless the workflow returned `push: false` or threw. Next context, or push.
 6. `postTeardownWorkspaceFn` / `Command`, then generated workspace teardown.
 
-Teardown still runs if the step walk fails. A failed walk skips git for that context, the remaining contexts, and push. Teardown errors are logged and do not become the run failure.
+Teardown still runs if the workflow throws or returns `push: false`. That skips git for that context, the remaining contexts, and push. Teardown errors are logged and do not become the run failure. What that means for the branch: [How a run works](../start/run.md#when-a-context-is-not-pushed).
 
-`lump-plan` does not run post-setup / post-teardown commands. `--prompts` / `--plan` may execute `promptFn` and dynamic `steps` so the preview is honest; they still do not spawn the agent or mutate git.
+`lump-plan` does not run post-setup / post-teardown commands, and never calls the workflow. For steps lumps, `--prompts` / `--plan` may execute `promptFn` and dynamic `steps` so the preview is honest; they still do not spawn the agent or mutate git.
 
-**Shared** loads and runs on this checkout (no pre-flight). **Dedicated** locked-preflights the clone to the scan branch before load (allowlist), then pre-flights `baseBranch` for the run. `commandFn` returning nothing still runs `postCommandExecFn`. Signatures: [types](types.md).
+**Shared** loads and runs on this checkout (no pre-flight). **Dedicated** locked-preflights the clone to the scan branch before load (allowlist), then pre-flights `baseBranch` for the run. Signatures: [types](types.md).
 
 ## `contextRunState`
 
-One mutable object per context run. The engine never clones it. Typical uses:
+One mutable object per context run, shared by `setupFn`, command modules, and `teardownFn`. The engine never clones it. A workflow keeps its own state in local variables; reach for `contextRunState` only to pass something from a `setupFn` or a command module.
 
 | Stage | Convention |
 | --- | --- |
 | `setupFn` | Seed `{ contextRunState: { … } }`. |
 | Command `setup` | Namespaced at `<commandName>Setup` (session ids). |
-| `postCommandExecFn` | Parse stdout, set flags, or return follow-on steps. |
-| Dynamic `steps` | Read flags to include or skip the next prompt. |
+| Steps (deprecated) | `postCommandExecFn` sets flags; dynamic `steps` read them. |
 
 ```ts config.ts
 setupFn() {
@@ -46,64 +45,30 @@ Covered with examples on [contexts](../author/contexts.md). Short gotchas:
 - `contextMatchFn` merges rows that share `contextName`.
 - `contextOptionsFn` runs only with a `contextListJson` path-template object.
 
-## Dynamic `steps`
+## Dynamic `steps` (deprecated)
 
-A function item receives the same inputs as `promptFn` (without `stepVariables`) and returns more steps, a solo item, or `[]`.
+Steps lumps only. In a workflow, deciding what runs next is an ordinary `if` or loop: see [Write a workflow](../author/workflows.md) and [Run the expensive part only when needed](../examples/building-blocks.md#run-the-expensive-part-only-when-needed).
 
-```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+A function item receives the same inputs as `promptFn` (without `stepVariables`) and returns more steps, a solo item, or `[]`. `postCommandExecFn` may itself return the next iteration of a verify loop; prefer `retryUntilGreenSteps` from [@lumpcode/recipes](../author/recipes.md#steps-kit) unless you need a custom shape. A `commandFn` returning nothing still runs `postCommandExecFn`.
 
-export default defineConfig({
-  command: 'cursor',
-  contextListJson: { FILE: 'src/{NAME}.ts' },
-  steps: [
-    {
-      promptTemplate: 'Does @{FILE} need a README section? Reply YES or NO only.',
-      postCommandExecFn({ commandResult, contextRunState }) {
-        contextRunState.needsDocs = commandResult.toUpperCase().includes('YES')
-      },
-    },
-    ({ contextRunState }) =>
-      contextRunState.needsDocs
-        ? [{ promptTemplate: 'Add minimal module docs for @{FILE}.' }]
-        : [],
-  ],
-})
-```
-
-`postCommandExecFn` may itself return the next iteration of a verify loop. Prefer `retryUntilGreen` from [@lumpcode/recipes](../author/recipes.md) unless you need a custom shape.
-
-If a command tag other than the lump `command` appears only inside a returned array, set `"registerCommands": ["other-agent"]` so that module’s `setup` still runs.
-
-```ts config.ts
-registerCommands: ['reviewer'],
-steps: [
-  { promptTemplate: 'Edit @{FILE}.' },
-  () => [{ command: 'reviewer', promptTemplate: 'Review @{FILE}.' }],
-]
-```
+If a command tag other than the lump `command` appears only inside a returned array, set `registerCommands: ['other-agent']` so that module’s `setup` still runs. A workflow loads presets on first use and needs none of this. Examples: [Steps](../author/steps.md#decide-what-runs-next).
 
 ## Custom commands
 
 See [agents](../author/agents.md) for presets and a minimal module. Order of `setup`: lump `setupFn`, then each command `setup`. Teardown is the reverse. Worktree strategy releases the execution-path lock after setup returns; git mutations stay under the git-common-dir lock.
 
-## `promptFn`
+## `promptFn` (deprecated)
 
-Use when the prompt must include previous stdout or branch on `contextRunState`. Mutually exclusive with `promptTemplate` on that step. `promptFn` is not scanned for `{VAR}`; concatenate `context.variables` yourself if you need them.
-
-```ts config.ts
-{
-  promptFn({ context, contextRunState }) {
-    return `Last output:\n${contextRunState.lastOutput}\n\nEdit ${context.variables.FILE}.`
-  },
-}
-```
+Steps lumps only. Use when a step's prompt must include previous stdout or branch on `contextRunState`. It is not scanned for `{VAR}`. In a workflow every prompt is already a plain string you build. See [Steps](../author/steps.md#decide-what-runs-next).
 
 ## Failure modes worth knowing
 
 | What happened | Result |
 | --- | --- |
-| Step walk failed or aborted | No git for that context, no further contexts, no push. `reason: stepWalkFailed`. |
+| Workflow returned `push: false` | No git for that context, no further contexts, no push. `reason: workflowNotPushed`. |
+| Workflow threw | Same, with the error as the message. `reason: workflowThrew`. |
+| Workflow ran past the lump `timeoutMillis` | The running call is stopped. No git for that context, no further contexts, no push. |
+| Run aborted (Ctrl+C), or a steps walk failed | Same. `reason: stepWalkFailed`. |
 | `gitAddCommitFn` failed / empty string / throw | Hard fail, remaining contexts skipped. |
 | Only workspace teardown failed | `workspaceTeardownFailed` unless a walk/commit failure was already recorded. |
 | `git push` failed | Logged; not a hard fail. |

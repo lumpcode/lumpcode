@@ -38,10 +38,11 @@ export const docsNav: DocsNavSection[] = [
     items: [
       { title: 'Write a lump', path: '/docs/author/write-a-lump' },
       { title: 'Contexts', path: '/docs/author/contexts' },
-      { title: 'Prompts and steps', path: '/docs/author/prompts' },
+      { title: 'Write a workflow', path: '/docs/author/workflows' },
       { title: 'Agents', path: '/docs/author/agents' },
       { title: 'Recipes', path: '/docs/author/recipes' },
       { title: 'Folder backlog', path: '/docs/author/backlog' },
+      { title: 'Steps (deprecated)', path: '/docs/author/steps' },
     ],
   },
   {
@@ -81,7 +82,8 @@ const docsRedirectSources: { from: string; to: string }[] = [
   { from: '/docs/start/how-a-run-works', to: '/docs/start/run' },
   { from: '/docs/write-a-lump', to: '/docs/author/write-a-lump' },
   { from: '/docs/contexts', to: '/docs/author/contexts' },
-  { from: '/docs/prompts', to: '/docs/author/prompts' },
+  { from: '/docs/prompts', to: '/docs/author/steps' },
+  { from: '/docs/author/prompts', to: '/docs/author/steps' },
   { from: '/docs/agents', to: '/docs/author/agents' },
   { from: '/docs/recipes', to: '/docs/author/recipes' },
   { from: '/docs/backlog', to: '/docs/author/backlog' },

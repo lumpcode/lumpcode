@@ -41,7 +41,25 @@ lumpcode transcript --list                      # every transcript, newest first
 
 On your laptop, `lumpcode run` prints the same feed in the terminal and writes no file.
 
-Too noisy? Set `outputDetail: "quiet"` in `lumpVariables` (or per step in `stepVariables`) to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
+Each prompt and command of a [workflow](../author/workflows.md) gets its own labeled block, numbered in call order. Lines from `log` start with `· log:`, a red command ends with `✗ exit <code>` (or `✗ timed out`), and each context ends with the workflow's result:
+
+```text transcript
+── UserCard · 0.1 prompt · Port @src/components/UserCard/index.tsx to Vue 3 (cursor, session 3f9c2a1b…) ──
+…agent output…
+── UserCard · 0.2 shell · retry: npm test ──
+…test output…
+✗ exit 1
+── UserCard · 0.3 prompt · retry fix 1/3 (cursor, session 3f9c2a1b…) ──
+…
+── UserCard · 0.4 shell · retry: npm test ──
+…
+· log: tests green
+══ UserCard · workflow: succeeded, pushed · "Ported to Vue 3." ══
+```
+
+The label is the call's `label` option, or the first line of the prompt or the command text. The session id prefix shows which prompts share a conversation.
+
+Too noisy? Set `outputDetail: "quiet"` in `lumpVariables` to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
 
 ## Daemon status and log
 
@@ -69,4 +87,4 @@ Each item is `toDo`, `branchPushed` (a branch with its marker is on the remote, 
 
 ## Keep a record per item
 
-`"keepHistory": true` on a lump appends every step's prompt and output to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`, on the laptop and the worker. Useful when you tune a prompt across several items. It is gitignored; agent output can contain secrets.
+`keepHistory: true` on a lump appends every prompt and command of a workflow, with its output, to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`, on the laptop and the worker. Useful when you tune a prompt across several items. It is gitignored; agent output can contain secrets.

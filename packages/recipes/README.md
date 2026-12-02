@@ -1,6 +1,6 @@
 # @lumpcode/recipes
 
-Plug-and-run software factories for [Lumpcode](https://www.npmjs.com/package/@lumpcode/cli). A **recipe** is a whole lump in one function call: `featureBacklog({…})` turns ticket folders in git into requirements, tests, code, and checks. The **kit** holds the smaller pieces: retry until your checks pass, folder backlogs, find-then-implement pipelines, and opening a GitHub PR after each push.
+Plug-and-run software factories for [Lumpcode](https://www.npmjs.com/package/@lumpcode/cli). A **recipe** is a whole lump in one function call: `featureBacklog({…})` turns ticket folders in git into requirements, tests, code, and checks. The **kit** holds the smaller pieces you call from your own `workflow`: retry until your checks pass, require a file the agent must write, folder backlogs, and opening a GitHub PR after each push.
 
 Install the CLI with `npm install -g @lumpcode/cli`. Add this package to your **project** (not globally) so a worker clone gets it from `npm install`:
 
@@ -18,7 +18,7 @@ import { featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
 
 export default featureBacklog({
   configUrl: import.meta.url,
-  command: 'cursor',
+  command: 'grok',
   primaryDiscoveryBranch: 'main',
   implValidateCommand: 'npm run build && npm test',
   postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
@@ -36,22 +36,26 @@ stages: [req, impl]
 
 ## Kit: retry until green
 
-From a `workflow`, call `retryUntilGreen({ session, shell, check })`. It runs the check, and on failure prompts the agent with the output and tries again. A still-red check returns `{ succeeded: false }` and does not throw.
-
-A steps lump uses `retryUntilGreenSteps`. A still-red last attempt is still committed and pushed. Pass `pushOnValidationFailure: false` to withhold that push. The `lumpVariables.__VALIDATION_FAILED__` flag can be renamed with `validationFailedVariableName`.
+From a `workflow`, `retryUntilGreen({ session, shell, check })` runs the check, and on failure prompts the agent with the output and tries again (3 fixes by default). It returns `{ succeeded, attempts, lastCheck }` and does not throw, so the workflow decides what a red branch means: `succeeded: false` pushes it marked as failing, `push: false` holds it back.
 
 ```ts
 // .lumpcode/lumps/typedExports/config.ts
 import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreenSteps, shellCommand } from '@lumpcode/recipes'
+import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
-  steps: retryUntilGreenSteps({
-    steps: [{ promptTemplate: 'Add an explicit return type to every export in @{FILE}.' }],
-    validationCommandFn: () => shellCommand('npm run typecheck && npm test'),
-  }),
+  async workflow({ context, agent, shell }) {
+    const session = await agent.session()
+    const green = await retryUntilGreen({
+      session,
+      shell,
+      prompt: `Add an explicit return type to every export in @${context.variables.FILE}.`,
+      check: 'npm run typecheck && npm test',
+    })
+    return { succeeded: green.succeeded }
+  },
 })
 ```
 
@@ -66,16 +70,16 @@ export default defineConfig({
 
 | Helper | Does |
 | --- | --- |
-| `retryUntilGreen`, `requireArtifact`, `mustSucceed` | workflow checks, missing files, and throwing on a red result |
-| `retryUntilGreenSteps`, `getValidationLoopSteps` | the same validation loop as steps (`getRecursiveSteps` is a deprecated alias) |
-| `requireArtifactStep` | fails a step until a file exists |
-| `shellCommand` | `sh -c` command for validation steps |
+| `retryUntilGreen` | runs a check, prompts a fix with the output, checks again |
+| `requireArtifact` | prompts until a file exists in the workspace |
+| `mustSucceed` | returns a succeeded prompt or `shell` result, or throws with its output |
+| `setTaskDone` | moves a finished item to `completed/` |
 | `openPrPostTeardown` | opens a GitHub PR with `gh` after push |
-| `folderBacklogContexts`, `folderSetTaskDoneStep`, `listTodoRelativeDirs` | building blocks of the folder backlog |
+| `folderBacklogContexts`, `listTodoRelativeDirs` | building blocks of the folder backlog |
 | `ephemeralContextListFn` | fresh contexts every pass, for hunts and scans |
 | `defaultReqPrompt`, `defaultImplPrompt`, … | the `featureBacklog` prompts, to wrap from `prompts` |
-| `featureBacklogSteps`, `backlogSteps`, `abstractionFinderSteps`, `abstractionBacklogSteps` | the steps versions of the recipes |
-| `setTaskDone` | move a finished item to `completed/` |
+
+Steps versions, deprecated with steps (removed in 0.12): `featureBacklogSteps`, `backlogSteps`, `abstractionFinderSteps`, `abstractionBacklogSteps`, `retryUntilGreenSteps`, `getValidationLoopSteps` (and its alias `getRecursiveSteps`), `requireArtifactStep`, `folderSetTaskDoneStep`, and `shellCommand`.
 
 Recipe factories need `configUrl: import.meta.url`. Every factory and helper keeps the `<V, SV>` generics of `defineConfig`, so typed preset options flow through.
 

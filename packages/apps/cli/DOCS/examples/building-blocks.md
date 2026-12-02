@@ -1,19 +1,21 @@
 # Building blocks
 
-Small patterns that the bigger examples combine. Each one drops into any lump.
+Small patterns that the bigger examples combine. Each one drops into any lump's [workflow](../author/workflows.md).
 
 ## Smoke test
 
 One context, a prompt that edits nothing. Use it to check the agent, your git remote, and marker commits before a real campaign.
 
-```json .lumpcode/lumps/smokeTest/config.json
-{
-  "contextListJson": [{ "name": "README", "variables": { "FILE": "README.md" } }],
-  "prompt": {
-    "promptTemplate": "Reply with one line: smoke OK for @{FILE}. Do not edit any file.",
-    "command": "cursor"
-  }
-}
+```ts .lumpcode/lumps/smokeTest/config.ts
+import { defineConfig } from '@lumpcode/cli-utils'
+
+export default defineConfig({
+  command: 'grok',
+  contextListJson: [{ name: 'README', variables: { FILE: 'README.md' } }],
+  async workflow({ context, agent }) {
+    await agent.prompt(`Reply with one line: smoke OK for @${context.variables.FILE}. Do not edit any file.`)
+  },
+})
 ```
 
 ```bash
@@ -23,88 +25,92 @@ lumpcode lump-status --lumpName smokeTest
 
 ## Retry until green
 
-Run your checks after the agent, and give it the output when they fail. If the check is still red after the last attempt, the branch is still pushed and `lumpVariables.__VALIDATION_FAILED__` is `true` (`false` when a check passed). Pass `pushOnValidationFailure: false` to withhold that push: the context fails and stays `toDo`.
+Run your checks after the agent, and give it the output when they fail. `retryUntilGreen` from `@lumpcode/recipes` does the loop and returns `{ succeeded, attempts, lastCheck }`. It never throws on a red check, so the workflow decides what a red branch means.
 
-```ts config.ts
+```ts .lumpcode/lumps/returnTypes/config.ts
 import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen, shellCommand } from '@lumpcode/recipes'
+import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   postSetupWorkspaceCommand: 'npm ci',
-  steps: retryUntilGreen({
-    steps: [{ promptTemplate: 'Add an explicit return type to every export in @{FILE}.' }],
-    validationCommandFn: () => shellCommand('npm run typecheck && npm test'),
-    maxIterations: 4,
-  }),
+  async workflow({ context, agent, shell }) {
+    const session = await agent.session()
+    const green = await retryUntilGreen({
+      session,
+      shell,
+      prompt: `Add an explicit return type to every export in @${context.variables.FILE}.`,
+      check: 'npm run typecheck && npm test',
+      maxAttempts: 4,
+    })
+    return {
+      succeeded: green.succeeded,
+      message: green.succeeded ? 'Typecheck and tests green.' : `Still red after ${green.attempts - 1} fixes.`,
+    }
+  },
 })
 ```
 
-`postSetupWorkspaceCommand` installs dependencies once per branch workspace, before the agent runs. Lint the one file, typecheck one package, or run one test folder when the full suite is slow: `validationCommandFn` gets the context, so `({ context }) => shellCommand(\`npx eslint ${context.variables.FILE}\`)` works.
+Returning `succeeded: false` still pushes the branch, marked as failing, so you can finish it by hand (and `openPrPostTeardown` opens it as a draft). Return `{ push: false }` instead when a red branch is not worth reviewing: nothing is pushed and the context stays to do. See [Decide what happens to the branch](../author/workflows.md#decide-what-happens-to-the-branch).
+
+`postSetupWorkspaceCommand` installs dependencies once per branch workspace, before the workflow runs. Lint the one file, typecheck one package, or run one test folder when the full suite is slow: `check` is a plain string, so `` check: `npx eslint ${context.variables.FILE}` `` works.
 
 ### Retry until green, by hand
 
-The same loop without the recipe, when you need your own retry prompt or counter. A step with `commandFn` and no prompt runs a program; its `postCommandExecFn` can return the next steps.
+The same loop without the helper, when you need your own fix prompt or counter. It is a plain loop in the workflow.
 
-```ts config.ts
+```ts .lumpcode/lumps/returnTypes/config.ts
 import { defineConfig } from '@lumpcode/cli-utils'
 
-const MAX_ATTEMPTS = 4
-
-function check(attempt: number) {
-  return {
-    commandFn: () => ({ executable: 'npm', args: ['test'] }),
-    continueOnError: attempt < MAX_ATTEMPTS,
-    postCommandExecFn({ commandSucceeded, commandResult }) {
-      if (commandSucceeded || attempt >= MAX_ATTEMPTS) return
-      return [
-        { promptFn: () => `The tests still fail. Fix them.\n\n${commandResult}` },
-        check(attempt + 1),
-      ]
-    },
-  }
-}
+const MAX_FIXES = 4
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
-  steps: [
-    { promptTemplate: 'Add an explicit return type to every export in @{FILE}.' },
-    check(1),
-  ],
+  async workflow({ context, agent, shell }) {
+    const session = await agent.session()
+    await session.prompt(`Add an explicit return type to every export in @${context.variables.FILE}.`)
+
+    let tests = await shell('npm test')
+    for (let fix = 1; !tests.succeeded && fix <= MAX_FIXES; fix++) {
+      await session.prompt(`The tests still fail. Fix the code, not the tests.\n\n${tests.output.slice(-4000)}`)
+      tests = await shell('npm test')
+    }
+
+    if (!tests.succeeded) return { push: false, message: `Tests still red after ${MAX_FIXES} fixes.` }
+    return { message: 'Tests green.' }
+  },
 })
 ```
 
-`continueOnError` lets a red run reach `postCommandExecFn` instead of failing the context. On the last attempt it is `false`, so a still-red suite fails the context. The fix prompt uses `promptFn` so the raw output is not scanned for `{VAR}`.
+The fix prompts go to the same session, so the agent remembers what it already tried. Here a suite that stays red holds the branch back: the context stays to do and runs again on the next pass.
 
-## Run a step only when needed
+## Run the expensive part only when needed
 
-A cheap first pass decides; an expensive second pass runs only when needed.
+A cheap first prompt decides; the expensive one runs only when needed.
 
-```ts config.ts
+```ts .lumpcode/lumps/bumpDeps/config.ts
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { PKG: 'packages/{NAME}/package.json' },
-  steps: [
-    {
-      promptTemplate: 'Is any dependency in @{PKG} more than two majors behind? Reply NEEDS_BUMP or OK. Do not edit.',
-      stepVariables: { model: 'fast-cheap-model' },
-      postCommandExecFn({ commandResult, contextRunState }) {
-        contextRunState.needsBump = commandResult.includes('NEEDS_BUMP')
-      },
-    },
-    ({ contextRunState }) =>
-      contextRunState.needsBump
-        ? [{ promptTemplate: 'Bump outdated dependencies in @{PKG} to the latest minor, run the tests, fix what breaks.' }]
-        : [],
-  ],
+  async workflow({ context, agent }) {
+    const PKG = context.variables.PKG
+    const triage = await agent.session({ model: 'fast-cheap-model' })
+    const answer = await triage.prompt(
+      `Is any dependency in @${PKG} more than two majors behind? Reply NEEDS_BUMP or OK. Do not edit.`,
+    )
+    if (!answer.output.includes('NEEDS_BUMP')) return { message: 'Nothing to bump.' }
+
+    await agent.prompt(`Bump outdated dependencies in @${PKG} to the latest minor, run the tests, fix what breaks.`)
+    return { message: 'Dependencies bumped.' }
+  },
 })
 ```
 
-`stepVariables.model` overrides the lump's model for one step. `contextRunState` is one object shared by every step of a context.
+`model` on the session overrides the lump's model for that session only. The decision is an ordinary `if`, so any result can steer the rest: a prompt's output, a command's exit code, a file the agent wrote.
 
 ## Start a dev server for the agent
 
@@ -136,7 +142,20 @@ export function stopDevServer(workspacePath: string): void {
 }
 ```
 
-Call `startDevServer` from `postSetupWorkspaceFn` and `stopDevServer` from `postTeardownWorkspaceFn`. A full lump that uses it: [Labelled bugs, verified in a browser](issue-queues.md#labelled-bugs-verified-in-a-browser). Shared code goes in `.lumpcode/helpers/`. Helpers there may be `.ts` and imported with a relative path from `config.ts`, `config.js`, or a `.js` hook module.
+Start it at the top of the workflow and stop it in `finally`, so the server goes away even when a call fails:
+
+```ts
+async workflow({ agent, workspacePath }) {
+  const url = await startDevServer(workspacePath)
+  try {
+    await agent.prompt(`The app runs at ${url}. Reproduce the bug there before you change code.`)
+  } finally {
+    stopDevServer(workspacePath)
+  }
+}
+```
+
+A full lump that uses it: [Labelled bugs, verified in a browser](issue-queues.md#labelled-bugs-verified-in-a-browser). Shared code goes in `.lumpcode/helpers/`. Helpers there may be `.ts` and imported with a relative path from `config.ts`, `config.js`, or a `.js` hook module.
 
 ## Open a pull request after push
 
@@ -147,6 +166,8 @@ import { openPrPostTeardown } from '@lumpcode/recipes'
 
 postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
 ```
+
+A branch whose workflow returned `succeeded: false` opens as a draft, and each returned `message` goes in the PR body. Options: [Recipes](../author/recipes.md#open-a-pull-request-after-push).
 
 On another host, write the hook yourself. It runs after the push, in the branch workspace:
 

@@ -1,6 +1,6 @@
-# Prompts and steps
+# Steps (deprecated)
 
-A step is an agent prompt, a plain command, or a function that decides what runs next. A lump has either one `prompt` or a list of `steps`.
+Before workflows, a lump described its work as one `prompt` or a list of `steps`: agent prompts, plain commands, and functions that decide what runs next. Steps still run in 0.11 and are removed in 0.12. New lumps use a [workflow](workflows.md), which does the same work in plain TypeScript.
 
 ## Templates
 
@@ -10,7 +10,7 @@ A step is an agent prompt, a plain command, or a function that decides what runs
 {
   "prompt": {
     "promptTemplate": "Port @{COMPONENT} to Vue 3 and update @{TEST}.",
-    "command": "cursor"
+    "command": "grok"
   }
 }
 ```
@@ -21,7 +21,7 @@ Long prompts belong in a file next to the config. A template that has no spaces,
 
 ```json config.json
 {
-  "prompt": { "promptTemplate": "port.md", "command": "cursor" }
+  "prompt": { "promptTemplate": "port.md", "command": "grok" }
 }
 ```
 
@@ -33,7 +33,7 @@ Steps run in order on the same context and the same branch. A string is a prompt
 
 ```json config.json
 {
-  "command": "cursor",
+  "command": "grok",
   "steps": [
     "Read @{COMPONENT} and write a short plan to {NAME}-plan.md. No source changes.",
     "Following {NAME}-plan.md, port @{COMPONENT} to Vue 3. Keep behavior identical.",
@@ -56,17 +56,17 @@ Steps run in order on the same context and the same branch. A string is a prompt
 
 A step does not have to call an agent. Give it a `commandFn` and it runs your build, linter, or tests. That is how you stop bad output from ever becoming a branch.
 
-`retryUntilGreen` from `@lumpcode/recipes` wraps the usual loop: run your steps, run the check, and on failure hand the output back to the agent and try again, up to a cap.
+`retryUntilGreenSteps` from `@lumpcode/recipes` wraps the usual loop: run your steps, run the check, and on failure hand the output back to the agent and try again, up to a cap.
 
 ```ts config.ts
 import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen, shellCommand } from '@lumpcode/recipes'
+import { retryUntilGreenSteps, shellCommand } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   postSetupWorkspaceCommand: 'npm ci',
-  steps: retryUntilGreen({
+  steps: retryUntilGreenSteps({
     steps: [{ promptTemplate: 'Add an explicit return type to every export in @{FILE}.' }],
     validationCommandFn: () => shellCommand('npm run typecheck && npm test'),
     maxIterations: 3, // default 5
@@ -74,7 +74,7 @@ export default defineConfig({
 })
 ```
 
-Retries get a default fix prompt with the command and its output. Pass `fixSteps` to write your own. If the check is still red after the last attempt, the branch is still committed and pushed, and `lumpVariables.__VALIDATION_FAILED__` is `true`. It is `false` when a check passed. Pass `pushOnValidationFailure: false` when a red branch should not be published: the context fails, stays `toDo`, and later steps do not run. The hand-written version of this loop is in [Building blocks](../examples/building-blocks.md#retry-until-green-by-hand).
+Retries get a default fix prompt with the command and its output. Pass `fixSteps` to write your own. If the check is still red after the last attempt, the branch is still committed and pushed, and `lumpVariables.__VALIDATION_FAILED__` is `true`. It is `false` when a check passed. Pass `pushOnValidationFailure: false` when a red branch should not be published: the context fails, stays `toDo`, and later steps do not run. The workflow version is `retryUntilGreen`, in [Write a workflow](workflows.md#the-kit).
 
 ## Decide what runs next
 
@@ -87,7 +87,7 @@ const maybeDocs: StepFn = ({ contextRunState }) =>
   contextRunState.needsDocs ? [{ promptTemplate: 'Add module docs to @{FILE}.' }] : []
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   steps: [
     {
@@ -110,7 +110,7 @@ Use `promptFn` instead of `promptTemplate` when the prompt includes raw output (
 }
 ```
 
-If a step returned by a function uses a different agent tag than the lump `command`, list it in `registerCommands` so its setup still runs:
+If a step returned by a function uses a different agent tag than the lump `command`, list it in `registerCommands` so its setup still runs (a workflow loads presets on first use and needs none of this):
 
 ```ts config.ts
 registerCommands: ['claude-code'],

@@ -22,12 +22,13 @@ type AgentDoc = {
 }
 
 const llmsSummary =
-  'Lumpcode is an open-source software factory that lives in your repo. A lump is one software factory as code: a folder in `.lumpcode/lumps/` that says what to work on, what to prompt, which agent to run, and how to check the result. Lumpcode runs your CLI coding agent through it inside your repo and pushes a branch for each piece of work, which you review as a pull request or let your CI merge. Git is the only state: no account, no database, no backend.'
+  'Lumpcode is an open-source software factory that lives in your repo. A lump is one software factory as code: a folder in `.lumpcode/lumps/` whose `config.ts` says what to work on and holds a workflow, one TypeScript function that prompts your agent, runs your checks, and decides what happens to the branch. Lumpcode runs your CLI coding agent through it inside your repo and pushes a branch for each piece of work, which you review as a pull request or let your CI merge. Git is the only state: no account, no database, no backend.'
 
 const llmsFacts = [
   `Install with \`${cliInstall}\`, then run \`lumpcode setup\` in a git repo. Requires Node.js 22+, a git remote you can push to, and a CLI agent on PATH.`,
-  'Works with Cursor, Claude Code, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
+  'Works with Grok Build (formerly Cursor), Claude Code, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
   'Try one pass on your laptop with `lumpcode run`. Leave a worker running with `lumpcode start` on a second clone, or better, an always-on machine.',
+  'Write a lump as a `workflow`: `async workflow({ context, agent, shell })` runs once per context, and its return value decides whether the branch is pushed. Helpers such as `retryUntilGreen` come from `@lumpcode/recipes`. `prompt`, `steps`, and JSON configs are deprecated in 0.11 and removed in 0.12.',
   'A context is one unit of work (a file, a group of files, a ticket). One context per branch by default; several can share a branch.',
   'Lumpcode stops at `git push` and never merges. Open the pull request yourself, or opt in to `openPrPostTeardown` from `@lumpcode/recipes`.',
   'Progress is read from branches and marker commits on your git remote, so any clone resumes where another stopped.',
@@ -120,7 +121,7 @@ function llmsTxt(docs: AgentDoc[]): string {
     `- [All docs in one file](${siteUrl}/llms-full.txt): every page above, concatenated in reading order`,
     `- [Source on GitHub](${githubRepoUrl}): code, README, and this repo's own lumps in \`.lumpcode/lumps/\``,
     `- [@lumpcode/cli on npm](${npmCliUrl}): the \`lumpcode\` command`,
-    `- [Lump config JSON schema](${siteUrl}/schemas/lumpConfig.schema.json): every field of \`config.json\``,
+    `- [Lump config JSON schema](${siteUrl}/schemas/lumpConfig.schema.json): every field of a deprecated \`config.json\``,
     `- [Setup prompt](${siteUrl}/install-prompt.md): paste into a coding agent to install the CLI and skill, set up the repo and a dedicated worker, and run a first lump`,
   ]
   return `${llmsHeader()}\n${sections.join('\n\n')}\n\n## Optional\n\n${optional.join('\n')}\n`

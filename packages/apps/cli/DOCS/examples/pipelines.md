@@ -24,14 +24,16 @@ const todoCount = (lane: string) =>
   fs.readdirSync(`.lumpcode/lumps/${lane}/backlogItems/todo`, { withFileTypes: true }).filter((e) => e.isDirectory()).length
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   disabled: () => LANES.every((lane) => todoCount(lane) >= MAX_TODO_PER_LANE),
   async getContextListFn() {
     const ideas = await readYamlList<{ name: string; blocked?: string }>('IDEAS.yaml')
     if (!ideas.some((idea) => !idea.blocked)) return []
     return [{ name: new Date().toISOString().slice(0, 10), variables: {} }]
   },
-  prompt: { promptTemplate: 'Follow @.agents/skills/ideas-to-backlog/SKILL.md for every unblocked idea in @IDEAS.yaml.' },
+  async workflow({ agent }) {
+    await agent.prompt('Follow @.agents/skills/ideas-to-backlog/SKILL.md for every unblocked idea in @IDEAS.yaml.')
+  },
   maximumNumberOfConcurrentBranches: 1,
 })
 ```
@@ -48,7 +50,7 @@ export default defineConfig({
 - **One context per day.** The context name is the date, so each day gets at most one triage branch, and a day that already ran is `finished` once you merge it.
 - **Back-pressure.** `disabled` is a function, evaluated every pass. When every lane has three tickets waiting, triage stops producing more.
 - **The skill holds the rules**: how to pick a lane, write a `desc.yml`, and remove the idea from the inbox. The config stays about scheduling.
-- The step can also start a cloud agent instead of a local one: a `commandFn` that calls your provider's SDK and returns nothing, so no local process runs.
+- The workflow can also start a cloud agent instead of a local one: call your provider's SDK from the function, pass it `signal`, and no local agent process runs.
 
 ## Find, file, implement
 
@@ -63,12 +65,13 @@ export default abstractionFinder({
   backlogItemsDir: '.lumpcode/lumps/refactors/backlogItems',
   maxPendingAbstractions: 1,
   scanCommand: 'npx jscpd src --reporters json --output .jscpd',
-  steps: [{
-    promptTemplate:
+  async workflow({ context, agent }) {
+    await agent.prompt(
       'Using .jscpd/jscpd-report.json, find exactly one new helper that removes duplicated logic in @src. ' +
-      'Write todo/<name>/desc.yml and todo/<name>/requirements.md (typed signature, call sites to change) ' +
-      'under @{BACKLOG_ITEMS_DIR}. Skip names already in todo/ or completed/. Do not write code.',
-  }],
+        'Write todo/<name>/desc.yml and todo/<name>/requirements.md (typed signature, call sites to change) ' +
+        `under @${context.variables.BACKLOG_ITEMS_DIR}. Skip names already in todo/ or completed/. Do not write code.`,
+    )
+  },
 })
 ```
 
@@ -85,25 +88,26 @@ export default abstractionBacklog({
 
 - You review the **ticket** PR first. Reject a bad idea there, before any code exists.
 - `maxPendingAbstractions: 1` means one refactor at a time: find, review, implement, merge, then find the next.
-- `scanCommand` runs before the agent; `steps` replaces only the recipe's default prompt. Omit both and the default prompt hunts in `scanDirectories` on its own. Any duplicate detector that writes a report works.
+- `scanCommand` runs before the agent; `workflow` replaces only the recipe's default prompt. Omit both and the default prompt hunts in `scanDirectories` on its own. Any duplicate detector that writes a report works.
+- `abstractionBacklog` prompts with each ticket, then loops on `implValidateCommand` with `retryUntilGreen`. Pass your own `workflow` to replace that.
 
 ## Wait on another lump
 
 A downstream lump can wait for a specific context of another lump to be **merged**. Write the dependency as `<otherLumpName>/<contextName>`.
 
-```json .lumpcode/lumps/apiDocs/config.json
-{
-  "command": "cursor",
-  "contextListJson": { "ROUTE": "src/routes/{NAME}.ts" },
-  "contextOptionsFn": "./options.ts",
-  "prompt": { "promptTemplate": "Document the endpoints in @{ROUTE} in docs/api/{NAME}.md." }
-}
-```
+```ts .lumpcode/lumps/apiDocs/config.ts
+import { defineConfig } from '@lumpcode/cli-utils'
 
-```ts .lumpcode/lumps/apiDocs/options.ts
-export default function contextOptionsFn({ name }) {
-  return { dependsOnContexts: [`apiV2Migration/${name}`] }
-}
+export default defineConfig({
+  command: 'grok',
+  contextListJson: { ROUTE: 'src/routes/{NAME}.ts' },
+  contextOptionsFn({ name }) {
+    return { dependsOnContexts: [`apiV2Migration/${name}`] }
+  },
+  async workflow({ context, agent }) {
+    await agent.prompt(`Document the endpoints in @${context.variables.ROUTE} in docs/api/${context.name}.md.`)
+  },
+})
 ```
 
 Each route's docs wait until that route's migration (context `<name>` of lump `apiV2Migration`) is merged. Routes that are not migrated yet are skipped, not failed, and picked up on a later pass.

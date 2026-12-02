@@ -1,6 +1,6 @@
 # Recipes
 
-`@lumpcode/recipes` has two layers. **Recipes** are plug-and-run factories: one function call, such as `featureBacklog({…})`, returns a whole lump config. The **kit** holds the smaller pieces you would otherwise write by hand: retry until green, folder backlogs, opening a GitHub PR after push. Optional; the CLI runs without it.
+`@lumpcode/recipes` has two layers. **Recipes** are plug-and-run factories: one function call, such as `featureBacklog({…})`, returns a whole lump config. The **kit** holds the smaller pieces you call from your own [workflow](workflows.md): retry until green, require a file, folder backlogs, opening a GitHub PR after push. Optional; the CLI runs without it.
 
 Install when you want the factories and kit, in the **project** so a worker clone sees them after `npm install`:
 
@@ -47,13 +47,9 @@ Editors autocomplete `desc.yml` with `# yaml-language-server: $schema=https://lu
 
 `backlog` stages take a `workflow` function and `completion: 'keepPending' | 'moveToDone'`. `moveToDone` calls `setTaskDone` after that workflow, including when it returns `succeeded: false`. `abstractionFinder` takes an optional `workflow` that replaces the default prompt; `scanCommand` still runs first. `abstractionBacklog` takes an optional `workflow` that replaces the default implement workflow.
 
-## Steps recipes
+## Kit
 
-`featureBacklogSteps`, `backlogSteps`, `abstractionFinderSteps`, and `abstractionBacklogSteps` are the same recipes as steps. Behavior and options match the workflow recipes, except the step-typed fields keep their old names: `promptFns`, `stages.<name>.steps`, `steps`, and `implSteps`. `featureBacklogSteps` still reads `workflow` from `desc.yml` and does not read `stages`.
-
-## Kit you will actually reach for
-
-Workflow helpers are async functions you call from [`workflow`](../config/lump.md). The steps versions are in [Steps kit](#steps-kit).
+Workflow helpers are async functions you call from a [workflow](workflows.md#the-kit). The deprecated steps versions are in [Steps kit](#steps-kit).
 
 | Helper | Use when |
 | --- | --- |
@@ -63,7 +59,6 @@ Workflow helpers are async functions you call from [`workflow`](../config/lump.m
 | `openPrPostTeardown` | After push, open a GitHub PR with `gh` on `PATH`. Opt-in, not built into the CLI. |
 | `folderBacklogContexts` | Context list from `backlogItems/todo/`. |
 | `setTaskDone` | Move a finished item from `todo/` to the same path under `completed/` and stamp `completedAt`. |
-| `folderSetTaskDoneStep` | The steps version of `setTaskDone`. |
 | `ephemeralContextListFn` | N fresh synthetic contexts per run (hunts, one-off scans). |
 
 ```ts config.ts
@@ -71,32 +66,39 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'cursor',
-  async workflow({ agent, shell }) {
+  command: 'grok',
+  contextListJson: { TICKET: 'tickets/{NAME}.md' },
+  async workflow({ context, agent, shell }) {
     const session = await agent.session()
     const green = await retryUntilGreen({
       session,
       shell,
       check: 'npm test',
-      prompt: 'Implement the ticket.',
+      prompt: `Implement the ticket in @${context.variables.TICKET}.`,
     })
     return {
       succeeded: green.succeeded,
-      push: true,
       message: green.succeeded ? 'Tests passed.' : 'Tests still failing.',
     }
   },
 })
 ```
 
-`maxAttempts` is how many fix prompts follow a red check (default 3). A check that stays red returns `{ succeeded: false }` and does not throw. `requireArtifact` prompts at most twice by default (`Write <path>. It is missing.`).
+`maxAttempts` is how many fix prompts follow a red check (default 3). A check that stays red returns `{ succeeded: false }` and does not throw, so the workflow decides: return it as is to push the branch marked failing, or return `push: false` to hold it back. `fixPrompt: (failed, attempt) => string` replaces the default fix prompt. `requireArtifact` prompts at most twice by default (`Write <path>. It is missing.`).
+
+## Steps recipes (deprecated)
+
+Steps are deprecated in 0.11 and removed in 0.12; see [Steps](steps.md). `featureBacklogSteps`, `backlogSteps`, `abstractionFinderSteps`, and `abstractionBacklogSteps` are the same recipes as steps. Behavior and options match the workflow recipes, except the step-typed fields keep their old names: `promptFns`, `stages.<name>.steps`, `steps`, and `implSteps`. `featureBacklogSteps` still reads `workflow` from `desc.yml` and does not read `stages`.
 
 ## Steps kit
+
+Deprecated with steps, removed in 0.12. In a workflow, use the helpers in [Kit](#kit).
 
 | Helper | Use when |
 | --- | --- |
 | `retryUntilGreenSteps` | Agent edits, then your test/build command, retry with the failure output. |
 | `getValidationLoopSteps` | Same loop with more control over the fix steps. |
+| `folderSetTaskDoneStep` | The steps version of `setTaskDone`. |
 | `requireArtifactStep` | Exit 1 when a file is missing (requirements.md, and so on). The retry loop decides whether the context fails. |
 | `shellCommand` | `{ executable, args }` for `sh -c`. |
 
@@ -107,7 +109,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreenSteps, requireArtifactStep, shellCommand } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'grok',
   contextListJson: { FILE: 'src/{NAME}.ts', REQ: 'docs/{NAME}.md' },
   steps: retryUntilGreenSteps({
     steps: [{ promptTemplate: 'Write @{REQ} for @{FILE}.' }],

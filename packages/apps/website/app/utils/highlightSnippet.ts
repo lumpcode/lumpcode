@@ -7,7 +7,7 @@ function escapeHtml(text: string): string {
 
 function withInterp(text: string): string {
   return escapeHtml(text).replace(
-    /@?\{[A-Z][A-Z0-9_]*\}/g,
+    /@?\$?\{[A-Z][A-Z0-9_]*\}/g,
     '<span class="tok-interp">$&</span>',
   )
 }

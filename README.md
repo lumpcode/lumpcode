@@ -2,7 +2,7 @@
 
 **The simplest software factory lives in your repo.** Lumpcode is open source and git only: no account, no database, no backend.
 
-A **lump** is one factory, as code: a folder in `.lumpcode/` that says what to work on, what to prompt, which agent to run (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own), and how to check the result. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code, so changing a factory is a pull request. Start with one, grow a fleet of small factories, one per flow.
+A **lump** is one factory, as code: a folder in `.lumpcode/` that says what to work on, the workflow for each piece, which agent to run (Grok Build, Claude Code, Copilot, Codex, OpenCode, or your own), and how to check the result. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code, so changing a factory is a pull request. Start with one, grow a fleet of small factories, one per flow.
 
 Lumpcode runs your coding agent through the lump piece by piece, inside your repo, so the agent has your skills, `AGENTS.md`, and docs from the first run. It pushes a branch for each piece of work, which you review as a PR (opened by you, or automatically after the push) or let your CI merge. Git is the only state: progress lives in your branches and commits, so it always picks up where it left off.
 
@@ -21,20 +21,32 @@ lumpcode setup
 
 `setup` creates `.lumpcode/`, writes a first lump, and runs it on your current branch. Nothing is pushed until you push. A lump looks like this:
 
-```json
-{
-  "contextListJson": {
-    "COMPONENT": "src/components/{NAME}/index.tsx",
-    "TEST": "src/components/{NAME}/index.test.tsx"
+```ts
+// .lumpcode/lumps/portToVue/config.ts
+import { defineConfig } from '@lumpcode/cli-utils'
+import { retryUntilGreen } from '@lumpcode/recipes'
+
+export default defineConfig({
+  command: 'grok',
+  contextListJson: {
+    COMPONENT: 'src/components/{NAME}/index.tsx',
+    TEST: 'src/components/{NAME}/index.test.tsx',
   },
-  "prompt": {
-    "promptTemplate": "Port @{COMPONENT} to Vue 3 and update @{TEST}.",
-    "command": "cursor"
-  }
-}
+  async workflow({ context, agent, shell }) {
+    const { COMPONENT, TEST } = context.variables
+    const session = await agent.session()
+    const green = await retryUntilGreen({
+      session,
+      shell,
+      prompt: `Port @${COMPONENT} to Vue 3 and update @${TEST}.`,
+      check: `npx vitest run ${TEST}`,
+    })
+    return { succeeded: green.succeeded }
+  },
+})
 ```
 
-Every component folder with both files is one unit of work. Once your lump looks right, a worker runs them all, one branch each.
+Every component folder with both files is one unit of work. The workflow is plain TypeScript: it prompts the agent, runs that component's tests, and hands failures back until they pass. Once your lump looks right, a worker runs them all, one branch each.
 
 Optional: `npx skills add lumpcode/skills` teaches the agent in your editor to write and fix lumps.
 

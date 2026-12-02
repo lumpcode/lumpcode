@@ -2,7 +2,7 @@
 
 **The simplest software factory lives in your repo.** Open source and git only: no account, no database, no backend.
 
-A **lump** is one factory, as code: a folder in `.lumpcode/` that says what to work on, what to prompt, which agent to run, and how to check the result. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code. Start with one, grow a fleet.
+A **lump** is one factory, as code: a folder in `.lumpcode/` that says what to work on, the workflow for each piece, which agent to run, and how to check the result. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code. Start with one, grow a fleet.
 
 Lumpcode runs your coding agent through the lump piece by piece, inside your repo, so the agent has your skills, `AGENTS.md`, and docs from the first run. It pushes a branch for each piece of work, which you review as a PR or let your CI merge. Git is the only state, so it always picks up where it left off.
 
@@ -10,7 +10,7 @@ Full docs: [lumpcode.com/docs](https://www.lumpcode.com/docs/start/overview).
 
 ## Install
 
-Requires Node.js 22+, a git repo you can push to, and a CLI agent on `PATH` (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own).
+Requires Node.js 22+, a git repo you can push to, and a CLI agent on `PATH` (Grok Build, Claude Code, Copilot, Codex, OpenCode, or your own).
 
 ```bash
 npm install -g @lumpcode/cli
@@ -30,29 +30,47 @@ lumpcode setup
 
 ## A lump
 
-`.lumpcode/lumps/portToVue/config.json`:
+`.lumpcode/lumps/portToVue/config.ts`:
 
-```json
-{
-  "$schema": "https://lumpcode.com/schemas/lumpConfig.schema.json",
-  "contextListJson": {
-    "COMPONENT": "src/components/{NAME}/index.tsx",
-    "TEST": "src/components/{NAME}/index.test.tsx"
+```ts
+import { defineConfig } from '@lumpcode/cli-utils'
+import { retryUntilGreen } from '@lumpcode/recipes'
+
+export default defineConfig({
+  command: 'grok',
+  contextListJson: {
+    COMPONENT: 'src/components/{NAME}/index.tsx',
+    TEST: 'src/components/{NAME}/index.test.tsx',
   },
-  "prompt": {
-    "promptTemplate": "Port @{COMPONENT} to Vue 3 and update @{TEST}.",
-    "command": "cursor"
-  }
-}
+  async workflow({ context, agent, shell }) {
+    const { COMPONENT, TEST } = context.variables
+    const session = await agent.session()
+    const green = await retryUntilGreen({
+      session,
+      shell,
+      prompt: `Port @${COMPONENT} to Vue 3 and update @${TEST}.`,
+      check: `npx vitest run ${TEST}`,
+    })
+    return { succeeded: green.succeeded }
+  },
+})
 ```
 
-Every folder where both files exist becomes one **context**, one unit of work. `@{COMPONENT}` becomes the matched path. Check it without calling the agent:
+Every folder where both files exist becomes one **context**, one unit of work. The `workflow` runs once per context: it prompts the agent, runs that component's tests, and hands failures back until they pass. It is plain TypeScript, so a second agent, a loop, or a call to your issue tracker is ordinary code. Guide: [Write a workflow](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md).
+
+Install the two packages it imports in your project, so a worker clone gets them too:
 
 ```bash
-lumpcode lump-plan portToVue --contexts --prompts
+npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
 ```
 
-Need more than one prompt, a test gate with retries, or contexts from an issue tracker? Write `config.ts` instead. See the [examples](https://www.lumpcode.com/docs/examples/overview).
+Check it without calling the agent:
+
+```bash
+lumpcode lump-plan portToVue --contexts
+```
+
+More shapes: the [examples](https://www.lumpcode.com/docs/examples/overview).
 
 ## Leave a worker running
 
@@ -75,7 +93,8 @@ Each pass takes the next unfinished context, runs the agent, and pushes `lump/po
 | [Worker](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/worker.md) | A second clone that keeps pushing branches |
 | [Watch it work](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/observe.md) | Dashboard, transcripts, logs, status |
 | [Examples](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/examples/overview.md) | Migrations, issue queues, backlogs, pipelines |
-| [Write a lump](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/write-a-lump.md) | Contexts, prompts, steps, agents |
+| [Write a lump](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/write-a-lump.md) | Contexts, agents, the config |
+| [Write a workflow](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md) | Prompts, commands, retries, what gets pushed |
 | [Commands](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/commands.md) | Every subcommand and flag |
 | [All pages](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/README.md) | The full docs index |
 
@@ -83,8 +102,8 @@ Each pass takes the next unfinished context, runs the agent, and pushes `lump/po
 
 | Package | Role |
 | --- | --- |
-| [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) | `defineConfig` and typed helpers for `config.ts` |
-| [`@lumpcode/recipes`](https://www.npmjs.com/package/@lumpcode/recipes) | Plug-and-run factories in one function call (`featureBacklog`, …), plus a kit: retry until green, open a PR after push |
+| [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) | `defineConfig` and the workflow types for `config.ts` |
+| [`@lumpcode/recipes`](https://www.npmjs.com/package/@lumpcode/recipes) | Plug-and-run factories in one function call (`featureBacklog`, …), plus a kit for your workflows: `retryUntilGreen`, `requireArtifact`, open a PR after push |
 
 Install both in your project (not globally) when your lumps import them, so a worker clone gets them from `npm install`.
 

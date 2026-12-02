@@ -5,28 +5,33 @@ A context is one unit of work: a file, a component and its test, a ticket, a pac
 Every context has:
 
 - **`name`**: unique, letters, digits, `_` and `-` only. It names the branch and the marker commit.
-- **`variables`**: strings that fill `{VAR}` and `@{VAR}` in prompts.
+- **`variables`**: values your [workflow](workflows.md) reads from `context.variables` to build its prompts and commands.
 - **`options`** (optional): `priority` (lower runs sooner) and `dependsOnContexts`.
+
+```ts config.ts
+async workflow({ context, agent }) {
+  const { COMPONENT, TEST } = context.variables
+  await agent.prompt(`Port @${COMPONENT} to Vue 3 and update @${TEST}.`)
+}
+```
 
 ## Path patterns: `contextListJson`
 
 The most common source. Each key becomes a variable, each value is a path with `{…}` captures. Lumpcode scans the repo and creates one context per capture where **every** path exists.
 
-```json config.json
-{
-  "contextListJson": {
-    "COMPONENT": "src/components/{NAME}/index.tsx",
-    "TEST": "src/components/{NAME}/index.test.tsx"
-  }
-}
+```ts config.ts
+contextListJson: {
+  COMPONENT: 'src/components/{NAME}/index.tsx',
+  TEST: 'src/components/{NAME}/index.test.tsx',
+},
 ```
 
 With `src/components/UserCard/` and `src/components/DataTable/` both holding the two files, that is two contexts, `UserCard` and `DataTable`. A folder missing its test is skipped. Several captures are joined with `-` in the name. Write paths without a leading `./`.
 
 When file names follow a naming convention, a modifier makes the on-disk text match the transformed capture:
 
-```json
-"COMPONENT": "src/components/{NAME}/$upperFirst{NAME}.tsx"
+```ts
+COMPONENT: 'src/components/{NAME}/$upperFirst{NAME}.tsx',
 ```
 
 | Modifier | On disk |
@@ -42,13 +47,11 @@ When file names follow a naming convention, a modifier makes the on-disk text ma
 
 An array is taken as written. Files named in `variables` do not have to exist.
 
-```json config.json
-{
-  "contextListJson": [
-    { "name": "README", "variables": { "FILE": "README.md" } },
-    { "name": "CONTRIBUTING", "variables": { "FILE": "CONTRIBUTING.md" } }
-  ]
-}
+```ts config.ts
+contextListJson: [
+  { name: 'README', variables: { FILE: 'README.md' } },
+  { name: 'CONTRIBUTING', variables: { FILE: 'CONTRIBUTING.md' } },
+],
 ```
 
 `contextListJson` can also be a path to a JSON file holding either shape.
@@ -57,20 +60,19 @@ An array is taken as written. Files named in `variables` do not have to exist.
 
 Return `{ name, variables, options? }[]` from anywhere: a folder of tickets, a YAML file, your issue tracker, a code-quality API. Variable values must be strings.
 
-```ts tickets.ts
-export default async function getContextListFn() {
-  const issues = await fetch('https://tracker.example.com/api/issues?label=agent').then((r) => r.json())
+```ts config.ts
+async getContextListFn() {
+  const response = await fetch('https://tracker.example.com/api/issues?label=agent')
+  const issues = (await response.json()) as { id: number; title: string; body: string; severity: number }[]
   return issues.map((issue) => ({
     name: `issue-${issue.id}`,
     variables: { TITLE: issue.title, BODY: issue.body },
     options: { priority: issue.severity },
   }))
-}
+},
 ```
 
-```json config.json
-{ "getContextListFn": "./tickets.ts" }
-```
+A `*Fn` field can also be a path to a module next to the config (`getContextListFn: './tickets.ts'`) whose default export is the function.
 
 The function receives `codeBasePaths` (every file in the repo), `lumpVariables`, and the `discoveryBranch` being scanned, so one lump can return different work per branch. Real versions of this: [Fix what a tool reports](../examples/issue-queues.md). For ticket folders, use the [folder backlog](backlog.md) recipe instead of writing your own.
 
@@ -78,18 +80,15 @@ The function receives `codeBasePaths` (every file in the repo), `lumpVariables`,
 
 Called once per file and folder in the repo. Return `null` to skip, or a context to include.
 
-```ts match.ts
-import fs from 'node:fs'
-
-export default function match({ codeBasePath }) {
-  const { isDir, path } = codeBasePath
+```ts config.ts
+contextMatchFn({ codeBasePath: { isDir, path } }) {
   if (isDir || !path.endsWith('.ts') || path.endsWith('.test.ts')) return null
   if (fs.existsSync(path.replace(/\.ts$/, '.test.ts'))) return null
   return {
     contextName: path.replaceAll('/', '_').replace(/\.ts$/, ''),
     filePathVariableName: 'SOURCE',
   }
-}
+},
 ```
 
 Matches that return the same `contextName` merge into one context, so you can group several files. Each call also gets the full `codeBasePaths` list.
@@ -112,14 +111,14 @@ To wait on another lump, write `<otherLumpName>/<contextName>`. The `/` is only 
 
 Path patterns cannot carry options inline. Attach them with `contextOptionsFn`, a function (or module path) that receives each context and returns its options:
 
-```ts contextOptions.ts
-export default function contextOptionsFn({ name }) {
+```ts config.ts
+contextOptionsFn({ name }) {
   if (name === 'api') return { priority: 2, dependsOnContexts: ['schema'] }
-}
+},
 ```
 
 ## Group several per branch
 
-`"numberOfContextsPerBranch": 10` puts ten contexts on one branch, one marker commit each. Use it when diffs are small and ten one-line PRs would waste review time.
+`numberOfContextsPerBranch: 10` puts ten contexts on one branch, one marker commit each. The workflow runs once per context, one after the other in the same branch workspace. Use it when diffs are small and ten one-line PRs would waste review time.
 
 Per-branch discovery (`discoveryBranch`, `discoveryBranches`) is explained in [How a run works](../start/run.md#several-branches). Every field: [Lump config](../config/lump.md).
