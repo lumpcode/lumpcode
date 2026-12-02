@@ -295,6 +295,7 @@ export async function jsConfigToRunLumpInput({
     const configPaths: CommandConfigPaths = {
         localConfigFolderPath,
         globalConfigFolderPath,
+        logger,
     };
 
     const commandTagsToPreRegister = [...new Set([
