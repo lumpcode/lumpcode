@@ -52,12 +52,12 @@ Lower priority runs sooner. The push has two phases: everything up to the **0.11
 
 | Wave | Priority | Work |
 | --- | --- | --- |
-| 0 | 0–9 | bugfixes (all three), qol command returns and `recipes-manual-req-default` |
+| 0 | 0–9 | bugfixes (all three), `recipes-manual-req-default` (qol command returns: `command-fn-result-return` dropped since a workflow uses `shell`; `command-descriptor-or-string-returns` moved after 0.11.0) |
 | 1 | 10 | `repo-templates`: this repo's lumps use `.lumpcode/templates/main.ts` |
 | 2 | 11–15 | `workflow-api` (core, agent sessions, config and plan, kit, recipes) |
-| 3 | 16–17 | `repo-lumps-workflow` (every repo lump as a workflow); `workflow-first-docs-and-website` (backlog lump); `steps-deprecation-warning` |
+| 3 | 16–17 | `repo-lumps-workflow` (every repo lump as a workflow); workflow-first docs (done by hand, PR #472); `steps-deprecation-warning`; `workflow-scaffolds` (`setup` and `lump-create` write a workflow); the `grok` preset (PR #471) tested on the worker |
 | 4 | 18 | `release-0-11-0`: versions, migration page; a human merges `dev` → `main` and tags `v0.11.0` |
-| after 0.11.0, ships as 0.12.0 | 19–23 | `remove-steps` (manual; core, CLI, JSON configs, recipes and kit, docs and "Migrate to 0.12"); starts once the repo lumps and the worker ran on workflows for a few weeks |
+| after 0.11.0, ships as 0.12.0 | 19–23 | `remove-steps` (manual; core, CLI, agent command module, JSON configs, recipes and kit, docs and "Migrate to 0.12"), `remove-cursor-preset`; starts once the repo lumps and the worker ran on workflows for a few weeks |
 | after 0.11.0 | 20–24 | `factory-templates` (drop SEA, bundled packages, TS scaffolding with workflow stubs and templates, `lump-create --recipe`, PR providers) |
 | after 0.11.0 | 25–31 | `recipe-catalog` on workflow; docs `ts-first-docs-and-landing`, `landing-recipe-gallery` |
 | after 0.11.0 | 30–36 | `dashboard-v2` (controls, password login, transcripts, lump board, run time, supervisor); qol `dashboard-match-website-look` |
