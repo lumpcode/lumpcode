@@ -25,16 +25,16 @@ export {
     retryUntilGreenSteps,
     type RetryUntilGreenStepsInput,
 } from './retryUntilGreenSteps';
-export { mustSucceed } from './workflow/mustSucceed';
-export { setTaskDone, type SetTaskDoneInput } from './workflow/setTaskDone';
+export { mustSucceed } from './mustSucceed';
+export { setTaskDone, type SetTaskDoneInput } from './setTaskDone';
 export {
     requireArtifact,
     type RequireArtifactInput,
-} from './workflow/requireArtifact';
+} from './requireArtifact';
 export {
     retryUntilGreen,
     type RetryUntilGreenInput,
-} from './workflow/retryUntilGreen';
+} from './retryUntilGreen';
 export { lumpPathAndName } from './lumpPathAndName';
 export { projectRootFromConfigUrl } from './projectRootFromConfigUrl';
 export { requireArtifactStep } from './requireArtifactStep';

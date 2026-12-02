@@ -12,7 +12,7 @@ import {
     parseFeatureStages,
     parseFeatureWorkflow,
     parseManual,
-} from './workflow';
+} from './desc';
 
 function mergeUniqueDependsOn(...lists: (string[] | undefined)[]): string[] | undefined {
     const merged = [...new Set(lists.flatMap((list) => list ?? []))];

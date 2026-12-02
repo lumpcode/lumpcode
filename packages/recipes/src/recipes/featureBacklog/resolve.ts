@@ -19,7 +19,7 @@ import {
     type FeatureBacklogWorkflow,
     type FeatureBacklogWorkflowStage,
 } from './types';
-import { parseFeatureStages, parseFeatureWorkflow, resolveTerminal } from './workflow';
+import { parseFeatureStages, parseFeatureWorkflow, resolveTerminal } from './desc';
 
 function featureItemContextBaseName(item: Pick<FeatureBacklogItem, 'name' | 'parentName'>): string {
     return item.parentName ? `${item.parentName}-${item.name}` : item.name;
