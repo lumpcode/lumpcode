@@ -207,7 +207,7 @@ export const steps = [
   },
   {
     title: 'Review and merge',
-    body: 'Open the pull request yourself, or let the helper open it after the push. Merge it when it looks right. To redo an item, close the pull request and delete its branch: the worker redoes it with your latest lump.',
+    body: 'Open the pull request yourself, or let the helper open it after the push. Adjust it if needed, then merge it when it looks right. To redo an item, close the pull request and delete its branch: the worker redoes it with your latest lump.',
   },
 ] as const
 
