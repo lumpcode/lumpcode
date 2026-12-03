@@ -6,8 +6,9 @@ task: >-
   @lumpcode/cli-utils and @lumpcode/recipes from its root and pins every
   internal package to the exact release version. A lump that imports lumpcode
   or @lumpcode/recipes, cli-utils, cli-types or core runs and type-checks with
-  only the global CLI installed, in any repo: the CLI depends on those packages
-  and points the lump's imports at its own copy when the project has none, and
+  only npm i -g lumpcode, in any repo: lumpcode's bin passes its folder to the
+  CLI as LUMPCODE_LIBRARY_DIR and the CLI points the lump's imports there when
+  the project has none (@lumpcode/cli keeps depending on core only), and
   the editor gets types from .lumpcode/tsconfig.json and a generated
   .lumpcode/.types/. A project install wins, and lump-plan shows which copy
   each import uses. See requirements.md.
