@@ -5,10 +5,10 @@ A lump needs two things: a way to find the units of work, and a workflow that do
 ## Create the folder
 
 ```bash
-lumpcode lump-create myLump --config ts
+lumpcode lump-create myLump
 ```
 
-The CLI loads `config.ts` or `config.js` from `.lumpcode/lumps/<lumpName>/`. `lump-create` writes a starter config with a one-line `prompt`; replace that `prompt` with a `workflow` as below.
+The CLI loads `config.ts` or `config.js` from `.lumpcode/lumps/<lumpName>/`. `lump-create` writes a starter `config.ts` (TypeScript is the default; `--config js` for JavaScript): a path pattern and a `workflow` that sends one prompt per file. Rewrite it as below.
 
 TypeScript lumps that import `@lumpcode/*` need the helper packages in the project, so a worker clone gets them too:
 

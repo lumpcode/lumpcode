@@ -38,7 +38,7 @@ Setup is interactive. It checks git and your agents, then asks a few questions:
 
 - **Primary branch**: guessed from `origin` (`main`, `dev`, …). It must exist on the remote.
 - **Mode for this machine**: pick **shared** on your laptop. It means "rehearse here, never reset, never push".
-- **Format of the first lump**: pick **TypeScript**. Setup also installs `@lumpcode/cli-utils` and `@lumpcode/recipes`, which give your editor the types.
+- **Format of the first lump**: **TypeScript** (the default) or JavaScript. Setup also offers to install `@lumpcode/cli-utils` and `@lumpcode/recipes`, which give your editor the types.
 
 It writes `.lumpcode/` and a first lump at `.lumpcode/lumps/myFirstLump/`, then **pauses so you can edit the config**.
 
@@ -62,7 +62,7 @@ export default defineConfig({
 
 Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. Use `'copilot'`, `'claude-code'`, `'codex'`, or `'opencode'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
 
-Not sure yet? Keep the stub setup wrote. It asks the agent to clean up `README.md` (or another file you pick), which is a cheap first run.
+Not sure yet? Keep the stub setup wrote. It is already a `workflow`: one context per file with the suffix you confirmed (`.ts` by default), and one prompt asking the agent to improve that file. A run handles one file, which is a cheap first run.
 
 ## 4. Rehearse on this branch
 

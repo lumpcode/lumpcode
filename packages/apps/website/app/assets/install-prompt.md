@@ -179,11 +179,11 @@ The template file must be committed. That commit happens on the setup branch in 
 
 ## Step 6: Real first lump
 
-Create it with `lumpcode lump-create <name> --config ts` or `--config js`, matching the template. Rewrite the stub:
+Create it with `lumpcode lump-create <name>` (TypeScript) or `lumpcode lump-create <name> --config js`, matching the template. The stub is already a `workflow`. Rewrite it:
 
-- Remove the stub `baseBranch: 'main'` and the stub `command`. The template injects the command.
-- Import `defineLump` from `../../templates/main` and export `defineLump({ ... })`.
-- Use exactly one context source built from real paths in this repo. Replace the stub `prompt` with one `workflow`: an async function that does one context's work.
+- Remove the stub `command` if it has one. The template injects the command.
+- Import `defineLump` from `../../templates/main` and export `defineLump({ ... })` instead of the stub's object and its `LumpJsConfig` type import.
+- Use exactly one context source built from real paths in this repo. Keep one `workflow`: an async function that does one context's work.
 - Keep it to 1 to 3 contexts.
 - Reference real files in the prompt. Prompts are plain strings: read a context variable as `context.variables.FILE` in a template literal, and keep the `@` before a path. Follow the repo's `AGENTS.md`, `CLAUDE.md`, and conventions when they exist.
 - Wrap the work in the validation the user confirmed. The command comes from their answer, not from a default you invent.

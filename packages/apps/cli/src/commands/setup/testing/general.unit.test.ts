@@ -24,7 +24,8 @@ const AGENTS_DOCS = 'docs/author/agents';
 
 function defaultPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter {
     return {
-        confirm: async ({ defaultValue }) => defaultValue,
+        // Never run a real npm install of the authoring packages from these tests.
+        confirm: async ({ message, defaultValue }) => (/cli-utils|recipes/i.test(message) ? false : defaultValue),
         select: async ({ choices }) => choices[0]!.value,
         input: async ({ defaultValue }) => defaultValue ?? '',
         pause: async () => {},
@@ -130,7 +131,7 @@ describe('setup command', () => {
         expect(result.data.messages.join('\n')).toMatch(/interactive/i);
     });
 
-    describe('fresh shared JSON drive', () => {
+    describe('fresh shared TypeScript drive', () => {
         let projectRoot: string;
         let remoteDir: string;
         let binDir: string;
@@ -147,6 +148,8 @@ describe('setup command', () => {
             binDir = path.join(projectRoot, '.setup-bins');
             initBareRemoteAndCheckout({ projectRoot, remoteDir });
             await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
+            await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+            await fs.writeFile(path.join(projectRoot, 'src', 'index.ts'), 'export {};\n');
             await writeFakeBin(binDir, 'cursor-agent');
             process.env.PATH = isolatedPath(binDir);
 
@@ -177,7 +180,7 @@ describe('setup command', () => {
             vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
             const actualExecAsync = core.execAsync;
             vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
-                if (/npx\s+skills\s+add/.test(String(cmd))) {
+                if (/npx\s+skills\s+add/.test(String(cmd)) || /npm\s+install\s+@lumpcode\//.test(String(cmd))) {
                     return core.success({ stdout: '', stderr: '' });
                 }
                 return actualExecAsync(cmd, opts);
@@ -190,6 +193,14 @@ describe('setup command', () => {
             await removeTempTestDirs({ projectRoot, remoteDir });
         });
 
+        function stubPath(fileName: string): string {
+            return path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', fileName);
+        }
+
+        async function readStub(): Promise<string> {
+            return fs.readFile(stubPath('config.ts'), 'utf-8');
+        }
+
         async function runSetup(prompter: SetupPrompter = defaultPrompter()) {
             return makeHandler({ prompter })({
                 options: { projectPath: projectRoot },
@@ -197,23 +208,17 @@ describe('setup command', () => {
             });
         }
 
-        it('walks shared JSON README, cli-commits the allowlist, and runs in place on HEAD', async () => {
+        it('walks shared TypeScript, cli-commits the allowlist, and runs in place on HEAD', async () => {
             await fs.writeFile(path.join(projectRoot, 'unrelated.txt'), 'leave me\n');
             const result = await runSetup();
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
 
-            const config = JSON.parse(
-                await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', 'config.json'), 'utf-8'),
-            ) as { contextListJson: unknown; prompt: unknown; baseBranch?: unknown };
-            expect(config).toMatchObject({
-                contextListJson: [README_CONTEXT],
-                prompt: {
-                    promptTemplate: 'clean and improve the code in @{FILE}',
-                    command: 'cursor',
-                },
-            });
-            expect(config).not.toHaveProperty('baseBranch');
+            const source = await readStub();
+            expect(source).toContain('command: "cursor",');
+            expect(source).toContain('async workflow({ context, agent })');
+            expect(source).not.toMatch(/\bprompt:|\bbaseBranch\b/);
+            expect(await fs.access(stubPath('config.json')).then(() => true, () => false)).toBe(false);
 
             const committed = execGit('diff-tree --no-commit-id --name-only -r HEAD', projectRoot);
             expect(committed.split('\n')).toContain('.lumpcode/.gitignore');
@@ -257,10 +262,7 @@ describe('setup command', () => {
             if (!result.success) throw new Error('unreachable');
             expect(result.data.messages.join('\n')).toMatch(AGENTS_DOCS);
             expect(tagAsks).toBeGreaterThanOrEqual(2);
-            const config = JSON.parse(
-                await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', 'config.json'), 'utf-8'),
-            ) as { prompt: { command: string } };
-            expect(config.prompt.command).toBe('my-agent');
+            expect(await readStub()).toContain('command: "my-agent",');
         });
 
         it('selects among several PATH presets instead of silently taking the first', async () => {
@@ -278,10 +280,7 @@ describe('setup command', () => {
             );
             expect(result.success).toBe(true);
             expect(selects.some((s) => s.values.includes('cursor') && s.values.includes('copilot'))).toBe(true);
-            const config = JSON.parse(
-                await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', 'config.json'), 'utf-8'),
-            ) as { prompt: { command: string } };
-            expect(config.prompt.command).toBe('copilot');
+            expect(await readStub()).toContain('command: "copilot",');
         });
 
         it('warns and continues when skill install fails', async () => {

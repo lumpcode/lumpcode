@@ -14,7 +14,7 @@ Preview with `lumpcode lump-plan <lumpName>` before you spend tokens.
 └── transcripts/              # daemon live feed, gitignored, gated on writeTranscripts
 ```
 
-Load precedence: **`config.ts` > `config.js` > `config.json`**. `lump-create --config ts|js|json` scaffolds one of them (default JSON). The scaffold is still a deprecated `prompt` stub: replace it with a `workflow`.
+Load precedence: **`config.ts` > `config.js` > `config.json`**. `lump-create` scaffolds `config.ts` by default, or `config.js` with `--config js`: a `workflow` stub. `--config json` still writes a deprecated `prompt` stub and says so.
 
 `.ts` lump config, hooks, and project/global command modules are transpiled and cached under `.lumpcode/.cache/transpile/` (gitignored). Shipped presets stay `.js`.
 

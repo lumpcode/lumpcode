@@ -75,7 +75,7 @@ Copy this checklist and track progress:
 ```
 - [ ] Step 1: Confirm project is initialized (.lumpcode/ exists)
 - [ ] Step 2: Gather requirements from the user
-- [ ] Step 3: Scaffold the lump (lumpcode lump-create --config ts)
+- [ ] Step 3: Scaffold the lump (lumpcode lump-create)
 - [ ] Step 4: Choose ONE context source
 - [ ] Step 5: Write the workflow
 - [ ] Step 6: Validate the config with lumpcode lump-plan
@@ -105,11 +105,11 @@ Before writing config, get these from the user (ask only what you can't infer):
 ### Step 3: Scaffold
 
 ```bash
-lumpcode lump-create <lumpName> --config ts  # config.ts (preferred)
+lumpcode lump-create <lumpName>              # config.ts (default)
 lumpcode lump-create <lumpName> --config js  # config.js
 ```
 
-The stub has a one-line `prompt`; replace it with a `workflow` (Step 5). `config.ts` is transpiled automatically. Precedence when several exist: `config.ts` → `config.js` → `config.json`. `config.json` cannot hold a workflow and is deprecated (removed in 0.12); do not create one.
+The stub is a path pattern and a `workflow` that sends one prompt; rewrite it (Step 5). `config.ts` is transpiled automatically. Precedence when several exist: `config.ts` → `config.js` → `config.json`. `config.json` cannot hold a workflow and is deprecated (removed in 0.12); do not create one.
 
 Install the authoring packages for `defineConfig` types and the kit:
 

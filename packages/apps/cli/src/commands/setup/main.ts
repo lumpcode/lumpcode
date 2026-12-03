@@ -74,10 +74,8 @@ const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const WORKER_NEXT_STEP = 'Next: leave a worker running on a clone you never edit.';
 const AGENTS_DOCS_URL = 'https://www.lumpcode.com/docs/author/agents';
 const DEFAULT_LUMP_NAME = 'myFirstLump';
-const PROMPT_TEMPLATE = 'clean and improve the code in @{FILE}';
-const CONTEXT_NAME_RE = /^[a-zA-Z0-9_-]+$/;
 const CONFIG_FILE_NAMES = ['config.json', 'config.js', 'config.ts'] as const;
-type ConfigFormat = 'json' | 'js' | 'ts';
+type ConfigFormat = 'js' | 'ts';
 const DEFAULT_MATCH_SUFFIX = '.js';
 const AUTHORING_PACKAGES_INSTALL = 'npm install @lumpcode/cli-utils @lumpcode/recipes';
 const CUSTOM_COMMAND_VALUE = 'custom';
@@ -225,15 +223,13 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!skipStub) {
         const commandPaths = { localConfigFolderPath: lumpcodeDir, globalConfigFolderPath };
         const configFormat = await chooseConfigFormat(prompter);
-        if (configFormat !== 'json') {
-            await maybeInstallAuthoringPackages({
-                projectRoot,
-                projectName,
-                prompter,
-                logger,
-                messages,
-            });
-        }
+        await maybeInstallAuthoringPackages({
+            projectRoot,
+            projectName,
+            prompter,
+            logger,
+            messages,
+        });
 
         const commandTag = await chooseCommand({ agentsOnPath, prompter, commandPaths, note });
         if (!commandTag.success) return commandFailure(commandTag.data);
@@ -243,33 +239,15 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         lumpName = lumpNameResult.data;
 
         const lumpDir = lumpDirPath({ localConfigFolderPath: lumpcodeDir, lumpName });
-        let configPath: string;
-        if (configFormat === 'json') {
-            const fileResult = await promptContextFile({ projectRoot, prompter });
-            if (!fileResult.success) return commandFailure(fileResult.data);
-            const { fileRel, contextName } = fileResult.data;
-            configPath = path.join(lumpDir, 'config.json');
-            const writeResult = await writeJsonFile({
-                filePath: configPath,
-                data: {
-                    contextListJson: [{ name: contextName, variables: { FILE: fileRel } }],
-                    prompt: { promptTemplate: PROMPT_TEMPLATE, command: commandTag.data },
-                },
-                pretty: true,
-                trailingNewline: true,
-                mkdir: true,
-            });
-            if (!writeResult.success) return commandFailure(writeResult.data);
-        } else {
-            const suffix = await resolveMatchSuffix({ projectRoot, prompter, format: configFormat });
-            configPath = path.join(lumpDir, `config.${configFormat}`);
-            const writeResult = await writeJsTsStub({
-                configPath,
-                suffix,
-                commandTag: commandTag.data,
-            });
-            if (!writeResult.success) return commandFailure(writeResult.data);
-        }
+        const suffix = await resolveMatchSuffix({ projectRoot, prompter, format: configFormat });
+        const configPath = path.join(lumpDir, `config.${configFormat}`);
+        const writeResult = await writeJsTsStub({
+            configPath,
+            format: configFormat,
+            suffix,
+            commandTag: commandTag.data,
+        });
+        if (!writeResult.success) return commandFailure(writeResult.data);
 
         relConfigPath = toPosix(path.relative(projectRoot, configPath));
         note(`First lump config: ${relConfigPath}`);
@@ -652,13 +630,11 @@ async function chooseConfigFormat(prompter: SetupPrompter): Promise<ConfigFormat
     const selected = await prompter.select({
         message: 'First lump config format',
         choices: [
-            { value: 'json', label: 'JSON' },
-            { value: 'js', label: 'JavaScript' },
             { value: 'ts', label: 'TypeScript' },
+            { value: 'js', label: 'JavaScript' },
         ],
     });
-    if (selected === 'js' || selected === 'ts') return selected;
-    return 'json';
+    return selected === 'js' ? 'js' : 'ts';
 }
 
 async function maybeInstallAuthoringPackages(input: {
@@ -734,35 +710,45 @@ function pathHasNodeModules(relPath: string): boolean {
     return relPath.split('/').includes('node_modules');
 }
 
-function contextMatchFnStubSource(input: { suffix: string; commandTag: string }): string {
+/**
+ * First-lump stub: today's contextMatchFn plus a workflow that prompts the agent once per file.
+ * The TypeScript stub only imports a type, so it runs without @lumpcode/cli-utils installed.
+ */
+export function contextMatchFnStubSource(input: { format: ConfigFormat; suffix: string; commandTag: string }): string {
+    const ts = input.format === 'ts';
     const suffixLit = JSON.stringify(input.suffix);
     const commandLit = JSON.stringify(input.commandTag);
-    const promptLit = JSON.stringify(PROMPT_TEMPLATE);
-    return `function contextNameFromPath(filePath) {
-  return filePath.replace(/\\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-');
-}
-
-function pathHasNodeModules(filePath) {
-  return filePath.split(/[\\\\/]/).includes('node_modules');
-}
-
-export default {
-  contextMatchFn({ codeBasePath }) {
-    if (codeBasePath.isDir) return null;
-    if (pathHasNodeModules(codeBasePath.path)) return null;
-    if (!codeBasePath.path.endsWith(${suffixLit})) return null;
-    return { contextName: contextNameFromPath(codeBasePath.path), filePathVariableName: 'FILE' };
-  },
-  prompt: {
-    promptTemplate: ${promptLit},
-    command: ${commandLit},
-  },
-};
-`;
+    const str = ts ? ': string' : '';
+    const lines = [
+        ...(ts ? ["import type { LumpJsConfig } from '@lumpcode/cli-utils';", ''] : []),
+        `function contextNameFromPath(filePath${str})${ts ? ': string' : ''} {`,
+        "  return filePath.replace(/\\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-');",
+        '}',
+        '',
+        `function pathHasNodeModules(filePath${str})${ts ? ': boolean' : ''} {`,
+        "  return filePath.split(/[\\\\/]/).includes('node_modules');",
+        '}',
+        '',
+        'export default {',
+        `  command: ${commandLit},`,
+        '  contextMatchFn({ codeBasePath }) {',
+        '    if (codeBasePath.isDir) return null;',
+        '    if (pathHasNodeModules(codeBasePath.path)) return null;',
+        `    if (!codeBasePath.path.endsWith(${suffixLit})) return null;`,
+        "    return { contextName: contextNameFromPath(codeBasePath.path), filePathVariableName: 'FILE' };",
+        '  },',
+        '  async workflow({ context, agent }) {',
+        '    await agent.prompt(`Improve the code at @${context.variables.FILE}.`);',
+        '  },',
+        ts ? '} satisfies LumpJsConfig;' : '};',
+        '',
+    ];
+    return lines.join('\n');
 }
 
 async function writeJsTsStub(input: {
     configPath: string;
+    format: ConfigFormat;
     suffix: string;
     commandTag: string;
 }): Promise<Success<void> | Failure<string>> {
@@ -773,37 +759,6 @@ async function writeJsTsStub(input: {
     } catch (error: unknown) {
         return failure(`Cannot write ${input.configPath}: ${String(error)}`);
     }
-}
-
-async function promptContextFile(input: {
-    projectRoot: string;
-    prompter: SetupPrompter;
-}): Promise<Success<{ fileRel: string; contextName: string }> | Failure<string>> {
-    const readmeRel = 'README.md';
-    if (await pathExists(path.join(input.projectRoot, readmeRel))) {
-        const contextName = contextNameFromRelPath(readmeRel);
-        if (contextName) return success({ fileRel: readmeRel, contextName });
-    }
-    const scanned = await getCodeBasePaths({ cwd: input.projectRoot });
-    const fallback = scanned.success
-        ? scanned.data.find((entry) => !entry.isDir && contextNameFromRelPath(toPosix(entry.path)))
-        : undefined;
-    const fallbackRel = fallback ? toPosix(fallback.path) : undefined;
-    while (true) {
-        const typed = toPosix(
-            (await input.prompter.input({ message: 'Path to an existing file', defaultValue: fallbackRel })).trim(),
-        );
-        if (!typed) continue;
-        if (!(await pathExists(path.join(input.projectRoot, typed)))) continue;
-        const contextName = contextNameFromRelPath(typed);
-        if (!contextName) continue;
-        return success({ fileRel: typed, contextName });
-    }
-}
-
-function contextNameFromRelPath(relPath: string): string | undefined {
-    const stripped = path.basename(relPath).replace(/\.[^/.]+$/, '');
-    return CONTEXT_NAME_RE.test(stripped) ? stripped : undefined;
 }
 
 function toPosix(relPath: string): string {

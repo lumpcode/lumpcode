@@ -44,7 +44,7 @@ Recompute `contextStatusRecord.json` from remote git. `--lumpName` optional (all
 
 ### `lumpcode setup`
 
-Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.lumpcode/` or resume a hole. The first lump it writes is a single-`prompt` stub (deprecated, removed in 0.12) that you can rewrite as a [workflow](../author/workflows.md). Already valid `local.json` plus a lump is a no-op. Resume keeps `project.json`, writes this machine’s `local.json` when missing (extra keys stay), and skips the lump stub, edit, and run when a config already exists. Shared never starts a daemon. Dedicated can start the unfiltered `global` worker when `local.json` was the hole. Does not open a pull request. Needs a TTY; `--json` fails. Scripts should use `project-setup`, which still refuses an existing `.lumpcode/`.
+Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.lumpcode/` or resume a hole. It asks for TypeScript (default) or JavaScript; JSON is not offered. The first lump it writes is a [workflow](../author/workflows.md) stub: one context per file with the confirmed suffix, one `agent.prompt` per context, and the agent you picked as `command`. Already valid `local.json` plus a lump is a no-op. Resume keeps `project.json`, writes this machine’s `local.json` when missing (extra keys stay), and skips the lump stub, edit, and run when a config already exists. Shared never starts a daemon. Dedicated can start the unfiltered `global` worker when `local.json` was the hole. Does not open a pull request. Needs a TTY; `--json` fails. Scripts should use `project-setup`, which still refuses an existing `.lumpcode/`.
 
 | Option | Default |
 | --- | --- |
@@ -63,7 +63,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, empty `lumps/` and `commands
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.json` (default), `--config js`, or `--config ts`. The stub is a path pattern plus a single `prompt` (deprecated, removed in 0.12); in a `.ts` or `.js` stub, replace `prompt` with a [`workflow`](../author/workflows.md). Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`.
+Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path pattern plus a one-prompt [`workflow`](../author/workflows.md), with `command: 'grok'` unless `project.json` or `local.json` already sets a default `command`. `--config json` still writes a `prompt` stub and prints that JSON configs are deprecated (removed in 0.12). Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`.
 
 ## Worker
 
