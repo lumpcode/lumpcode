@@ -14,14 +14,23 @@ task: >-
   deprecated alias; the new workflow config field and timeoutMillis default;
   steps, prompt, registerCommands and JSON configs deprecated, removed in
   0.12.0; the Cursor CLI is now Grok Build: `command: 'cursor'` becomes
-  `command: 'grok'`, and the cursor preset is deprecated, removed in 0.12.0)
-  and one upgrade note for the workspace lock files: per-acquisition locks
+  `command: 'grok'`, and the cursor preset is deprecated, removed in 0.12.0).
+  The page opens with the recipe rename table (featureBacklog, backlog,
+  abstractionFinder, abstractionBacklog and retryUntilGreen now mean the
+  workflow versions; rename to the …Steps name to keep the old behavior, or
+  better move to the workflow version) and says that ^0.10.x ranges do not
+  pick up 0.11.0, so the upgrade is a deliberate edit. There is no 0.10.3
+  with aliases (decided 2026-12-03). Also add one upgrade note for the workspace lock files: per-acquisition locks
   shipped in 0.10.2 (PR #431); restart every daemon on upgrade; say whether
   0.11.0 still writes the legacy `<hash>.lock.json` (it does unless
   drop-legacy-lock-json landed first),
   linked from the README and the docs index. npm run build and every package's
   tests pass, and npm run test:e2e:ci passes. Merging dev into main and the
-  v0.11.0 tag stay human steps (GIT-FLOW.md). Every post-release item depends
+  v0.11.0 tag stay human steps (GIT-FLOW.md). Release gate (manual, decided
+  2026-12-03): the grok preset is verified against the real Grok Build CLI
+  (transcript shows the agent's text and tools, the second prompt reuses the
+  session id, no approval prompt blocks), any fix ships in 0.11.0, and
+  .lumpcode/templates/main.ts uses COMMAND = 'grok'. Every post-release item depends
   on this one.
 priority: 18
 dependsOn:

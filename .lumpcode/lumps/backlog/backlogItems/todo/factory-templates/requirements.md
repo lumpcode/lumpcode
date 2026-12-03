@@ -34,7 +34,8 @@ The way to use Lumpcode is a template holding the team's needs (agent, model, wo
 ## Key decisions and interfaces
 
 - **Distribution:** npm only. The SEA binaries, their download, launcher branch and `isSea()` paths are removed.
-- **Authoring packages:** `@lumpcode/cli` depends on exact versions of `@lumpcode/recipes` and `@lumpcode/cli-utils`. Imports of `@lumpcode/{recipes,cli-utils,cli-types,core}` resolve to the project's install when present, otherwise to the CLI's copy. Owner: `resolveAuthoringPackage`. `lump-plan` shows the source and version and warns on a mismatch. Editor types: `.lumpcode/tsconfig.json` plus a generated, gitignored `.lumpcode/.types/`.
+- **One package:** users install and import `lumpcode`. It runs the CLI and exports `@lumpcode/cli-utils` and `@lumpcode/recipes` from its root (`import { defineConfig, retryUntilGreen } from 'lumpcode'`). Every internal dependency is an exact version. The scoped packages stay published as building blocks.
+- **Authoring packages:** `@lumpcode/cli` depends on `@lumpcode/core` only. `lumpcode` passes its install folder to the CLI as `LUMPCODE_LIBRARY_DIR`. Imports of `lumpcode` and `@lumpcode/{recipes,cli-utils,cli-types,core}` resolve to the project's install when present, otherwise to that folder. Owner: `resolveAuthoringPackage`. `lump-plan` shows the source and version and warns on a mismatch. Editor types: `.lumpcode/tsconfig.json` plus a generated, gitignored `.lumpcode/.types/`.
 - **Templates are a convention:** `.lumpcode/templates/<name>.ts` (or `.js`) exports `defineLump(config) → LumpJsConfig`. Plain JavaScript decides merging. A repo may have several. `lump-create --template <name>` relies on the convention (default `main` when present; `--noTemplate` opts out). The docs present it as a convention and a good practice.
 - **One template text:** `renderLumpTemplate` writes the same file as the install prompt, from the same four values (command, model, workspace setup command, PRs with `gh`).
 - **Format:** `detectConfigFormat` proposes TypeScript or JavaScript from the repo; the user confirms or changes it. JSON is experimental and never uses a template.
@@ -47,13 +48,13 @@ Everything here comes after the 0.11.0 release and will be re-grilled then. The 
 | Order | Ticket | Delivers | Requirements |
 | --- | --- | --- | --- |
 | 20 | `drop-sea-binaries` | npm only, one Node runtime, E2E on Node | `tickets/drop-sea-binaries/requirements.md` |
-| 21 | `cli-bundled-authoring-packages` | `@lumpcode/*` imports work with only the CLI; editor types | `tickets/cli-bundled-authoring-packages/requirements.md` |
+| 21 | `cli-bundled-authoring-packages` | `lumpcode` as the one package (CLI and library); `lumpcode` and `@lumpcode/*` imports work with only the CLI; editor types | `tickets/cli-bundled-authoring-packages/requirements.md` |
 | 22 | `ts-default-scaffolding` | Detected format with confirmation; `setup` writes `templates/main`; `lump-create --template`; `workflow` stubs | `tickets/ts-default-scaffolding/requirements.md` |
 | 23 | `lump-create-from-recipe` | `lump-create --recipe` and the recipe registry | to write |
 | 24 | `open-pr-providers` | GitLab, Azure DevOps, Bitbucket in `openPrPostTeardown` | to write |
 
 ## Acceptance criteria
 
-- In a repo with only `.py` files, `npm i -g @lumpcode/cli`, `lumpcode setup`, then `lumpcode lump-create demo --recipe backlog` gives a lump wrapped in `templates/main.ts` that passes `lump-plan`, with no `package.json` and no root `tsconfig.json`.
-- The editor shows no unresolved `@lumpcode/*` import in that lump.
+- In a repo with only `.py` files, `npm i -g lumpcode`, `lumpcode setup`, then `lumpcode lump-create demo --recipe backlog` gives a lump wrapped in `templates/main.ts` that passes `lump-plan`, with no `package.json` and no root `tsconfig.json`.
+- The editor shows no unresolved `lumpcode` import in that lump.
 - `--config json` still works, with the experimental warning.
