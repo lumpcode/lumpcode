@@ -37,7 +37,7 @@ export type PlanLumpOutput = {
     valid: true;
     /** `workflow` when the lump defines `workflow`; otherwise `steps`. */
     run: 'workflow' | 'steps';
-    /** Config warnings, including `registerCommands` on a workflow lump. */
+    /** Config warnings: steps deprecation on a steps lump, `registerCommands` on a workflow lump. */
     warnings?: string[];
     disabled: boolean;
     discoveryBranch: string;
@@ -136,6 +136,7 @@ export async function planLumpFromJsConfig(input: {
         localConfig,
         effectiveDiscoveryBranch: discoveryResult.data,
         skipPostWorkspaceHooks: true,
+        stepsDeprecationWarning: 'always',
         logger,
     });
     if (!runLumpInputResult.success) return runLumpInputResult;

@@ -71,6 +71,19 @@ import { createCliAgent } from '../createCliAgent';
 const WORKFLOW_OR_STEPS = 'Use workflow or steps/prompt, not both.';
 const REGISTER_COMMANDS_WITH_WORKFLOW =
     'registerCommands is not needed with workflow; presets load on first use.';
+export const STEPS_DEPRECATION_DOCS_URL = 'https://www.lumpcode.com/docs/author/workflows';
+
+/** Lumps already warned about steps in this process, keyed by config folder and lump name. */
+const warnedStepsLumps = new Set<string>();
+
+/** Test-only: forget which lumps were warned about steps. */
+export function resetStepsDeprecationWarnings(): void {
+    warnedStepsLumps.clear();
+}
+
+export function stepsDeprecationMessage(lumpName: string): string {
+    return `${lumpName}: steps are deprecated and will be removed in 0.12.0; write a workflow instead. ${STEPS_DEPRECATION_DOCS_URL}`;
+}
 
 /** CLI-only reporter: set / clear `contextName` on the active daemon lump line. */
 export type DaemonRunTelemetry = {
@@ -90,6 +103,7 @@ export async function jsConfigToRunLumpInput({
     effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
     gitLock,
     skipPostWorkspaceHooks = false,
+    stepsDeprecationWarning = 'oncePerProcess',
     daemonRunTelemetry,
     liveStepWrite,
 }: {
@@ -114,6 +128,11 @@ export async function jsConfigToRunLumpInput({
     gitLock?: GitCommonDirLockContext;
     /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
     skipPostWorkspaceHooks?: boolean;
+    /**
+     * `oncePerProcess` (run, daemon): warn the first time this lump resolves to steps in the process.
+     * `always` (lump-plan): every plan reports it.
+     */
+    stepsDeprecationWarning?: 'oncePerProcess' | 'always';
     /** Daemon tick only: report the active context on the in-flight lump line. */
     daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
@@ -165,6 +184,9 @@ export async function jsConfigToRunLumpInput({
         registerCommands,
         fnImportOptions,
         logger,
+        lumpName,
+        localConfigFolderPath,
+        stepsDeprecationWarning,
     });
     if (!workflowResult.success) return workflowResult;
     const workflow = workflowResult.data;
@@ -416,9 +438,22 @@ async function resolveWorkflowField(input: {
     registerCommands: unknown;
     fnImportOptions: { importBasePath: string };
     logger: Logger;
+    lumpName: string;
+    localConfigFolderPath: string;
+    stepsDeprecationWarning: 'oncePerProcess' | 'always';
 }): Promise<Success<WorkflowFn | undefined> | Failure<string>> {
     const { rawWorkflow, prompt, steps, registerCommands, fnImportOptions, logger } = input;
-    if (rawWorkflow === undefined) return success(undefined);
+    if (rawWorkflow === undefined) {
+        if (prompt !== undefined || steps !== undefined) {
+            warnStepsDeprecated({
+                logger,
+                lumpName: input.lumpName,
+                localConfigFolderPath: input.localConfigFolderPath,
+                once: input.stepsDeprecationWarning === 'oncePerProcess',
+            });
+        }
+        return success(undefined);
+    }
 
     if (prompt !== undefined || steps !== undefined) {
         return failure(WORKFLOW_OR_STEPS);
@@ -441,6 +476,21 @@ async function resolveWorkflowField(input: {
     }
 
     return success(workflowFn as WorkflowFn);
+}
+
+/** Steps (`prompt`, `steps`, JSON configs, `…Steps` recipes) are deprecated: warn once per lump per process. */
+function warnStepsDeprecated(input: {
+    logger: Logger;
+    lumpName: string;
+    localConfigFolderPath: string;
+    once: boolean;
+}): void {
+    if (input.once) {
+        const key = `${input.localConfigFolderPath}\0${input.lumpName}`;
+        if (warnedStepsLumps.has(key)) return;
+        warnedStepsLumps.add(key);
+    }
+    input.logger.warn(stepsDeprecationMessage(input.lumpName));
 }
 
 async function resolveConcreteBaseBranch(input: {

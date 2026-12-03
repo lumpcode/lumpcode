@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "lumpConfig.schema.json",
   "title": "Lump JSON Configuration",
-  "description": "JSON configuration schema for a Lump — a long-running automated coding campaign managed by Lumpcode. This schema defines the JSON-serializable subset of the full Lump configuration (LumpJsonConfig). Function-valued fields from the JS config are either excluded entirely or replaced by file paths pointing to modules that export the corresponding function.",
+  "description": "JSON configuration schema for a Lump — a long-running automated coding campaign managed by Lumpcode. This schema defines the JSON-serializable subset of the full Lump configuration (LumpJsonConfig). Function-valued fields from the JS config are either excluded entirely or replaced by file paths pointing to modules that export the corresponding function. JSON configs only run steps: they are deprecated in 0.11.0 and removed in 0.12.0. Write config.ts or config.js with a `workflow` instead; see https://www.lumpcode.com/docs/author/workflows.",
   "type": "object",
   "additionalProperties": true,
   "allOf": [
@@ -221,12 +221,14 @@
       "items": {
         "type": "string"
       },
-      "description": "An array of extra command tag names to pre-register before processing prompt items. The lump `command` tag is pre-registered automatically. Required when prompt items are defined dynamically (via functions) and reference a *different* command by name. Each name is resolved to a command module file (e.g. 'cursor' resolves to 'commands/presets/cursor.js').",
+      "description": "An array of extra command tag names to pre-register before processing prompt items. The lump `command` tag is pre-registered automatically. Required when prompt items are defined dynamically (via functions) and reference a *different* command by name. Each name is resolved to a command module file (e.g. 'cursor' resolves to 'commands/presets/cursor.js'). Deprecated in 0.11.0, removed in 0.12.0: a `workflow` does not need it (presets load on first use).",
+      "deprecated": true,
       "examples": [["claude-code"], ["cursor", "aider"]]
     },
     "prompt": {
       "$ref": "#/$defs/LumpJsonConfigStep",
-      "description": "A single prompt item defining the prompt template or function, the command to run, and optional lifecycle hooks. Use this shorthand for simple lumps that only require one prompt step. For multi-step lumps, use 'steps' instead."
+      "description": "A single prompt item defining the prompt template or function, the command to run, and optional lifecycle hooks. Use this shorthand for simple lumps that only require one prompt step. For multi-step lumps, use 'steps' instead. Deprecated in 0.11.0, removed in 0.12.0: write a `workflow` in config.ts or config.js instead. See https://www.lumpcode.com/docs/author/workflows.",
+      "deprecated": true
     },
     "steps": {
       "type": "array",
@@ -241,7 +243,8 @@
           }
         ]
       },
-      "description": "An ordered list of prompt items executed sequentially for each context. Each element can be a full LumpJsonConfigStep object or a string shorthand (same rules as 'promptTemplate' file vs inline text)."
+      "description": "An ordered list of prompt items executed sequentially for each context. Each element can be a full LumpJsonConfigStep object or a string shorthand (same rules as 'promptTemplate' file vs inline text). Deprecated in 0.11.0, removed in 0.12.0: write a `workflow` in config.ts or config.js instead. See https://www.lumpcode.com/docs/author/workflows.",
+      "deprecated": true
     }
   },
   "$defs": {

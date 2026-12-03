@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, initLocalGitRepo, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
+import { stepsDeprecationMessage } from '../../utils/jsConfigToRunLumpInput';
 import { command } from './main';
 
 const BOTH = 'Use workflow or steps/prompt, not both.';
 const JSON_ONLY = 'workflow needs a TypeScript or JavaScript config.';
 const REGISTER_COMMANDS = 'registerCommands is not needed with workflow; presets load on first use.';
+const STEPS_DEPRECATED = stepsDeprecationMessage('my-lump');
 
 const STEPS_CONFIG_JS = `export default {
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
@@ -100,6 +102,25 @@ describe('lump-plan workflow', () => {
 
             const prompts = outputOf(await plan({ prompts: true }));
             expect(prompts.messages.some((line) => line.includes('step(s)'))).toBe(true);
+        });
+    });
+
+    it('reports the steps deprecation warning in text and --json, every time', async () => {
+        await withProject(async ({ plan }) => {
+            const human = outputOf(await plan({}));
+            expect(human.messages.join('\n')).toContain(STEPS_DEPRECATED);
+
+            const json = outputOf(await plan({ json: true }));
+            expect(json.data).toMatchObject({ run: 'steps' });
+            expect((json.data as { warnings?: string[] }).warnings).toEqual([STEPS_DEPRECATED]);
+        });
+    });
+
+    it('does not warn about steps on a workflow lump', async () => {
+        await withProject(async ({ lumpDir, plan }) => {
+            await fs.writeFile(path.join(lumpDir, 'config.js'), WORKFLOW_CONFIG_JS, 'utf-8');
+            const json = outputOf(await plan({ json: true }));
+            expect(JSON.stringify(json)).not.toContain('steps are deprecated');
         });
     });
 
