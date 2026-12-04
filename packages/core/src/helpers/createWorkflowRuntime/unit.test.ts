@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,7 +98,7 @@ describe('createWorkflowRuntime', () => {
     }
 
     beforeEach(async () => {
-        projectRoot = await mkdtemp(join(tmpdir(), 'workflow-runtime-'));
+        projectRoot = await realpath(await mkdtemp(join(tmpdir(), 'workflow-runtime-')));
         events = [];
         info = [];
         logger = {

@@ -58,6 +58,7 @@ Start at [lumpcode.com/docs](https://www.lumpcode.com/docs/start/overview) or br
 - [Examples](packages/apps/cli/DOCS/examples/overview.md): migrations, issue queues, ticket backlogs, lumps that feed lumps
 - [Watch it work](packages/apps/cli/DOCS/start/observe.md): dashboard, transcripts, status
 - [Commands](packages/apps/cli/DOCS/reference/commands.md)
+- Upgrading from 0.10: [Migrate to 0.11](packages/apps/cli/DOCS/reference/migrate-0-11.md)
 
 ## Packages
 

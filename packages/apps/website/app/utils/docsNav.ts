@@ -61,6 +61,7 @@ export const docsNav: DocsNavSection[] = [
     items: [
       { title: 'Commands', path: '/docs/reference/commands' },
       { title: 'Troubleshooting', path: '/docs/reference/troubleshooting' },
+      { title: 'Migrate to 0.11', path: '/docs/reference/migrate-0-11' },
     ],
   },
 ]
