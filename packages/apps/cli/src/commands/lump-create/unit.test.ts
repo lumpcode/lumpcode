@@ -5,7 +5,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import type { Step } from '@lumpcode/core';
 
-import { command } from './main';
+import { command, DEFAULT_STUB_COMMAND, JSON_CONFIG_DEPRECATED } from './main';
+import { command as lumpPlanCommand } from '../lump-plan/main';
 import { initLocalGitRepo } from '../../utils/initLocalGitRepo';
 import { getJsConfigFromLumpName } from '../../utils/getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../../utils/jsConfigToRunLumpInput';
@@ -17,6 +18,14 @@ const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
 async function shippedPresetTags(): Promise<string[]> {
     const names = await listBundledPresetCommandNames(bundlePresetsDir);
     return names.map((name) => path.basename(name, '.js'));
+}
+
+function stubCommandTag(config: LumpJsConfig): string {
+    if (config.workflow !== undefined) {
+        if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
+        return config.command;
+    }
+    return commandTagFromPrompt(config.prompt);
 }
 
 function commandTagFromPrompt(prompt: LumpJsConfig['prompt']): string {
@@ -46,7 +55,7 @@ describe('lump-create command', () => {
         return command.handlerMaker({ projectRoot });
     }
 
-    it('creates config.json by default', async () => {
+    it('creates a config.ts workflow stub by default', async () => {
         const handle = makeHandler();
         const result = await handle({
             options: {},
@@ -56,12 +65,73 @@ describe('lump-create command', () => {
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
 
-        const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.json');
+        const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts');
         const raw = await fs.readFile(configPath, 'utf-8');
-        const parsed = JSON.parse(raw) as { baseBranch: string; };
-        expect(parsed.baseBranch).toBe('main');
+        expect(raw).toContain("import type { LumpJsConfig } from '@lumpcode/cli-utils';");
+        expect(raw).toContain(`command: "${DEFAULT_STUB_COMMAND}",`);
+        expect(raw).toContain('async workflow({ context, agent })');
+        expect(raw).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
+        expect(raw).toContain('} satisfies LumpJsConfig;');
+        expect(raw).not.toMatch(/\bprompt:|\bbaseBranch\b/);
+        expect(result.data.data!.configFormat).toBe('ts');
+        expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'add-tests', 'config.ts'));
+        expect(result.data.messages).not.toContain(JSON_CONFIG_DEPRECATED);
+    });
+
+    it('still writes config.json with --config json and says JSON is deprecated', async () => {
+        const handle = makeHandler();
+        const result = await handle({
+            options: { config: 'json' },
+            arguments: { lumpName: 'legacy' },
+        });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+
+        const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'legacy', 'config.json');
+        const parsed = JSON.parse(await fs.readFile(configPath, 'utf-8')) as { prompt?: unknown };
+        expect(parsed.prompt).toBeDefined();
         expect(result.data.data!.configFormat).toBe('json');
-        expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'add-tests', 'config.json'));
+        expect(result.data.messages).toContain(JSON_CONFIG_DEPRECATED);
+    });
+
+    it('leaves command out of the stub when the project sets a default command', async () => {
+        await fs.writeFile(
+            path.join(projectRoot, '.lumpcode', 'project.json'),
+            `${JSON.stringify({ projectName: 'p', command: 'claude-code' })}\n`,
+        );
+        await fs.writeFile(path.join(projectRoot, '.lumpcode', 'local.json'), `${JSON.stringify({ mode: 'shared' })}\n`);
+
+        const result = await makeHandler()({ options: {}, arguments: { lumpName: 'inherit' } });
+        expect(result.success).toBe(true);
+        const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'inherit', 'config.ts'), 'utf-8');
+        expect(raw).not.toMatch(/\bcommand:/);
+        expect(raw).toContain('async workflow');
+    });
+
+    it('scaffolds a config.ts that lump-plan accepts as a workflow with no warning', async () => {
+        await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
+        await fs.writeFile(
+            path.join(projectRoot, '.lumpcode', 'local.json'),
+            `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' })}\n`,
+        );
+        const created = await makeHandler()({ options: {}, arguments: { lumpName: 'planned' } });
+        expect(created.success).toBe(true);
+
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-plan-'));
+        try {
+            const plan = await lumpPlanCommand.handlerMaker({
+                projectRoot,
+                localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+                globalConfigFolderPath,
+            })({ options: { json: true }, arguments: { lumpName: 'planned' } });
+            expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
+            if (!plan.success) throw new Error('unreachable');
+            expect(plan.data.data).toMatchObject({ valid: true, run: 'workflow' });
+            expect((plan.data.data as { warnings?: string[] }).warnings).toBeUndefined();
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
     });
 
     it('creates config.js when --config js', async () => {
@@ -76,8 +146,9 @@ describe('lump-create command', () => {
 
         const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'fix-imports', 'config.js');
         const raw = await fs.readFile(configPath, 'utf-8');
-        expect(raw).toContain("export default");
-        expect(raw).toContain("'main'");
+        expect(raw).toContain('export default {');
+        expect(raw).toContain('async workflow({ context, agent })');
+        expect(raw).not.toMatch(/import|satisfies/);
         expect(result.data.data!.configFormat).toBe('js');
     });
 
@@ -94,7 +165,7 @@ describe('lump-create command', () => {
         const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'typed-lump', 'config.ts');
         const raw = await fs.readFile(configPath, 'utf-8');
         expect(raw).toContain('export default');
-        expect(raw).toContain("'main'");
+        expect(raw).toContain('} satisfies LumpJsConfig;');
         expect(result.data.data!.configFormat).toBe('ts');
         expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'typed-lump', 'config.ts'));
     });
@@ -165,9 +236,9 @@ describe('lump-create command', () => {
         expect(tags.length).toBeGreaterThan(0);
 
         const formats = [
-            { config: undefined, lumpName: 'stub-json' },
+            { config: 'json' as const, lumpName: 'stub-json' },
             { config: 'js' as const, lumpName: 'stub-js' },
-            { config: 'ts' as const, lumpName: 'stub-ts' },
+            { config: undefined, lumpName: 'stub-ts' },
         ];
 
         const handle = makeHandler();
@@ -188,14 +259,14 @@ describe('lump-create command', () => {
             expect(loaded.success).toBe(true);
             if (!loaded.success) throw new Error(loaded.data);
 
-            expect(tags).toContain(commandTagFromPrompt(loaded.data.prompt));
+            expect(tags).toContain(stubCommandTag(loaded.data));
         }
     });
 
     it('loads the json stub command module', async () => {
         const handle = makeHandler();
         const created = await handle({
-            options: {},
+            options: { config: 'json' },
             arguments: { lumpName: 'comps' },
         });
         expect(created.success).toBe(true);

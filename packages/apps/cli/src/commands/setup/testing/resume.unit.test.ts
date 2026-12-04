@@ -54,6 +54,8 @@ describe('setup resume and dedicated worker', () => {
         }));
         initBareRemoteAndCheckout({ projectRoot, remoteDir });
         await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
+        await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+        await fs.writeFile(path.join(projectRoot, 'src', 'index.ts'), 'export {};\n');
         const binDir = path.join(projectRoot, '.setup-bins');
         await fs.mkdir(binDir, { recursive: true });
         const bin = process.platform === 'win32' ? 'cursor-agent.cmd' : 'cursor-agent';
@@ -96,7 +98,7 @@ describe('setup resume and dedicated worker', () => {
         vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
         const actualExecAsync = core.execAsync;
         vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
-            if (/npx\s+skills\s+add/.test(String(cmd))) {
+            if (/npx\s+skills\s+add/.test(String(cmd)) || /npm\s+install\s+@lumpcode\//.test(String(cmd))) {
                 return core.success({ stdout: '', stderr: '' });
             }
             return actualExecAsync(cmd, opts);

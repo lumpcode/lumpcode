@@ -28,7 +28,8 @@ const MATCH_INPUT: Omit<Parameters<ContextMatchFn>[0], 'codeBasePath'> = {
 
 type GeneratedJsStub = {
     contextMatchFn: ContextMatchFn;
-    prompt: { promptTemplate: string; command: string };
+    command: string;
+    workflow: unknown;
 };
 
 function defaultPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter {
@@ -88,7 +89,7 @@ function planOk(
 
 function isFormatSelect(choices: { value: string }[]): boolean {
     const values = choices.map((choice) => choice.value);
-    return values.includes('json') && values.includes('js') && values.includes('ts');
+    return values.includes('js') && values.includes('ts');
 }
 
 function isAuthoringPkgConfirm(message: string): boolean {
@@ -99,7 +100,7 @@ function isNpmInstallAuthoring(cmd: string): boolean {
     return /npm\s+install/.test(cmd) && /@lumpcode\/cli-utils/.test(cmd) && /@lumpcode\/recipes/.test(cmd);
 }
 
-function formatPrompter(format: 'json' | 'js' | 'ts', extra: Partial<SetupPrompter> = {}): SetupPrompter {
+function formatPrompter(format: 'js' | 'ts', extra: Partial<SetupPrompter> = {}): SetupPrompter {
     return defaultPrompter({
         ...extra,
         select: async (input) => {
@@ -209,18 +210,26 @@ describe('setup command — js/ts stubs', () => {
             const source = await fs.readFile(lumpConfigPath(`config.${format}`), 'utf-8');
             expect(source).toMatch(/contextMatchFn/);
             expect(source).toMatch(/contextNameFromPath/);
-            expect(source).toMatch(/clean and improve the code in @\{FILE\}/);
+            expect(source).toContain('command: "cursor",');
+            expect(source).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
+            expect(source).not.toMatch(/\bprompt:/);
             expect(source).not.toMatch(/defineConfig/);
             expect(source).not.toMatch(/@lumpcode\/recipes/);
-            expect(source).not.toMatch(/from ['"]@lumpcode\/cli-utils['"]/);
             expect(source).not.toMatch(/\bbaseBranch\b/);
+            if (format === 'ts') {
+                // Type-only import: the stub runs without @lumpcode/cli-utils installed.
+                expect(source).toContain("import type { LumpJsConfig } from '@lumpcode/cli-utils';");
+                expect(source).toContain('} satisfies LumpJsConfig;');
+                expect(source).not.toMatch(/^import \{/m);
+            } else {
+                expect(source).not.toMatch(/import|satisfies/);
+            }
 
             if (format === 'js') {
                 const loaded = (await import(pathToFileURL(lumpConfigPath('config.js')).href)).default as GeneratedJsStub;
-                expect(loaded.prompt).toEqual({
-                    promptTemplate: 'clean and improve the code in @{FILE}',
-                    command: 'cursor',
-                });
+                expect(loaded.command).toBe('cursor');
+                expect(loaded.workflow).toEqual(expect.any(Function));
+                expect(loaded).not.toHaveProperty('prompt');
                 expect(loaded).not.toHaveProperty('baseBranch');
                 expect(await loaded.contextMatchFn({ ...MATCH_INPUT, codeBasePath: { path: 'src', isDir: true } })).toBeNull();
                 expect(
@@ -291,29 +300,22 @@ describe('setup command — js/ts stubs', () => {
         expect(text).toMatch(/npm|cli-utils|recipes/i);
     });
 
-    it('does not npm install authoring packages on JSON format', async () => {
-        const pkgPath = path.join(projectRoot, 'package.json');
-        await fs.writeFile(
-            pkgPath,
-            `${JSON.stringify({ name: 'already', private: true, dependencies: { leftpad: '1.0.0' } }, null, 2)}\n`,
-        );
-        const confirms: string[] = [];
+    it('offers TypeScript first and JavaScript, never JSON', async () => {
+        await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+        await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+        const formatChoices: string[][] = [];
         const result = await runSetup(
-            formatPrompter('json', {
-                confirm: async ({ message, defaultValue }) => {
-                    confirms.push(message);
-                    return defaultValue;
+            defaultPrompter({
+                select: async ({ choices }) => {
+                    const values = choices.map((choice) => choice.value);
+                    if (isFormatSelect(choices)) formatChoices.push(values);
+                    return values[0]!;
                 },
             }),
         );
         expect(result.success).toBe(true);
-        expect(npmInstallCalls()).toHaveLength(0);
-        expect(confirms.some(isAuthoringPkgConfirm)).toBe(false);
-        const pkg = JSON.parse(await fs.readFile(pkgPath, 'utf-8')) as { dependencies: Record<string, string> };
-        expect(pkg.dependencies).toEqual({ leftpad: '1.0.0' });
-        expect(await fs.access(lumpConfigPath('config.json')).then(() => true)).toBe(true);
-        expect(await fs.access(lumpConfigPath('config.js')).then(() => true, () => false)).toBe(false);
-        expect(await fs.access(lumpConfigPath('config.ts')).then(() => true, () => false)).toBe(false);
+        expect(formatChoices).toEqual([['ts', 'js']]);
+        expect(await fs.access(lumpConfigPath('config.ts')).then(() => true)).toBe(true);
     });
 
     it('skips the stub write when a lump config already exists', async () => {

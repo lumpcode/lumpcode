@@ -101,6 +101,13 @@ describe('install prompt asset', () => {
     expect(real).toContain('context.variables.FILE')
   })
 
+  it('rewrites a lump-create workflow stub, not a prompt stub', () => {
+    const real = section(prompt, '## Step 6: Real first lump', '## Step 7:')
+    expect(real).toContain('The stub is already a `workflow`')
+    expect(real).not.toContain('stub `prompt`')
+    expect(real).not.toContain("baseBranch: 'main'")
+  })
+
   it('writes the real lump as a workflow, with no steps APIs', () => {
     for (const stepsApi of ['requireArtifactStep', 'retryUntilGreenSteps', 'shellCommand', 'promptTemplate', 'validationCommandFn', '__VALIDATION_FAILED__', '--prompts']) {
       expect(prompt, stepsApi).not.toContain(stepsApi)
