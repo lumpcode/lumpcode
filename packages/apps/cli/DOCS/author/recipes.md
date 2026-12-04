@@ -66,7 +66,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { TICKET: 'tickets/{NAME}.md' },
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -109,7 +109,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreenSteps, requireArtifactStep, shellCommand } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/{NAME}.ts', REQ: 'docs/{NAME}.md' },
   steps: retryUntilGreenSteps({
     steps: [{ promptTemplate: 'Write @{REQ} for @{FILE}.' }],

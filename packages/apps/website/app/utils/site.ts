@@ -140,7 +140,7 @@ export const features = [
   },
   {
     title: 'Use the agent you already have',
-    body: 'Grok Build (formerly Cursor), Copilot CLI, Claude Code, Codex, and OpenCode work as they are, or you can write a small module for anything else.',
+    body: 'Cursor, Copilot CLI, Claude Code, Codex, and OpenCode work as they are, or you can write a small module for anything else.',
   },
 ] as const
 
@@ -256,7 +256,7 @@ export const workerBranches = [
 export const workerBranchesFooter = 'Overnight, from three different lumps.'
 
 export const agents = [
-  'Grok Build',
+  'Cursor',
   'Copilot CLI',
   'Claude Code',
   'Codex',

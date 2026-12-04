@@ -24,7 +24,7 @@ const todoCount = (lane: string) =>
   fs.readdirSync(`.lumpcode/lumps/${lane}/backlogItems/todo`, { withFileTypes: true }).filter((e) => e.isDirectory()).length
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   disabled: () => LANES.every((lane) => todoCount(lane) >= MAX_TODO_PER_LANE),
   async getContextListFn() {
     const ideas = await readYamlList<{ name: string; blocked?: string }>('IDEAS.yaml')
@@ -99,7 +99,7 @@ A downstream lump can wait for a specific context of another lump to be **merged
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { ROUTE: 'src/routes/{NAME}.ts' },
   contextOptionsFn({ name }) {
     return { dependsOnContexts: [`apiV2Migration/${name}`] }

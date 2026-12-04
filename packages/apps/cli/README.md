@@ -10,7 +10,7 @@ Full docs: [lumpcode.com/docs](https://www.lumpcode.com/docs/start/overview).
 
 ## Install
 
-Requires Node.js 22+, a git repo you can push to, and a CLI agent on `PATH` (Grok Build, Claude Code, Copilot, Codex, OpenCode, or your own).
+Requires Node.js 22+, a git repo you can push to, and a CLI agent on `PATH` (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own).
 
 ```bash
 npm install -g @lumpcode/cli
@@ -37,7 +37,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: {
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',

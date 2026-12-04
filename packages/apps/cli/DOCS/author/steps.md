@@ -10,7 +10,7 @@ Before workflows, a lump described its work as one `prompt` or a list of `steps`
 {
   "prompt": {
     "promptTemplate": "Port @{COMPONENT} to Vue 3 and update @{TEST}.",
-    "command": "grok"
+    "command": "cursor"
   }
 }
 ```
@@ -21,7 +21,7 @@ Long prompts belong in a file next to the config. A template that has no spaces,
 
 ```json config.json
 {
-  "prompt": { "promptTemplate": "port.md", "command": "grok" }
+  "prompt": { "promptTemplate": "port.md", "command": "cursor" }
 }
 ```
 
@@ -33,7 +33,7 @@ Steps run in order on the same context and the same branch. A string is a prompt
 
 ```json config.json
 {
-  "command": "grok",
+  "command": "cursor",
   "steps": [
     "Read @{COMPONENT} and write a short plan to {NAME}-plan.md. No source changes.",
     "Following {NAME}-plan.md, port @{COMPONENT} to Vue 3. Keep behavior identical.",
@@ -63,7 +63,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreenSteps, shellCommand } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   postSetupWorkspaceCommand: 'npm ci',
   steps: retryUntilGreenSteps({
@@ -87,7 +87,7 @@ const maybeDocs: StepFn = ({ contextRunState }) =>
   contextRunState.needsDocs ? [{ promptTemplate: 'Add module docs to @{FILE}.' }] : []
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   steps: [
     {

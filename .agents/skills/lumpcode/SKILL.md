@@ -25,7 +25,7 @@ This skill does not run a lump unless the user asks. A validated config is ready
 | **Context** | One unit of work in a lump (a file, a component, a ticket: whatever the lump defines). Has a `name` and `variables`. |
 | **Workflow** | The lump's `workflow`: one async function that does one context's work (prompts the agent, runs commands, decides what happens to the branch). |
 | **Marker commit** | Each finished context commits `LUMP: <lumpName> - <contextName>`; Lumpcode reads this from `origin` to know what's done (**resumable**). |
-| **Command** | The coding agent the workflow prompts (a preset tag such as `"grok"`, `"claude-code"`, `"copilot"`, or a custom module). |
+| **Command** | The coding agent the workflow prompts (a preset tag such as `"cursor"`, `"claude-code"`, `"copilot"`, or a custom module). |
 
 ## Docs map
 
@@ -172,7 +172,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -236,7 +236,7 @@ import {
 } from '@lumpcode/cli-utils'
 import { openPrPostTeardown } from '@lumpcode/recipes'
 
-const COMMAND = 'grok'
+const COMMAND = 'cursor'
 const MODEL: string | undefined = undefined
 const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true

@@ -4,7 +4,7 @@ import { defineConfig } from '@lumpcode/cli-utils';
 import { retryUntilGreen } from '@lumpcode/recipes';
 
 export default defineConfig({
-    command: 'grok',
+    command: 'cursor',
     maximumNumberOfConcurrentBranches: 5,
     contextMatchFn({ codeBasePath }) {
         const { isDir, path } = codeBasePath;

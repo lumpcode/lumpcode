@@ -2,7 +2,7 @@
 
 **The simplest software factory lives in your repo.** Lumpcode is open source and git only: no account, no database, no backend.
 
-A **lump** is one factory, as code: a folder in `.lumpcode/` that says what to work on, the workflow for each piece, which agent to run (Grok Build, Claude Code, Copilot, Codex, OpenCode, or your own), and how to check the result. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code, so changing a factory is a pull request. Start with one, grow a fleet of small factories, one per flow.
+A **lump** is one factory, as code: a folder in `.lumpcode/` that says what to work on, the workflow for each piece, which agent to run (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own), and how to check the result. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code, so changing a factory is a pull request. Start with one, grow a fleet of small factories, one per flow.
 
 Lumpcode runs your coding agent through the lump piece by piece, inside your repo, so the agent has your skills, `AGENTS.md`, and docs from the first run. It pushes a branch for each piece of work, which you review as a PR (opened by you, or automatically after the push) or let your CI merge. Git is the only state: progress lives in your branches and commits, so it always picks up where it left off.
 
@@ -27,7 +27,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: {
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',
@@ -58,6 +58,7 @@ Start at [lumpcode.com/docs](https://www.lumpcode.com/docs/start/overview) or br
 - [Examples](packages/apps/cli/DOCS/examples/overview.md): migrations, issue queues, ticket backlogs, lumps that feed lumps
 - [Watch it work](packages/apps/cli/DOCS/start/observe.md): dashboard, transcripts, status
 - [Commands](packages/apps/cli/DOCS/reference/commands.md)
+- Upgrading from 0.10: [Migrate to 0.11](packages/apps/cli/DOCS/reference/migrate-0-11.md)
 
 ## Packages
 

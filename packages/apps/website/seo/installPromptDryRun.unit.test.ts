@@ -138,10 +138,10 @@ beforeAll(async () => {
   linkPackages(projectRoot)
   linkPackages(bundleDir)
   write(
-    join(stubDir, 'grok'),
+    join(stubDir, 'cursor-agent'),
     '#!/bin/sh\nprintf \'unexpected: %s\\n\' "$*" >&2\nexit 1\n',
   )
-  execFileSync('chmod', ['+x', join(stubDir, 'grok')])
+  execFileSync('chmod', ['+x', join(stubDir, 'cursor-agent')])
 
   const outfile = join(bundleDir, 'defineLump.mjs')
   await build({
@@ -181,7 +181,7 @@ describe('defineLump from the runbook', () => {
       contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
       workflow,
     })
-    expect(config.command).toBe('grok')
+    expect(config.command).toBe('cursor')
     expect(config.lumpVariables).toEqual({})
     expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
@@ -325,7 +325,7 @@ function runRealLump(lump: LumpModule, checks: boolean[]) {
   const prompts: string[] = []
   const commands: unknown[] = []
   const session = {
-    command: 'grok',
+    command: 'cursor',
     sessionId: 'fake-chat',
     prompt: async (text: string) => {
       prompts.push(text)

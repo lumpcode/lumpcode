@@ -10,7 +10,7 @@ In Lumpcode, one factory is a **lump**: a folder in `.lumpcode/lumps/` that says
 
 - **what to work on**: a path pattern, a ticket folder, or a function that returns the work
 - **what to do with each piece**: a workflow, one function that prompts the agent and runs your build or tests
-- **which agent runs it**: Grok Build, Claude Code, Copilot CLI, Codex, OpenCode, or your own
+- **which agent runs it**: Cursor, Claude Code, Copilot CLI, Codex, OpenCode, or your own
 - **how to check the result**: your build, your tests, your review
 
 You commit the lump like the rest of your code, so changing a factory is a pull request your team reviews.
@@ -62,7 +62,7 @@ A lump is code, so each part of the factory can be swapped for your own:
 
 ### Which coding agents does it work with?
 
-Grok Build (formerly Cursor), Claude Code, Copilot CLI, Codex, and OpenCode work as they are. For anything else, write a small [command module](../author/agents.md#custom-command-module).
+Cursor, Claude Code, Copilot CLI, Codex, and OpenCode work as they are. For anything else, write a small [command module](../author/agents.md#custom-command-module).
 
 ### Do I need a server?
 

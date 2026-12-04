@@ -152,7 +152,7 @@ describe('getCommandPath', () => {
             };
         }
 
-        it('warns once per process when cursor resolves to the bundled preset', async () => {
+        it('does not warn for the bundled cursor preset', async () => {
             await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
                 await fs.copyFile(
                     path.join(bundlePresetsDir, 'cursor.js'),
@@ -163,9 +163,7 @@ describe('getCommandPath', () => {
                 await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
                 await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
 
-                expect(logger.warn).toHaveBeenCalledTimes(1);
-                expect(logger.warn.mock.calls[0]?.[0]).toContain("command: 'grok'");
-                expect(logger.warn.mock.calls[0]?.[0]).toContain('0.12.0');
+                expect(logger.warn).not.toHaveBeenCalled();
             });
         });
 

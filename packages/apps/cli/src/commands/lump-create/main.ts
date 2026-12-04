@@ -82,7 +82,7 @@ const defaultStubLinesJson = `{
 `;
 
 /** Agent tag written into a new TS/JS stub when the project sets no default `command`. */
-export const DEFAULT_STUB_COMMAND = 'grok';
+export const DEFAULT_STUB_COMMAND = 'cursor';
 
 export const JSON_CONFIG_DEPRECATED =
     'JSON configs are deprecated and removed in 0.12.0: they cannot hold a workflow. Use --config ts (the default) or --config js.';

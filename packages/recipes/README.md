@@ -18,7 +18,7 @@ import { featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
 
 export default featureBacklog({
   configUrl: import.meta.url,
-  command: 'grok',
+  command: 'cursor',
   primaryDiscoveryBranch: 'main',
   implValidateCommand: 'npm run build && npm test',
   postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
@@ -44,7 +44,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   async workflow({ context, agent, shell }) {
     const session = await agent.session()

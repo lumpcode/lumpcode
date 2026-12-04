@@ -17,11 +17,11 @@ Docs: [Write a lump](https://www.lumpcode.com/docs/author/write-a-lump) · [Writ
 ## Usage
 
 ```ts
-import { defineConfig, type GrokPresetLumpVariables } from '@lumpcode/cli-utils';
+import { defineConfig, type CursorPresetLumpVariables } from '@lumpcode/cli-utils';
 
-export default defineConfig<GrokPresetLumpVariables & { strict: boolean }>({
+export default defineConfig<CursorPresetLumpVariables & { strict: boolean }>({
   baseBranch: 'main',
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   lumpVariables: { strict: true },
   async workflow({ context, agent, shell, lumpVariables }) {
@@ -33,7 +33,7 @@ export default defineConfig<GrokPresetLumpVariables & { strict: boolean }>({
 });
 ```
 
-`defineConfig` (and the other variable-carrying `define*` helpers) take independent generics `<V, SV>` for lump and step variable bags. Preset option contracts (`GrokPreset*`, `CopilotPreset*`, `ClaudeCodePreset*`, `OpenCodePreset*`, `CodexPreset*`, `PresetSessionStepVariables`, …) are closed TypeScript types — intersect with your own keys via `& Extra`.
+`defineConfig` (and the other variable-carrying `define*` helpers) take independent generics `<V, SV>` for lump and step variable bags. Preset option contracts (`CursorPreset*`, `CopilotPreset*`, `ClaudeCodePreset*`, `OpenCodePreset*`, `CodexPreset*`, `PresetSessionStepVariables`, …) are closed TypeScript types — intersect with your own keys via `& Extra`.
 
 ## Build
 

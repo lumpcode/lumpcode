@@ -68,7 +68,7 @@ Captures that include dots or spaces become illegal context names. Slug them in 
 
 ## Agent not found
 
-The preset needs `grok`, `copilot`, `claude`, `opencode`, or `codex` on `PATH` **on the machine that runs the lump**. A laptop install does not help the worker VM. Log in / auth that CLI on the worker too.
+The preset needs `cursor-agent`, `copilot`, `claude`, `opencode`, or `codex` on `PATH` **on the machine that runs the lump**. A laptop install does not help the worker VM. Log in / auth that CLI on the worker too.
 
 ## `systemd --user is not available`
 

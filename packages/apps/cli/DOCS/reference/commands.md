@@ -63,7 +63,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, empty `lumps/` and `commands
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path pattern plus a one-prompt [`workflow`](../author/workflows.md), with `command: 'grok'` unless `project.json` or `local.json` already sets a default `command`. `--config json` still writes a `prompt` stub and prints that JSON configs are deprecated (removed in 0.12). Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`.
+Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path pattern plus a one-prompt [`workflow`](../author/workflows.md), with `command: 'cursor'` unless `project.json` or `local.json` already sets a default `command`. `--config json` still writes a `prompt` stub and prints that JSON configs are deprecated (removed in 0.12). Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`.
 
 ## Worker
 

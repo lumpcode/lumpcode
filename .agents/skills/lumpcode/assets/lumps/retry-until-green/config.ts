@@ -2,7 +2,7 @@ import { defineConfig } from '@lumpcode/cli-utils';
 import { retryUntilGreen } from '@lumpcode/recipes';
 
 export default defineConfig({
-    command: 'grok',
+    command: 'cursor',
     contextListJson: {
         FILE: 'src/{NAME}.ts',
     },
