@@ -51,7 +51,7 @@ import fs from 'node:fs'
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextMatchFn({ codeBasePath: { isDir, path } }) {
     if (isDir || !/\.(ts|tsx|js|jsx)$/.test(path)) return null
     if (!/from ['"]lodash/.test(fs.readFileSync(path, 'utf8'))) return null
@@ -149,7 +149,7 @@ import fs from 'node:fs'
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextMatchFn({ codeBasePath: { isDir, path } }) {
     if (isDir || !path.startsWith('src/') || !path.endsWith('.ts')) return null
     if (path.endsWith('.test.ts') || path.endsWith('.d.ts')) return null

@@ -26,7 +26,7 @@ const llmsSummary =
 
 const llmsFacts = [
   `Install with \`${cliInstall}\`, then run \`lumpcode setup\` in a git repo. Requires Node.js 22+, a git remote you can push to, and a CLI agent on PATH.`,
-  'Works with Grok Build (formerly Cursor), Claude Code, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
+  'Works with Cursor, Claude Code, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
   'Try one pass on your laptop with `lumpcode run`. Leave a worker running with `lumpcode start` on a second clone, or better, an always-on machine.',
   'Write a lump as a `workflow`: `async workflow({ context, agent, shell })` runs once per context, and its return value decides whether the branch is pushed. Helpers such as `retryUntilGreen` come from `@lumpcode/recipes`. `prompt`, `steps`, and JSON configs are deprecated in 0.11 and removed in 0.12.',
   'A context is one unit of work (a file, a group of files, a ticket). One context per branch by default; several can share a branch.',

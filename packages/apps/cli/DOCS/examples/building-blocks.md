@@ -10,7 +10,7 @@ One context, a prompt that edits nothing. Use it to check the agent, your git re
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: [{ name: 'README', variables: { FILE: 'README.md' } }],
   async workflow({ context, agent }) {
     await agent.prompt(`Reply with one line: smoke OK for @${context.variables.FILE}. Do not edit any file.`)
@@ -32,7 +32,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   postSetupWorkspaceCommand: 'npm ci',
   async workflow({ context, agent, shell }) {
@@ -66,7 +66,7 @@ import { defineConfig } from '@lumpcode/cli-utils'
 const MAX_FIXES = 4
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -94,7 +94,7 @@ A cheap first prompt decides; the expensive one runs only when needed.
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { PKG: 'packages/{NAME}/package.json' },
   async workflow({ context, agent }) {
     const PKG = context.variables.PKG

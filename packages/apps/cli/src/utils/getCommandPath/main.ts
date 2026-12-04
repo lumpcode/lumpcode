@@ -5,9 +5,7 @@ import type { Logger } from "@lumpcode/core";
 import { getFirstExistingPath } from "../getFirstExistingPath";
 
 /** Bundled presets that still resolve, with the warning shown once per process when one is used. */
-const DEPRECATED_PRESETS: Record<string, string> = {
-    cursor: 'The "cursor" preset is deprecated: the Cursor CLI is now Grok Build. Install the grok CLI and use command: \'grok\'. The cursor preset is removed in 0.12.0.',
-};
+const DEPRECATED_PRESETS: Record<string, string> = {};
 
 const warnedPresets = new Set<string>();
 

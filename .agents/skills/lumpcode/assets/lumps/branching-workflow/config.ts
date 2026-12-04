@@ -5,7 +5,7 @@ const MAX_FIXES = 3;
 // Implement, verify, then branch on the result: fix and verify again, ask a
 // second agent to review, or hold the branch back. Plain loops and ifs.
 export default defineConfig({
-    command: 'grok',
+    command: 'cursor',
     contextListJson: {
         FILE: 'src/{NAME}.ts',
     },

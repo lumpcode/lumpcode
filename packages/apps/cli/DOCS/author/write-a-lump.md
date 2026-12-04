@@ -32,7 +32,7 @@ npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
   async workflow({ context, agent }) {
     await agent.prompt(`Add an explicit return type to every export in @${context.variables.FILE}.`)

@@ -8,7 +8,7 @@ Some work is a list, not a task: two hundred components to migrate, forty ticket
 
 - **what to work on**: a path pattern, a ticket folder, an API you query
 - **what to do with each piece**: a [workflow](../author/workflows.md), one TypeScript function that prompts the agent, runs your build or tests, and retries with the failure output
-- **which agent**: Grok Build, Claude Code, Copilot, Codex, OpenCode, or your own
+- **which agent**: Cursor, Claude Code, Copilot, Codex, OpenCode, or your own
 
 Each piece of work is a **context**. Lumpcode takes the next unfinished one, runs the agent on it inside your repo, where your skills, `AGENTS.md`, and docs already are, commits the result, and pushes a branch. Open that branch as a pull request yourself, or have it [opened automatically after the push](../author/recipes.md#open-a-pull-request-after-push). Fix it if the agent missed, and merge. The next run skips what you merged.
 

@@ -33,7 +33,7 @@ Exactly one [context source](../author/contexts.md) (`contextListJson`, `getCont
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   async workflow({ context, agent }) {
     await agent.prompt(`Improve the types in @${context.variables.FILE}.`)
@@ -70,7 +70,7 @@ contextListJson: './files.json'
 Not a shell snippet. Flags go in `executable` + `args`. [Agents](../author/agents.md), [Types](types.md).
 
 ```ts config.ts
-command: 'grok'
+command: 'cursor'
 
 command: './runAgent.ts'
 
@@ -108,7 +108,7 @@ There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs. The CLI gener
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
-  command: 'grok',
+  command: 'cursor',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   async workflow({ context, agent }) {
     await agent.prompt(`Improve types in @${context.variables.FILE}.`)

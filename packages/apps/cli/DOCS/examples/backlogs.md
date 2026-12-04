@@ -13,7 +13,7 @@ import { featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
 
 export default featureBacklog({
   configUrl: import.meta.url,
-  command: 'grok',
+  command: 'cursor',
   primaryDiscoveryBranch: 'main', // default 'dev'
   implValidateCommand: 'npm run build && npm test',
   maximumNumberOfConcurrentBranches: 2,
@@ -82,7 +82,7 @@ import { defaultImplPrompt, featureBacklog, openPrPostTeardown } from '@lumpcode
 export function teamBacklog(configUrl: string, options: { maxOpen?: number } = {}) {
   return featureBacklog({
     configUrl,
-    command: 'grok',
+    command: 'cursor',
     primaryDiscoveryBranch: 'main',
     implValidateCommand: 'npm run build && npm test',
     maximumNumberOfConcurrentBranches: options.maxOpen ?? 2,
@@ -123,7 +123,7 @@ import { backlog } from '@lumpcode/recipes'
 
 export default backlog({
   configUrl: import.meta.url,
-  command: 'grok',
+  command: 'cursor',
   stages: {
     implement: {
       completion: 'moveToDone',

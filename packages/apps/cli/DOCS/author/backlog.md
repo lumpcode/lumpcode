@@ -8,7 +8,7 @@ This page is the generic `backlog` recipe. You scaffold a lump, drop a `desc.yml
 
 `npx skills add lumpcode/skills` is optional. It helps the agent **in your editor** write and update lumps. It is not the agent that runs inside the lump.
 
-You need the [CLI](../start/first-pr.md), a git `origin`, a CLI agent on `PATH` (`grok` or `copilot`), and `.lumpcode/` from `lumpcode project-setup`. Git `user.name` and `user.email` must be set so commits succeed.
+You need the [CLI](../start/first-pr.md), a git `origin`, a CLI agent on `PATH` (`cursor-agent` or `copilot`), and `.lumpcode/` from `lumpcode project-setup`. Git `user.name` and `user.email` must be set so commits succeed.
 
 ## 1. Install packages in this repo
 
@@ -35,7 +35,7 @@ import { backlog } from '@lumpcode/recipes'
 
 export default backlog({
   configUrl: import.meta.url,
-  command: 'grok',
+  command: 'cursor',
   stages: {
     implement: {
       completion: 'moveToDone',
