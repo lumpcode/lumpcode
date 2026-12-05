@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 
 import { Agent } from '@cursor/sdk';
 
+import { utcDateContextName } from '../../helpers/workerQueue';
+
 const execFileAsync = promisify(execFile);
 
 const LUMP_NAME = 'ideasToBacklog';
@@ -41,10 +43,6 @@ export function loadDotEnvIfPresent(projectRoot: string): void {
 function resolveCursorApiKey(): string | undefined {
     const fromEnv = process.env.CURSOR_API_KEY?.trim();
     return fromEnv || undefined;
-}
-
-export function utcDateContextName(now = new Date()): string {
-    return now.toISOString().slice(0, 10);
 }
 
 export function ideasToBacklogBranchName(contextName: string): string {
@@ -189,4 +187,4 @@ export async function launchIdeasToBacklogCloudAgent(input: {
     return { launched: true, branchName };
 }
 
-export { IDEAS_FILE, LUMP_NAME };
+export { IDEAS_FILE, LUMP_NAME, utcDateContextName };

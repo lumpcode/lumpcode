@@ -69,12 +69,12 @@ Install command for worktrees, from that same inference:
 Ask one at a time. Put the recommended answer first. Wait for the answer before the next question. These are the only questions before the final confirmation in step 6.
 
 1. **Agent tag.** Map the binary to the shipped tag: `cursor-agent` → `cursor`, `copilot` → `copilot`, `claude` → `claude-code`, `opencode` → `opencode`, `codex` → `codex`. If the running agent maps to one of those tags and it is the only match installed, use it and say so. Ask only when several are installed or none maps. If none maps, ask for the custom command module they use. If they cannot name one, stop.
-2. **Model.** Ask for the model string. Suggest `auto` for `cursor` and `copilot`. For `claude-code`, `opencode`, or `codex`, suggest the default they already configured, and accept a blank answer. A blank answer means `auto` for `cursor` and `copilot`, and omit `model` for the others.
+2. **Model.** Ask for the model string. Suggest `auto` for `cursor` and `copilot`. For `claude-code`, `opencode`, or `codex`, suggest the default they already configured, and accept a blank answer. A blank answer means `auto` for `cursor` and `copilot`, and no model for the others.
 3. **Workspace strategy.** `worktree` (recommended; this is what allows `maxParallelRun` greater than 1 later) or `checkout` (one lump run at a time). Say that `worktree` needs linked worktrees to work in this repo.
 4. **GitHub PRs.** Ask only when `origin` is GitHub and `gh auth status` succeeds. Otherwise explain why this question is skipped and continue with pull requests off. Do not install `gh`.
 5. **Worker path.** Recommend `../<repo-directory-name>-worker`, using the repository directory's name. It must be outside this repository. Stop if that folder already exists. Never delete it and never reuse it.
 6. **Real first lump.** Present 2 or 3 concrete, safe jobs you found in this repo. Each one has a name, a one-paragraph description, 1 to 3 contexts, and why it is low risk. The user picks one or describes their own. Do not propose a destructive migration, secrets, or work that needs credentials the user has not given you.
-7. **Validation.** Ask which one command proves a change in this repo is good (`npm test`, `pnpm lint`, `npm run build`, or whatever this repo actually uses). Suggest the obvious script from `package.json`. If there is no cheap, reliable command, say so and plan a single-prompt lump instead. If the chosen task must produce a file, say that the real lump will use `requireArtifactStep`. This command is the real lump's loop.
+7. **Validation.** Ask which one command proves a change in this repo is good (`npm test`, `pnpm lint`, `npm run build`, or whatever this repo actually uses). Suggest the obvious script from `package.json`. If there is no cheap, reliable command, say so and plan a single-prompt lump instead. If the chosen task must produce a file, say that the real lump will use `requireArtifact`. This command is the real lump's loop.
 
 ## Step 5: Project and template
 
@@ -96,7 +96,7 @@ Use `pnpm add -D`, `yarn add -D`, or `bun add -d` when that is the package manag
 
 Create `.lumpcode/templates/main.ts` when the repo is TypeScript, or `.lumpcode/templates/main.js` when it is JavaScript. If that file already exists, keep it. Do not overwrite a template, a lump, or `.lumpcode/` itself. For JavaScript, use the same factory with the type imports and type annotations removed.
 
-Fill `COMMAND`, `MODEL`, `INSTALL_COMMAND`, and `OPEN_PR` from the answers and from step 3. `COMMAND` is the agent tag. `MODEL` is the model string. When the user left model blank for `claude-code`, `opencode`, or `codex`, omit the `lumpVariables` default (do not set `model`) and add a comment that the agent preset uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
+Fill `COMMAND`, `MODEL`, `INSTALL_COMMAND`, and `OPEN_PR` from the answers and from step 3. `COMMAND` is the agent tag. `MODEL` is the model string, or `undefined` when the user left it blank, so the agent uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
 
 `defineLump` injects the command, merges the model, prepares a worktree, and applies `openPrPostTeardown` when pull requests are on. It does not inject validation. A caller's `config.command` wins. Per-lump `lumpVariables` merge over the default so a lump can override the model and keep the rest. The worktree strategy itself stays in the worker clone's `.lumpcode/local.json`. This factory only prepares a worktree after the CLI has created it.
 
@@ -114,8 +114,8 @@ import {
 import { openPrPostTeardown } from '@lumpcode/recipes'
 
 const COMMAND = 'cursor'
-const MODEL = 'auto'
-const INSTALL_COMMAND = 'npm ci'
+const MODEL: string | undefined = undefined
+const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true
 
 function copyEnvFiles(projectRoot: string, workspacePath: string): void {
@@ -163,7 +163,10 @@ export function defineLump<
   return defineConfig<V, SV>({
     command: COMMAND,
     ...config,
-    lumpVariables: { model: MODEL, ...config.lumpVariables } as V,
+    lumpVariables: {
+      ...(MODEL === undefined ? {} : { model: MODEL }),
+      ...((config.lumpVariables ?? {}) as Record<string, unknown>),
+    } as unknown as V,
     ...setup,
     ...teardown,
   })
@@ -176,41 +179,51 @@ The template file must be committed. That commit happens on the setup branch in 
 
 ## Step 6: Real first lump
 
-Create it with `lumpcode lump-create <name> --config ts` or `--config js`, matching the template. Rewrite the stub:
+Create it with `lumpcode lump-create <name>` (TypeScript) or `lumpcode lump-create <name> --config js`, matching the template. The stub is already a `workflow`. Rewrite it:
 
-- Remove the stub `baseBranch: 'main'` and the stub `command`. The template injects the command.
-- Import `defineLump` from `../../templates/main` and export `defineLump({ ... })`.
-- Use exactly one context source built from real paths in this repo, and one prompt definition.
+- Remove the stub `command` if it has one. The template injects the command.
+- Import `defineLump` from `../../templates/main` and export `defineLump({ ... })` instead of the stub's object and its `LumpJsConfig` type import.
+- Use exactly one context source built from real paths in this repo. Keep one `workflow`: an async function that does one context's work.
 - Keep it to 1 to 3 contexts.
-- Reference real files in the prompt. Follow the repo's `AGENTS.md`, `CLAUDE.md`, and conventions when they exist.
+- Reference real files in the prompt. Prompts are plain strings: read a context variable as `context.variables.FILE` in a template literal, and keep the `@` before a path. Follow the repo's `AGENTS.md`, `CLAUDE.md`, and conventions when they exist.
 - Wrap the work in the validation the user confirmed. The command comes from their answer, not from a default you invent.
 
 ```ts
 import { defineLump } from '../../templates/main'
-import { retryUntilGreen, shellCommand } from '@lumpcode/recipes'
+import { retryUntilGreen } from '@lumpcode/recipes'
 
 export default defineLump({
   contextListJson: { FILE: 'src/{NAME}.ts' },
-  steps: retryUntilGreen({
-    steps: [{ promptTemplate: 'Improve @{FILE}.' }],
-    validationCommandFn: () => shellCommand('<the command the user confirmed>'),
-  }),
+  async workflow({ context, agent, shell }) {
+    const green = await retryUntilGreen({
+      session: await agent.session(),
+      shell,
+      prompt: `Improve @${context.variables.FILE}.`,
+      check: '<the command the user confirmed>',
+    })
+    return {
+      succeeded: green.succeeded,
+      message: green.succeeded ? 'Check green.' : 'Check still red after 3 fixes.',
+    }
+  },
 })
 ```
 
-When the task must produce a file, use `requireArtifactStep('<VAR>')` as `validationCommandFn`. When a command must pass as well, use `shellCommand` with a script that checks the artifact and then runs the command. If there is no cheap, reliable command, say so and use a single prompt. Do not invent a command that would make the loop meaningless.
+`retryUntilGreen` prompts the agent, runs the check, and on failure sends the output back to the agent, 3 fixes by default. `succeeded: false` still pushes the branch, marked as failing. Return `{ push: false }` instead to keep a red branch from being pushed.
 
-`shellCommand` uses `sh -c`. On Windows without `sh`, use an inline `commandFn` with the appropriate executable (`cmd /c` or PowerShell) instead. The rest of the template stays the same.
+When the task must produce a file, call `requireArtifact({ session, workspacePath, path, prompt })` first and return `{ push: false }` when its `succeeded` is false. When a command must pass as well, call `retryUntilGreen` after it without a `prompt`, so it starts with the check. If there is no cheap, reliable command, say so and use a single `await agent.prompt(...)`. Do not invent a command that would make the loop meaningless.
 
-Import `retryUntilGreen`, `shellCommand`, and `requireArtifactStep` from `@lumpcode/recipes` only as needed.
+A string check runs with `sh -c`. On Windows without `sh`, pass `{ executable, args }` instead (`cmd` with `/c`, or PowerShell). The rest of the lump stays the same.
+
+Import `retryUntilGreen` and `requireArtifact` from `@lumpcode/recipes` only as needed.
 
 Run:
 
 ```bash
-lumpcode lump-plan <name> --contexts --prompts
+lumpcode lump-plan <name> --contexts
 ```
 
-Fix errors and empty contexts until it passes. Show the resolved contexts, the prompts, and the validation command.
+Fix errors and empty contexts until it passes. Show `run: workflow`, the resolved contexts, and the validation command from the config.
 
 Then ask the one final confirmation. List the agent tag, model, primary branch, template path, real lump name and proposal, validation command, worker path, workspace strategy, and whether pull requests are on. Ask:
 
@@ -276,10 +289,10 @@ lumpcode run <name> --json
 
 In `shared` mode the agent works in place on `lumpcode/setup` in the worker clone. Nothing is committed and nothing is pushed. `--json` skips the interactive commit prompt. Then check:
 
-- The run succeeded, and the validation loop did not report a failure (`lumpVariables.__VALIDATION_FAILED__`).
+- The run succeeded, and the workflow did not report the check as red: in the JSON output, `result.contextResults` has `succeeded: true` and your workflow's `message` for each context.
 - `git status` and `git diff` in the worker clone show the change you expected. Show the user a short summary of that diff.
 
-If the run fails or the change is wrong, fix the lump in the main clone, run `lumpcode lump-plan <name> --contexts --prompts` again, commit the fix to `lumpcode/setup`, and push it. In the worker clone, discard the test changes as below, run `git pull`, and run the lump again. Stop after three failed attempts and report the error and the exact command to retry.
+If the run fails or the change is wrong, fix the lump in the main clone, run `lumpcode lump-plan <name> --contexts` again, commit the fix to `lumpcode/setup`, and push it. In the worker clone, discard the test changes as below, run `git pull`, and run the lump again. Stop after three failed attempts and report the error and the exact command to retry.
 
 When the test passes, discard its changes in the worker clone only. Run `git restore --staged --worktree -- .`, then delete each untracked path that `git status --porcelain` lists as `??`. The worker clone must end with a clean `git status` on `lumpcode/setup`. Never discard anything in the main clone.
 

@@ -1,15 +1,20 @@
 # Write a lump
 
-A lump needs two things: a way to find the units of work, and what to run on each one. Everything else is optional.
+A lump needs two things: a way to find the units of work, and a workflow that does the work on each one. Everything else is optional.
 
 ## Create the folder
 
 ```bash
-lumpcode lump-create myLump               # config.json
-lumpcode lump-create myLump --config ts   # config.ts
+lumpcode lump-create myLump
 ```
 
-The CLI loads `config.ts`, `config.js`, or `config.json` from `.lumpcode/lumps/<lumpName>/` (TypeScript wins if several exist). Start in JSON. Switch to TypeScript when you need a function: a computed context list, a retry loop, a condition.
+The CLI loads `config.ts` or `config.js` from `.lumpcode/lumps/<lumpName>/`. `lump-create` writes a starter `config.ts` (TypeScript is the default; `--config js` for JavaScript): a path pattern and a `workflow` that sends one prompt per file. Rewrite it as below.
+
+TypeScript lumps that import `@lumpcode/*` need the helper packages in the project, so a worker clone gets them too:
+
+```bash
+npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
+```
 
 ## The two required pieces
 
@@ -21,53 +26,29 @@ The CLI loads `config.ts`, `config.js`, or `config.json` from `.lumpcode/lumps/<
 | `getContextListFn` | Units come from somewhere else: ticket folders, an API, a YAML file |
 | `contextMatchFn` | You scan every file and decide in code |
 
-**2. One prompt definition**, for what to do with each unit:
-
-| Field | Use when |
-| --- | --- |
-| `prompt` | One agent pass |
-| `steps` | Several passes, or plain commands like `npm test` between them |
-
-```json .lumpcode/lumps/myLump/config.json
-{
-  "$schema": "https://lumpcode.com/schemas/lumpConfig.schema.json",
-  "contextListJson": {
-    "FILE": "src/utils/{NAME}.ts"
-  },
-  "prompt": {
-    "promptTemplate": "Add an explicit return type to every export in @{FILE}.",
-    "command": "cursor"
-  }
-}
-```
-
-`{NAME}` is captured from real files. Each match is one context, and its variables fill `{FILE}` / `@{FILE}` in the prompt. `$schema` gives you autocomplete and validation in most editors. Details: [Contexts](contexts.md), [Prompts and steps](prompts.md), [Agents](agents.md).
-
-The same lump in TypeScript:
+**2. A `workflow`**, the async function that does the work for one context:
 
 ```ts .lumpcode/lumps/myLump/config.ts
 import { defineConfig } from '@lumpcode/cli-utils'
 
 export default defineConfig({
+  command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
-  prompt: {
-    promptTemplate: 'Add an explicit return type to every export in @{FILE}.',
-    command: 'cursor',
+  async workflow({ context, agent }) {
+    await agent.prompt(`Add an explicit return type to every export in @${context.variables.FILE}.`)
   },
 })
 ```
 
-TypeScript lumps need the helper packages in the project, so a worker clone gets them too:
+`{NAME}` is captured from real files. Each match is one context, and its variables are in `context.variables`. `command` is the agent `agent.prompt` talks to. When the workflow returns, Lumpcode commits and pushes the branch.
 
-```bash
-npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
-```
+From there the workflow is ordinary code: run your tests with `shell`, retry with the failure output, open a second agent, or hold the branch back. Details: [Contexts](contexts.md), [Write a workflow](workflows.md), [Agents](agents.md).
 
 ## Preview, then run
 
 ```bash
-lumpcode lump-plan myLump                        # validate
-lumpcode lump-plan myLump --contexts --prompts   # what would run, with prompts
+lumpcode lump-plan myLump                 # validate
+lumpcode lump-plan myLump --contexts      # what would run
 lumpcode run myLump
 ```
 
@@ -79,7 +60,8 @@ Only write what you change. These are already the default:
 
 - `numberOfContextsPerBranch: 1`
 - `verbose`, `keepHistory`: off
+- `timeoutMillis`: 2 hours for the whole workflow
 - `command`, if `project.json` sets a team default
 - `baseBranch`, unless this lump should land somewhere other than the primary branch
 
-Next: copy a shape from the [examples](../examples/overview.md), or turn a folder of tickets into a lump with the [folder backlog](backlog.md).
+Next: copy a shape from the [examples](../examples/overview.md), or turn a folder of tickets into a lump with the [folder backlog](backlog.md). Lumps written with `prompt` or `steps` still run and are deprecated; see [Steps](steps.md).

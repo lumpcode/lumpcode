@@ -1,0 +1,14 @@
+name: config-and-plan
+stages:
+  - manualReq
+  - testImpl
+  - impl
+task: >-
+  `workflow` in LumpJsConfig (TypeScript and JavaScript only), its checks in the
+  schema, config loading and lump-plan (`run: workflow`), the 2 hour default
+  timeoutMillis for workflows, labeled transcript headers for inner calls, and
+  contextResults in the teardown hook input. See requirements.md.
+priority: 13
+dependsOn:
+  - agent-sessions
+completedAt: '2026-11-28T02:52:03.626Z'

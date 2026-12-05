@@ -49,7 +49,7 @@ const application = {
   image: `${siteUrl}/og.png`,
   publisher: { '@id': organizationId },
   keywords:
-    'software factory, coding agent, agent loop, Claude Code, Codex, Cursor, Copilot CLI, OpenCode, codemod, migration, backlog automation, git',
+    'software factory, coding agent, agent loop, Cursor, Claude Code, Codex, Copilot CLI, OpenCode, codemod, migration, backlog automation, git',
 }
 
 function jsonLdScript(data: Record<string, unknown>) {

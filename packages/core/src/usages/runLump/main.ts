@@ -1,11 +1,11 @@
-import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, StepVariables, TeardownFn, Steps, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, ExtractSuccess, Context, Logger, ExecuteStepsFailureData, CommandOutputEvent } from "../../types";
+import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, StepVariables, TeardownFn, Steps, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, ExecuteStepsFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
     getToDoContextList,
     executeStepsForContextList,
-    ExecuteStepsForContextListResult,
     type RefreshRemoteTrackingRefsFn,
 } from "../../helpers";
+import { workflowToSteps } from "../../helpers/workflowToSteps/main";
 import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitPushFn, defaultSetupWorkspaceFn, defaultTeardownWorkspaceFn } from "./defaultInjectedFns";
 
 export async function runLump<
@@ -26,6 +26,7 @@ Failure<ExecuteStepsFailureData>
         numberOfContextsPerBranch = 1,
         projectRoot,
         steps,
+        workflow,
         setupFn = () => ({ contextRunState: {} }),
         setupWorkspaceFn = defaultSetupWorkspaceFn,
         teardownFn = () => undefined,
@@ -37,7 +38,21 @@ Failure<ExecuteStepsFailureData>
         onCommandOutput,
         lumpName,
         contextName,
+        timeoutMillis,
+        createAgent,
     } = input;
+
+    if (workflow !== undefined && steps !== undefined) {
+        return failure({ message: 'Use workflow or steps, not both.' });
+    }
+
+    const stepsToRun = workflow !== undefined
+        ? workflowToSteps(workflow, timeoutMillis)
+        : steps;
+
+    if (stepsToRun === undefined) {
+        return failure({ message: 'RunLumpInput needs steps or workflow.' });
+    }
 
     const lumpVariables = (lumpVariablesInput ?? {}) as V;
     const logger = loggerInput ?? createConsoleLogger({});
@@ -93,8 +108,9 @@ Failure<ExecuteStepsFailureData>
         gitCommitMessageFn,
         gitPushFn,
         projectRoot,
-        steps,
+        steps: stepsToRun,
         setupFn,
+        createAgent,
         setupWorkspaceFn,
         teardownFn,
         teardownWorkspaceFn,
@@ -126,7 +142,16 @@ export interface RunLumpInput<
     baseBranch: string;
     branchFn: BranchFn<V>;
     getContextListFn: GetContextListFn<V>;
-    steps: Steps<V, SV>;
+    steps?: Steps<V, SV>;
+    /** One function for the context. Not together with `steps`. */
+    workflow?: WorkflowFn<V, SV>;
+    /** Host-supplied agent. Omitted: core's default agent. */
+    createAgent?: (input: CreateAgentInput<V>) => Agent;
+    /**
+     * Workflow deadline when the workflow step omits `timeoutMillis`.
+     * Omitted: 2 hours. Steps keep their own 30 minute default.
+     */
+    timeoutMillis?: number;
     numberOfContextsPerBranch?: number;
     lumpVariables?: V;
     setupFn?: SetupFn<V>;
@@ -157,5 +182,11 @@ export interface RunLumpInput<
 }
 
 export interface RunLumpOutput {
-    result: ExtractSuccess<ExecuteStepsForContextListResult>;
+    /** `contextResults` is absent when the run had no to-do contexts. */
+    result: {
+        branchName: string;
+        contextNames: string[];
+        contextRunStateList: ContextRunState[];
+        contextResults?: ContextResult[];
+    };
 }

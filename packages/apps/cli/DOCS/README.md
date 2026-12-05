@@ -19,11 +19,11 @@ These pages are the same as [lumpcode.com/docs](https://www.lumpcode.com/docs/st
 - [Fix what a tool reports](examples/issue-queues.md): static-analysis issues, labelled bugs
 - [Ticket backlogs](examples/backlogs.md): feature stages, lanes, one-stage queues
 - [Lumps that feed lumps](examples/pipelines.md): triage, find-then-implement, cross-lump waits
-- [Building blocks](examples/building-blocks.md): retries, conditional steps, dev servers, PRs, schedules
+- [Building blocks](examples/building-blocks.md): retries, conditional prompts, dev servers, PRs, schedules
 
 **Author**
 
-- [Write a lump](author/write-a-lump.md) · [Contexts](author/contexts.md) · [Prompts and steps](author/prompts.md) · [Agents](author/agents.md) · [Recipes](author/recipes.md) · [Folder backlog](author/backlog.md)
+- [Write a lump](author/write-a-lump.md) · [Write a workflow](author/workflows.md) · [Contexts](author/contexts.md) · [Agents](author/agents.md) · [Recipes](author/recipes.md) · [Folder backlog](author/backlog.md) · [Steps (deprecated)](author/steps.md)
 
 **Config**
 
@@ -31,6 +31,6 @@ These pages are the same as [lumpcode.com/docs](https://www.lumpcode.com/docs/st
 
 **Reference**
 
-- [Commands](reference/commands.md) · [Troubleshooting](reference/troubleshooting.md)
+- [Commands](reference/commands.md) · [Troubleshooting](reference/troubleshooting.md) · [Migrate to 0.11](reference/migrate-0-11.md)
 
 Maintainers: [publishing](publishing.md).

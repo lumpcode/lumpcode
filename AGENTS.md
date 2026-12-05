@@ -39,7 +39,7 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 | `packages/apps/website` | Private: lumpcode.com (Nuxt), landing and `/docs` |
 | `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, abstraction pair) |
 
-Build order: core → cli-types → cli-utils → recipes → cli (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci` after bundle or daemon changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
+Build order: core → cli-types → cli-utils → recipes → cli (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci` after bundle or daemon changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
 
 ## What not to do
 
@@ -62,8 +62,11 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 - Worker deployment is static for now: templates in the repo plus a website page that builds cloud-init or one-click links in the browser. No Lumpcode backend; a paid hosted worker is a later, blocked idea (`hosted-workers`).
 - Dashboard auth is one shared password with a login page, not accounts. A non-loopback bind without a password refuses to start.
 - Lumpcode is a library first, a CLI second (decided 2026-11-26): `workflow` (one async function with `agent`, `shell`, a returned `succeeded` / `push` / `message` / `variables`) is the main API and steps the second, declarative one. Workflow recipes and kit helpers take the plain names (`featureBacklog`, `retryUntilGreen`); steps versions take a `Steps` / `Step` suffix. Backlog `desc.yml` uses `stages` (`workflow` is its deprecated name). Contract: `workflow-api/requirements.md` in the backlog lump.
+- Steps leave Lumpcode (decided 2026-12-02): deprecated in 0.11.0 with a warning, removed in 0.12.0 from the public API and from core (one workflow per context), JSON lump configs with them, no compatibility adapter. Items: `steps-deprecation-warning`, `remove-steps` in the backlog lump.
 - Roadmap and order for this push: `.lumpcode/lumps/backlog/last-20-percent-requirements.md`.
 
 ## Learned Workspace Facts
 
 Continual learning appends new facts here. `update-memory` moves durable ones into `.agents/memory/` and removes them from this list.
+
+- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). The `grok` preset ships but is unlisted (decided 2026-12-04): it is not tested against a real Grok Build account yet, so docs, `setup`, and scaffolds use `cursor`, which is not deprecated. Do not mention `grok` in docs or the website until the backlog item `remove-cursor-preset` (grok verified first) lands. This repo and the worker stay on `cursor`.

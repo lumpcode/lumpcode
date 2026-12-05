@@ -10,18 +10,31 @@ What happens when you type `lumpcode run`, how a worker differs, and how Lumpcod
 2. **Load** the lump config. A `disabled` lump stops here with exit code 0.
 3. **Pick work.** Build the context list, ask git which contexts are still `toDo`, skip those waiting on a dependency, sort by `priority`, take the next batch (one context unless `numberOfContextsPerBranch` says more). `lumpcode run myLump --contextName <name>` runs that context instead: it still has to be `toDo` with its dependencies `finished`, and priority does not move it behind another context.
 4. **Branch** (worker only). Cut `lump/myLump/<context>` from the base branch, in place or in a worktree.
-5. **Run the steps** for each context: your prompt or steps, your agent, your validation commands.
-6. **Commit** (worker only) with `LUMP: myLump - <context>`, then **push** the branch.
-   A lump with `skipCommitAndPush: true` still cuts the local `lump/…` workspace and runs the steps.
+5. **Run the workflow** for each context, one after the other: your prompts, your agent, your checks.
+6. **Commit** (worker only) each context with `LUMP: myLump - <context>`, then **push** the branch.
+   A lump with `skipCommitAndPush: true` still cuts the local `lump/…` workspace and runs the workflow.
    It does not commit and does not push. The next dedicated setup deletes that local branch and recreates it from `origin/<base>`.
-   Anything that must survive has to be done by a step.
+   Anything that must survive has to be done by the workflow.
 
 On a laptop (`shared`), steps 1, 4, and 6 are skipped. The agent edits your current branch. At the end a terminal prompt offers `c` to commit with markers (no push) or `e` to leave the tree as is.
 
-If a step fails, that context gets no commit and the run stops before pushing. The context stays `toDo` for the next run.
-
 > [!TIP]
-> `lumpcode lump-plan myLump --contexts --prompts` does steps 2 and 3 and prints the prompts, without calling the agent or touching git.
+> `lumpcode lump-plan myLump --contexts` does steps 2 and 3 and prints `run: workflow` and the contexts, without calling the agent or touching git.
+
+## When a context is not pushed
+
+The workflow's return value decides what happens to its context ([Write a workflow](../author/workflows.md#decide-what-happens-to-the-branch)):
+
+| The workflow | That context | The other contexts of the branch |
+| --- | --- | --- |
+| returns nothing, `{}`, or `succeeded: true` | Committed. | The next one runs. The branch is pushed at the end. |
+| returns `succeeded: false` | Committed and pushed, marked as failing. `openPrPostTeardown` opens its PR as a draft. | The next one runs. |
+| returns `push: false` | No commit. Stays `toDo`. | The ones after it do not run, and the branch is **not pushed**, so the ones already committed on it stay `toDo` too. |
+| throws, or runs past `timeoutMillis` | Same as `push: false`, with the error as the message. | Same as `push: false`. |
+
+With the default of one context per branch, `push: false` simply means no branch this time; the context runs again on the next pass. With `numberOfContextsPerBranch` above one, one held-back context holds back the whole batch. On a worker, the next run recreates the branch from the base, so nothing half-done is left behind. On a laptop the edits stay in your working tree.
+
+A steps lump (deprecated) behaves like `push: false` when a step fails.
 
 ## Where "done" lives
 

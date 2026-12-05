@@ -1,6 +1,6 @@
 {
   "name": "@lumpcode/core",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Core engine for Lumpcode agent loops — runLump orchestrates prompts across contexts with git-tracked progress",
   "homepage": "https://www.lumpcode.com",
   "keywords": [
@@ -40,8 +40,9 @@
   },
   "scripts": {
     "prepublishOnly": "npm run build",
-    "build": "rollup -c",
-    "build:dev": "rollup -c --environment BUILD_DEV:true",
+    "build": "rollup -c --forceExit",
+    "build:dev": "rollup -c --environment BUILD_DEV:true --forceExit",
+    "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:ui": "vitest --ui",
     "test:watch": "vitest watch",

@@ -61,7 +61,7 @@ describe('install prompt asset', () => {
       'yarn install',
       'bun install',
       'lumpcode lump-create',
-      'lumpcode lump-plan <name> --contexts --prompts',
+      'lumpcode lump-plan <name> --contexts',
       'Proceed to commit the setup on a `lumpcode/setup` branch',
       'git switch -c lumpcode/setup',
       'git push -u origin lumpcode/setup',
@@ -75,14 +75,13 @@ describe('install prompt asset', () => {
       '"workspaceStrategy": "worktree"',
       '"maxParallelRun": 1',
       'lumpcode run <name> --json',
-      '__VALIDATION_FAILED__',
       'git push origin --delete lumpcode/setup',
       'lumpcode start',
       'lumpcode daemon-status',
       'lumpcode dashboard',
       'lumpcode transcript --lumpName <name>',
-      'requireArtifactStep',
-      'shellCommand',
+      'async workflow(',
+      'requireArtifact',
       'node_modules',
       'Never force-push',
       'git reset --hard',
@@ -97,8 +96,22 @@ describe('install prompt asset', () => {
   it('wraps the real lump in its validation loop', () => {
     const real = section(prompt, '## Step 6: Real first lump', '## Step 7:')
     expect(real).toContain('retryUntilGreen')
-    expect(real).toContain('shellCommand')
-    expect(real).toContain('requireArtifactStep')
+    expect(real).toContain('async workflow(')
+    expect(real).toContain('requireArtifact')
+    expect(real).toContain('context.variables.FILE')
+  })
+
+  it('rewrites a lump-create workflow stub, not a prompt stub', () => {
+    const real = section(prompt, '## Step 6: Real first lump', '## Step 7:')
+    expect(real).toContain('The stub is already a `workflow`')
+    expect(real).not.toContain('stub `prompt`')
+    expect(real).not.toContain("baseBranch: 'main'")
+  })
+
+  it('writes the real lump as a workflow, with no steps APIs', () => {
+    for (const stepsApi of ['requireArtifactStep', 'retryUntilGreenSteps', 'shellCommand', 'promptTemplate', 'validationCommandFn', '__VALIDATION_FAILED__', '--prompts']) {
+      expect(prompt, stepsApi).not.toContain(stepsApi)
+    }
   })
 
   it('never pushes to the primary branch and drops the smoke lump', () => {
@@ -154,7 +167,7 @@ describe('landing install CTA', () => {
 
   it('keeps the button above the existing install snippets', () => {
     expect(page).toContain(
-      'Paste it into your coding agent. It installs the skill, sets up this repo and a dedicated worker clone, then proposes and runs a first lump.',
+      'Paste it into your coding agent. It installs Lumpcode, commits the setup on a branch for you to merge, writes and tests a first lump, then starts the worker once you merge.',
     )
     expect(page).toContain('Install the CLI.')
     expect(page).toContain('installSkillLabel')
@@ -184,18 +197,29 @@ describe('lumpcode skill', () => {
     expect(section).toContain('export function defineLump')
     expect(section).toContain('postSetupWorkspaceFn')
     expect(section).toContain('openPrPostTeardown')
+    expect(section).toContain('async workflow(')
     expect(section).toContain('retryUntilGreen')
-    expect(section).toContain('shellCommand')
     expect(section).toContain('### Propose validation')
-    expect(section).toContain('requireArtifactStep')
-    expect(section).toContain('getValidationLoopSteps')
-    expect(section).toContain('pushOnValidationFailure')
-    expect(section).toContain('__VALIDATION_FAILED__')
+    expect(section).toContain('requireArtifact')
+    expect(section).toContain('mustSucceed')
+    expect(section).toContain('push: false')
     expect(section).toContain('Do not add it silently')
+    expect(section).not.toContain('requireArtifactStep')
+    expect(section).not.toContain('shellCommand')
     expect(skill).toContain('Exactly **one** context source')
     expect(skill).toContain('exactly one prompt definition')
     expect(skill).toContain('lumpcode lump-plan <lumpName>')
     expect(skill).toContain('Do not run the lump unless the user asks.')
+  })
+
+  it('leads with workflows and keeps steps as deprecated', () => {
+    expect(skill).toContain('### Step 5: Write the workflow')
+    expect(skill).toContain('DOCS/author/workflows.md')
+    expect(skill).toContain('DOCS/author/steps.md')
+    expect(skill).not.toContain('DOCS/author/prompts.md')
+    expect(skill).toContain('removed in 0.12')
+    expect(skill).not.toContain('step-graph')
+    expect(skill).toContain('branching-workflow/')
   })
 })
 

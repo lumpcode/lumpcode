@@ -22,6 +22,16 @@ export {
     type StepIndex,
 } from './getValidationLoopSteps';
 export {
+    retryUntilGreenSteps,
+    type RetryUntilGreenStepsInput,
+} from './retryUntilGreenSteps';
+export { mustSucceed } from './mustSucceed';
+export { setTaskDone, type SetTaskDoneInput } from './setTaskDone';
+export {
+    requireArtifact,
+    type RequireArtifactInput,
+} from './requireArtifact';
+export {
     retryUntilGreen,
     type RetryUntilGreenInput,
 } from './retryUntilGreen';

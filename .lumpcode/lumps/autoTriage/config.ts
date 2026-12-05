@@ -1,29 +1,20 @@
 import {
-    defineConfig,
     type CursorPresetLumpVariables,
     type CursorPresetStepVariables,
 } from '@lumpcode/cli-utils';
-import {
-    openPrPostTeardown,
-    projectRootFromConfigUrl,
-    retryUntilGreen,
-    shellCommand,
-} from '@lumpcode/recipes';
+import { mustSucceed, projectRootFromConfigUrl, retryUntilGreen } from '@lumpcode/recipes';
 
 import { shouldRunAutoTriage, utcDateContextName } from '../../helpers/workerQueue';
+import { defineLump } from '../../templates/main';
 
 const projectRoot = projectRootFromConfigUrl(import.meta.url);
 
-export default defineConfig<CursorPresetLumpVariables, CursorPresetStepVariables>({
+export default defineLump<CursorPresetLumpVariables, CursorPresetStepVariables>({
     discoveryBranch: 'dev',
-    command: 'cursor',
-    registerCommands: ['cursor'],
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
     lumpVariables: { model: 'claude-opus-5-5-high' },
-    timeoutMillis: 1000 * 60 * 60 * 2,
-    postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
     async getContextListFn() {
         if (!(await shouldRunAutoTriage(projectRoot))) {
             return [];
@@ -39,25 +30,27 @@ export default defineConfig<CursorPresetLumpVariables, CursorPresetStepVariables
             },
         ];
     },
-    steps: retryUntilGreen({
-        maxIterations: 2,
-        pushOnValidationFailure: false,
-        steps: [
-            {
-                promptFn({ context }) {
-                    const date = String(context.variables.CONTEXT_DATE);
-                    const ideasFile = String(context.variables.IDEAS_FILE);
-                    return `
+    async workflow({ agent, shell, context }) {
+        const date = String(context.variables.CONTEXT_DATE);
+        const ideasFile = String(context.variables.IDEAS_FILE);
+        const session = await agent.session();
+        mustSucceed(await session.prompt(`
 Follow @.agents/skills/auto-triage/SKILL.md
 Context date: ${date}
 Ideas file: @${ideasFile}
 
 Decide on your own. Do not ask the operator. File the items, then stop.
-Leave every todo whose workflow contains manualReq untouched.
-                    `.trim();
-                },
-            },
-        ],
-        validationCommandFn: () => shellCommand('node .lumpcode/helpers/manualReqTodo.mjs'),
-    }),
+Leave every todo whose stages contain manualReq untouched.
+        `.trim()));
+        const check = await retryUntilGreen({
+            session,
+            shell,
+            check: 'node .lumpcode/helpers/manualReqTodo.mjs',
+            maxAttempts: 2,
+        });
+        if (check.succeeded) {
+            return { message: `Triaged ideas for ${date}.` };
+        }
+        return { push: false, message: 'A manualReq todo was changed; not pushed.' };
+    },
 });

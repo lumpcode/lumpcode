@@ -1,6 +1,6 @@
 {
   "name": "@lumpcode/cli-types",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Types and defineX helpers for Lumpcode CLI lump config and command modules",
   "homepage": "https://www.lumpcode.com/docs/config/types",
   "keywords": [
@@ -35,10 +35,11 @@
   "scripts": {
     "prepublishOnly": "npm run build",
     "clean": "rm -rf dist",
-    "build": "rollup -c"
+    "build": "rollup -c --forceExit",
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@lumpcode/core": "^0.10.2"
+    "@lumpcode/core": "^0.11.0"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^28.0.1",

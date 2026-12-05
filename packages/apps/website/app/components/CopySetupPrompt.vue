@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import installPrompt from '../assets/install-prompt.md?raw'
 
+const props = withDefaults(defineProps<{ variant?: 'primary' | 'ghost' }>(), { variant: 'primary' })
+
 const copySetupLabel = 'Copy setup prompt'
 const copyLabel = ref(copySetupLabel)
 const copyStatus = ref('')
@@ -33,7 +35,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <button type="button" class="btn btn-primary install-copy-btn" @click="copySetupPrompt">
+  <button type="button" :class="['btn', props.variant === 'ghost' ? 'btn-ghost' : 'btn-primary', 'install-copy-btn']" @click="copySetupPrompt">
     <span class="install-copy-sizer" aria-hidden="true">{{ copySetupLabel }}</span>
     <span class="install-copy-label">{{ copyLabel }}</span>
   </button>

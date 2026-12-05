@@ -4,6 +4,8 @@ const props = defineProps<{
   code: string
   /** Wrap each line in a span so wrapped lines keep a hanging indent (see .code-lines). */
   lines?: boolean
+  /** false for illustrations: nothing worth pasting. */
+  copyable?: boolean
 }>()
 
 const highlighted = computed(() => {
@@ -48,6 +50,7 @@ onBeforeUnmount(() => {
     <div class="code-window-bar">
       <span>{{ filename }}</span>
       <button
+        v-if="props.copyable !== false"
         class="copy-btn"
         type="button"
         :data-copied="copied"

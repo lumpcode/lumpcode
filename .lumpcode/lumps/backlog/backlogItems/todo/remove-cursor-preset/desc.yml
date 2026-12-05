@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-cursor-preset
+stages: [directImpl]
+manual: true
+task: >-
+  The Cursor CLI became Grok Build (2026-11-30). 0.11.0 ships the `grok`
+  preset unlisted (decided 2026-12-04): a Cursor subscription did not log in
+  to the standalone Grok Build CLI, so the preset was never checked against a
+  real account. Docs, setup, scaffolds, this repo and the worker use `cursor`,
+  which is not deprecated. Step 1, manual: verify `grok` with the
+  presetSmoke lump (transcript shows the agent's text and tools, the second
+  prompt reuses the session id, no approval prompt blocks), and check whether
+  `cursor-agent` / `agent` keep working after the merger. Step 2, once grok
+  passes: document `grok` (agents.md table and permissions, setup's
+  AGENT_PRESETS, install prompt, examples, website agent lists, schema
+  examples), switch .lumpcode/templates/main.ts to COMMAND = 'grok', and put
+  `cursor` in DEPRECATED_PRESETS in utils/getCommandPath/main.ts with a
+  removal version. Step 3, the release after: delete
+  packages/apps/cli/src/presets/commands/cursor.js with presentCursorLine.js
+  and resolveCursorConfigDir.js (move Cursor's event parsing into
+  presentGrokLine.js first if Grok Build still emits those shapes), the
+  `cursor` entry of DEPRECATED_PRESETS, the Cursor row of setup's
+  AGENT_PRESETS, CursorPreset* types in cli-utils, the cursor cases of the
+  preset tests, and every docs mention of the legacy preset, with a migration
+  note: `command: 'cursor'` becomes `command: 'grok'`. Skip step 3 if
+  `cursor-agent` survives as a supported Grok Build entry point.
+priority: 19
+dependsOn:
+  - release-0-11-0

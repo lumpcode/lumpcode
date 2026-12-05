@@ -9,7 +9,7 @@ Your coding agent already handles one task well: one branch, one pull request. A
 In Lumpcode, one factory is a **lump**: a folder in `.lumpcode/lumps/` that says
 
 - **what to work on**: a path pattern, a ticket folder, or a function that returns the work
-- **what to tell the agent**: one prompt, or several steps gated on your build or tests
+- **what to do with each piece**: a workflow, one function that prompts the agent and runs your build or tests
 - **which agent runs it**: Cursor, Claude Code, Copilot CLI, Codex, OpenCode, or your own
 - **how to check the result**: your build, your tests, your review
 
@@ -37,9 +37,9 @@ Progress lives in branches and commits on your git remote. There is no account, 
 A lump is code, so each part of the factory can be swapped for your own:
 
 - **The work list**: path patterns, a fixed list, or a [`getContextListFn`](../author/contexts.md#built-in-code-getcontextlistfn) that queries any source on every pass: a ticket folder, your issue tracker, a code-quality server.
-- **The steps**: prompts, plain commands like `npm test`, or a [function that decides what runs next](../author/prompts.md#decide-what-runs-next).
+- **The workflow**: prompts, plain commands like `npm test`, a second agent that reviews the first, loops and conditions, all in [one function](../author/workflows.md).
 - **The agent**: a shipped preset, or a [command module](../author/agents.md#custom-command-module) for any other CLI.
-- **The config**: `config.json` to start, `config.ts` when you want logic, types, and shared helpers. See [Write a lump](../author/write-a-lump.md).
+- **The config**: a `config.ts` you can split into shared helpers and team templates. See [Write a lump](../author/write-a-lump.md).
 - **Around each run**: [hooks](../config/advanced.md#when-hooks-run) to install dependencies, prepare each context, or act after the push.
 - **Ready-made pieces**: [`@lumpcode/recipes`](../author/recipes.md) turns a folder of tickets into a whole factory in one call, and its kit adds retry until green or opening a pull request after the push.
 
@@ -50,13 +50,13 @@ A lump is code, so each part of the factory can be swapped for your own:
 | Prompting the agent by hand | Full control of each task | You are the loop: every item needs you to start it |
 | A shell loop around the agent | Runs the whole list | Resuming after a crash, one reviewable branch per item, clean workspaces, cleaning up stray processes |
 | A hosted agent platform | Managed runs | Runs and state live in another service, and the agent works without your local setup unless you rebuild it there |
-| A lump | The list, the prompts, and the agent as code in your repo, one branch per piece of work | Lumpcode stops at `git push`: merging stays with you or your CI |
+| A lump | The list, the workflow, and the agent as code in your repo, one branch per piece of work | Lumpcode stops at `git push`: merging stays with you or your CI |
 
 ## What Lumpcode is not
 
 - It does not merge. You or your CI do.
 - It does not push to your main branch. Work lands on `lump/<lumpName>/…` branches.
-- It is not an end-to-end platform from intake to deploy. It runs your agent, checks the result with the steps you define, and pushes a branch.
+- It is not an end-to-end platform from intake to deploy. It runs your agent, checks the result the way your workflow says, and pushes a branch.
 
 ## Questions
 

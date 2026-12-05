@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: agent-command-module
+task: >-
+  With steps gone, a CommandFn is only the agent adapter of a command module
+  (presets such as grok and claude-code, and .lumpcode/commands/<name>.ts).
+  Make that one concept: an agent command module exports the invocation
+  function (prompt and session in, process descriptor out), createSession,
+  setup, teardown and presentOutput. Rename and type it for agents only (for
+  example AgentCommandModule with an AgentCommandFn); its input keeps prompt,
+  sessionId, model, permissions, extraArgs, context, lumpVariables,
+  projectRoot and workspacePath, and drops stepIndex, stepVariables and
+  contextRunState. The standalone CommandFn name and its step uses go away;
+  agent.session(fn) takes the new function. Migrate the shipped presets and
+  their shared utils (resolvePresetChatSession's step-index keys disappear),
+  the custom command module docs, and the types re-exported by cli-types and
+  cli-utils. Decide in requirements.md whether a one-release alias of the old
+  names is worth it (default: no, 0.12.0 is breaking).
+priority: 21
+dependsOn:
+  - cli

@@ -23,7 +23,8 @@ Templates are a convention, not a library feature: a file under `.lumpcode/templ
 1. `setup` and `lump-create` propose a format from the repo, say why, and let the user change it.
 2. `setup` asks four questions and writes `.lumpcode/templates/main.ts` (or `.js`) identical to the install prompt's for the same values.
 3. New lumps import `defineLump` from a template unless the user opts out.
-4. JSON still works, labeled experimental, with no template.
+4. Scaffolded files import library values and types from `lumpcode` (`import { defineConfig } from 'lumpcode'`), which works without a project install once `cli-bundled-authoring-packages` ships. This replaces 0.11's `import type { LumpJsConfig } from '@lumpcode/cli-utils'` plus `satisfies`.
+5. JSON still works, labeled experimental, with no template.
 
 ## Non-goals
 

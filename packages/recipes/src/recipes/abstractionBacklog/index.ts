@@ -1,1 +1,5 @@
-export * from './main';
+export {
+    abstractionBacklog,
+    type AbstractionBacklogOptions,
+    type AbstractionBacklogValidateCommand,
+} from './main';

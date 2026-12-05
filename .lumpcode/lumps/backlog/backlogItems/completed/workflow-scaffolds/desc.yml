@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: workflow-scaffolds
+stages: [directImpl]
+task: >-
+  `lumpcode setup` and `lumpcode lump-create` scaffold a workflow, not a
+  deprecated prompt stub, so a new user's first lump does not trigger the
+  steps deprecation warning. setup offers TypeScript (default) and JavaScript;
+  JSON is no longer offered. Its TypeScript and JavaScript stub keeps today's
+  contextMatchFn (same suffix question and README fallback) and replaces
+  `prompt` with `async workflow({ context, agent }) { await
+  agent.prompt(`Improve the code at @${context.variables.FILE}.`) }` and a
+  top-level `command` (the detected agent tag, grok first). lump-create
+  defaults to `--config ts` with the same workflow stub around its
+  contextListJson; `--config json` still works and prints that JSON configs
+  are deprecated and cannot hold a workflow. Update the stub-related lines in
+  DOCS/start/first-pr.md ("Replace the config setup wrote"),
+  DOCS/author/write-a-lump.md ("lump-create writes a starter config with a
+  one-line prompt"), DOCS/reference/commands.md, the install prompt
+  (packages/apps/website/app/assets/install-prompt.md, Step 6 "replace the
+  stub prompt") and its tests, and the lumpcode skill. Unit tests: the
+  scaffolded config.ts passes lump-plan with run: workflow and no warning.
+priority: 17
+dependsOn:
+  - steps-deprecation-warning

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 import { defineConfig } from '@lumpcode/cli-utils';
-import { retryUntilGreen, shellCommand } from '@lumpcode/recipes';
+import { retryUntilGreen } from '@lumpcode/recipes';
 
 export default defineConfig({
     command: 'cursor',
@@ -20,13 +20,21 @@ export default defineConfig({
             filePathVariableName: 'SOURCE',
         };
     },
-    steps: retryUntilGreen({
-        steps: [
-            {
-                promptTemplate:
-                    'Write a thorough Vitest suite for the module at @{SOURCE}. Save it next to it as a `.test.ts` file. Aim for branch coverage on exported functions.',
-            },
-        ],
-        validationCommandFn: () => shellCommand('npm test'),
-    }),
+    async workflow({ context, agent, shell }) {
+        const source = String(context.variables.SOURCE);
+        const session = await agent.session();
+        const green = await retryUntilGreen({
+            session,
+            shell,
+            prompt: [
+                `Write a thorough Vitest suite for the module at @${source}.`,
+                'Save it next to it as a `.test.ts` file. Aim for branch coverage on exported functions.',
+            ].join(' '),
+            check: 'npm test',
+        });
+        if (!green.succeeded) {
+            return { push: false, message: `Tests for ${source} still red. Try again next pass.` };
+        }
+        return { message: `Tests for ${source} green.` };
+    },
 });

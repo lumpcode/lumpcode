@@ -7,6 +7,7 @@ import { presentOutput as presentClaude } from './claude-code.js';
 import { presentOutput as presentCodex } from './codex.js';
 import { presentOutput as presentCopilot } from './copilot.js';
 import { presentOutput as presentCursor } from './cursor.js';
+import { presentOutput as presentGrok } from './grok.js';
 import { presentOutput as presentOpenCode } from './opencode.js';
 
 const factoryStart = {
@@ -116,5 +117,27 @@ describe('preset presentOutput', () => {
             chunk: 'warning: slow\n',
             outputDetail: 'loud',
         })).toBe('warning: slow\n');
+    });
+
+    it('grok: presents Cursor-shaped events like cursor', () => {
+        const chunks = [
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"Updating the button."}]}}\n',
+            '{"type":"tool_call","subtype":"started","tool_call":{"readToolCall":{"args":{"path":"src/Button.tsx"}}}}\n',
+        ];
+        expect(feed(presentGrok, chunks, 'loud')).toBe('Updating the button.\ntool read src/Button.tsx\n');
+        expect(feed(presentGrok, chunks, 'quiet')).toBe('Updating the button.\n');
+    });
+
+    it('grok: falls back to text and tool fields of other event shapes, never the raw frame', () => {
+        const chunks = [
+            '{"type":"text","text":"Reading the file."}\n',
+            '{"type":"tool_use","name":"read_file","input":{"path":"src/Button.tsx"}}\n',
+            '{"type":"thinking","text":"hmm"}\n',
+            '{"type":"result","result":"done"}\n',
+        ];
+        const loud = feed(presentGrok, chunks, 'loud');
+        expect(loud).toBe('Reading the file.\ntool read_file src/Button.tsx\n');
+        expect(feed(presentGrok, chunks, 'quiet')).toBe('Reading the file.\n');
+        expect(loud).not.toContain('{"type"');
     });
 });

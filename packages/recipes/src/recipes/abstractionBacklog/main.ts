@@ -1,41 +1,84 @@
-import path from 'node:path';
-
-import {
-    type LumpJsConfig,
-    type LumpVariables,
-    type StepVariables,
+import type {
+    Context,
+    LumpJsConfig,
+    LumpVariables,
+    StepVariables,
 } from '@lumpcode/cli-utils';
-import { pathExists } from '@lumpcode/core';
+import type { CommandDescriptor, MaybePromise, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
-import {
-    projectRootFromConfigUrl,
-    resolveImplValidateCommand,
-    retryUntilGreen,
-    type ValidationCommandFn,
-} from '../../kit';
+import { projectRootFromConfigUrl, retryUntilGreen } from '../../kit';
 import { defineRecipe, type BaseBacklogItem } from '../../types';
 import { backlog } from '../backlog';
+import {
+    abstractionImplementationPrompt,
+    resolveAbstractionBacklogItem,
+} from './item';
+
+export type AbstractionBacklogValidateCommand<V extends LumpVariables = LumpVariables> =
+    | string
+    | CommandDescriptor
+    | ((input: { context: Context; lumpVariables: V }) => MaybePromise<string | CommandDescriptor | null>);
 
 export type AbstractionBacklogOptions<
     V extends LumpVariables = LumpVariables,
     SV extends StepVariables = StepVariables,
 > = {
-    implValidateCommand?: ValidationCommandFn<V, SV> | string;
+    implValidateCommand?: AbstractionBacklogValidateCommand<V>;
     /** Lump config module URL — pass `import.meta.url` from `config.ts`. */
     configUrl: string | URL;
-    implSteps?: LumpJsConfig<V, SV>['steps'];
+    /**
+     * Replaces the default implement workflow.
+     * When omitted, the recipe prompts, then runs `implValidateCommand` when it is set.
+     */
+    workflow?: WorkflowFn<V, SV>;
 } & Omit<
     LumpJsConfig<V, SV>,
-    'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps'
+    'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
 >;
 
-type AbstractionBacklogContextVariables = {
-    TASK_NAME: string;
-    TASK: string;
-    BACKLOG_ITEMS_DIR: string;
-    BACKLOG_ITEM_DIR: string;
-    REQ_FILE?: string;
-};
+const DEFAULT_MAX_ATTEMPTS = 3;
+
+async function resolveCheck<V extends LumpVariables>(
+    command: AbstractionBacklogValidateCommand<V> | undefined,
+    workflowInput: WorkflowInput<V>,
+): Promise<string | CommandDescriptor | null> {
+    if (command === undefined) {
+        return null;
+    }
+    if (typeof command === 'function') {
+        return command({
+            context: workflowInput.context,
+            lumpVariables: workflowInput.lumpVariables,
+        });
+    }
+    return command;
+}
+
+function defaultImplementationWorkflow<V extends LumpVariables, SV extends StepVariables>(
+    implValidateCommand: AbstractionBacklogValidateCommand<V> | undefined,
+): WorkflowFn<V, SV> {
+    return async (workflowInput) => {
+        const session = await workflowInput.agent.session();
+        await session.prompt(abstractionImplementationPrompt(workflowInput.context));
+        const check = await resolveCheck(implValidateCommand, workflowInput);
+        if (check == null) {
+            return { succeeded: true, message: 'Checks passed.' };
+        }
+        const loop = await retryUntilGreen({
+            session,
+            shell: workflowInput.shell,
+            check,
+            maxAttempts: DEFAULT_MAX_ATTEMPTS,
+        });
+        if (loop.succeeded) {
+            return { succeeded: true, message: 'Checks passed.' };
+        }
+        return {
+            succeeded: false,
+            message: `Tests still red after ${DEFAULT_MAX_ATTEMPTS} attempts.`,
+        };
+    };
+}
 
 export const abstractionBacklog = defineRecipe(function abstractionBacklog<
     V extends LumpVariables = LumpVariables,
@@ -44,57 +87,23 @@ export const abstractionBacklog = defineRecipe(function abstractionBacklog<
     const {
         implValidateCommand,
         configUrl,
-        implSteps,
+        workflow: workflowOverride,
         ...rest
     } = options;
-
     const projectRoot = projectRootFromConfigUrl(configUrl);
-    const runImplValidation = resolveImplValidateCommand<V, SV>(
-        implValidateCommand ??
-            'echo "No implementation validation command provided. I say, trust but verify, but well..."',
-    );
+    const stageWorkflow = workflowOverride ?? defaultImplementationWorkflow<V, SV>(implValidateCommand);
 
     return backlog<BaseBacklogItem, V, SV>({
         configUrl,
-        async resolveItem({ item, paths }) {
-            const itemReqPath = path.join(paths.backlogItemsDir, 'todo', item.name, 'requirements.md');
-            const hasReq = await pathExists(path.join(projectRoot, itemReqPath));
-            if (!hasReq) {
-                return { ignored: true };
-            }
-
-            return {
-                stage: 'implementation',
-                variables: {
-                    REQ_FILE: itemReqPath,
-                },
-            };
-        },
+        resolveItem: ({ item, paths }) => resolveAbstractionBacklogItem({
+            item,
+            paths,
+            projectRoot,
+        }),
         stages: {
             implementation: {
                 completion: 'moveToDone',
-                steps: retryUntilGreen<V, SV>({
-                    steps: implSteps ?? [{
-                        promptFn({ context: ctx }) {
-                            const vars = ctx.variables as AbstractionBacklogContextVariables;
-                            const { REQ_FILE, TASK_NAME, TASK } = vars;
-                            return `
-                        Implement the abstraction described in @${REQ_FILE}.
-                        
-                        Backlog item: ${TASK_NAME}
-                        Task summary:
-                        ${TASK}
-                        
-                        Requirements:
-                        - Materialize the abstraction as a new util following existing conventions in the codebase.
-                        - Refactor all call sites to import the new util.
-                        - Net line count must go down after the refactor (removed duplication minus new util code, excluding the new unit test file). Do not extract one-off logic or move code without deleting repetition.
-                        - Include unit tests for the new util.
-                        `.trim();
-                        },
-                    }],
-                    validationCommandFn: runImplValidation,
-                }),
+                workflow: stageWorkflow,
             },
         },
         ...rest,

@@ -1,49 +1,27 @@
-import {
-    defineConfig,
-    type CursorPresetLumpVariables,
-    type CursorPresetStepVariables,
-} from '@lumpcode/cli-utils';
-import {
-    ephemeralContextListFn,
-    openPrPostTeardown,
-    retryUntilGreen,
-    shellCommand,
-} from '@lumpcode/recipes';
+import { ephemeralContextListFn } from '@lumpcode/recipes';
 
-import { explanationPrBody } from '../../helpers/explanationPrBody';
+import { explanationWorkflow } from '../../helpers/explanationWorkflow';
+import { defineLump } from '../../templates/main';
 
 const EXPLANATION = '.lumpcode/lumps/writer/explanation.md';
 
-export default defineConfig<CursorPresetLumpVariables, CursorPresetStepVariables>({
+export default defineLump({
     discoveryBranch: 'dev',
-    command: 'cursor',
-    registerCommands: ['cursor'],
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
     lumpVariables: { model: 'grok-4.7-xhigh' },
-    timeoutMillis: 1000 * 60 * 60 * 2,
     disabled: true,
     getContextListFn: ephemeralContextListFn({
         variables: { EXPLANATION },
     }),
-    postTeardownWorkspaceFn: openPrPostTeardown({
-        provider: 'github',
-        body: explanationPrBody(EXPLANATION),
-    }),
-    steps: retryUntilGreen({
-        maxIterations: 2,
-        steps: [
-            {
-                promptFn({ context }) {
-                    const explanation = String(context.variables.EXPLANATION);
-                    return `
-Follow @.agents/skills/writer/SKILL.md
-Read @.agents/memory/writing/docs.md and @.agents/memory/writing/website.md before you edit.
-Write the review note to @${explanation} and make the one wording change it describes.`.trim();
-                },
-            },
+    workflow: explanationWorkflow({
+        skill: '.agents/skills/writer/SKILL.md',
+        path: EXPLANATION,
+        task: 'make the one wording change it describes',
+        extraReading: [
+            '.agents/memory/writing/docs.md',
+            '.agents/memory/writing/website.md',
         ],
-        validationCommandFn: () => shellCommand(`test -f ${EXPLANATION}`),
     }),
 });

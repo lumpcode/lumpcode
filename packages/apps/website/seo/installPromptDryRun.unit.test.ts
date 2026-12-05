@@ -42,6 +42,16 @@ function extractDefineLump(markdown: string): string {
   return source
 }
 
+function extractRealLump(markdown: string, check: string): string {
+  const blocks = [...markdown.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1] ?? '')
+  const source = blocks.find((block) => block.includes('export default defineLump('))
+  if (source === undefined) throw new Error('install-prompt.md is missing the real lump block')
+  if (!source.includes('<the command the user confirmed>')) {
+    throw new Error('the real lump block lost its validation placeholder')
+  }
+  return source.replace('<the command the user confirmed>', check)
+}
+
 function linkPackages(directory: string): void {
   const scope = join(directory, 'node_modules', '@lumpcode')
   mkdirSync(scope, { recursive: true })
@@ -66,6 +76,7 @@ type DefineLumpModule = {
   defineLump: (config: Record<string, unknown>) => {
     command?: unknown
     steps?: unknown
+    workflow?: unknown
     lumpVariables?: Record<string, unknown>
     postSetupWorkspaceFn?: (input: Record<string, unknown>) => { command?: string } | undefined
     postTeardownWorkspaceFn?: unknown
@@ -114,17 +125,7 @@ beforeAll(async () => {
   write(join(projectRoot, '.worktrees/foo/.env'), 'skip-worktree\n')
   write(
     join(projectRoot, '.lumpcode/lumps/noteHello/config.ts'),
-    `import { defineLump } from '../../templates/main'
-import { retryUntilGreen, shellCommand } from '@lumpcode/recipes'
-
-export default defineLump({
-  contextListJson: { FILE: 'src/{NAME}.ts' },
-  steps: retryUntilGreen({
-    steps: [{ promptTemplate: 'Add a one-line comment to the top of @{FILE}. Change nothing else.' }],
-    validationCommandFn: () => shellCommand('npm test'),
-  }),
-})
-`,
+    extractRealLump(readFileSync(promptPath, 'utf8'), 'npm test'),
   )
 
   git(projectRoot, ['add', '.gitignore', 'package.json', 'src/hello.ts', '.env', 'src/.env.local', 'config/.env.production', '.env.backup', 'notes.env', '.environment', '.lumpcode', '.worktrees'])
@@ -138,7 +139,7 @@ export default defineLump({
   linkPackages(bundleDir)
   write(
     join(stubDir, 'cursor-agent'),
-    '#!/bin/sh\nif [ "$1" = "create-chat" ]; then\n  printf \'fake-chat\\n\'\n  exit 0\nfi\nprintf \'unexpected: %s\\n\' "$*" >&2\nexit 1\n',
+    '#!/bin/sh\nprintf \'unexpected: %s\\n\' "$*" >&2\nexit 1\n',
   )
   execFileSync('chmod', ['+x', join(stubDir, 'cursor-agent')])
 
@@ -174,13 +175,15 @@ function hookInput(workspacePath: string, workspaceStrategy: 'worktree' | 'check
 }
 
 describe('defineLump from the runbook', () => {
-  it('injects the command and model, and does not inject validation', () => {
+  it('injects the command, keeps the agent default model, and does not inject validation', () => {
+    const workflow = async () => undefined
     const config = defineLumpModule.defineLump({
       contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
-      prompt: { promptTemplate: 'Edit @{FILE}.' },
+      workflow,
     })
     expect(config.command).toBe('cursor')
-    expect(config.lumpVariables).toEqual({ model: 'auto' })
+    expect(config.lumpVariables).toEqual({})
+    expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
     expect(config.postSetupWorkspaceFn).toEqual(expect.any(Function))
     expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function))
@@ -191,19 +194,19 @@ describe('defineLump from the runbook', () => {
       command: 'copilot',
       lumpVariables: { model: 'other', outputDetail: 'quiet' },
       contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
-      prompt: { promptTemplate: 'Edit @{FILE}.' },
+      workflow: async () => undefined,
     })
     expect(config.command).toBe('copilot')
     expect(config.lumpVariables).toEqual({ model: 'other', outputDetail: 'quiet' })
   })
 
-  it('merges a partial lumpVariables bag over the default model', () => {
+  it('keeps a partial lumpVariables bag', () => {
     const config = defineLumpModule.defineLump({
       lumpVariables: { outputDetail: 'quiet' },
       contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
-      prompt: { promptTemplate: 'Edit @{FILE}.' },
+      workflow: async () => undefined,
     })
-    expect(config.lumpVariables).toEqual({ model: 'auto', outputDetail: 'quiet' })
+    expect(config.lumpVariables).toEqual({ outputDetail: 'quiet' })
   })
 
   it('keeps a caller hook and skips injection when a hook command is set', () => {
@@ -213,7 +216,7 @@ describe('defineLump from the runbook', () => {
       postSetupWorkspaceFn: customSetup,
       postTeardownWorkspaceFn: customTeardown,
       contextListJson: [{ name: 'one', variables: {} }],
-      prompt: { promptTemplate: 'Hi.' },
+      workflow: async () => undefined,
     })
     expect(withFns.postSetupWorkspaceFn).toBe(customSetup)
     expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown)
@@ -222,7 +225,7 @@ describe('defineLump from the runbook', () => {
       postSetupWorkspaceCommand: 'npm ci',
       postTeardownWorkspaceCommand: 'echo done',
       contextListJson: [{ name: 'one', variables: {} }],
-      prompt: { promptTemplate: 'Hi.' },
+      workflow: async () => undefined,
     })
     expect(withCommands.postSetupWorkspaceFn).toBeUndefined()
     expect(withCommands.postTeardownWorkspaceFn).toBeUndefined()
@@ -236,7 +239,7 @@ describe('defineLump from the runbook', () => {
     const before = gitStatus()
     const prepared = await defineLumpModule.defineLump({
       contextListJson: [{ name: 'one', variables: {} }],
-      prompt: { promptTemplate: 'Hi.' },
+      workflow: async () => undefined,
     }).postSetupWorkspaceFn?.(hookInput(worktreeDir, 'worktree'))
     expect(prepared).toEqual({ command: 'npm ci' })
     expect(readFileSync(join(worktreeDir, '.env'), 'utf8')).toBe('ROOT=1\n')
@@ -254,7 +257,7 @@ describe('defineLump from the runbook', () => {
     mkdirSync(checkoutDir, { recursive: true })
     const skipped = await defineLumpModule.defineLump({
       contextListJson: [{ name: 'one', variables: {} }],
-      prompt: { promptTemplate: 'Hi.' },
+      workflow: async () => undefined,
     }).postSetupWorkspaceFn?.(hookInput(checkoutDir, 'checkout'))
     expect(skipped).toBeUndefined()
     expect(existsSync(join(checkoutDir, '.env'))).toBe(false)
@@ -283,18 +286,96 @@ describe('defineLump from the runbook', () => {
     const off = (await import(pathToFileURL(outfile).href)) as DefineLumpModule
     const config = off.defineLump({
       contextListJson: [{ name: 'one', variables: {} }],
-      prompt: { promptTemplate: 'Hi.' },
+      workflow: async () => undefined,
     })
     expect(config.postTeardownWorkspaceFn).toBeUndefined()
     expect(config.steps).toBeUndefined()
   })
 })
 
+type FakeResult = { output: string; succeeded: boolean; exitCode: number | null; timedOut: boolean }
+type LumpModule = {
+  default: {
+    workflow?: (
+      input: Record<string, unknown>,
+    ) => Promise<{ succeeded?: boolean; push?: boolean; message?: string } | void>
+  }
+}
+
+function fakeResult(succeeded: boolean, output = ''): FakeResult {
+  return { output, succeeded, exitCode: succeeded ? 0 : 1, timedOut: false }
+}
+
+async function loadRealLump(): Promise<LumpModule> {
+  const outfile = join(bundleDir, 'noteHello.mjs')
+  await build({
+    absWorkingDir: projectRoot,
+    bundle: true,
+    entryPoints: [join(projectRoot, '.lumpcode/lumps/noteHello/config.ts')],
+    format: 'esm',
+    packages: 'external',
+    platform: 'node',
+    target: 'node22',
+    outfile,
+  })
+  return (await import(pathToFileURL(outfile).href)) as LumpModule
+}
+
+function runRealLump(lump: LumpModule, checks: boolean[]) {
+  const prompts: string[] = []
+  const commands: unknown[] = []
+  const session = {
+    command: 'cursor',
+    sessionId: 'fake-chat',
+    prompt: async (text: string) => {
+      prompts.push(text)
+      return fakeResult(true)
+    },
+  }
+  const agent = { session: async () => session, prompt: session.prompt }
+  const shell = async (command: unknown) => {
+    commands.push(command)
+    return fakeResult(checks.shift() ?? false, 'red output')
+  }
+  const workflow = lump.default.workflow
+  if (workflow === undefined) throw new Error('the real lump has no workflow')
+  const result = workflow({
+    context: { name: 'hello', variables: { FILE: 'src/hello.ts' } },
+    lumpVariables: {},
+    contextRunState: {},
+    projectRoot,
+    workspacePath: projectRoot,
+    signal: new AbortController().signal,
+    agent,
+    shell,
+    log: () => undefined,
+  })
+  return { result, prompts, commands }
+}
+
+describe('the real lump from the runbook', () => {
+  it('prompts with the context file, then fixes until the confirmed check is green', async () => {
+    const lump = await loadRealLump()
+    const green = runRealLump(lump, [false, true])
+    expect(await green.result).toMatchObject({ succeeded: true })
+    expect(green.prompts[0]).toContain('@src/hello.ts')
+    expect(green.prompts).toHaveLength(2)
+    expect(green.prompts[1]).toContain('red output')
+    expect(green.commands).toEqual(['npm test', 'npm test'])
+
+    const red = runRealLump(lump, [])
+    expect(await red.result).toMatchObject({ succeeded: false })
+    expect(red.commands).toHaveLength(4)
+    expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head)
+  })
+})
+
 describe('lump-plan dry run', () => {
-  it('plans the real lump with its validation command', async () => {
+  it('plans the real lump as a workflow with its contexts', async () => {
     const realSource = readFileSync(join(projectRoot, '.lumpcode/lumps/noteHello/config.ts'), 'utf8')
-    expect(realSource).toContain("shellCommand('npm test')")
+    expect(realSource).toContain("check: 'npm test'")
     expect(realSource).toContain('retryUntilGreen')
+    expect(realSource).toContain('async workflow(')
 
     const { planLumpFromJsConfig } = await import(
       '../../cli/src/utils/planLumpFromJsConfig/main.ts'
@@ -307,14 +388,13 @@ describe('lump-plan dry run', () => {
         localConfigFolderPath: join(projectRoot, '.lumpcode'),
         globalConfigFolderPath: globalConfig,
         projectRoot,
-        depth: 'prompts',
+        depth: 'contexts',
       })
       expect(real.success, real.success ? '' : String(real.data)).toBe(true)
       if (!real.success) return
+      expect(real.data.run).toBe('workflow')
       expect(real.data.contexts?.map((context) => context.name)).toEqual(['hello'])
-      const realText = JSON.stringify(real.data.promptsByContext)
-      expect(realText).toContain('npm test')
-      expect(realText).toContain('src/hello.ts')
+      expect(real.data.contexts?.[0]?.variables).toEqual({ FILE: 'src/hello.ts' })
     } finally {
       process.env.PATH = previousPath
     }

@@ -1,6 +1,6 @@
 # @lumpcode/cli-utils
 
-Types, `defineConfig` and other `define*` helpers, and small runtime utilities for writing [Lumpcode](https://www.npmjs.com/package/@lumpcode/cli) lumps in TypeScript or JavaScript.
+Types, `defineConfig` and other `define*` helpers, and small runtime utilities for writing [Lumpcode](https://www.npmjs.com/package/@lumpcode/cli) lumps in TypeScript. It carries the workflow types (`WorkflowFn`, `WorkflowInput`, `WorkflowResult`, `Agent`, `AgentSession`, `Shell`, `ShellResult`, …).
 
 It includes everything in [`@lumpcode/cli-types`](https://www.npmjs.com/package/@lumpcode/cli-types); prefer this package for new configs.
 
@@ -12,28 +12,24 @@ Add it to your project (not globally) so a worker clone gets it from `npm instal
 npm install --save-dev @lumpcode/cli-utils
 ```
 
-Docs: [Write a lump](https://www.lumpcode.com/docs/author/write-a-lump) · [Types](https://www.lumpcode.com/docs/config/types) · [Examples](https://www.lumpcode.com/docs/examples/overview).
+Docs: [Write a lump](https://www.lumpcode.com/docs/author/write-a-lump) · [Write a workflow](https://www.lumpcode.com/docs/author/workflows) · [Types](https://www.lumpcode.com/docs/config/types) · [Examples](https://www.lumpcode.com/docs/examples/overview).
 
 ## Usage
 
 ```ts
-import {
-  defineConfig,
-  normalizeSteps,
-  type CursorPresetLumpVariables,
-  type CursorPresetStepVariables,
-  type LumpJsConfig,
-  type StepFn,
-} from '@lumpcode/cli-utils';
+import { defineConfig, type CursorPresetLumpVariables } from '@lumpcode/cli-utils';
 
-export default defineConfig<
-  CursorPresetLumpVariables & { myHookFlag: boolean },
-  CursorPresetStepVariables & { myHookFlag: boolean }
->({
+export default defineConfig<CursorPresetLumpVariables & { strict: boolean }>({
   baseBranch: 'main',
   command: 'cursor',
-  lumpVariables: { model: 'auto', myHookFlag: true },
-  steps: [{ promptTemplate: 'Do the work.', stepVariables: { newChat: true } }],
+  contextListJson: { FILE: 'src/{NAME}.ts' },
+  lumpVariables: { strict: true },
+  async workflow({ context, agent, shell, lumpVariables }) {
+    await agent.prompt(`Tighten the types in @${context.variables.FILE}.`);
+    if (!lumpVariables.strict) return;
+    const types = await shell('npx tsc --noEmit');
+    return types.succeeded ? { message: 'Types green.' } : { push: false, message: 'tsc still red.' };
+  },
 });
 ```
 
@@ -56,4 +52,4 @@ npm run build -w=@lumpcode/cli-utils
 - `makeGitCommitMessageFnFromLumpName` — default `LUMP:<lump> - <context>` messages
 - `getGitCommitMessage`, `getLumpCommitPrefixForLump` — commit message helpers
 - `readYamlList` — read a YAML file as a flat list (`[]` when missing or not an array)
-- `normalizeSteps` — normalize lump `steps` to an array
+- `normalizeSteps` — normalize lump `steps` to an array (steps are deprecated, removed in 0.12)

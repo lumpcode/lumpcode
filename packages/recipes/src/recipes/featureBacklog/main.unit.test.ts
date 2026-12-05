@@ -1,900 +1,404 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { GetContextListFn, LumpJsConfigSteps } from '@lumpcode/cli-utils';
-import { getContextStatus, normalizeSteps } from '@lumpcode/cli-utils';
+import type {
+    Agent,
+    AgentSession,
+    CommandDescriptor,
+    Context,
+    LumpVariables,
+    PromptOptions,
+    Shell,
+    ShellOptions,
+    ShellResult,
+    WorkflowInput,
+} from '@lumpcode/core';
 
-import {
-    DEFAULT_ITEM_DISCOVERY_BRANCH_PREFIX,
-    DEFAULT_PRIMARY_DISCOVERY_BRANCH,
-    featureBacklog,
-    parseFeatureWorkflow,
-    resolveFeatureBacklogDiscoveryOptions,
-    resolveFeatureBacklogItem,
-} from './main';
-import type { FeatureBacklogItem } from './main';
+import { defaultReqFixPrompt, defaultTestPlanFixPrompt } from './defaultPrompts';
+import { featureBacklog } from './main';
 
-vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@lumpcode/cli-utils')>();
-    return {
-        ...actual,
-        getContextStatus: vi.fn(),
-    };
-});
-
-const mockedGetContextStatus = vi.mocked(getContextStatus);
-
-function asGetContextListFn(fn: unknown): GetContextListFn {
-    if (typeof fn !== 'function') {
-        throw new Error('Expected getContextListFn');
-    }
-    return fn as GetContextListFn;
-}
-
-function asDynamicStep(step: LumpJsConfigSteps[number]) {
-    if (typeof step !== 'function') {
-        throw new Error('Expected dynamic step function');
-    }
-    return step;
-}
-
-async function writeFeatureArtifact(
-    lumpPath: string,
-    todoRelativeDir: string,
-    files: { requirements?: boolean; testPlan?: boolean },
-) {
-    const itemDir = path.join(lumpPath, 'backlogItems', 'todo', todoRelativeDir);
-    await mkdir(itemDir, { recursive: true });
-    if (files.requirements) {
-        await writeFile(path.join(itemDir, 'requirements.md'), '# Requirements');
-    }
-    if (files.testPlan) {
-        await writeFile(path.join(itemDir, 'testPlan.md'), '# Plan');
-    }
-}
-
-async function writeTodoDesc(
-    lumpPath: string,
-    todoRelativeDir: string,
-    body: string,
-) {
-    const itemDir = path.join(lumpPath, 'backlogItems', 'todo', todoRelativeDir);
-    await mkdir(itemDir, { recursive: true });
-    await writeFile(path.join(itemDir, 'desc.yml'), body);
-}
-
-describe('parseFeatureWorkflow', () => {
-    it('returns undefined when workflow is omitted', () => {
-        expect(parseFeatureWorkflow('alpha', { name: 'alpha' })).toBeUndefined();
-    });
-
-    it('normalizes order and drops impl when directImpl is present', () => {
-        expect(parseFeatureWorkflow('alpha', {
-            workflow: ['directImpl', 'impl', 'testImpl', 'req'],
-        })).toEqual(['req', 'testImpl', 'directImpl']);
-    });
-
-    it('normalizes manualReq before later stages', () => {
-        expect(parseFeatureWorkflow('alpha', {
-            workflow: ['testImpl', 'manualReq'],
-        })).toEqual(['manualReq', 'testImpl']);
-    });
-
-    it('keeps manualReq and warns once when req is also present', () => {
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        expect(parseFeatureWorkflow('alpha', {
-            workflow: ['req', 'manualReq', 'testImpl'],
-        })).toEqual(['manualReq', 'testImpl']);
-        expect(parseFeatureWorkflow('beta', {
-            workflow: ['req', 'manualReq'],
-        })).toEqual(['manualReq']);
-        expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0]?.[0]).toMatch(/both "req" and "manualReq".*using "manualReq"/);
-        warnSpy.mockRestore();
-    });
-
-    it('rejects a string workflow', () => {
-        expect(() => parseFeatureWorkflow('alpha', { workflow: 'tdd' })).toThrow(
-            /workflow" must be an array of stages/,
-        );
-    });
-
-    it('rejects unknown and duplicate stages', () => {
-        expect(() => parseFeatureWorkflow('alpha', { workflow: ['nope'] })).toThrow(
-            /unknown stage "nope"/,
-        );
-        expect(() => parseFeatureWorkflow('alpha', { workflow: ['req', 'req'] })).toThrow(
-            /duplicate stages/,
-        );
-    });
-
-    it('warns once when the desc.yml field manualReq is present', () => {
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        parseFeatureWorkflow('alpha', { manualReq: true });
-        parseFeatureWorkflow('beta', { manualReq: false });
-        expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0]?.[0]).toContain('manualReq');
-        warnSpy.mockRestore();
-    });
-});
-
-describe('resolveFeatureBacklogDiscoveryOptions', () => {
-    it('defaults to dev and feature', () => {
-        expect(resolveFeatureBacklogDiscoveryOptions({})).toEqual({
-            primaryDiscoveryBranch: 'dev',
-            itemDiscoveryBranchPrefix: 'feature',
-        });
-    });
-
-    it('rejects a prefix or primary branch that ends with a slash', () => {
-        expect(() =>
-            resolveFeatureBacklogDiscoveryOptions({ itemDiscoveryBranchPrefix: 'feature/' }),
-        ).toThrow(/trailing \//);
-        expect(() =>
-            resolveFeatureBacklogDiscoveryOptions({ primaryDiscoveryBranch: 'dev/' }),
-        ).toThrow(/trailing \//);
-    });
-});
-
-describe('resolveFeatureBacklogItem', () => {
-    let projectRoot: string;
-    let lumpPath: string;
-
-    const item: FeatureBacklogItem = {
-        name: 'my-feature',
-        task: 'Build feature',
-        priority: 1,
-        todoRelativeDir: 'my-feature',
-    };
-
-    const paths = {
-        lumpPath: '.lumpcode/lumps/backlog',
-        lumpName: 'backlog',
-        backlogItemsDir: '.lumpcode/lumps/backlog/backlogItems',
-    };
-
-    const tddBranch = 'feature/my-feature';
-    const reqPath = '.lumpcode/lumps/backlog/backlogItems/todo/my-feature/requirements.md';
-    const testPlanPath = '.lumpcode/lumps/backlog/backlogItems/todo/my-feature/testPlan.md';
-    const defaultWorkflow = 'manualReq,testImpl,impl';
-
-    function resolve(extra: {
-        item?: FeatureBacklogItem;
-        discoveryBranch?: string;
-    } = {}) {
-        return resolveFeatureBacklogItem({
-            item: extra.item ?? item,
-            paths,
-            projectRoot,
-            discoveryBranch: extra.discoveryBranch ?? tddBranch,
-            primaryDiscoveryBranch: DEFAULT_PRIMARY_DISCOVERY_BRANCH,
-            itemDiscoveryBranchPrefix: DEFAULT_ITEM_DISCOVERY_BRANCH_PREFIX,
-        });
-    }
-
-    beforeEach(async () => {
-        projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-'));
-        lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
+describe('featureBacklog workflow', () => {
+    async function scaffold() {
+        projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-workflow-'));
+        workspacePath = projectRoot;
+        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'ship');
         await mkdir(lumpPath, { recursive: true });
-        mockedGetContextStatus.mockReset();
-    });
-
-    afterEach(async () => {
-        await rm(projectRoot, { recursive: true, force: true });
-    });
-
-    it('waits when workflow is omitted and requirements are missing', async () => {
-        const resolution = await resolve();
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('waits when later stages need requirements and req is not in the workflow', async () => {
-        const resolution = await resolve({
-            item: { ...item, workflow: ['testPlan', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('waits when manualReq is in the workflow and requirements are missing', async () => {
-        const resolution = await resolve({
-            item: { ...item, workflow: ['manualReq', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('waits when both req and manualReq are present and requirements are missing', async () => {
-        const resolution = await resolve({
-            item: { ...item, workflow: ['req', 'manualReq', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('routes past req when both req and manualReq are present and requirements exist', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
-
-        const resolution = await resolve({
-            item: { ...item, workflow: ['req', 'manualReq', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({
-            stage: 'testImpl',
-            contextName: 'my-feature_testImpl',
-            variables: {
-                WORKFLOW: 'req,manualReq,testImpl',
-                REQ_FILE: reqPath,
-            },
-        });
-    });
-
-    it('routes to testImpl after a human requirements file when workflow is manualReq then testImpl', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
-
-        const resolution = await resolve({
-            item: { ...item, workflow: ['manualReq', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({
-            stage: 'testImpl',
-            contextName: 'my-feature_testImpl',
-            variables: {
-                WORKFLOW: 'manualReq,testImpl',
-                REQ_FILE: reqPath,
-            },
-        });
-    });
-
-    it('routes to impl on the primary branch after manualReq once requirements exist', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-
-        const resolution = await resolve({
-            item: { ...item, workflow: ['manualReq', 'impl'] },
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'impl',
-            contextName: 'my-feature',
-            variables: {
-                WORKFLOW: 'manualReq,impl',
-                REQ_FILE: reqPath,
-            },
-        });
-    });
-
-    it('waits for requirements before default impl when the array is empty', async () => {
-        const resolution = await resolve({
-            item: { ...item, workflow: [] },
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('routes to testImpl when workflow is omitted and requirements exist', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
-
-        const resolution = await resolve();
-
-        expect(resolution).toEqual({
-            stage: 'testImpl',
-            contextName: 'my-feature_testImpl',
-            variables: {
-                WORKFLOW: defaultWorkflow,
-                REQ_FILE: reqPath,
-            },
-        });
-        expect(mockedGetContextStatus).toHaveBeenCalledWith(
-            expect.objectContaining({
-                contextName: 'my-feature_testImpl',
-                lumpName: 'backlog',
-                baseBranch: tddBranch,
-            }),
-        );
-    });
-
-    it('routes to testPlan when an explicit workflow includes it and the plan is missing', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-
-        const resolution = await resolve({
-            item: { ...item, workflow: ['req', 'testPlan', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({
-            stage: 'testPlan',
-            contextName: 'my-feature_testPlan',
-            variables: {
-                WORKFLOW: 'req,testPlan,testImpl',
-                REQ_FILE: reqPath,
-                TEST_PLAN_FILE: testPlanPath,
-            },
-        });
-    });
-
-    it('routes to testImpl when an explicit test plan exists and tests are toDo', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true, testPlan: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
-
-        const resolution = await resolve({
-            item: { ...item, workflow: ['req', 'testPlan', 'testImpl'] },
-        });
-
-        expect(resolution).toEqual({
-            stage: 'testImpl',
-            contextName: 'my-feature_testImpl',
-            variables: {
-                WORKFLOW: 'req,testPlan,testImpl',
-                REQ_FILE: reqPath,
-                TEST_PLAN_FILE: testPlanPath,
-            },
-        });
-    });
-
-    it('ignores the item while test implementation is branchPushed', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('branchPushed');
-
-        const resolution = await resolve();
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('routes to impl when test implementation is finished', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('finished');
-
-        const resolution = await resolve();
-
-        expect(resolution).toEqual({
-            stage: 'impl',
-            contextName: 'my-feature',
-            variables: {
-                WORKFLOW: defaultWorkflow,
-                REQ_FILE: reqPath,
-            },
-        });
-    });
-
-    it('ignores default-workflow items on the primary discovery branch', async () => {
-        const resolution = await resolve({ discoveryBranch: 'dev' });
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('ignores items on discovery branches that are not primary or item campaigns', async () => {
-        const resolution = await resolve({ discoveryBranch: 'main' });
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('ignores items whose name does not match the campaign branch', async () => {
-        const resolution = await resolve({ discoveryBranch: 'feature/other' });
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('ignores manual: true even on a matching feature branch', async () => {
-        const resolution = await resolve({
-            item: { ...item, manual: true },
-        });
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('ignores items stamped with completedAt', async () => {
-        const resolution = await resolve({
-            item: { ...item, completedAt: '2026-01-01T00:00:00.000Z' },
-        });
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('routes [req] items on the primary branch when requirements exist', async () => {
-        await writeFeatureArtifact(lumpPath, 'my-feature', { requirements: true });
-
-        const resolution = await resolve({
-            item: { ...item, workflow: ['req'] },
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'impl',
-            contextName: 'my-feature',
-            variables: {
-                WORKFLOW: 'req',
-                REQ_FILE: reqPath,
-            },
-        });
-    });
-
-    it('still writes requirements for [req] items that lack them', async () => {
-        const resolution = await resolve({
-            item: { ...item, workflow: ['req'] },
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'req',
-            contextName: 'my-feature_req',
-            variables: {
-                WORKFLOW: 'req',
-                REQ_FILE: reqPath,
-            },
-        });
-    });
-
-    it('implements from desc.yml when the terminal is directImpl and req is missing', async () => {
-        const resolution = await resolve({
-            item: { ...item, workflow: ['directImpl'] },
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'directImpl',
-            contextName: 'my-feature',
-            variables: {
-                WORKFLOW: 'directImpl',
-            },
-        });
-    });
-
-    it('uses the default workflow for a ticket when the parent desc is missing', async () => {
-        const ticket: FeatureBacklogItem = {
-            name: 't1',
-            task: 'Ticket one',
-            priority: 1,
-            todoRelativeDir: 'umbrella/tickets/t1',
-            parentName: 'umbrella',
-        };
-        await writeFeatureArtifact(lumpPath, 'umbrella/tickets/t1', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
-
-        const resolution = await resolve({
-            item: ticket,
-            discoveryBranch: 'feature/umbrella',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'testImpl',
-            contextName: 'umbrella-t1_testImpl',
-            variables: {
-                WORKFLOW: defaultWorkflow,
-                REQ_FILE:
-                    '.lumpcode/lumps/backlog/backlogItems/todo/umbrella/tickets/t1/requirements.md',
-            },
-        });
-    });
-
-    it('uses the default workflow when a ticket and its parent both omit workflow', async () => {
-        const ticket: FeatureBacklogItem = {
-            name: 't1',
-            task: 'Ticket one',
-            priority: 1,
-            todoRelativeDir: 'umbrella/tickets/t1',
-            parentName: 'umbrella',
-        };
-        await writeTodoDesc(lumpPath, 'umbrella', 'name: umbrella\ntask: Parent\npriority: 1\n');
-        await writeFeatureArtifact(lumpPath, 'umbrella/tickets/t1', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
-
-        const resolution = await resolve({
-            item: ticket,
-            discoveryBranch: 'feature/umbrella',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'testImpl',
-            contextName: 'umbrella-t1_testImpl',
-            variables: {
-                WORKFLOW: defaultWorkflow,
-                REQ_FILE:
-                    '.lumpcode/lumps/backlog/backlogItems/todo/umbrella/tickets/t1/requirements.md',
-            },
-        });
-    });
-
-    it('inherits parent workflow for tickets that omit workflow', async () => {
-        const ticket: FeatureBacklogItem = {
-            name: 't1',
-            task: 'Ticket one',
-            priority: 1,
-            todoRelativeDir: 'umbrella/tickets/t1',
-            parentName: 'umbrella',
-        };
-        await writeTodoDesc(
-            lumpPath,
-            'umbrella',
-            'name: umbrella\ntask: Parent\npriority: 1\nworkflow:\n  - req\n',
-        );
-        await writeFeatureArtifact(lumpPath, 'umbrella/tickets/t1', { requirements: true });
-
-        const resolution = await resolve({
-            item: ticket,
-            discoveryBranch: 'feature/umbrella',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'impl',
-            contextName: 'umbrella-t1',
-            variables: {
-                WORKFLOW: 'req',
-                REQ_FILE:
-                    '.lumpcode/lumps/backlog/backlogItems/todo/umbrella/tickets/t1/requirements.md',
-            },
-        });
-    });
-
-    it('ignores tickets on the primary discovery branch', async () => {
-        const ticket: FeatureBacklogItem = {
-            name: 't1',
-            task: 'Ticket one',
-            priority: 1,
-            todoRelativeDir: 'umbrella/tickets/t1',
-            parentName: 'umbrella',
-            workflow: ['req'],
-        };
-        await writeFeatureArtifact(lumpPath, 'umbrella/tickets/t1', { requirements: true });
-
-        const resolution = await resolve({
-            item: ticket,
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-
-    it('routes umbrella parent to completion with ticket dependsOn', async () => {
-        const parent: FeatureBacklogItem = {
-            name: 'umbrella',
-            task: 'Parent feature',
-            priority: 1,
-            todoRelativeDir: 'umbrella',
-            manual: true,
-        };
-        await writeTodoDesc(
-            lumpPath,
-            'umbrella',
-            'name: umbrella\ntask: Parent feature\npriority: 1\nmanual: true\n',
-        );
-        await mkdir(path.join(lumpPath, 'backlogItems', 'todo', 'umbrella', 'tickets'), {
-            recursive: true,
-        });
-        const completedTicketDir = path.join(
-            lumpPath,
-            'backlogItems',
-            'completed',
-            'umbrella',
-            'tickets',
-            't1',
-        );
-        await mkdir(completedTicketDir, { recursive: true });
-        await writeFile(
-            path.join(completedTicketDir, 'desc.yml'),
-            'name: t1\ntask: Done ticket\npriority: 1\ncompletedAt: 2026-01-01T00:00:00.000Z\n',
-        );
-
-        const resolution = await resolve({
-            item: parent,
-            discoveryBranch: 'feature/umbrella',
-        });
-
-        expect(resolution).toEqual({
-            stage: 'completion',
-            contextName: 'umbrella',
-            additionalDependsOnContexts: ['umbrella-t1'],
-        });
-    });
-
-    it('ignores umbrella parent completion on the primary branch', async () => {
-        const parent: FeatureBacklogItem = {
-            name: 'umbrella',
-            task: 'Parent feature',
-            priority: 1,
-            todoRelativeDir: 'umbrella',
-        };
-        await writeTodoDesc(lumpPath, 'umbrella', 'name: umbrella\ntask: Parent\npriority: 1\n');
-        await writeTodoDesc(lumpPath, 'umbrella/tickets/t1', 'name: t1\ntask: Ticket\npriority: 1\n');
-
-        const resolution = await resolve({
-            item: parent,
-            discoveryBranch: 'dev',
-        });
-
-        expect(resolution).toEqual({ ignored: true });
-    });
-});
-
-describe('featureBacklog parseItem', () => {
-    it('rejects item names ending in reserved suffixes via featureBacklog config', async () => {
-        const projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-config-'));
-        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
-        await mkdir(path.join(lumpPath, 'backlogItems', 'todo', 'bad_req'), { recursive: true });
         const configPath = path.join(lumpPath, 'config.ts');
         await writeFile(configPath, 'export default {};\n');
-        await writeFile(
-            path.join(lumpPath, 'backlogItems', 'todo', 'bad_req', 'desc.yml'),
-            'name: bad_req\ntask: x\npriority: 1\n',
-        );
+        configUrl = pathToFileURL(configPath);
+    }
 
-        const config = featureBacklog({
-            configUrl: pathToFileURL(configPath),
-            implValidateCommand: 'npm test',
-        });
-
-        await expect(
-            asGetContextListFn(config.getContextListFn)({
-                codeBasePaths: [],
-                lumpVariables: {},
-                discoveryBranch: 'feature/bad_req',
-            }),
-        ).rejects.toThrow(/reserved suffix _req/);
-
+    async function cleanup() {
         await rm(projectRoot, { recursive: true, force: true });
-    });
+    }
 
-    it('emits default discoveryBranches and rejects a string workflow', async () => {
-        const projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-workflow-'));
-        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
-        await mkdir(path.join(lumpPath, 'backlogItems', 'todo', 'alpha'), { recursive: true });
-        const configPath = path.join(lumpPath, 'config.ts');
-        await writeFile(configPath, 'export default {};\n');
-        await writeFile(
-            path.join(lumpPath, 'backlogItems', 'todo', 'alpha', 'desc.yml'),
-            'name: alpha\ntask: x\npriority: 1\nworkflow: nope\n',
-        );
+    it('returns a workflow config and no steps', async () => {
+        await scaffold();
+        const config = featureBacklog({ configUrl });
 
-        const config = featureBacklog({
-            configUrl: pathToFileURL(configPath),
-            implValidateCommand: 'npm test',
-        });
-
+        expect(config.steps).toBeUndefined();
+        expect(config.workflow).toEqual(expect.any(Function));
         expect(config.discoveryBranches).toEqual(['dev', 'feature/*']);
-
-        await expect(
-            asGetContextListFn(config.getContextListFn)({
-                codeBasePaths: [],
-                lumpVariables: {},
-                discoveryBranch: 'feature/alpha',
-            }),
-        ).rejects.toThrow(/workflow" must be an array of stages/);
-
-        await rm(projectRoot, { recursive: true, force: true });
+        await cleanup();
     });
 
-    it('discovers tickets with prefixed dependsOn and nested BACKLOG_ITEM_DIR', async () => {
-        const projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-tickets-'));
-        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
-        const ticketDir = path.join(lumpPath, 'backlogItems', 'todo', 'umbrella', 'tickets', 't1');
-        await mkdir(ticketDir, { recursive: true });
-        const configPath = path.join(lumpPath, 'config.ts');
-        await writeFile(configPath, 'export default {};\n');
-        await writeTodoDesc(lumpPath, 'umbrella', 'name: umbrella\ntask: Parent\npriority: 2\n');
+    it('req prompts, then requireArtifact, and reports a missing file', async () => {
+        await scaffold();
+        const context = stageContext('req');
+        const { input, prompts, shellCalls, sessionCalls } = fakeRuntime(context);
+        const config = featureBacklog({
+            configUrl,
+            prompts: { req: 'Write the requirements.' },
+        });
+
+        const result = await runWorkflow(config, input);
+        const fix = await defaultReqFixPrompt()({
+            context,
+            lumpVariables: {},
+            stepIndex: 0,
+            contextRunState: {},
+        });
+
+        expect(result).toEqual({
+            succeeded: false,
+            message: `Missing ${context.variables.REQ_FILE}.`,
+        });
+        expect(sessionCalls).toEqual([[]]);
+        expect(prompts.map((prompt) => prompt.text)).toEqual(['Write the requirements.', fix, fix]);
+        expect(shellCalls).toEqual([]);
+        await cleanup();
+    });
+
+    it('req reports success when the artifact exists after the stage prompt', async () => {
+        await scaffold();
+        const context = stageContext('req');
+        const reqPath = path.join(workspacePath, String(context.variables.REQ_FILE));
+        const { input, prompts } = fakeRuntime(context, {
+            onPrompt: async (text) => {
+                if (text === 'Write the requirements.') {
+                    await mkdir(path.dirname(reqPath), { recursive: true });
+                    await writeFile(reqPath, '# Requirements\n');
+                }
+            },
+        });
+        const config = featureBacklog({
+            configUrl,
+            prompts: { req: 'Write the requirements.' },
+        });
+
+        const result = await runWorkflow(config, input);
+
+        expect(result).toEqual({
+            succeeded: true,
+            message: `Wrote ${context.variables.REQ_FILE}.`,
+        });
+        expect(prompts.map((prompt) => prompt.text)).toEqual(['Write the requirements.']);
+        expect(await readFile(reqPath, 'utf-8')).toContain('Requirements');
+        await cleanup();
+    });
+
+    it('testPlan uses the test-plan path and today\'s fix prompt', async () => {
+        await scaffold();
+        const context = stageContext('testPlan');
+        const { input, prompts } = fakeRuntime(context);
+        const config = featureBacklog({ configUrl });
+
+        const result = await runWorkflow(config, input);
+        const fix = await defaultTestPlanFixPrompt()({
+            context,
+            lumpVariables: {},
+            stepIndex: 0,
+            contextRunState: {},
+        });
+
+        expect(result).toEqual({
+            succeeded: false,
+            message: `Missing ${context.variables.TEST_PLAN_FILE}.`,
+        });
+        expect(prompts[0]?.text).toContain('test plan');
+        expect(prompts[0]?.text).toContain(String(context.variables.TEST_PLAN_FILE));
+        expect(prompts.slice(1).map((prompt) => prompt.text)).toEqual([fix, fix]);
+        await cleanup();
+    });
+
+    it('uses a prompt string, then a green check', async () => {
+        await scaffold();
+        const context = stageContext('impl');
+        const green = shellResult({ succeeded: true, output: 'ok' });
+        const { input, prompts, shellCalls } = fakeRuntime(context, { shellResults: [green] });
+        const config = featureBacklog({
+            configUrl,
+            prompts: { impl: 'Implement the ticket' },
+            implValidateCommand: 'npm test',
+        });
+
+        const result = await runWorkflow(config, input);
+
+        expect(result).toEqual({ succeeded: true, message: 'Checks passed.' });
+        expect(prompts.map((prompt) => prompt.text)).toEqual(['Implement the ticket']);
+        expect(shellCalls).toEqual([
+            { command: 'npm test', options: { label: 'retry: npm test' } },
+        ]);
+        await cleanup();
+    });
+
+    it('calls a prompt function with the context and lump variables', async () => {
+        await scaffold();
+        const context = stageContext('impl');
+        const seen: { task: string; model: string }[] = [];
+        const { input } = fakeRuntime(context, {
+            lumpVariables: { model: 'grok' },
+            shellResults: [shellResult({ succeeded: true, output: 'ok' })],
+        });
+        const config = featureBacklog<{ model: string }>({
+            configUrl,
+            implValidateCommand: 'npm test',
+            prompts: {
+                impl: ({ context: ctx, lumpVariables }) => {
+                    seen.push({
+                        task: String(ctx.variables.TASK_NAME),
+                        model: lumpVariables.model,
+                    });
+                    return 'from the function';
+                },
+            },
+        });
+
+        await runWorkflow(config, input);
+
+        expect(seen).toEqual([{ task: 'alpha', model: 'grok' }]);
+        await cleanup();
+    });
+
+    it.each(['testImpl', 'impl', 'directImpl'] as const)(
+        '%s stays red after the default 3 fix attempts and still returns a result',
+        async (stage) => {
+            await scaffold();
+            const context = stageContext(stage);
+            const reds = [0, 1, 2, 3].map((index) => shellResult({
+                succeeded: false,
+                output: `red ${index}`,
+            }));
+            const { input, prompts, shellCalls } = fakeRuntime(context, { shellResults: reds });
+            const config = featureBacklog({
+                configUrl,
+                prompts: { [stage]: 'Do the work' },
+                implValidateCommand: 'npm test',
+            });
+
+            const result = await runWorkflow(config, input);
+
+            expect(result).toEqual({
+                succeeded: false,
+                message: 'Tests still red after 3 attempts.',
+            });
+            expect(shellCalls).toHaveLength(4);
+            expect(prompts.map((prompt) => prompt.options?.label)).toEqual([
+                undefined,
+                'retry fix 1/3',
+                'retry fix 2/3',
+                'retry fix 3/3',
+            ]);
+            await cleanup();
+        },
+    );
+
+    it('passes maxAttempts to the check loop', async () => {
+        await scaffold();
+        const context = stageContext('impl');
+        const reds = [0, 1].map((index) => shellResult({
+            succeeded: false,
+            output: `red ${index}`,
+        }));
+        const { input, prompts, shellCalls } = fakeRuntime(context, { shellResults: reds });
+        const config = featureBacklog({
+            configUrl,
+            maxAttempts: 1,
+            prompts: { impl: 'Do the work' },
+            implValidateCommand: 'npm test',
+        });
+
+        const result = await runWorkflow(config, input);
+
+        expect(result).toEqual({
+            succeeded: false,
+            message: 'Tests still red after 1 attempts.',
+        });
+        expect(shellCalls).toHaveLength(2);
+        expect(prompts[1]?.options?.label).toBe('retry fix 1/1');
+        await cleanup();
+    });
+
+    it('runs a command returned by implValidateCommand', async () => {
+        await scaffold();
+        const context = stageContext('impl');
+        const descriptor: CommandDescriptor = { executable: 'npm', args: ['test'] };
+        const seen: string[] = [];
+        const { input, shellCalls } = fakeRuntime(context, {
+            shellResults: [shellResult({ succeeded: true, output: 'ok' })],
+        });
+        const config = featureBacklog<{ model: string }>({
+            configUrl,
+            prompts: { impl: 'Do the work' },
+            implValidateCommand: ({ context: ctx, lumpVariables }) => {
+                seen.push(`${ctx.name}:${lumpVariables.model}`);
+                return descriptor;
+            },
+        });
+
+        await runWorkflow(config, {
+            ...input,
+            lumpVariables: { model: 'grok' },
+        });
+
+        expect(seen).toEqual(['alpha:grok']);
+        expect(shellCalls[0]?.command).toEqual(descriptor);
+        await cleanup();
+    });
+
+    it('only prompts when implValidateCommand is missing or returns null', async () => {
+        await scaffold();
+        const context = stageContext('testImpl');
+        const { input, prompts, shellCalls } = fakeRuntime(context);
+        const config = featureBacklog({
+            configUrl,
+            prompts: { testImpl: 'Write skipped tests' },
+            implValidateCommand: () => null,
+        });
+
+        const result = await runWorkflow(config, input);
+
+        expect(result).toEqual({ succeeded: true, message: 'Checks passed.' });
+        expect(prompts.map((prompt) => prompt.text)).toEqual(['Write skipped tests']);
+        expect(shellCalls).toEqual([]);
+        await cleanup();
+    });
+
+    it('completion moves the item to completed and does not prompt', async () => {
+        await scaffold();
+        const context = stageContext('completion');
+        const itemDir = path.join(workspacePath, String(context.variables.BACKLOG_ITEM_DIR));
+        await mkdir(itemDir, { recursive: true });
         await writeFile(
-            path.join(ticketDir, 'desc.yml'),
-            'name: t1\ntask: Ticket one\npriority: 1\ndependsOn:\n  - other\n',
+            path.join(itemDir, 'desc.yml'),
+            'name: alpha\ntask: Alpha\npriority: 1\n',
         );
-        await writeFeatureArtifact(lumpPath, 'umbrella/tickets/t1', { requirements: true });
-        mockedGetContextStatus.mockResolvedValue('toDo');
+        const { input, prompts } = fakeRuntime(context);
+        const config = featureBacklog({ configUrl });
 
-        const config = featureBacklog({
-            configUrl: pathToFileURL(configPath),
-            implValidateCommand: 'npm test',
-        });
-
-        const contexts = await asGetContextListFn(config.getContextListFn)({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'feature/umbrella',
-        });
-
-        expect(contexts).toHaveLength(2);
-        expect(contexts.find((ctx) => ctx.name === 'umbrella-t1_testImpl')).toMatchObject({
-            variables: {
-                TASK_NAME: 't1',
-                BACKLOG_ITEM_DIR:
-                    '.lumpcode/lumps/backlog/backlogItems/todo/umbrella/tickets/t1',
-                BACKLOG_STAGE: 'testImpl',
-                WORKFLOW: 'manualReq,testImpl,impl',
-                REQ_FILE:
-                    '.lumpcode/lumps/backlog/backlogItems/todo/umbrella/tickets/t1/requirements.md',
-            },
-            options: {
-                priority: 1,
-                dependsOnContexts: ['umbrella-other'],
-            },
-        });
-        expect(contexts.find((ctx) => ctx.name === 'umbrella')).toMatchObject({
-            variables: {
-                BACKLOG_STAGE: 'completion',
-            },
-            options: {
-                priority: 2,
-                dependsOnContexts: ['umbrella-t1'],
-            },
-        });
-
-        await rm(projectRoot, { recursive: true, force: true });
-    });
-
-    it('inherits parent dependsOn on ticket contexts', async () => {
-        const projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-inherit-'));
-        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
-        await mkdir(lumpPath, { recursive: true });
-        const configPath = path.join(lumpPath, 'config.ts');
-        await writeFile(configPath, 'export default {};\n');
-        await writeTodoDesc(
-            lumpPath,
-            'auth',
-            'name: auth\ntask: Auth\npriority: 1\ndependsOn:\n  - persistence\n',
+        const result = await runWorkflow(config, input);
+        const completed = await readFile(
+            path.join(
+                workspacePath,
+                '.lumpcode/lumps/ship/backlogItems/completed/alpha/desc.yml',
+            ),
+            'utf-8',
         );
-        await writeTodoDesc(
-            lumpPath,
-            'persistence',
-            'name: persistence\ntask: Persistence\npriority: 1\ndependsOn: []\n',
-        );
-        await writeTodoDesc(
-            lumpPath,
-            'auth/tickets/sessions',
-            'name: sessions\ntask: Sessions\npriority: 1\n',
-        );
-        await writeTodoDesc(
-            lumpPath,
-            'auth/tickets/login',
-            'name: login\ntask: Login\npriority: 2\ndependsOn:\n  - sessions\n',
-        );
-        await writeFeatureArtifact(lumpPath, 'auth/tickets/sessions', {
-            requirements: true,
-            testPlan: true,
-        });
-        await writeFeatureArtifact(lumpPath, 'auth/tickets/login', {
-            requirements: true,
-            testPlan: true,
-        });
 
-        const config = featureBacklog({
-            configUrl: pathToFileURL(configPath),
-            implValidateCommand: 'npm test',
-        });
-        const listContexts = asGetContextListFn(config.getContextListFn);
-
-        mockedGetContextStatus.mockResolvedValue('toDo');
-        const contexts = await listContexts({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'feature/auth',
-        });
-
-        expect(contexts.find((ctx) => ctx.name === 'auth-sessions_testImpl')?.options?.dependsOnContexts)
-            .toEqual(['persistence']);
-        expect(
-            [...(contexts.find((ctx) => ctx.name === 'auth-login_testImpl')?.options?.dependsOnContexts ?? [])].sort(),
-        ).toEqual(['auth-sessions', 'persistence']);
-
-        mockedGetContextStatus.mockReset();
-        await rm(projectRoot, { recursive: true, force: true });
-    });
-
-    it('emits parent completion after all tickets have completed', async () => {
-        const projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-parent-done-'));
-        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
-        const configPath = path.join(lumpPath, 'config.ts');
-        await writeTodoDesc(
-            lumpPath,
-            'umbrella',
-            'name: umbrella\ntask: Parent\npriority: 1\nmanual: true\n',
-        );
-        await writeFeatureArtifact(lumpPath, 'umbrella', { requirements: true });
-        await mkdir(path.join(lumpPath, 'backlogItems', 'todo', 'umbrella', 'tickets'), {
-            recursive: true,
-        });
-        const completedTicketDir = path.join(
-            lumpPath,
-            'backlogItems',
-            'completed',
-            'umbrella',
-            'tickets',
-            't1',
-        );
-        await mkdir(completedTicketDir, { recursive: true });
-        await writeFile(
-            path.join(completedTicketDir, 'desc.yml'),
-            'name: t1\ntask: Done ticket\npriority: 1\ncompletedAt: 2026-01-01T00:00:00.000Z\n',
-        );
-        await writeFile(configPath, 'export default {};\n');
-
-        const config = featureBacklog({
-            configUrl: pathToFileURL(configPath),
-            implValidateCommand: 'npm test',
-        });
-
-        const contexts = await asGetContextListFn(config.getContextListFn)({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'feature/umbrella',
-        });
-
-        expect(contexts).toHaveLength(1);
-        expect(contexts[0]).toMatchObject({
-            name: 'umbrella',
-            variables: {
-                TASK_NAME: 'umbrella',
-                BACKLOG_STAGE: 'completion',
-                BACKLOG_ITEM_DIR: '.lumpcode/lumps/backlog/backlogItems/todo/umbrella',
-            },
-            options: {
-                priority: 1,
-                dependsOnContexts: ['umbrella-t1'],
-            },
-        });
-
-        await rm(projectRoot, { recursive: true, force: true });
+        expect(result).toEqual({ succeeded: true, message: 'Moved alpha to completed.' });
+        expect(prompts).toEqual([]);
+        expect(completed).toContain('completedAt:');
+        await expect(readFile(path.join(itemDir, 'desc.yml'), 'utf-8')).rejects.toThrow();
+        await cleanup();
     });
 });
 
-describe('featureBacklog promptFns', () => {
-    it('uses an override promptFn for the matching stage', async () => {
-        const projectRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-prompts-'));
-        const lumpPath = path.join(projectRoot, '.lumpcode', 'lumps', 'backlog');
-        const configPath = path.join(lumpPath, 'config.ts');
-        await writeTodoDesc(
-            lumpPath,
-            'alpha',
-            'name: alpha\ntask: Alpha\npriority: 1\nworkflow:\n  - req\n  - testImpl\n',
-        );
-        await writeFeatureArtifact(lumpPath, 'alpha', { requirements: true });
-        await writeFile(configPath, 'export default {};\n');
-        mockedGetContextStatus.mockResolvedValue('toDo');
+const ITEM_DIR = '.lumpcode/lumps/ship/backlogItems/todo/alpha';
 
-        const config = featureBacklog({
-            configUrl: pathToFileURL(configPath),
-            implValidateCommand: 'npm test',
-            promptFns: {
-                testImpl: () => 'CUSTOM TEST IMPL',
-            },
-        });
+function stageContext(stage: string): Context {
+    const variables: Context['variables'] = {
+        TASK_NAME: 'alpha',
+        TASK: 'Alpha task',
+        BACKLOG_ITEMS_DIR: '.lumpcode/lumps/ship/backlogItems',
+        BACKLOG_ITEM_DIR: ITEM_DIR,
+        BACKLOG_STAGE: stage,
+        STAGES: 'req,testPlan,testImpl,impl',
+        WORKFLOW: 'req,testPlan,testImpl,impl',
+        REQ_FILE: `${ITEM_DIR}/requirements.md`,
+        TEST_PLAN_FILE: `${ITEM_DIR}/testPlan.md`,
+    };
+    const name = stage === 'impl' || stage === 'directImpl' || stage === 'completion'
+        ? 'alpha'
+        : `alpha_${stage}`;
+    return { name, variables };
+}
 
-        const contexts = await asGetContextListFn(config.getContextListFn)({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'feature/alpha',
-        });
-        expect(contexts[0]?.variables.BACKLOG_STAGE).toBe('testImpl');
+function shellResult({ succeeded, output }: { succeeded: boolean; output: string }): ShellResult {
+    return {
+        output,
+        succeeded,
+        exitCode: succeeded ? 0 : 1,
+        timedOut: false,
+    };
+}
 
-        const stepList = normalizeSteps({
-            prompt: undefined,
-            jsSteps: config.steps,
-        });
-        const resolvedSteps = normalizeSteps({
-            prompt: undefined,
-            jsSteps: await asDynamicStep(stepList[0])({
-                context: contexts[0]!,
-                lumpVariables: {},
-                stepIndex: 0,
-                contextRunState: {},
-            }),
-        });
-        const first = resolvedSteps[0];
-        if (
-            !first ||
-            typeof first === 'function' ||
-            typeof first === 'string' ||
-            typeof first.promptFn !== 'function'
-        ) {
-            throw new Error('Expected a step with promptFn');
+function fakeRuntime(
+    context: Context,
+    extra: {
+        shellResults?: ShellResult[];
+        lumpVariables?: LumpVariables;
+        onPrompt?: (text: string) => void | Promise<void>;
+    } = {},
+) {
+    const prompts: { text: string; options?: PromptOptions }[] = [];
+    const sessionCalls: unknown[][] = [];
+    const session: AgentSession = {
+        command: 'cursor',
+        sessionId: 's1',
+        async prompt(text, options) {
+            await extra.onPrompt?.(text);
+            prompts.push({ text, options });
+            return { output: 'ok', succeeded: true, exitCode: 0, timedOut: false };
+        },
+    };
+    const agent: Agent = {
+        async session(...args) {
+            sessionCalls.push(args);
+            return session;
+        },
+        async prompt() {
+            throw new Error('workflow should open a session');
+        },
+    };
+    const shellCalls: { command: string | CommandDescriptor; options?: ShellOptions }[] = [];
+    let shellIndex = 0;
+    const shell: Shell = async (command, options) => {
+        shellCalls.push({ command, options });
+        const result = extra.shellResults?.[shellIndex];
+        shellIndex += 1;
+        if (!result) {
+            throw new Error(`unexpected shell call ${shellIndex}`);
         }
-        expect(
-            await first.promptFn({
-                context: contexts[0]!,
-                lumpVariables: {},
-                stepIndex: 0,
-                contextRunState: {},
-            }),
-        ).toBe('CUSTOM TEST IMPL');
+        return result;
+    };
+    const input: WorkflowInput = {
+        context,
+        lumpVariables: extra.lumpVariables ?? {},
+        contextRunState: {},
+        projectRoot,
+        workspacePath,
+        signal: new AbortController().signal,
+        agent,
+        shell,
+        log: () => undefined,
+    };
+    return { input, prompts, shellCalls, sessionCalls };
+}
 
-        await rm(projectRoot, { recursive: true, force: true });
-    });
-});
+let projectRoot = '';
+let workspacePath = '';
+let configUrl: URL;
+
+async function runWorkflow(
+    config: { workflow?: unknown },
+    input: WorkflowInput,
+): Promise<{ succeeded?: boolean; message?: string; push?: boolean }> {
+    if (typeof config.workflow !== 'function') {
+        throw new Error('expected a workflow function');
+    }
+    const result = await config.workflow(input);
+    return result ?? {};
+}
