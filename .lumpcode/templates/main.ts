@@ -10,8 +10,9 @@ import {
 } from '@lumpcode/cli-utils'
 import { openPrPostTeardown } from '@lumpcode/recipes'
 
-const COMMAND = 'cursor'
-const MODEL = 'grok-4.7-high'
+const COMMAND = 'claude-code'
+const MODEL = 'claude-opus-5-5'
+const EFFORT = 'medium'
 const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true
 
@@ -62,6 +63,7 @@ export function defineLump<
     ...config,
     lumpVariables: {
       model: MODEL,
+      extraArgs: ['--effort', EFFORT],
       ...((config.lumpVariables ?? {}) as Record<string, unknown>),
     } as unknown as V,
     ...setup,
