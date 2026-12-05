@@ -69,4 +69,4 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 
 Continual learning appends new facts here. `update-memory` moves durable ones into `.agents/memory/` and removes them from this list.
 
-- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). The `grok` preset ships but is unlisted (decided 2026-12-04): it is not tested against a real Grok Build account yet, so docs, `setup`, and scaffolds use `cursor`, which is not deprecated. Do not mention `grok` in docs or the website until the backlog item `remove-cursor-preset` (grok verified first) lands. This repo and the worker stay on `cursor`.
+- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). The `grok` preset ships but is unlisted (decided 2026-12-04): it is not tested against a real Grok Build account yet, so docs, `setup`, and scaffolds use `cursor`, which is not deprecated. Do not mention `grok` in docs or the website until the backlog item `remove-cursor-preset` (grok verified first) lands.
