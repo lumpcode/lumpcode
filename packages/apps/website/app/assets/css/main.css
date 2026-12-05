@@ -647,6 +647,11 @@ section[id] {
   will-change: transform;
 }
 
+/* In the hero, place fish against the first screen, not the whole (taller) hero section. */
+.hero-stage .aq-fish {
+  top: min(var(--top), var(--top-screen, var(--top)));
+}
+
 .aquarium-front {
   /* Same layer as the background, painted after it: behind the hero copy and cards. */
   z-index: 0;
@@ -2030,9 +2035,9 @@ section[id] {
 .install-panel {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   gap: 2.5rem;
-  align-items: start;
+  align-items: center;
   padding: 2.4rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -2135,12 +2140,12 @@ section[id] {
 .agent-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.35rem;
   margin-top: var(--space-block);
 }
 
 .agent-pill {
-  padding: 0.3rem 0.7rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg-elevated);
@@ -2645,5 +2650,794 @@ section[id] {
     right: 1.2rem;
     width: 3.4rem;
     top: -2.1rem;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Prototype (proto/landing-method): method loop + sources tabs
+   ------------------------------------------------------------------ */
+.method-body {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.method-flow .branch-window {
+  margin-top: 0.6rem;
+}
+
+.method-flow .flow-step + .flow-step {
+  margin-top: 1.1rem;
+}
+
+.method-return {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 1rem 0 0;
+  padding-left: 1.55rem;
+  color: var(--teal);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.method-return span {
+  font-size: 1.2rem;
+}
+
+.sources {
+  margin-top: 1.6rem;
+}
+
+.sources-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.sources-tab {
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease), border-color var(--ease);
+}
+
+.sources-tab:hover {
+  color: var(--text);
+}
+
+.sources-tab[aria-selected='true'] {
+  border-color: var(--teal);
+  background: var(--teal-wash);
+  color: var(--text);
+}
+
+.sources-lead {
+  max-width: 44rem;
+  margin: 0 0 1.1rem;
+  color: var(--text-soft);
+}
+
+.sources-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.75fr) minmax(0, 0.9fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sources-row > li {
+  min-width: 0;
+}
+
+.sources-row .code-window pre {
+  font-size: 0.74rem;
+}
+
+@media (max-width: 860px) {
+  .sources-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Prototype hero B (?hero=b): centered copy, then a full-width before/after band */
+.hero-b {
+  position: relative;
+  z-index: 1;
+  padding: 2.4rem 0 3.5rem;
+}
+
+.hero-b-copy {
+  max-width: 50rem;
+  margin: 0 auto 2.2rem;
+  text-align: center;
+}
+
+.hero-b-copy .hero-kicker {
+  justify-content: center;
+}
+
+.hero-b-copy h1 {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 1.1rem;
+  font-size: clamp(2rem, 5.4vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.06;
+}
+
+.hero-b-examples {
+  margin: 0 auto 0.6rem;
+  max-width: 52rem;
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* One sentence group per line on wide screens; balanced wrapping below. */
+.hero-b-lede > span {
+  display: block;
+  text-wrap: balance;
+}
+
+/* Lines break only between these phrases, at natural pauses. */
+.hero-b-lede .hero-b-phrase {
+  display: inline-block;
+}
+
+/* Break between the three examples, never inside one. */
+.hero-b-examples span {
+  display: inline-block;
+}
+
+.hero-b-copy .lede {
+  margin: 0 auto 1.6rem;
+  text-wrap: balance;
+  max-width: 50rem;
+  color: var(--text-soft);
+  font-size: 1.1rem;
+}
+
+.hero-b-copy .lede strong {
+  color: var(--text);
+}
+
+.hero-b-actions {
+  justify-content: center;
+}
+
+.ba {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.6fr);
+  gap: 1.2rem;
+  align-items: stretch;
+}
+
+.ba-panel {
+  min-width: 0;
+  padding: 1.2rem 1.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+/* Hero B: the band covers the lower hero, so the big drifter swims through the copy zone instead. */
+@media (min-width: 901px) {
+  .hero-stage:has(.hero-b) .aq-drifter[data-drifter='0'] {
+    top: 40svh;
+  }
+}
+
+.ba-before {
+  border-style: dashed;
+}
+
+.ba-after {
+  border-color: var(--border-strong);
+}
+
+.ba-eyebrow {
+  margin-bottom: 0.9rem;
+}
+
+.ba-before .ba-eyebrow {
+  color: var(--text-muted);
+}
+
+.ba-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+}
+
+.ba-chat li {
+  display: flex;
+  flex-direction: column;
+  max-width: 85%;
+  padding: 0.3rem 0.65rem 0.35rem;
+  border-radius: 12px;
+  color: var(--text-soft);
+  line-height: 1.35;
+}
+
+/* Like a chat app: your messages on the right, the agent's on the left. */
+.ba-chat li[data-who='You'] {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: var(--teal-wash);
+  text-align: right;
+}
+
+.ba-chat li[data-who='Agent'] {
+  align-self: flex-start;
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.ba-who {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.ba-count {
+  margin: 0.9rem 0 0;
+  color: var(--warn-text);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.ba-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ba-steps li {
+  min-width: 0;
+}
+
+.ba-steps h3 {
+  margin: 0.45rem 0 0.3rem;
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+
+.ba-steps p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.ba-index {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 2px solid var(--teal);
+  border-radius: 50%;
+  color: var(--teal-bright);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.ba-steps li:last-child .ba-index {
+  background: var(--teal);
+  color: var(--on-teal);
+}
+
+.ba-return {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 1rem 0;
+  padding: 0.5rem 0.8rem;
+  border-top: 2px dashed var(--border-strong);
+  color: var(--teal);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.ba-return span {
+  font-size: 1.2rem;
+}
+
+
+
+.hero-b-start {
+  max-width: 44rem;
+  margin: 1.4rem auto 0;
+  color: var(--text-soft);
+  text-align: center;
+}
+
+.hero-b-start code {
+  color: var(--teal-bright);
+}
+
+@media (max-width: 960px) {
+  .ba {
+    grid-template-columns: 1fr;
+  }
+
+  .ba-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hero-b-caption {
+  margin: 0.75rem auto 0;
+  max-width: 34rem;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.sources-label {
+  margin-top: 2.2rem;
+}
+
+.sources-label + div .sources {
+  margin-top: 0;
+}
+
+.sources-own {
+  margin: 1rem 0 0;
+  padding: 0.9rem 1.1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-soft);
+}
+
+.sources-own a {
+  margin-left: 0.4rem;
+  color: var(--teal-bright);
+  font-weight: 600;
+}
+
+.ba-result {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hero-b-caption summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.hero-b-caption summary::after {
+  content: ' ▾';
+  color: var(--teal);
+}
+
+.hero-b-caption[open] summary::after {
+  content: ' ▴';
+}
+
+.hero-b-caption ol {
+  margin: 0.6rem auto 0;
+  padding-left: 1.2rem;
+  max-width: 32rem;
+  text-align: left;
+}
+
+.hero-b-caption li + li {
+  margin-top: 0.3rem;
+}
+
+.fleet-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fleet-stats li {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.fleet-stats strong {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--teal-bright);
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.fleet-stats span {
+  color: var(--text-soft);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.fleet-cost {
+  margin: 0.8rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 860px) {
+  .fleet-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hero-b-setup {
+  position: relative;
+  z-index: 5;
+  margin-top: 1.2rem;
+}
+
+.hero-b-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.8rem;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.92rem;
+}
+
+.hero-b-setup-row .btn {
+  padding-block: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.hero-b-setup-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal-bright);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hero-b-setup-steps {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  width: min(32rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.9rem 1rem 0.9rem 2.1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-soft);
+  color: var(--text-soft);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  text-align: left;
+  transform: translateX(-50%);
+}
+
+.hero-b-setup-steps li + li {
+  margin-top: 0.3rem;
+}
+
+
+/* Anatomy of a lump: one bare config file, then its three parts */
+.anatomy {
+  margin-top: 1.6rem;
+}
+
+.anatomy-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.anatomy-arrow {
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.anatomy-arrow:hover {
+  border-color: var(--teal);
+  color: var(--teal-bright);
+}
+
+.anatomy-caption-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin: 0.9rem 0 1rem;
+}
+
+.anatomy-caption {
+  min-height: 4.8em;
+  max-width: 46rem;
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.anatomy-caption p {
+  margin: 0;
+}
+
+.anatomy-caption p + p {
+  margin-top: 0.2rem;
+}
+
+.anatomy-caption strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.anatomy-step {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.anatomy-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.anatomy-code pre {
+  font-size: 0.8rem;
+}
+
+.anatomy-code .code-line {
+  margin: 0 -1.1rem;
+  padding: 0 1.1rem;
+  white-space: pre;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.anatomy-code[data-diff] .code-line {
+  opacity: 0.45;
+}
+
+.anatomy-code[data-diff] .code-line[data-changed] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--teal) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+
+.anatomy-parts li {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.anatomy-parts li[data-active] {
+  border-color: var(--teal);
+  background: var(--teal-wash);
+}
+
+.anatomy-parts {
+  display: grid;
+  gap: 1.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.anatomy-parts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.8rem;
+  row-gap: 0.25rem;
+}
+
+.anatomy-index {
+  grid-row: span 3;
+  display: inline-grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 2px solid var(--teal);
+  border-radius: 50%;
+  color: var(--teal-bright);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.anatomy-parts h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.anatomy-parts code {
+  justify-self: start;
+  color: var(--teal-bright);
+  font-size: 0.82rem;
+}
+
+.anatomy-parts p {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+@media (max-width: 860px) {
+  .anatomy-body {
+    grid-template-columns: 1fr;
+  }
+
+  /* Show what the three parts are before the code they label. */
+  .anatomy-parts {
+    order: -1;
+  }
+}
+
+/* What it needs, what it touches */
+.needs {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 2.5rem;
+  margin-top: 1.4rem;
+}
+
+.needs-list,
+.touches-list {
+  display: grid;
+  gap: 1rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs-list h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1.05rem;
+}
+
+.needs-list p,
+.needs-recipes {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.needs-recipes {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.touches-list {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--teal-wash);
+}
+
+.touches-list li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  color: var(--text);
+}
+
+.touches-list .trust-check {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 860px) {
+  .needs {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Small screens: one column for the lump steps, wrapped anatomy code, arrows on their own row */
+@media (max-width: 600px) {
+  .ba-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .anatomy-code pre {
+    overflow-x: hidden;
+    font-size: 0.72rem;
+  }
+
+  .anatomy-code .code-line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-left: calc(1.1rem + var(--indent, 0ch) + 2ch);
+    text-indent: calc(-1 * (var(--indent, 0ch) + 2ch));
+  }
+
+  .anatomy-caption-row {
+    flex-direction: column-reverse;
+    gap: 0.6rem;
+  }
+
+  .anatomy-step {
+    align-self: flex-end;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-b-copy .lede {
+    font-size: 1rem;
+  }
+
+  .hero-b-examples {
+    font-size: 1.02rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .hero-b-copy .lede {
+    font-size: 0.94rem;
+  }
+
+  .hero-b-copy .hero-kicker {
+    font-size: 0.74rem;
+  }
+}
+
+/* Avoid one-word last lines in short copy. */
+.ba-steps h3,
+.ba-result,
+.ba-return,
+.anatomy-caption p {
+  text-wrap: pretty;
+}
+
+.hero-b-start {
+  text-wrap: balance;
+}
+
+/* Lumps tree: descriptions under each folder on phones, so nothing is clipped. */
+.fleet-tree-narrow {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .fleet-tree-wide {
+    display: none;
+  }
+
+  .fleet-tree-narrow {
+    display: block;
   }
 }

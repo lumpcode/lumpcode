@@ -165,6 +165,7 @@ const bubbles = [
       :class="fishClass(fish.size, schoolTints[index] ?? 'teal')"
       :style="{
         '--top': `${fish.top}%`,
+        '--top-screen': `${fish.top}svh`,
         '--size': `${fish.size}rem`,
         '--delay': `${fish.delay}s`,
         '--duration': `${fish.duration}s`,
@@ -183,8 +184,10 @@ const bubbles = [
       :key="`drift-${index}`"
       class="aq-fish aq-drifter"
       :class="[fishClass(fish.size, fish.tint), { 'is-reverse': fish.reverse }]"
+      :data-drifter="index"
       :style="{
         '--top': `${fish.top}%`,
+        '--top-screen': `${fish.top}svh`,
         '--top-narrow': `${fish.topNarrow}svh`,
         '--size': `${fish.size}rem`,
         '--delay': `${drifterDelay[index]}s`,
