@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `cli-bundled-authoring-packages` · priority **21** · type **feature** (moved out of the `factory-templates` umbrella, parked in `keep/`, on 2026-12-08). Written before `remove-steps`: drop its JSON mentions at `manualReq` |
-| **Status** | Pending implementation |
+| **Backlog** | `cli-bundled-authoring-packages` · priority **21** · type **feature** (taken out of the `factory-templates` umbrella, parked in `keep/`, on 2026-12-08) |
+| **Status** | Pending implementation. Decided 2026-12-03; facts checked against the code and revalidated on 2026-12-08 |
 | **Depends on** | `drop-sea-binaries` (one Node runtime, esbuild JS API only) |
 | **Packages** | `lumpcode` (`packages/apps/cli-meta`: library entry, exact dependencies, `LUMPCODE_LIBRARY_DIR` in `bin`, README). `@lumpcode/cli` (primary: `utils/transpileTypeScriptToCachedMjs`, one new util, `lump-plan`, `run`, the daemon log, `setup`). `@lumpcode/cli-types` (public typings without `zod`). `scripts/set-npm-versions.mjs` (exact internal versions). `@lumpcode/core`, `cli-utils` and `recipes` stay unchanged. |
 
@@ -43,6 +43,7 @@ TypeScript is the documented way to write a lump, and templates and recipes impo
 - Subpath entries such as `lumpcode/recipes`. The root exports everything.
 - Writing a `package.json`, a root `tsconfig.json` or `node_modules` into the user's repo.
 - Template scaffolding (`ts-default-scaffolding`).
+- Changing this repo's own imports. Lumpcode dogfoods itself on the latest workspace versions: `.lumpcode/templates/main.ts` and the repo lumps keep importing `@lumpcode/cli-utils` and `@lumpcode/recipes`, which the resolution rule serves from the workspace links (project copy first). The docs, scaffolds and examples for users import from `lumpcode`.
 
 ## User stories / use cases
 
@@ -64,7 +65,7 @@ TypeScript is the documented way to write a lump, and templates and recipes impo
 | `dependencies` | `@lumpcode/cli`, `@lumpcode/cli-utils`, `@lumpcode/recipes`, each at the exact release version (no `^`). |
 | README | Install and import `lumpcode`. The scoped packages are listed as building blocks. |
 
-The two re-exported packages share no export name today (27 in `cli-utils`, 103 in `recipes`, checked 2026-12-03). A unit test in `cli-meta` fails when they do, so a clash is caught in CI instead of one export shadowing the other.
+The two re-exported packages share no export name today (27 in `cli-utils`, 103 in `recipes`, checked 2026-12-03). A unit test in `cli-meta` fails when they do, so a clash is caught in CI instead of one export shadowing the other. The test also covers what later work adds to `cli-utils`, such as the `lean-api` context helpers (`matchFiles`, `fromPathTemplate`).
 
 `npm i -g lumpcode` is the documented install command.
 
@@ -140,7 +141,7 @@ The question `Install @lumpcode/cli-utils and @lumpcode/recipes?` and its `npm i
 | 5 | `utils/resolveImportable/main.ts` and the import failure path | Append the "only lumpcode and @lumpcode/* packages come with lumpcode" sentence to `ERR_MODULE_NOT_FOUND` for a non-covered package, and the "install lumpcode" message for a covered one with no copy. |
 | 6 | new util `packages/apps/cli/src/utils/writeAuthoringTypes/` | `writeAuthoringTypes({ projectRoot }) → Success<void> \| Failure<string>`: owns `.lumpcode/.types/` and its `.version` check, and the gitignore line. `ensureLumpcodeTsconfig({ projectRoot })` in the same util owns writing `.lumpcode/tsconfig.json` when missing. |
 | 7 | `commands/lump-plan`, `commands/run`, daemon tick logging | Print the `authoring:` lines and the version warning from the transpile result. `lump-plan --json` field. Daemon: once per lump per start. |
-| 8 | `commands/setup/main.ts` | Remove `maybeInstallAuthoringPackages` and `AUTHORING_PACKAGES_INSTALL`. Call `ensureLumpcodeTsconfig` and `writeAuthoringTypes`. |
+| 8 | `commands/setup/main.ts`, `commands/lump-create/main.ts` | Remove `maybeInstallAuthoringPackages` and `AUTHORING_PACKAGES_INSTALL`. Call `ensureLumpcodeTsconfig` and `writeAuthoringTypes`. The TypeScript stubs both commands write import from `lumpcode` instead of `@lumpcode/cli-utils`. |
 | 9 | `packages/apps/cli/src/types` feeding `cli-types` | `ResolvedProjectLocalConfig` becomes a plain TypeScript type instead of `z.infer<…>`, so `cli-types/dist/index.d.ts` has no `zod` import. The CLI keeps its schema and checks the two stay equal with a type-level test. |
 
 ## Testing strategy

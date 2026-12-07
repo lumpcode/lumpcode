@@ -13,10 +13,10 @@ task: >-
   <lump> - <context>"), once(fn, key) persisted per branch, and
   onBranchClosed handlers. The branch workspace and agent sessions
   are handed over to the
-  followup (sessions come from agent-session-registry; the followup keeps
+  followup (sessions come from lump-sessions; the followup keeps
   them), and the branch's sessions and workspace are freed when it closes. The contract is requirements.md (grilled 2026-12-05/07; the first
   idea is memo-2026-11-28.md); tickets under tickets/.
 priority: 28
 dependsOn:
   - lean-api
-  - agent-session-registry-lump-sessions
+  - lump-sessions

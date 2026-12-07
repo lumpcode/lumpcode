@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `drop-sea-binaries` · priority **20** · type **chore** (moved out of the `factory-templates` umbrella, parked in `keep/`, on 2026-12-08) |
-| **Status** | Pending implementation |
+| **Backlog** | `drop-sea-binaries` · priority **20** · type **chore** (taken out of the `factory-templates` umbrella, parked in `keep/`, on 2026-12-08) |
+| **Status** | Pending implementation. Facts checked against the code on 2026-12-08 (every SEA file, script, `isSea()` caller and CI step listed below still exists) |
 | **Depends on** | — |
 | **Packages** | `@lumpcode/cli` (primary: scripts, launcher, utils, `package.json`), `.github/workflows/build-cli.yml`. `@lumpcode/core`, `cli-utils`, `cli-types`, `recipes`, the dashboard and `packages/apps/cli-meta` stay unchanged. |
 

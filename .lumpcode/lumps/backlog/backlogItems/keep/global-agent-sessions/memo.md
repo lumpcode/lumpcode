@@ -1,6 +1,6 @@
 # Memo: agent session registry
 
-> Partly superseded by `requirements.md` (grilled 2026-12-05/07): lump sessions are named by `(lump, context, name)`, not by a generated Lumpcode id, and live as long as their context's workflow (or until the branch closes with `followup`), not by a retention option. Global sessions and commands (ideas 1, 2, 4, 5) are still open, in `tickets/global-sessions`.
+> Partly superseded by `todo/lump-sessions/requirements.md` (grilled 2026-12-05/07): lump sessions are named by `(lump, context, name)`, not by a generated Lumpcode id, and live as long as their context's workflow (or until the branch closes with `followup`), not by a retention option. Global sessions and commands (ideas 1, 2, 4, 5) are still open: this item, `global-agent-sessions`.
 
 Idea notes from the `workflow-api-agent-sessions` review (2026-11-27). Not a contract: `requirements.md` still has to be grilled.
 
