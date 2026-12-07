@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: lean-api
+stages: [manualReq, testImpl, impl]
+manual: true
+task: >-
+  Tighten the lump config around three work functions (contexts, workflow,
+  followup) once steps and JSON configs are gone. This umbrella does
+  everything except followup: one contexts field (list or function, lazy
+  files(), JSON variables, kit helpers instead of contextMatchFn and
+  contextListJson), a typed agent field instead of command and the preset
+  keys of lumpVariables, typed author-only lumpVariables, no setupFn /
+  teardownFn / contextRunState, once(fn, key) in the workflow instead of
+  postSetupWorkspace*, push and succeeded per context, functions only (no
+  module path strings), skipCommitAndPush as a run option.
+  postTeardownWorkspace* stays as it is. The contract is requirements.md
+  (grilled 2026-12-05/07); tickets under tickets/.
+priority: 24
+dependsOn:
+  - remove-steps

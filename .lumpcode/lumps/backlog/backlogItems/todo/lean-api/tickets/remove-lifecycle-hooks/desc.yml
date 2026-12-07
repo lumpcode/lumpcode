@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-lifecycle-hooks
+task: >-
+  Remove setupFn, teardownFn and contextRunState from core, the CLI config and
+  the workflow input. The workflow result's variables become the context's
+  only trace wherever contextRunState was read: RunLumpOutput drops
+  contextRunStateList (contextResults carries result.variables), history
+  entries store variables instead of contextRunState, command-module session
+  state (createCliAgent's <command>Setup keys) moves to the command module,
+  daemon telemetry (withDaemonContextTelemetry) uses an internal CLI hook. See
+  the lean-api requirements.md, decision 8.
+priority: 25

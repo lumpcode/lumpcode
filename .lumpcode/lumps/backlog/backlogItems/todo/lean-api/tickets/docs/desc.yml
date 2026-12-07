@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: docs
+task: >-
+  Docs, website, llms.txt and memory describe the lean lump config: the
+  config reference (packages/apps/cli/DOCS/config/lump.md) lists the fields
+  of the lean-api requirements.md and nothing else (remove branchFn, which
+  the CLI never exposed), the author guides use contexts, agent, once and
+  per-context push, and the "Migrate to 0.12" page (created by remove-steps)
+  gets a section with before / after snippets for every removed field.
+  Update .agents/memory (ontology lump and context, domain context-sourcing
+  and engine-lifecycle).
+priority: 27
+dependsOn:
+  - contexts
+  - agent-config
+  - lump-variables
+  - remove-lifecycle-hooks
+  - workflow-once
+  - push-per-context
+  - remove-file-path-fields
+  - no-push-option

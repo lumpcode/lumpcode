@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-file-path-fields
+task: >-
+  Function fields of the lump config take functions only: remove the
+  FilePath form (a module path string loading a default export) from
+  workflow, contexts, disabled, baseBranch, postTeardownWorkspaceFn and the
+  others, with the loader code that only served it. A string where a function
+  is expected fails at load and in lump-plan with a message saying to import
+  the module. See the lean-api requirements.md, decision 12.
+priority: 26

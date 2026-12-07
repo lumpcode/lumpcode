@@ -3,15 +3,14 @@ name: agent-session-registry
 stages: [manualReq, testImpl, impl]
 manual: true
 task: >-
-  A worker-local registry of every agent session Lumpcode creates. Global
-  sessions get a friendly name or a generated id, are created or retrieved
-  with one command, and are deleted by name or id. Non-global sessions get a
-  Lumpcode id (lump, context, command, timestamp), cannot be named, and live
-  as long as a lump-level retention option says; Lumpcode deletes them through
-  a new deleteSession preset export. Commands list them, show the agent's
-  real session id, and reopen a session interactively. Dashboard chat with a
-  session comes later. Needs a grilled requirements.md before any ticket; see
-  memo.md for the idea and its open questions.
-priority: 55
+  A worker-local registry of the agent sessions Lumpcode creates. First
+  lump sessions (tickets/lump-sessions): agent.session({ name }) with
+  'default' when omitted, unique by (lump, context, name), a new session at
+  the first call of a run in the workflow, resume with resumed: boolean
+  (used by followup), deletion when the context's workflow ends through a
+  deleteSession preset export. Then global named sessions and session
+  commands (tickets/global-sessions), after their own grill. The contract
+  for lump sessions is requirements.md; memo.md is the first idea.
+priority: 28
 dependsOn:
-  - release-0-11-0
+  - lean-api

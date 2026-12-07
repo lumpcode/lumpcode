@@ -178,7 +178,7 @@ Failures are `messages[]` like `daemon-log`. No new `data.code` values.
 | 3 | `daemon-log` | Call `tailFile`. `--lines` integer ≥ 0. Operator-visible default stays last 10. `--lines 0` becomes valid. Do not import `commands/transcript`. |
 | 4 | `commands/transcript/` | Flag matrix, list vs print, envelopes. Calls `listLumpTranscriptFiles` / `resolveLumpTranscriptFile` / `tailFile` only. |
 | 5 | `commands/index.ts`, `main.ts` | Register `transcript` with the same injection shape as other project commands (`projectRoot`, `localConfigFolderPath`, plus `spawnFn`). |
-| 6 | Docs | Surfaces below. Parent ticket table in `live-step-output-requirements.md`. |
+| 6 | Docs | Surfaces below. Parent ticket table in `completed/live-step-transcripts/feature-requirements.md`. |
 
 `loadCommandModule` / presenters / `prepareLumpTranscriptFile` are unchanged.
 
@@ -201,7 +201,7 @@ Use temp directories. No new E2E. Do not touch the real `~/.lumpcode`.
 | `packages/apps/cli/DOCS/concepts.md` | The live-feed sentence names `lumpcode transcript` as how to read the daemon file. |
 | `packages/apps/website/content/docs/reference/commands.md` | Same command and `--lines` contract. |
 | `packages/apps/website/content/docs/config/lump.md` | One line: read daemon transcripts with `lumpcode transcript`, not by opening the path by hand. |
-| `.lumpcode/lumps/backlog/live-step-output-requirements.md` | Add this ticket to the table. |
+| `.lumpcode/lumps/backlog/backlogItems/completed/live-step-transcripts/feature-requirements.md` | Add this ticket to the table. |
 
 Do not document `outputDetail` or retention here.
 

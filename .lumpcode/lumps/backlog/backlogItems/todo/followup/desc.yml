@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: followup
+stages: [manualReq, testImpl, impl]
+manual: true
+task: >-
+  The third work function of a lump: followup starts once per branch right
+  after the push, in a detached host process registered on the worker and
+  relaunched by the supervisor if it dies, opens the author's listeners
+  (review comments, chat, anything) and lives until the branch is merged or
+  deleted. Its input gives the branch's contexts (each with its workflow
+  result and an agent that resumes sessions by name), lock for exclusive work
+  on the branch workspace, git.commit / git.push (suffix "- LUMP followup:
+  <lump> - <context>"), once(fn, key) persisted per branch, and
+  onBranchClosed handlers. The branch workspace and agent sessions
+  are handed over to the
+  followup (sessions come from agent-session-registry; the followup keeps
+  them), and the branch's sessions and workspace are freed when it closes. The contract is requirements.md (grilled 2026-12-05/07; the first
+  idea is memo-2026-11-28.md); tickets under tickets/.
+priority: 28
+dependsOn:
+  - lean-api
+  - agent-session-registry-lump-sessions
