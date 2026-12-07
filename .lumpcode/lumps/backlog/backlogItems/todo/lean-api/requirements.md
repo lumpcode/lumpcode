@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `lean-api` · priority **24** · umbrella |
-| **Order** | `remove-steps` → **`lean-api`** → `followup` |
+| **Order** | `remove-steps` → **`lean-api`** → `agent-session-registry-lump-sessions` → `followup` |
 | **Decided** | 2026-12-05/07, grilled |
 | **Packages** | `@lumpcode/core` (`RunLumpInput`, workflow input, context results), `@lumpcode/cli` (config load, `lump-plan`, local and project layers, daemon telemetry), `cli-types` / `cli-utils` (`LumpJsConfig`, `defineConfig`, context helpers), `@lumpcode/recipes` (recipes and kit on the new fields), this repo's `.lumpcode/` (template and lumps) |
 
-This file is the **canonical contract** for the tickets under `tickets/`. A ticket's own `requirements.md` says which part it delivers and how; it does not restate these types. `followup` (next umbrella) adds `followup` and the session and workspace lifetime rules on top of this contract.
+This file is the **canonical contract** for the tickets under `tickets/`. A ticket's own `requirements.md` says which part it delivers and how; it does not restate these types. `agent-session-registry` (named sessions) and `followup` add the session and workspace lifetime rules on top of this contract.
 
 ## Problem statement and motivation
 
