@@ -109,4 +109,4 @@ Install both in your project (not globally) when your lumps import them, so a wo
 
 ## Development
 
-From `packages/apps/cli`: `npm test` (unit), `npm run test:e2e` / `npm run test:e2e:node` (scenarios). See `scripts/run-e2e.mjs` and `src/e2e/`.
+From `packages/apps/cli`: `npm test` (unit), `npm run test:e2e` (scenarios, through `bin/lumpcode.js` and Node). See `scripts/run-e2e.mjs` and `src/e2e/`.

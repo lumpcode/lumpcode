@@ -4,7 +4,7 @@ import { runCli, tail, type RunCliResult } from './runCli';
 
 const e2eInvocation = resolveE2eCliInvocation();
 
-/** Resolved e2e CLI spawn target (`LUMPCODE_E2E_RUNNER` / `LUMPCODE_E2E_BINARY`). */
+/** Resolved e2e CLI spawn target (Node with `bin/lumpcode.js` or `LUMPCODE_E2E_CLI_ENTRY`). */
 export function e2eCliInvocation(): E2eCliInvocation {
     return e2eInvocation;
 }

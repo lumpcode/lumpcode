@@ -1,20 +1,13 @@
-import { execFile } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { promisify } from 'node:util';
-import { isSea } from 'node:sea';
 
 import { failure, Failure, pathExists, success, Success } from '@lumpcode/core';
 
 import { appendMissingGitignoreLines } from '../appendMissingGitignoreLines';
 import { readJsonFile } from '../readJsonFile';
 import { writeJsonFile } from '../writeJsonFile';
-
-const execFileAsync = promisify(execFile);
-
-let esbuildBinaryPathConfigured = false;
 
 const CACHE_GITIGNORE_LINE = '.lumpcode/.cache/';
 
@@ -27,16 +20,6 @@ function isJavaScriptModulePath(filePath: string): boolean {
     if (filePath.endsWith('.mjs')) return true;
     if (filePath.endsWith('.cjs')) return false;
     return filePath.endsWith('.js');
-}
-
-function configureEsbuildBinaryPath(): void {
-    if (esbuildBinaryPathConfigured) return;
-    esbuildBinaryPathConfigured = true;
-    if (!isSea()) return;
-
-    const execDir = path.dirname(process.execPath);
-    const binaryName = process.platform === 'win32' ? 'esbuild.exe' : 'esbuild';
-    process.env.ESBUILD_BINARY_PATH = path.join(execDir, binaryName);
 }
 
 async function findLumpcodeRoot(sourceAbsolutePath: string): Promise<string | null> {
@@ -269,12 +252,6 @@ function formatEsbuildError(sourceAbsolutePath: string, error: unknown): string 
             return `Failed to transpile ${sourceAbsolutePath}: ${snippet}`;
         }
     }
-    if (error && typeof error === 'object' && 'stderr' in error) {
-        const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
-        if (stderr) {
-            return `Failed to transpile ${sourceAbsolutePath}: ${stderr}`;
-        }
-    }
     return `Failed to transpile ${sourceAbsolutePath}: ${String(error)}`;
 }
 
@@ -304,39 +281,8 @@ async function patchImportMetaUrlInOutput(outPath: string, sourceAbsolutePath: s
 }
 
 async function runEsbuildTranspile(absolutePath: string, outPath: string): Promise<void> {
-    configureEsbuildBinaryPath();
     const sourceContent = await fs.readFile(absolutePath, 'utf-8');
     const bundle = shouldBundleEntry(absolutePath, sourceContent);
-
-    if (isSea()) {
-        const binaryPath = process.env.ESBUILD_BINARY_PATH;
-        if (!binaryPath) {
-            throw new Error('ESBUILD_BINARY_PATH is not configured');
-        }
-        if (!(await pathExists(binaryPath))) {
-            throw new Error(`esbuild binary not found at ${binaryPath}`);
-        }
-        const args = [
-            absolutePath,
-            '--format=esm',
-            '--platform=node',
-            '--target=node22',
-            `--outfile=${outPath}`,
-        ];
-        if (bundle) {
-            args.splice(1, 0, '--bundle', `--packages=${ESBUILD_PACKAGES_EXTERNAL}`);
-        }
-        await execFileAsync(
-            binaryPath,
-            args,
-            {
-                cwd: path.dirname(absolutePath),
-                env: process.env,
-                maxBuffer: 10 * 1024 * 1024,
-            },
-        );
-        return;
-    }
 
     const esbuild = await import('esbuild');
     await esbuild.build({

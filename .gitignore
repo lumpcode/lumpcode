@@ -7,10 +7,6 @@ dist
 
 # IDE-local (skills are tracked under .agent/skills/)
 .cursor/
-# CLI SEA build outputs (keep packages/apps/cli/bin/lumpcode.js tracked)
-packages/apps/cli/bin/*
-!packages/apps/cli/bin/lumpcode.js
-packages/apps/cli/vendor/
 *.dupes.json
 
 # Auto-generated at build time

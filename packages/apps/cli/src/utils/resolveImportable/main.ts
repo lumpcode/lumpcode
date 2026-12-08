@@ -1,5 +1,4 @@
 import * as path from 'node:path';
-import { isSea } from 'node:sea';
 import { pathToFileURL } from 'node:url';
 
 import { Failure, failure, Maybe, success, Success } from "@lumpcode/core";
@@ -14,10 +13,7 @@ async function importModuleFile(absolutePath: string): Promise<Record<string, un
     if (process.env.VITEST) {
         return (await import(fileUrl)) as Record<string, unknown>;
     }
-    // Windows ESM requires file:// URLs; Unix SEA accepts absolute paths.
-    const specifier =
-        process.platform === 'win32' || !isSea() ? fileUrl : absolutePath;
-    return (await dynamicImportForBundle(specifier)) as Record<string, unknown>;
+    return (await dynamicImportForBundle(fileUrl)) as Record<string, unknown>;
 }
 
 export async function resolveImportable<T>(

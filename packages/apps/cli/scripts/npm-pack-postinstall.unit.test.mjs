@@ -2,14 +2,12 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /** Postinstall top-level import chain — all must ship in the npm tarball. */
 const POSTINSTALL_SCRIPT_CHAIN = [
-    'scripts/esbuild-sidecar.mjs',
-    'scripts/native-binary.mjs',
     'scripts/postinstall.mjs',
 ];
 
@@ -88,13 +86,6 @@ describe('npm pack postinstall', () => {
         }
     });
 
-    it('loads native-binary from the extracted pack (postinstall import chain)', async () => {
-        const moduleUrl = pathToFileURL(
-            path.join(extractedPkgRoot, 'scripts', 'native-binary.mjs'),
-        ).href;
-        await expect(import(moduleUrl)).resolves.toBeDefined();
-    });
-
     it('runs postinstall from the extracted pack when the bundle is present', () => {
         const bundlePath = path.join(extractedPkgRoot, 'dist', 'index.js');
         if (!fs.existsSync(bundlePath)) {
@@ -103,7 +94,14 @@ describe('npm pack postinstall', () => {
             );
         }
 
-        const env = { ...process.env, LUMPCODE_SKIP_BINARY: '1' };
+        const homeDir = path.join(packWorkDir, 'home');
+        fs.mkdirSync(homeDir, { recursive: true });
+        const env = {
+            ...process.env,
+            HOME: homeDir,
+            USERPROFILE: homeDir,
+            LUMPCODE_INSTALL_VERBOSE: '1',
+        };
         delete env.CI;
 
         const result = spawnSync(process.execPath, ['scripts/postinstall.mjs'], {
@@ -112,6 +110,8 @@ describe('npm pack postinstall', () => {
             encoding: 'utf8',
         });
 
-        expect(result.status, [result.stdout, result.stderr].filter(Boolean).join('\n')).toBe(0);
+        const output = [result.stdout, result.stderr].filter(Boolean).join('\n');
+        expect(result.status, output).toBe(0);
+        expect(output).toMatch(/reinstalled \d+ preset command module/);
     });
 });
