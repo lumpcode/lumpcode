@@ -14,5 +14,3 @@ task: >-
   .jsonl under the same gitignored history directory. Existing .yaml files
   stay on disk and are not converted. writeTranscripts stays as it is.
 priority: 65
-dependsOn:
-  - release-0-11-0

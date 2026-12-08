@@ -9,6 +9,5 @@ task: >-
   under tickets/. See requirements.md.
 priority: 40
 dependsOn:
-  - release-0-11-0
   - factory-templates-ts-default-scaffolding
   - dashboard-v2-dashboard-password-login

@@ -35,5 +35,3 @@ task: >-
   dedicated collect/score/reorder, /docs/config/daemons, and the CLI daemon
   concepts.
 priority: 63
-dependsOn:
-  - release-0-11-0

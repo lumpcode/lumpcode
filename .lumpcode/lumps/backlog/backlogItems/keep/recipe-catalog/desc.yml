@@ -10,6 +10,5 @@ task: >-
   See requirements.md.
 priority: 25
 dependsOn:
-  - release-0-11-0
   - factory-templates-lump-create-from-recipe
   - workflow-api-kit

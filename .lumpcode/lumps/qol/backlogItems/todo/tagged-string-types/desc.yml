@@ -18,5 +18,3 @@ task: >-
   presets and TypeScript lumps (a string literal must still be accepted
   where users write one, e.g. agent.session({ sessionId: '...' })).
 priority: 60
-dependsOn:
-  - backlog/release-0-11-0

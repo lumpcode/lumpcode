@@ -11,5 +11,4 @@ task: >-
   without a second telemetry path. This ticket is the hook, not the logger.
 priority: 61
 dependsOn:
-  - release-0-11-0
   - daemon-status-snapshot

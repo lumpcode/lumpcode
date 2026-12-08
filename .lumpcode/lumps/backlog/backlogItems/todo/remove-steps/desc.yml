@@ -13,5 +13,3 @@ task: >-
   the 0.11.0 deprecation warning is the transition. Tickets under tickets/; the human
   writes requirements.md.
 priority: 19
-dependsOn:
-  - release-0-11-0

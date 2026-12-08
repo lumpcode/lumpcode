@@ -13,5 +13,3 @@ task: >-
   is killed on abort. A script can print JSON steps only, not a new function.
   Separate from yaml-lump-configs, which is only the file format.
 priority: 64
-dependsOn:
-  - release-0-11-0

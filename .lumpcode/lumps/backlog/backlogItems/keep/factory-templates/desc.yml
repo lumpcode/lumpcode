@@ -11,5 +11,4 @@ task: >-
   See requirements.md.
 priority: 20
 dependsOn:
-  - release-0-11-0
   - workflow-api-config-and-plan

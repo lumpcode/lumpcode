@@ -9,5 +9,4 @@ task: >-
   strip.
 priority: 50
 dependsOn:
-  - backlog/release-0-11-0
   - backlog/factory-templates

@@ -10,5 +10,3 @@ task: >-
   worker stops leaking processes the way those workers no longer do. Background and
   constraints: reference.md.
 priority: 62
-dependsOn:
-  - release-0-11-0

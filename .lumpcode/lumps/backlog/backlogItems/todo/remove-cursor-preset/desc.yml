@@ -27,5 +27,3 @@ task: >-
   note: `command: 'cursor'` becomes `command: 'grok'`. Skip step 3 if
   `cursor-agent` survives as a supported Grok Build entry point.
 priority: 19
-dependsOn:
-  - release-0-11-0

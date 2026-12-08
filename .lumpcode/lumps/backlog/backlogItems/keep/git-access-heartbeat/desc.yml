@@ -13,5 +13,3 @@ task: >-
   dashboard. A foreground lumpcode run still fails on its own git call, with no
   extra heartbeat. Promoted from IDEAS.
 priority: 42
-dependsOn:
-  - release-0-11-0

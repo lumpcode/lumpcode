@@ -9,5 +9,4 @@ task: >-
   supervisor keeps alive. Tickets under tickets/. See requirements.md.
 priority: 30
 dependsOn:
-  - release-0-11-0
   - worker-dashboard-readonly

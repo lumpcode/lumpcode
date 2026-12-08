@@ -11,5 +11,3 @@ task: >-
   What null means stays for the human plan. Engine hooks only; agent command
   modules are reshaped in backlog remove-steps-agent-command-module.
 priority: 60
-dependsOn:
-  - backlog/release-0-11-0
