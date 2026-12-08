@@ -1,41 +1,21 @@
 import * as fs from 'node:fs';
-
-export type E2eCliRunner = 'sea' | 'node';
+import * as path from 'node:path';
 
 export type E2eCliInvocation = {
-    runner: E2eCliRunner;
     executable: string;
     argsPrefix: string[];
 };
 
-function resolveSeaInvocation(): E2eCliInvocation {
-    const fromEnv = process.env.LUMPCODE_E2E_BINARY?.trim();
-    if (!fromEnv || !fs.existsSync(fromEnv)) {
-        throw new Error(`LUMPCODE_E2E_BINARY missing: ${fromEnv}`);
-    }
-    return {
-        runner: 'sea',
-        executable: fromEnv,
-        argsPrefix: [],
-    };
-}
+const DEFAULT_CLI_ENTRY = path.resolve(__dirname, '..', '..', '..', 'bin', 'lumpcode.js');
 
-function resolveNodeInvocation(): E2eCliInvocation {
-    const entry = process.env.LUMPCODE_E2E_CLI_ENTRY?.trim();
-    if (!entry || !fs.existsSync(entry)) {
-        throw new Error(`LUMPCODE_E2E_CLI_ENTRY missing: ${entry}`);
+/** Resolves how to spawn the CLI in e2e: Node with `bin/lumpcode.js`, or `LUMPCODE_E2E_CLI_ENTRY` when set. */
+export function resolveE2eCliInvocation(): E2eCliInvocation {
+    const entry = process.env.LUMPCODE_E2E_CLI_ENTRY?.trim() || DEFAULT_CLI_ENTRY;
+    if (!fs.existsSync(entry)) {
+        throw new Error(`E2E CLI entry missing: ${entry}`);
     }
     return {
-        runner: 'node',
         executable: process.execPath,
         argsPrefix: [entry],
     };
-}
-
-/** Resolves how to spawn the CLI in e2e: SEA binary (default) or Node via `bin/lumpcode.js`. */
-export function resolveE2eCliInvocation(): E2eCliInvocation {
-    if (process.env.LUMPCODE_E2E_RUNNER === 'node') {
-        return resolveNodeInvocation();
-    }
-    return resolveSeaInvocation();
 }

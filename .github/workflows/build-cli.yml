@@ -1,4 +1,4 @@
-name: Build CLI Binaries
+name: Build CLI
 
 on:
   push:
@@ -73,22 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux
-            arch: x64
-          - os: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
-          - os: macos-latest
-            platform: darwin
-            arch: arm64
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-          - os: windows-latest
-            platform: windows
-            arch: x64
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     runs-on: ${{ matrix.os }}
     
@@ -115,58 +100,14 @@ jobs:
         run: |
           npm run build -w=@lumpcode/core
 
-      - name: Build bundle
-        run: npm run build:bundle
+      - name: Build bundle and run E2E scenarios with Node
+        shell: bash
         env:
           ENV: ${{ github.ref_type == 'tag' && 'prod' || 'dev' }}
           API_URL: ${{ vars.API_URL || 'https://api.lumpcode.com' }}
-
-      - name: Build SEA binary (Unix)
-        if: runner.os != 'Windows'
-        run: bash scripts/build-sea.sh
-
-      - name: Build SEA binary (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./scripts/build-sea.ps1
-
-      - name: Test binary
-        shell: bash
-        run: |
-          if [[ "${{ matrix.platform }}" == "windows" ]]; then
-            ./bin/lumpcode-${{ matrix.platform }}-${{ matrix.arch }}.exe --help
-          else
-            ./bin/lumpcode-${{ matrix.platform }}-${{ matrix.arch }} --help
-          fi
-
-      - name: E2E scenarios (Linux and macOS)
-        if: matrix.platform != 'windows'
-        shell: bash
-        working-directory: packages/apps/cli
-        env:
           HOME: ${{ runner.temp }}/lumpcode-e2e-home
-          LUMPCODE_E2E_BINARY: ${{ github.workspace }}/packages/apps/cli/bin/lumpcode-${{ matrix.platform }}-${{ matrix.arch }}
-        run: npm run test:e2e
-
-      - name: E2E scenarios (Windows)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        working-directory: packages/apps/cli
-        env:
           USERPROFILE: ${{ runner.temp }}/lumpcode-e2e-home
-          HOME: ${{ runner.temp }}/lumpcode-e2e-home
-          LUMPCODE_E2E_BINARY: ${{ github.workspace }}/packages/apps/cli/bin/lumpcode-windows-x64.exe
-        run: npm run test:e2e
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lumpcode-${{ matrix.platform }}-${{ matrix.arch }}
-          path: |
-            packages/apps/cli/bin/lumpcode-*
-            packages/apps/cli/bin/esbuild
-            packages/apps/cli/bin/esbuild.exe
-          if-no-files-found: error
+        run: npm run test:e2e:ci
 
   # Single check name for branch protection (ruleset: require status check "ci").
   ci:
@@ -184,20 +125,9 @@ jobs:
       contents: write
     
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: binaries
-          pattern: lumpcode-*
-          merge-multiple: true
-
-      - name: List binaries
-        run: ls -la binaries/
-
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: binaries/*
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(github.ref, '-') }}

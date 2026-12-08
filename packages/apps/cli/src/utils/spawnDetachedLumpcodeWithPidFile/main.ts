@@ -1,7 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
-import { isSea } from 'node:sea';
 
 import { killProcessTree, type Logger, failure, success, type Failure, type Success } from '@lumpcode/core';
 
@@ -23,16 +22,6 @@ export type SpawnDetachedLumpcodeWithPidFileInput = {
 };
 
 function cliSpawnArgv(extraArgs: string[]): Success<string[]> | Failure<string> {
-    const runningAsSeaBinary = (() => {
-        try {
-            return isSea();
-        } catch {
-            return false;
-        }
-    })();
-    if (runningAsSeaBinary) {
-        return success(extraArgs);
-    }
     const cliEntry = process.argv[1];
     if (!cliEntry) {
         return failure('Could not resolve CLI entry path (process.argv[1] is empty).');

@@ -50,8 +50,6 @@
     "dist/schemas",
     "dist/presets",
     "dist/installPresetCommands.mjs",
-    "scripts/esbuild-sidecar.mjs",
-    "scripts/native-binary.mjs",
     "scripts/postinstall.mjs",
     "README.md",
     "LICENSE",
@@ -61,24 +59,19 @@
     "access": "public"
   },
   "scripts": {
-    "clean": "rm -rf dist && rm -f bin/lumpcode-darwin-* bin/lumpcode-linux-* bin/lumpcode-windows-* bin/esbuild bin/esbuild.exe && rm -rf bin/schemas bin/presets",
+    "clean": "rm -rf dist",
     "prebuild:bundle": "npm run build -w=@lumpcode/core && npm run build -w=@lumpcode/dashboard",
     "build:bundle": "node scripts/build.js",
     "build:dev": "npm run build -w=@lumpcode/dashboard && node scripts/build.js --dev",
     "build:npm": "npm run build:bundle",
-    "build:sea": "npm run build:bundle && bash scripts/build-sea.sh",
-    "build:sea:windows": "npm run build:bundle && powershell -ExecutionPolicy Bypass -File scripts/build-sea.ps1",
-    "build": "npm run clean && npm run build:sea",
+    "build": "npm run clean && npm run build:bundle",
     "postinstall": "node scripts/postinstall.mjs",
     "prepublishOnly": "npm run build:bundle",
     "check-types": "tsc --noEmit",
     "pretest": "npm run build -w=@lumpcode/core && npm run build -w=@lumpcode/cli-types && npm run build -w=@lumpcode/cli-utils",
     "test": "vitest run --config vitest.config.ts",
     "test:e2e": "node scripts/run-e2e.mjs",
-    "test:e2e:node": "node scripts/run-e2e.mjs --node",
-    "test:e2e:ci": "node scripts/run-e2e.mjs --ci",
-    "test:e2e:ci:node": "node scripts/run-e2e.mjs --node --ci",
-    "install-bin:local:beta": "sh scripts/install-local.sh"
+    "test:e2e:ci": "node scripts/run-e2e.mjs --ci"
   },
   "dependencies": {
     "@lumpcode/core": "^0.11.0",
