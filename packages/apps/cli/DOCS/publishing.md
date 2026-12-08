@@ -37,8 +37,7 @@ npm run build:bundle -w=@lumpcode/cli
 
 npm run test -w=@lumpcode/core
 npm run test -w=@lumpcode/cli
-npm run test:e2e -w=@lumpcode/cli
-npm run test:e2e:node -w=@lumpcode/cli
+npm run test:e2e:ci -w=@lumpcode/cli
 
 npm pack -w=@lumpcode/core
 npm pack -w=@lumpcode/cli-types
@@ -115,6 +114,6 @@ npm run publish-skills
 ## Notes
 
 - Publishable `package.json` files include `repository` (monorepo `directory` under `lumpcode/lumpcode` on GitHub).
-- CLI `postinstall` binary download uses `native-binary.mjs` / `LUMPCODE_INSTALL_REPO`, separate from npm metadata.
+- npm is the only distribution. CLI `postinstall` only reinstalls the agent presets; it downloads nothing. A `v*` tag creates a GitHub Release with generated notes and no assets.
 - `prepublishOnly` runs builds: `core` and `cli-types` → `npm run build`; `cli` → `npm run build:bundle`; `lumpcode` has no build step.
 - Root monorepo package name is `lumpcode-monorepo` (private, not published) so the npm name `lumpcode` is reserved for `cli-meta`.
