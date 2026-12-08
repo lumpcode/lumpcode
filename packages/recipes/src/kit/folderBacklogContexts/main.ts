@@ -150,17 +150,6 @@ export function folderBacklogContexts<
             }),
         );
 
-        const seenNames = new Map<string, string>();
-        for (const { item, folderName } of discovered) {
-            const previous = seenNames.get(item.name);
-            if (previous !== undefined) {
-                throw new Error(
-                    `Duplicate backlog item name "${item.name}" in folders "${previous}" and "${folderName}"`,
-                );
-            }
-            seenNames.set(item.name, folderName);
-        }
-
         discovered.sort((a, b) => {
             if (a.item.priority !== b.item.priority) {
                 return a.item.priority - b.item.priority;
@@ -168,8 +157,9 @@ export function folderBacklogContexts<
             return a.item.name.localeCompare(b.item.name);
         });
 
+        type ParsedEntry = { ctx: Context; folderName: string };
         const allCtxs = await Promise.all(
-            discovered.map(async ({ item, folderName }): Promise<Context | null> => {
+            discovered.map(async ({ item, folderName }): Promise<ParsedEntry | null> => {
                 const { parsed, ignored } = parseContext
                     ? await parseContext(item, folderName)
                     : { parsed: undefined, ignored: false };
@@ -178,7 +168,7 @@ export function folderBacklogContexts<
                     return null;
                 }
 
-                return {
+                const ctx: Context = {
                     name: item.name,
                     options: {
                         priority: item.priority,
@@ -187,9 +177,27 @@ export function folderBacklogContexts<
                     variables: parsed?.variables ?? {},
                     ...parsed,
                 };
+                return { ctx, folderName };
             }),
         );
 
-        return allCtxs.filter((ctx): ctx is Context => !!ctx);
+        // Context names, not desc.yml names, must be unique: a recipe may scope
+        // ticket names to their parent (featureBacklog names them `<parent>-<ticket>`).
+        const seenContextNames = new Map<string, string>();
+        const contexts: Context[] = [];
+        for (const entry of allCtxs) {
+            if (!entry) {
+                continue;
+            }
+            const previous = seenContextNames.get(entry.ctx.name);
+            if (previous !== undefined) {
+                throw new Error(
+                    `Duplicate backlog context name "${entry.ctx.name}" from folders "${previous}" and "${entry.folderName}"`,
+                );
+            }
+            seenContextNames.set(entry.ctx.name, entry.folderName);
+            contexts.push(entry.ctx);
+        }
+        return contexts;
     };
 }
