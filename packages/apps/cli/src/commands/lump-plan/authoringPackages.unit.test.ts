@@ -187,7 +187,7 @@ describe.skip('lump-plan authoring packages', () => {
         });
     });
 
-    it('LA5 prints no authoring line and an empty authoringPackages when the lump imports no covered package', async () => {
+    it('LA5 prints no authoring line and an empty authoringPackages when the lump imports no authoring package', async () => {
         await withProject(NO_AUTHORING_IMPORT_CONFIG_TS, async ({ globalDir, plan }) => {
             const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: globalDir, version: LIBRARY_VERSION });
 

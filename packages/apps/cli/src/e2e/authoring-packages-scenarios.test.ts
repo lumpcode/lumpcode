@@ -142,7 +142,7 @@ describe.skip('E2E authoring packages come with lumpcode', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName: 'fromRecipes', contextName: 'README' });
     });
 
-    it('AP4 a missing non-covered package says to install it in the project', async () => {
+    it('AP4 a missing other package says to install it in the project', async () => {
         const project = await createProject({
             lumps: [
                 {

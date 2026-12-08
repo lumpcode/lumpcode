@@ -172,7 +172,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
         });
     });
 
-    it('TA6 leaves non-covered packages external and bare', async () => {
+    it('TA6 leaves other packages external and bare', async () => {
         await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
             const { libraryDir } = await createFakeLumpcodeLibrary({
                 parentDir: path.join(projectRoot, '.global'),

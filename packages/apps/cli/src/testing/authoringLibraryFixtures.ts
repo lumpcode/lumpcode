@@ -12,7 +12,7 @@ export const LUMPCODE_LIBRARY_DIR_ENV = 'LUMPCODE_LIBRARY_DIR';
  * The five authoring packages `lump-plan` reports. Only `lumpcode` comes with `npm i -g lumpcode`;
  * the four scoped ones resolve from a project install only.
  */
-export const COVERED_AUTHORING_PACKAGES = [
+export const EXPECTED_AUTHORING_PACKAGES = [
     'lumpcode',
     '@lumpcode/recipes',
     '@lumpcode/cli-utils',
@@ -20,7 +20,7 @@ export const COVERED_AUTHORING_PACKAGES = [
     '@lumpcode/core',
 ] as const;
 
-export const SCOPED_AUTHORING_PACKAGES = COVERED_AUTHORING_PACKAGES.filter((name) => name !== 'lumpcode');
+export const SCOPED_AUTHORING_PACKAGES = EXPECTED_AUTHORING_PACKAGES.filter((name) => name !== 'lumpcode');
 
 /** Failure for `lumpcode` with no project copy and no `LUMPCODE_LIBRARY_DIR` copy. */
 export const INSTALL_LUMPCODE_MESSAGE =
@@ -86,7 +86,7 @@ export async function writeFakeAuthoringPackage(input: {
     await writeFile(path.join(packageDir, 'index.d.ts'), `${dtsLines.join('\n')}\n`);
 }
 
-/** Writes `<root>/node_modules/<name>/` as a project (or hoisted) install of one covered package. */
+/** Writes `<root>/node_modules/<name>/` as a project (or hoisted) install of one authoring package. */
 export async function writeProjectAuthoringPackage(input: {
     root: string;
     name: string;

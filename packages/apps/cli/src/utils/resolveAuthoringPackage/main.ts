@@ -14,7 +14,7 @@ export const AUTHORING_PACKAGES = [
 
 export type AuthoringPackageName = (typeof AUTHORING_PACKAGES)[number];
 
-/** Which copy of a covered package an import uses: the project's install or the one installed with `lumpcode`. */
+/** Which copy of an authoring package an import uses: the project's install or the one installed with `lumpcode`. */
 export type AuthoringPackageSource = {
     name: AuthoringPackageName;
     source: 'project' | 'lumpcode';

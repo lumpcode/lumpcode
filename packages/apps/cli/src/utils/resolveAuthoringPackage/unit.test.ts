@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-    COVERED_AUTHORING_PACKAGES,
+    EXPECTED_AUTHORING_PACKAGES,
     createFakeLumpcodeLibrary,
     importFromLumpcodeMessage,
     INSTALL_LUMPCODE_MESSAGE,
@@ -45,7 +45,7 @@ describe.skip('resolveAuthoringPackage', () => {
     });
 
     it('RA1 tracks exactly lumpcode and the four @lumpcode authoring packages', () => {
-        expect([...AUTHORING_PACKAGES].sort()).toEqual([...COVERED_AUTHORING_PACKAGES].sort());
+        expect([...AUTHORING_PACKAGES].sort()).toEqual([...EXPECTED_AUTHORING_PACKAGES].sort());
     });
 
     it('RA2 uses the project copy when the importer resolves it (hoisted node_modules above the lump)', async () => {
@@ -162,7 +162,7 @@ describe.skip('resolveAuthoringPackage', () => {
     });
 
     it.each(['lodash', '@lumpcode/dashboard', '@lumpcode/cli', 'lumpcode-extra', '@lumpcode/recipes-extra', './helper'])(
-        'RA11 rejects the non-covered specifier %s',
+        'RA11 rejects %s, which is not an authoring package',
         async (specifier) => {
             const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
             await withLumpcodeLibraryDir(libraryDir, async () => {

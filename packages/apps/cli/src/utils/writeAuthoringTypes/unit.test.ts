@@ -228,7 +228,7 @@ describe.skip('ensureLumpcodeTsconfig', () => {
         expect(await fs.readFile(tsconfigPath, 'utf-8')).toBe(existing);
     });
 
-    it('TC6 writes the same tsconfig whether or not the project installed a covered package', async () => {
+    it('TC6 writes the same tsconfig whether or not the project installed an authoring package', async () => {
         expectOk(await ensureLumpcodeTsconfig({ projectRoot }));
         const withoutInstall = await fs.readFile(tsconfigPath, 'utf-8');
         await fs.rm(tsconfigPath);

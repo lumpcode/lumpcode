@@ -96,7 +96,7 @@ The two re-exported packages share no export name today (27 in `cli-utils`, 103 
 2. Otherwise, for `lumpcode` when `LUMPCODE_LIBRARY_DIR` is set: resolve it from that folder (`createRequire(<LUMPCODE_LIBRARY_DIR>/package.json)`) and import it by absolute file URL, still external to the bundle. Its own imports of `@lumpcode/*` resolve from its install, never from the project.
 3. Otherwise the import fails:
    - `lumpcode`: `Cannot import lumpcode: install lumpcode (npm i -g lumpcode), or add it to the project.`
-   - a `@lumpcode/*` specifier: `Cannot import <specifier>: import from lumpcode instead, or add <package> to the project.`
+   - `@lumpcode/recipes`, `cli-utils`, `cli-types` or `core`, or a subpath of one: `Cannot import <specifier>: import from lumpcode instead, or add <package> to the project.`
 
 A lump may import `lumpcode` from the install and a `@lumpcode/*` package from the project. Both load, at their own versions; the version warning below shows the project copy.
 
@@ -154,7 +154,7 @@ The question `Install @lumpcode/cli-utils and @lumpcode/recipes?` and its `npm i
 
 | Level | Test | Covers |
 | --- | --- | --- |
-| Unit | `resolveAuthoringPackage/unit.test.ts` | Project copy wins; `LUMPCODE_LIBRARY_DIR` fallback for `lumpcode` only; a `@lumpcode/*` specifier with no project copy fails with the import-from-lumpcode message even when the variable is set; variable unset gives the install message; subpaths from the project; version read; other specifiers rejected |
+| Unit | `resolveAuthoringPackage/unit.test.ts` | Project copy wins; `LUMPCODE_LIBRARY_DIR` fallback for `lumpcode` only; one of the four scoped packages with no project copy fails with the import-from-lumpcode message even when the variable is set; variable unset gives the install message; subpaths from the project; version read; other specifiers, `@lumpcode/cli` and `@lumpcode/dashboard` included, rejected |
 | Unit | `cli-meta/unit.test.ts` | `cli-utils` and `recipes` export names are disjoint; the entry exposes `defineConfig` and `retryUntilGreen`; `bin` sets `LUMPCODE_LIBRARY_DIR` and keeps an existing value |
 | Unit | `@lumpcode/cli` package check | `dependencies` has no `@lumpcode/*` other than `core`; no source file imports `cli-utils`, `recipes` or `cli-types` |
 | Unit | `writeAuthoringTypes/unit.test.ts` | Folder written, rewritten on version change, untouched on same version; tsconfig written only when missing |
