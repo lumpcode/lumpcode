@@ -1,7 +1,6 @@
 {
   "discoveryBranch": "dev",
   "include": [
-    "qol",
     "backlog",
     "bugfixes"
   ]
