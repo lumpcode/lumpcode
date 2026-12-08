@@ -65,7 +65,7 @@ function readDeps(root, workspace) {
     return { version: data.version, dependencies: data.dependencies ?? {} };
 }
 
-describe.skip('set-npm-versions.mjs (cli-bundled-authoring-packages)', () => {
+describe('set-npm-versions.mjs (cli-bundled-authoring-packages)', () => {
     it('writes every internal dependency as the exact release version, never ^', () => {
         const root = createRepoCopy();
         execFileSync(process.execPath, [join(root, 'scripts', 'set-npm-versions.mjs'), '0.12.0', '--no-install'], {

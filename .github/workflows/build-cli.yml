@@ -11,6 +11,7 @@ on:
       - 'packages/apps/dashboard/**'
       - 'packages/core/**'
       - 'packages/recipes/**'
+      - 'packages/apps/cli-meta/**'
       - 'scripts/**'
       - '.github/**'
   workflow_dispatch:
@@ -43,6 +44,9 @@ jobs:
 
       - name: Build @lumpcode/recipes
         run: npm run build -w=@lumpcode/recipes
+
+      - name: Build lumpcode
+        run: npm run build -w=lumpcode
 
       - name: Unit tests (@lumpcode/core)
         run: npm run test -w=@lumpcode/core
@@ -102,6 +106,10 @@ jobs:
         working-directory: .
         run: |
           npm run build -w=@lumpcode/core
+          npm run build -w=@lumpcode/cli-types
+          npm run build -w=@lumpcode/cli-utils
+          npm run build -w=@lumpcode/recipes
+          npm run build -w=lumpcode
 
       - name: Build bundle and run E2E scenarios with Node
         shell: bash

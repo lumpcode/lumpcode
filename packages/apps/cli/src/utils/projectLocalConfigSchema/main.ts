@@ -154,7 +154,8 @@ export const resolvedProjectLocalConfigSchema = z
         }
     });
 
-export type ResolvedProjectLocalConfig = z.infer<typeof resolvedProjectLocalConfigSchema>;
+/** Plain type (no `zod` in the published typings); kept equal to `z.infer` of the schema by a type test. */
+export type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 
 export function formatZodIssues(error: z.ZodError): string {
     return error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');

@@ -66,7 +66,7 @@ export default {
 
 type PlanHandler = ReturnType<typeof command.handlerMaker>;
 
-describe.skip('lump-plan authoring packages', () => {
+describe('lump-plan authoring packages', () => {
     async function withProject(
         configTs: string,
         run: (input: {

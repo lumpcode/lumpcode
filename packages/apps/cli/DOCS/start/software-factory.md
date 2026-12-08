@@ -41,7 +41,7 @@ A lump is code, so each part of the factory can be swapped for your own:
 - **The agent**: a shipped preset, or a [command module](../author/agents.md#custom-command-module) for any other CLI.
 - **The config**: a `config.ts` you can split into shared helpers and team templates. See [Write a lump](../author/write-a-lump.md).
 - **Around each run**: [hooks](../config/advanced.md#when-hooks-run) to install dependencies, prepare each context, or act after the push.
-- **Ready-made pieces**: [`@lumpcode/recipes`](../author/recipes.md) turns a folder of tickets into a whole factory in one call, and its kit adds retry until green or opening a pull request after the push.
+- **Ready-made pieces**: [recipes](../author/recipes.md), imported from `lumpcode`, turn a folder of tickets into a whole factory in one call, and its kit adds retry until green or opening a pull request after the push.
 
 ## Compared with other ways to run an agent
 
@@ -79,7 +79,7 @@ Yes. Lumpcode is open source under Apache-2.0. You pay only for the agent you al
 ### How do I start?
 
 ```bash
-npm install -g @lumpcode/cli
+npm i -g lumpcode
 lumpcode setup
 ```
 

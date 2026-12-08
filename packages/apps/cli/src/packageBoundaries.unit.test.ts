@@ -14,7 +14,14 @@ async function listCliRuntimeSources(dir: string): Promise<string[]> {
     for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-            if (entry.name === 'testing' || entry.name === 'e2e' || entry.name === 'node_modules') continue;
+            if (
+                entry.name === 'testing'
+                || entry.name === 'e2e'
+                || entry.name === '__fixtures__'
+                || entry.name === 'node_modules'
+            ) {
+                continue;
+            }
             out.push(...(await listCliRuntimeSources(full)));
             continue;
         }
@@ -34,7 +41,7 @@ function importedSpecifiers(source: string): string[] {
     return patterns.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1]!));
 }
 
-describe.skip('@lumpcode/cli package boundaries', () => {
+describe('@lumpcode/cli package boundaries', () => {
     it('PB1 depends on no @lumpcode/* package other than @lumpcode/core', async () => {
         const pkg = JSON.parse(await fs.readFile(path.join(cliPackageDir, 'package.json'), 'utf-8')) as {
             dependencies?: Record<string, string>;
@@ -61,7 +68,7 @@ describe.skip('@lumpcode/cli package boundaries', () => {
     });
 });
 
-describe.skip('@lumpcode/cli-types published typings', () => {
+describe('@lumpcode/cli-types published typings', () => {
     it('CT1 dist/index.d.ts does not import zod', async () => {
         // Built by the CLI `pretest` script (`npm run build -w=@lumpcode/cli-types`).
         const dts = await fs.readFile(cliTypesDtsPath, 'utf-8');

@@ -49,7 +49,7 @@ Covered with examples on [contexts](../author/contexts.md). Short gotchas:
 
 Steps lumps only. In a workflow, deciding what runs next is an ordinary `if` or loop: see [Write a workflow](../author/workflows.md) and [Run the expensive part only when needed](../examples/building-blocks.md#run-the-expensive-part-only-when-needed).
 
-A function item receives the same inputs as `promptFn` (without `stepVariables`) and returns more steps, a solo item, or `[]`. `postCommandExecFn` may itself return the next iteration of a verify loop; prefer `retryUntilGreenSteps` from [@lumpcode/recipes](../author/recipes.md#steps-kit) unless you need a custom shape. A `commandFn` returning nothing still runs `postCommandExecFn`.
+A function item receives the same inputs as `promptFn` (without `stepVariables`) and returns more steps, a solo item, or `[]`. `postCommandExecFn` may itself return the next iteration of a verify loop; prefer `retryUntilGreenSteps` from the [steps kit](../author/recipes.md#steps-kit) unless you need a custom shape. A `commandFn` returning nothing still runs `postCommandExecFn`.
 
 If a command tag other than the lump `command` appears only inside a returned array, set `registerCommands: ['other-agent']` so that module’s `setup` still runs. A workflow loads presets on first use and needs none of this. Examples: [Steps](../author/steps.md#decide-what-runs-next).
 

@@ -1,4 +1,4 @@
-import { defineConfig } from '@lumpcode/cli-utils';
+import { defineConfig } from 'lumpcode';
 
 // One context per component folder: {NAME} captures the folder name, and
 // $upperFirst{NAME} requires the .tsx file to be named UpperFirst(NAME).

@@ -3,7 +3,7 @@
 Lumpcode runs the CLI agent you already have. Set `command` to a shipped preset, your own module, or an inline function. In a [workflow](workflows.md), `agent.prompt()` and `agent.session()` use that command, and `agent.session('claude-code')` opens a session with another one.
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -56,7 +56,7 @@ Presets run headless. Copilot and Claude Code deny agent `git commit` / `git pus
 Presets read `model`, `agentPermissions`, `extraArgs`, and `outputDetail` from the lump's `lumpVariables`. In a workflow, a session or a single prompt overrides `model`, `permissions` (the preset's `agentPermissions`), and `extraArgs`. They layer: the lump, then the session, then the call.
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
@@ -70,7 +70,7 @@ export default defineConfig({
 })
 ```
 
-Closed types for each preset's options: `CursorPresetLumpVariables`, `CopilotAgentPermissions`, … on `@lumpcode/cli-utils`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
+Closed types for each preset's options: `CursorPresetLumpVariables`, `CopilotAgentPermissions`, … from `lumpcode`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
 
 Steps lumps (deprecated) set the same options per step in `stepVariables`, plus the step-only session keys `newChat` and `chatIdIndex`. See [Steps](steps.md).
 
@@ -111,7 +111,7 @@ lumpVariables: {
 ## Custom command module
 
 ```ts .lumpcode/commands/my-agent.ts
-import { defineCommand } from '@lumpcode/cli-utils'
+import { defineCommand } from 'lumpcode'
 
 export const command = defineCommand(({ prompt }) => ({
   executable: 'my-agent',
@@ -124,7 +124,7 @@ A workflow passes `sessionId` into `command`: use it as the chat id so every pro
 Same skip contract as inline `command`: return nothing and no process runs.
 
 ```ts .lumpcode/commands/my-agent.ts
-import { defineCommand } from '@lumpcode/cli-utils'
+import { defineCommand } from 'lumpcode'
 
 export const command = defineCommand(({ prompt }) => {
   if (prompt.trim() === '') return

@@ -108,6 +108,8 @@ export * from './preflightDiscoveryBranchWithLock';
 export * from './resolveEffectiveDiscoveryBranch';
 export * from './resolveInspectBaseBranch';
 export * from './resolveAuthoringPackage';
+export * from './lumpAuthoringPackages';
+export * from './cliVersion';
 export * from './retainLumpcodeLogs';
 export * from './runLumpFromJsConfig';
 export * from './runLumpFromLumpName';

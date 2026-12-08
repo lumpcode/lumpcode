@@ -30,7 +30,7 @@ JSON configs cannot hold a workflow. They are deprecated in 0.11 and removed in 
 Exactly one [context source](../author/contexts.md) (`contextListJson`, `getContextListFn`, or `contextMatchFn`), and a [`workflow`](../author/workflows.md). Minimal shape is on [write a lump](../author/write-a-lump.md).
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -105,7 +105,7 @@ command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
 There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs. The CLI generates git setup from `local.json` and `baseBranch`. `lump-plan` skips post-setup / post-teardown commands.
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -170,4 +170,4 @@ A daemon writes the live feed to `.lumpcode/lumps/<lumpName>/transcripts/<branch
   workflowResult: { succeeded: true, push: true, message: Tests passed. }
 ```
 
-Typed configs: `defineConfig` from `@lumpcode/cli-utils` (`defineConfig<V, SV>` to refine bags). Signatures: [types](types.md).
+Typed configs: `defineConfig` from `lumpcode` (`defineConfig<V, SV>` to refine bags). Signatures: [types](types.md).

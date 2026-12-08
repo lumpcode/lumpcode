@@ -7,8 +7,7 @@ Lumps whose work list comes from outside the repo: a code-quality server, an iss
 Pull open issues from a code-quality server (SonarQube here), group them by file, and fix one file per context. Source files go before test files. Each fix must pass lint and typecheck before it is committed.
 
 ```ts .lumpcode/lumps/fixStaticAnalysis/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 type SonarIssue = { component: string; line?: number; rule: string; message: string }
 
@@ -64,8 +63,7 @@ Your team adds an `agent` label to a bug; the next pass picks it up. The agent g
 
 ```ts .lumpcode/lumps/fixLabelledBugs/config.ts
 import { execFileSync } from 'node:child_process'
-import { defineConfig } from '@lumpcode/cli-utils'
-import { openPrPostTeardown, requireArtifact, retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, openPrPostTeardown, requireArtifact, retryUntilGreen } from 'lumpcode'
 import { startDevServer, stopDevServer } from '../../helpers/devServer'
 
 export default defineConfig({

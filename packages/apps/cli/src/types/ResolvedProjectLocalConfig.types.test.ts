@@ -8,7 +8,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 import type { resolvedProjectLocalConfigSchema } from '../utils/projectLocalConfigSchema';
 import type { ResolvedProjectLocalConfig } from './ResolvedProjectLocalConfig';
 
-describe.skip('ResolvedProjectLocalConfig', () => {
+describe('ResolvedProjectLocalConfig', () => {
     it('equals z.infer of resolvedProjectLocalConfigSchema', () => {
         expectTypeOf<ResolvedProjectLocalConfig>().toEqualTypeOf<z.infer<typeof resolvedProjectLocalConfigSchema>>();
     });

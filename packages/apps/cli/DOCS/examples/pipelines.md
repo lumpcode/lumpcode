@@ -16,7 +16,7 @@ Keep a single `IDEAS.yaml` (or `TODO.md`) where anyone drops rough ideas. Once a
 
 ```ts .lumpcode/lumps/triage/config.ts
 import fs from 'node:fs'
-import { defineConfig, readYamlList } from '@lumpcode/cli-utils'
+import { defineConfig, readYamlList } from 'lumpcode'
 
 const LANES = ['backlog', 'qol', 'bugfixes']
 const MAX_TODO_PER_LANE = 3
@@ -57,7 +57,7 @@ export default defineConfig({
 Two lumps. The **finder** runs a duplicate-code detector, picks one new refactor, and writes it up as a ticket in the implementer's backlog. The **implementer** works through those tickets with your build as the gate. The finder only files a new ticket while fewer than `maxPendingAbstractions` are waiting.
 
 ```ts .lumpcode/lumps/findDuplication/config.ts
-import { abstractionFinder } from '@lumpcode/recipes'
+import { abstractionFinder } from 'lumpcode'
 
 export default abstractionFinder({
   configUrl: import.meta.url,
@@ -76,7 +76,7 @@ export default abstractionFinder({
 ```
 
 ```ts .lumpcode/lumps/refactors/config.ts
-import { abstractionBacklog } from '@lumpcode/recipes'
+import { abstractionBacklog } from 'lumpcode'
 
 export default abstractionBacklog({
   configUrl: import.meta.url,
@@ -96,7 +96,7 @@ export default abstractionBacklog({
 A downstream lump can wait for a specific context of another lump to be **merged**. Write the dependency as `<otherLumpName>/<contextName>`.
 
 ```ts .lumpcode/lumps/apiDocs/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',

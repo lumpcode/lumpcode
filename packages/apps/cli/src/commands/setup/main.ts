@@ -42,6 +42,11 @@ import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { runLumpFromJsConfigFailureMessage } from '../../utils/runLumpFromJsConfig';
 import { runLumpFromLumpName } from '../../utils/runLumpFromLumpName';
 import { scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
+import {
+    ensureLumpcodeTsconfig,
+    STUB_LUMP_CONFIG_TYPE_IMPORT,
+    writeAuthoringTypes,
+} from '../../utils/writeAuthoringTypes';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 
 const inputSchema = z.object({
@@ -77,7 +82,6 @@ const DEFAULT_LUMP_NAME = 'myFirstLump';
 const CONFIG_FILE_NAMES = ['config.json', 'config.js', 'config.ts'] as const;
 type ConfigFormat = 'js' | 'ts';
 const DEFAULT_MATCH_SUFFIX = '.js';
-const AUTHORING_PACKAGES_INSTALL = 'npm install @lumpcode/cli-utils @lumpcode/recipes';
 const CUSTOM_COMMAND_VALUE = 'custom';
 const SKILL_INSTALL_COMMAND = 'npx skills add lumpcode/skills -y';
 const SKILL_INSTALL_TIMEOUT_MS = 60_000;
@@ -85,10 +89,9 @@ const COMMIT_ALLOWLIST = [
     '.gitignore',
     '.lumpcode/.gitignore',
     '.lumpcode/project.json',
+    '.lumpcode/tsconfig.json',
     '.lumpcode/lumps/',
     '.lumpcode/commands/',
-    'package.json',
-    'package-lock.json',
 ] as const;
 const AGENT_PRESETS = [
     { bin: 'cursor-agent', tag: 'cursor', label: 'Cursor CLI' },
@@ -222,13 +225,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!skipStub) {
         const commandPaths = { localConfigFolderPath: lumpcodeDir, globalConfigFolderPath };
         const configFormat = await chooseConfigFormat(prompter);
-        await maybeInstallAuthoringPackages({
-            projectRoot,
-            projectName,
-            prompter,
-            logger,
-            messages,
-        });
+        await writeEditorTypes({ projectRoot, logger, messages });
 
         const commandTag = await chooseCommand({ agentsOnPath, prompter, commandPaths, note });
         if (!commandTag.success) return commandFailure(commandTag.data);
@@ -636,45 +633,20 @@ async function chooseConfigFormat(prompter: SetupPrompter): Promise<ConfigFormat
     return selected === 'js' ? 'js' : 'ts';
 }
 
-async function maybeInstallAuthoringPackages(input: {
+/** `.lumpcode/tsconfig.json` (when missing) and `.lumpcode/.types/`: editor types without a project install. */
+async function writeEditorTypes(input: {
     projectRoot: string;
-    projectName: string;
-    prompter: SetupPrompter;
     logger: ReturnType<typeof createCliLogger>;
     messages: string[];
 }): Promise<void> {
-    const shouldInstall = await input.prompter.confirm({
-        message: 'Install @lumpcode/cli-utils and @lumpcode/recipes?',
-        defaultValue: true,
-    });
-    if (!shouldInstall) return;
-
-    const warnAndContinue = (line: string) => {
+    for (const result of [
+        await ensureLumpcodeTsconfig({ projectRoot: input.projectRoot }),
+        await writeAuthoringTypes({ projectRoot: input.projectRoot }),
+    ]) {
+        if (result.success) continue;
+        const line = `Editor types not written: ${result.data}`;
         input.messages.push(line);
         input.logger.warn(line);
-    };
-
-    const pkgPath = path.join(input.projectRoot, 'package.json');
-    if (!(await pathExists(pkgPath))) {
-        const wrote = await writeJsonFile({
-            filePath: pkgPath,
-            data: { name: input.projectName, private: true },
-            pretty: true,
-            trailingNewline: true,
-        });
-        if (!wrote.success) {
-            warnAndContinue(
-                `Could not write package.json; you can run \`${AUTHORING_PACKAGES_INSTALL}\` later. ${wrote.data}`,
-            );
-            return;
-        }
-    }
-
-    const installResult = await execAsync(AUTHORING_PACKAGES_INSTALL, { cwd: input.projectRoot });
-    if (!installResult.success) {
-        warnAndContinue(
-            `Authoring package install failed; you can run \`${AUTHORING_PACKAGES_INSTALL}\` later. ${installResult.data.message}`,
-        );
     }
 }
 
@@ -711,7 +683,7 @@ function pathHasNodeModules(relPath: string): boolean {
 
 /**
  * First-lump stub: today's contextMatchFn plus a workflow that prompts the agent once per file.
- * The TypeScript stub only imports a type, so it runs without @lumpcode/cli-utils installed.
+ * The TypeScript stub only imports a type from `lumpcode`, so it runs with no project install.
  */
 export function contextMatchFnStubSource(input: { format: ConfigFormat; suffix: string; commandTag: string }): string {
     const ts = input.format === 'ts';
@@ -719,7 +691,7 @@ export function contextMatchFnStubSource(input: { format: ConfigFormat; suffix: 
     const commandLit = JSON.stringify(input.commandTag);
     const str = ts ? ': string' : '';
     const lines = [
-        ...(ts ? ["import type { LumpJsConfig } from '@lumpcode/cli-utils';", ''] : []),
+        ...(ts ? [STUB_LUMP_CONFIG_TYPE_IMPORT, ''] : []),
         `function contextNameFromPath(filePath${str})${ts ? ': string' : ''} {`,
         "  return filePath.replace(/\\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-');",
         '}',

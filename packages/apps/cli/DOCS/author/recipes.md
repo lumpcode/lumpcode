@@ -1,14 +1,8 @@
 # Recipes
 
-`@lumpcode/recipes` has two layers. **Recipes** are plug-and-run factories: one function call, such as `featureBacklog({…})`, returns a whole lump config. The **kit** holds the smaller pieces you call from your own [workflow](workflows.md): retry until green, require a file, folder backlogs, opening a GitHub PR after push. Optional; the CLI runs without it.
+Recipes come in two layers. **Recipes** are plug-and-run factories: one function call, such as `featureBacklog({…})`, returns a whole lump config. The **kit** holds the smaller pieces you call from your own [workflow](workflows.md): retry until green, require a file, folder backlogs, opening a GitHub PR after push. Optional; a lump can use none of them.
 
-Install when you want the factories and kit, in the **project** so a worker clone sees them after `npm install`:
-
-```bash
-npm install @lumpcode/recipes
-```
-
-The CLI binary does not bundle this package. A TypeScript lump that imports it will fail on a dedicated clone that never ran `npm install`.
+Both come with `lumpcode`: import them from `'lumpcode'`, and they run anywhere `npm i -g lumpcode` is installed, worker clones included. Install `lumpcode` in the project (`npm i -D lumpcode`) only to pin a version. See [Packages](../reference/packages.md).
 
 ## Recipe factories
 
@@ -62,8 +56,7 @@ Workflow helpers are async functions you call from a [workflow](workflows.md#the
 | `ephemeralContextListFn` | N fresh synthetic contexts per run (hunts, one-off scans). |
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -105,8 +98,7 @@ Deprecated with steps, removed in 0.12. In a workflow, use the helpers in [Kit](
 `retryUntilGreenSteps` is the usual wrapper: iteration 0 runs your steps, retries call `fixSteps` or a default “here is the command output, fix it” prompt, until `validationCommandFn` exits 0 or the cap is hit. Hitting the cap still pushes the branch, and sets `lumpVariables.__VALIDATION_FAILED__` (`true` when the last check stayed red, `false` when a check passed). Pass `validationFailedVariableName` to write the flag under another name, for example when two loops run in one context. Pass `pushOnValidationFailure: false` to fail the context instead of pushing. `requireArtifactStep` still exits 1 when the file is missing. The loop, not that helper, decides whether the context fails.
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreenSteps, requireArtifactStep, shellCommand } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreenSteps, requireArtifactStep, shellCommand } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -129,7 +121,7 @@ commandFn: () => shellCommand('npm test && npm run lint')
 Lumpcode stops at `git push`. To also open a GitHub PR for each pushed branch, add `openPrPostTeardown` to any lump:
 
 ```ts config.ts
-import { featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
+import { featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,

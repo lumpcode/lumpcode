@@ -1,23 +1,25 @@
 # @lumpcode/cli-utils
 
-Types, `defineConfig` and other `define*` helpers, and small runtime utilities for writing [Lumpcode](https://www.npmjs.com/package/@lumpcode/cli) lumps in TypeScript. It carries the workflow types (`WorkflowFn`, `WorkflowInput`, `WorkflowResult`, `Agent`, `AgentSession`, `Shell`, `ShellResult`, …).
+Types, `defineConfig` and other `define*` helpers, and small runtime utilities for writing [Lumpcode](https://www.npmjs.com/package/lumpcode) lumps in TypeScript. It carries the workflow types (`WorkflowFn`, `WorkflowInput`, `WorkflowResult`, `Agent`, `AgentSession`, `Shell`, `ShellResult`, …).
 
 It includes everything in [`@lumpcode/cli-types`](https://www.npmjs.com/package/@lumpcode/cli-types); prefer this package for new configs.
 
 ## Install
 
-Add it to your project (not globally) so a worker clone gets it from `npm install`:
+This package comes with `lumpcode`, which re-exports it. Install that and import from `'lumpcode'`; a lump then runs in any repo, worker clones included, with no `package.json`:
 
 ```bash
-npm install --save-dev @lumpcode/cli-utils
+npm i -g lumpcode
 ```
+
+Importing `@lumpcode/cli-utils` directly needs it installed in the project. See [Packages](https://www.lumpcode.com/docs/reference/packages).
 
 Docs: [Write a lump](https://www.lumpcode.com/docs/author/write-a-lump) · [Write a workflow](https://www.lumpcode.com/docs/author/workflows) · [Types](https://www.lumpcode.com/docs/config/types) · [Examples](https://www.lumpcode.com/docs/examples/overview).
 
 ## Usage
 
 ```ts
-import { defineConfig, type CursorPresetLumpVariables } from '@lumpcode/cli-utils';
+import { defineConfig, type CursorPresetLumpVariables } from 'lumpcode';
 
 export default defineConfig<CursorPresetLumpVariables & { strict: boolean }>({
   baseBranch: 'main',

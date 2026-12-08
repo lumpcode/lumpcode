@@ -117,7 +117,7 @@ describe('scaffoldLumpcodeProject', () => {
     });
 });
 
-describe.skip('scaffoldLumpcodeProject — authoring types (cli-bundled-authoring-packages)', () => {
+describe('scaffoldLumpcodeProject — authoring types (cli-bundled-authoring-packages)', () => {
     it('ignores the generated .types/ folder in the new .lumpcode/.gitignore, next to .cache/', async () => {
         const dirs = await createTempTestDirs({
             prefix: 'lump-scaffold-types-',

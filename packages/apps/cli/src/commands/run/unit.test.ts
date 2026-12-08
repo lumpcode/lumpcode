@@ -657,7 +657,7 @@ describe('run command — shared run review (shared-run-review)', () => {
     });
 });
 
-describe.skip('run command — authoring types (cli-bundled-authoring-packages)', () => {
+describe('run command — authoring types (cli-bundled-authoring-packages)', () => {
     let projectRoot: string;
     let remoteDir: string;
     let globalConfigFolderPath: string;

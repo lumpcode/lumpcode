@@ -2,15 +2,17 @@
 
 TypeScript types and small `defineX` identity helpers for authoring **Lumpcode** lump configuration (`config.ts` / `config.js`) and command modules (`.lumpcode/commands/<name>.ts` or `.js`). Runtime is just identity functions; the value is purely the type hints.
 
-> Use **alongside [@lumpcode/cli](https://www.npmjs.com/package/@lumpcode/cli)** for typed lump config and command modules. Install the CLI with `npm install -g @lumpcode/cli` (Node 22+).
+> Most lumps do not need this package: install [`lumpcode`](https://www.npmjs.com/package/lumpcode) (`npm i -g lumpcode`, Node 22+) and import the same types and helpers from `'lumpcode'`, with no project install.
 
 ## Install
+
+Importing `@lumpcode/cli-types` directly needs it installed in the project:
 
 ```bash
 npm install --save-dev @lumpcode/cli-types
 ```
 
-> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) for new authoring work (same `define*` helpers plus runtime utils and cursor/copilot preset variable contracts). This package stays soft-aligned: `defineConfig` / `defineStep` / hook helpers accept the same `<V, SV>` (or lump-only `<V>`) signatures.
+> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and cursor/copilot preset variable contracts). This package stays soft-aligned: `defineConfig` / `defineStep` / hook helpers accept the same `<V, SV>` (or lump-only `<V>`) signatures.
 
 ## Usage
 

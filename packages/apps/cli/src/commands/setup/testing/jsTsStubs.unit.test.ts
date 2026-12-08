@@ -309,7 +309,7 @@ describe('setup command — js/ts stubs', () => {
         expect(npmInstallCalls()).toHaveLength(0);
     });
 
-    describe.skip('authoring packages come with lumpcode (cli-bundled-authoring-packages)', () => {
+    describe('authoring packages come with lumpcode (cli-bundled-authoring-packages)', () => {
         function packageManagerCalls(): string[] {
             return execAsyncSpy.mock.calls
                 .map(([cmd]) => String(cmd))

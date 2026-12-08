@@ -8,7 +8,7 @@ The core engine of Lumpcode, mainly exporting the `runLump` function.
 
 `runLump` is very configurable but comes with sensible default behaviors.
 
-> **Important:** `@lumpcode/core` is the engine only. For **agent loop campaign** management (project bootstrap, `.lumpcode/lumps/` configs, background daemon, status, and cleanup), use [@lumpcode/cli](https://www.npmjs.com/package/@lumpcode/cli) (`npm install -g @lumpcode/cli`).
+> **Important:** `@lumpcode/core` is the engine only. For **agent loop campaign** management (project bootstrap, `.lumpcode/lumps/` configs, background daemon, status, and cleanup), use the [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI (`npm i -g lumpcode`).
 
 ## Installation
 
