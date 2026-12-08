@@ -34,6 +34,9 @@
   "publishConfig": {
     "access": "public"
   },
+  "scripts": {
+    "test": "vitest run"
+  },
   "dependencies": {
     "@lumpcode/cli": "^0.11.0"
   }

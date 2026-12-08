@@ -12,6 +12,7 @@ import { getJsConfigFromLumpName } from '../../utils/getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../../utils/jsConfigToRunLumpInput';
 import { listBundledPresetCommandNames } from '../../utils/ensurePresetCommandsInstalled';
 import type { LumpJsConfig } from '../../types';
+import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 
 const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
 
@@ -67,7 +68,6 @@ describe('lump-create command', () => {
 
         const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts');
         const raw = await fs.readFile(configPath, 'utf-8');
-        expect(raw).toContain("import type { LumpJsConfig } from '@lumpcode/cli-utils';");
         expect(raw).toContain(`command: "${DEFAULT_STUB_COMMAND}",`);
         expect(raw).toContain('async workflow({ context, agent })');
         expect(raw).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
@@ -299,5 +299,83 @@ describe('lump-create command', () => {
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
+    });
+});
+
+describe.skip('lump-create command — authoring packages (cli-bundled-authoring-packages)', () => {
+    let root: string;
+    let projectRoot: string;
+
+    beforeEach(async () => {
+        root = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-authoring-'));
+        projectRoot = path.join(root, 'project');
+        await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
+        initLocalGitRepo({ cwd: projectRoot });
+    });
+
+    afterEach(async () => {
+        await fs.rm(root, { recursive: true, force: true });
+    });
+
+    function create(lumpName: string, options: { config?: 'ts' | 'js' | 'json' } = {}) {
+        return command.handlerMaker({ projectRoot })({ options, arguments: { lumpName } });
+    }
+
+    it('LC1 the TypeScript stub imports its type from lumpcode, not @lumpcode/cli-utils', async () => {
+        const result = await create('add-tests');
+        expect(result.success).toBe(true);
+
+        const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
+        expect(raw).toContain("import type { LumpJsConfig } from 'lumpcode';");
+        expect(raw).not.toContain('@lumpcode/cli-utils');
+        expect(raw).toContain('} satisfies LumpJsConfig;');
+    });
+
+    it('LC2 writes .lumpcode/tsconfig.json when missing and never modifies an existing one', async () => {
+        const tsconfigPath = path.join(projectRoot, '.lumpcode', 'tsconfig.json');
+        expect((await create('first')).success).toBe(true);
+        const tsconfig = JSON.parse(await fs.readFile(tsconfigPath, 'utf-8')) as {
+            compilerOptions: { paths?: Record<string, string[]> };
+        };
+        expect(tsconfig.compilerOptions.paths?.lumpcode).toEqual(['../node_modules/lumpcode', './.types/lumpcode']);
+
+        const custom = '{ "compilerOptions": { "strict": false } }\n';
+        await fs.writeFile(tsconfigPath, custom, 'utf-8');
+        expect((await create('second')).success).toBe(true);
+        expect(await fs.readFile(tsconfigPath, 'utf-8')).toBe(custom);
+    });
+
+    it('LC3 writes .lumpcode/.types/ from LUMPCODE_LIBRARY_DIR', async () => {
+        const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+
+        await withLumpcodeLibraryDir(libraryDir, async () => {
+            expect((await create('typed')).success).toBe(true);
+        });
+
+        const typesDir = path.join(projectRoot, '.lumpcode', '.types');
+        expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
+        await expect(fs.access(path.join(typesDir, '@lumpcode', 'recipes', 'index.d.ts'))).resolves.toBeUndefined();
+        await expect(fs.access(path.join(typesDir, 'lumpcode', 'package.json'))).resolves.toBeUndefined();
+    });
+
+    it('LC4 the generated TypeScript stub passes lump-plan with no package.json or node_modules', async () => {
+        await fs.writeFile(
+            path.join(projectRoot, '.lumpcode', 'project.json'),
+            `${JSON.stringify({ projectName: 'p', primaryBranch: 'main' })}\n`,
+        );
+        await fs.writeFile(path.join(projectRoot, '.lumpcode', 'local.json'), `${JSON.stringify({ mode: 'dedicated' })}\n`);
+        expect((await create('plan-me')).success).toBe(true);
+
+        const globalConfigFolderPath = path.join(root, 'global-config');
+        await fs.mkdir(globalConfigFolderPath, { recursive: true });
+        await withLumpcodeLibraryDir(undefined, async () => {
+            const plan = await lumpPlanCommand.handlerMaker({
+                projectRoot,
+                localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+                globalConfigFolderPath,
+            })({ options: {}, arguments: { lumpName: 'plan-me' } });
+            expect(plan.success).toBe(true);
+        });
+        await expect(fs.access(path.join(projectRoot, 'package.json'))).rejects.toThrow();
     });
 });

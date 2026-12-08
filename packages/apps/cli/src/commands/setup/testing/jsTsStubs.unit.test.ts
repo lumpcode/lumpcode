@@ -16,6 +16,11 @@ import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { ContextMatchFn } from '../../../types';
+import {
+    CLI_VERSION,
+    createFakeLumpcodeLibrary,
+    withLumpcodeLibraryDir,
+} from '../../../testing/authoringLibraryFixtures';
 import { command, type Injections, type SetupPrompter } from '../main';
 
 const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
@@ -189,20 +194,12 @@ describe('setup command — js/ts stubs', () => {
     }
 
     it.each(['js', 'ts'] as const)(
-        'writes a contextMatchFn stub for %s over the format default suffix and installs authoring packages',
+        'writes a contextMatchFn stub for %s over the format default suffix',
         async (format) => {
             await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
             await fs.writeFile(path.join(projectRoot, 'src', 'foo.bar.js'), 'export const n = 1;\n');
             await fs.writeFile(path.join(projectRoot, 'src', 'foo.bar.ts'), 'export const n = 1;\n');
-            const confirms: { message: string; defaultValue: boolean }[] = [];
-            const result = await runSetup(
-                formatPrompter(format, {
-                    confirm: async (input) => {
-                        confirms.push(input);
-                        return input.defaultValue;
-                    },
-                }),
-            );
+            const result = await runSetup(formatPrompter(format));
             expect(result.success).toBe(true);
             expect(await fs.access(lumpConfigPath(`config.${format}`)).then(() => true)).toBe(true);
             expect(await fs.access(lumpConfigPath('config.json')).then(() => true, () => false)).toBe(false);
@@ -217,8 +214,6 @@ describe('setup command — js/ts stubs', () => {
             expect(source).not.toMatch(/@lumpcode\/recipes/);
             expect(source).not.toMatch(/\bbaseBranch\b/);
             if (format === 'ts') {
-                // Type-only import: the stub runs without @lumpcode/cli-utils installed.
-                expect(source).toContain("import type { LumpJsConfig } from '@lumpcode/cli-utils';");
                 expect(source).toContain('} satisfies LumpJsConfig;');
                 expect(source).not.toMatch(/^import \{/m);
             } else {
@@ -248,17 +243,6 @@ describe('setup command — js/ts stubs', () => {
                 expect(source).toMatch(/endsWith\("\.ts"\)/);
                 expect(source).toMatch(/node_modules/);
             }
-
-            expect(confirms.some((c) => isAuthoringPkgConfirm(c.message) && c.defaultValue === true)).toBe(true);
-            expect(npmInstallCalls().some((cmd) => !/--save-dev/.test(cmd))).toBe(true);
-            const pkg = JSON.parse(await fs.readFile(path.join(projectRoot, 'package.json'), 'utf-8')) as {
-                name: string;
-                private: boolean;
-            };
-            const project = JSON.parse(
-                await fs.readFile(path.join(projectRoot, '.lumpcode', 'project.json'), 'utf-8'),
-            ) as { projectName: string };
-            expect(pkg).toMatchObject({ name: project.projectName, private: true });
         },
     );
 
@@ -285,19 +269,6 @@ describe('setup command — js/ts stubs', () => {
             contextName: 'src-app',
             filePathVariableName: 'FILE',
         });
-    });
-
-    it('warns and continues when authoring-pkg npm install fails', async () => {
-        npmInstallOk = false;
-        await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-        await fs.writeFile(path.join(projectRoot, 'src', 'hello.js'), 'export {}\n');
-        await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const result = await runSetup(formatPrompter('ts'));
-        expect(result.success).toBe(true);
-        expect(await fs.access(lumpConfigPath('config.ts')).then(() => true)).toBe(true);
-        const text = `${result.success ? result.data.messages.join('\n') : ''}\n${warnSpy.mock.calls.map((c) => String(c[0])).join('\n')}`;
-        expect(text).toMatch(/npm|cli-utils|recipes/i);
     });
 
     it('offers TypeScript first and JavaScript, never JSON', async () => {
@@ -336,5 +307,70 @@ describe('setup command — js/ts stubs', () => {
         expect(await fs.access(lumpConfigPath('config.js')).then(() => true, () => false)).toBe(false);
         expect(JSON.parse(await fs.readFile(lumpConfigPath('config.json'), 'utf-8'))).toMatchObject(existing);
         expect(npmInstallCalls()).toHaveLength(0);
+    });
+
+    describe.skip('authoring packages come with lumpcode (cli-bundled-authoring-packages)', () => {
+        function packageManagerCalls(): string[] {
+            return execAsyncSpy.mock.calls
+                .map(([cmd]) => String(cmd))
+                .filter((cmd) => /\b(npm|pnpm|yarn|bun)\b/.test(cmd) && /\b(install|add|i)\b/.test(cmd));
+        }
+
+        it.each(['js', 'ts'] as const)(
+            'never asks to install a package, never runs a package manager, never writes package.json (%s)',
+            async (format) => {
+                await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+                await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+                await fs.writeFile(path.join(projectRoot, 'src', 'hello.js'), 'export {}\n');
+                const confirms: string[] = [];
+                const result = await runSetup(
+                    formatPrompter(format, {
+                        confirm: async (input) => {
+                            confirms.push(input.message);
+                            return input.defaultValue;
+                        },
+                    }),
+                );
+                expect(result.success).toBe(true);
+                expect(confirms.filter(isAuthoringPkgConfirm)).toEqual([]);
+                expect(packageManagerCalls()).toEqual([]);
+                expect(await fs.access(path.join(projectRoot, 'package.json')).then(() => true, () => false)).toBe(false);
+                expect(await fs.access(path.join(projectRoot, 'node_modules')).then(() => true, () => false)).toBe(false);
+            },
+        );
+
+        it('writes a TypeScript stub that imports its type from lumpcode', async () => {
+            await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+            await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+            const result = await runSetup(formatPrompter('ts'));
+            expect(result.success).toBe(true);
+
+            const source = await fs.readFile(lumpConfigPath('config.ts'), 'utf-8');
+            expect(source).toContain("import type { LumpJsConfig } from 'lumpcode';");
+            expect(source).not.toContain('@lumpcode/cli-utils');
+        });
+
+        it('writes .lumpcode/tsconfig.json and .lumpcode/.types/ from LUMPCODE_LIBRARY_DIR', async () => {
+            await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+            await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+            const { libraryDir } = await createFakeLumpcodeLibrary({
+                parentDir: path.join(projectRoot, '.setup-global'),
+                version: '0.0.9',
+            });
+
+            const result = await withLumpcodeLibraryDir(libraryDir, () => runSetup(formatPrompter('ts')));
+            expect(result.success).toBe(true);
+
+            const tsconfig = JSON.parse(
+                await fs.readFile(path.join(projectRoot, '.lumpcode', 'tsconfig.json'), 'utf-8'),
+            ) as { compilerOptions: { paths?: Record<string, string[]> } };
+            expect(tsconfig.compilerOptions.paths?.['@lumpcode/recipes']).toEqual([
+                '../node_modules/@lumpcode/recipes',
+                './.types/@lumpcode/recipes',
+            ]);
+            const typesDir = path.join(projectRoot, '.lumpcode', '.types');
+            expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
+            await expect(fs.access(path.join(typesDir, '@lumpcode', 'cli-utils', 'index.d.ts'))).resolves.toBeUndefined();
+        });
     });
 });
