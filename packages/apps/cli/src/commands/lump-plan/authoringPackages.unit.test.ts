@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
     CLI_VERSION,
     createFakeLumpcodeLibrary,
+    importFromLumpcodeMessage,
+    INSTALL_LUMPCODE_MESSAGE,
     withLumpcodeLibraryDir,
     writeProjectAuthoringPackage,
 } from '../../testing/authoringLibraryFixtures';
@@ -26,6 +28,16 @@ import { recipesMarker } from '@lumpcode/recipes';
 
 export default defineConfig({
   getContextListFn: () => [{ name: 'alpha', variables: { MARKER: recipesMarker } }],
+  async workflow() {
+    return { message: 'ok' };
+  },
+});
+`;
+
+const LUMPCODE_CONFIG_TS = `import { defineConfig, lumpcodeMarker } from 'lumpcode';
+
+export default defineConfig({
+  getContextListFn: () => [{ name: 'alpha', variables: { MARKER: lumpcodeMarker } }],
   async workflow() {
     return { message: 'ok' };
   },
@@ -95,8 +107,9 @@ describe.skip('lump-plan authoring packages', () => {
         }
     }
 
-    it('LA1 prints one authoring line per covered import after the summary lines, from the lumpcode copy', async () => {
-        await withProject(LUMPCODE_AND_RECIPES_CONFIG_TS, async ({ globalDir, plan }) => {
+    it('LA1 prints one authoring line per authoring import after the summary lines, lumpcode from its install', async () => {
+        await withProject(LUMPCODE_AND_RECIPES_CONFIG_TS, async ({ projectRoot, globalDir, plan }) => {
+            await writeProjectAuthoringPackage({ root: projectRoot, name: '@lumpcode/recipes', version: CLI_VERSION });
             const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: globalDir, version: LIBRARY_VERSION });
 
             await withLumpcodeLibraryDir(libraryDir, async () => {
@@ -109,7 +122,7 @@ describe.skip('lump-plan authoring packages', () => {
                 expect(authoringLines.sort()).toEqual(
                     [
                         `authoring: lumpcode ${LIBRARY_VERSION} (installed with lumpcode)`,
-                        `authoring: @lumpcode/recipes ${LIBRARY_VERSION} (installed with lumpcode)`,
+                        `authoring: @lumpcode/recipes ${CLI_VERSION} (project)`,
                     ].sort(),
                 );
                 const lastSummaryIndex = messages.findIndex((line) => line.startsWith('disabled:'));
@@ -193,35 +206,48 @@ describe.skip('lump-plan authoring packages', () => {
         });
     });
 
-    it('LA6 fails with the install-lumpcode message when no copy exists and LUMPCODE_LIBRARY_DIR is unset', async () => {
-        await withProject(LUMPCODE_AND_RECIPES_CONFIG_TS, async ({ plan }) => {
+    it('LA6 fails with the install-lumpcode message when no lumpcode copy exists and LUMPCODE_LIBRARY_DIR is unset', async () => {
+        await withProject(LUMPCODE_CONFIG_TS, async ({ plan }) => {
             await withLumpcodeLibraryDir(undefined, async () => {
                 const result = await plan();
                 expect(result.success).toBe(false);
-                expect(JSON.stringify(result.data)).toMatch(
-                    /Cannot import (lumpcode|@lumpcode\/recipes): install lumpcode \(npm i -g lumpcode\), or add it to the project\./,
-                );
+                expect(JSON.stringify(result.data)).toContain(JSON.stringify(INSTALL_LUMPCODE_MESSAGE).slice(1, -1));
             });
         });
     });
 
     it('LA7 writes .lumpcode/.types/ from LUMPCODE_LIBRARY_DIR and rewrites it after a CLI upgrade', async () => {
-        await withProject(LUMPCODE_AND_RECIPES_CONFIG_TS, async ({ projectRoot, globalDir, plan }) => {
+        await withProject(LUMPCODE_CONFIG_TS, async ({ projectRoot, globalDir, plan }) => {
             const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: globalDir, version: LIBRARY_VERSION });
             const typesDir = path.join(projectRoot, '.lumpcode', '.types');
+            const recipesTypesDir = path.join(typesDir, 'lumpcode', 'node_modules', '@lumpcode', 'recipes');
 
             await withLumpcodeLibraryDir(libraryDir, async () => {
                 expect((await plan()).success).toBe(true);
                 expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
-                await expect(fs.access(path.join(typesDir, '@lumpcode', 'recipes', 'index.d.ts'))).resolves.toBeUndefined();
+                await expect(fs.access(path.join(recipesTypesDir, 'index.d.ts'))).resolves.toBeUndefined();
 
                 await fs.writeFile(path.join(typesDir, '.version'), '0.0.0-older-cli\n', 'utf-8');
-                const stale = path.join(typesDir, '@lumpcode', 'recipes', 'stale.d.ts');
+                const stale = path.join(recipesTypesDir, 'stale.d.ts');
                 await fs.writeFile(stale, 'export {};\n', 'utf-8');
 
                 expect((await plan()).success).toBe(true);
                 expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
                 await expect(fs.access(stale)).rejects.toThrow();
+            });
+        });
+    });
+
+    it('LA8 fails a @lumpcode/* import with no project copy, even with LUMPCODE_LIBRARY_DIR set', async () => {
+        await withProject(CLI_UTILS_CONFIG_TS, async ({ globalDir, plan }) => {
+            const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: globalDir, version: LIBRARY_VERSION });
+
+            await withLumpcodeLibraryDir(libraryDir, async () => {
+                const result = await plan();
+                expect(result.success).toBe(false);
+                expect(JSON.stringify(result.data)).toContain(
+                    JSON.stringify(importFromLumpcodeMessage('@lumpcode/cli-utils')).slice(1, -1),
+                );
             });
         });
     });

@@ -8,7 +8,10 @@ export const CLI_VERSION: string = cliPackageJson.version;
 
 export const LUMPCODE_LIBRARY_DIR_ENV = 'LUMPCODE_LIBRARY_DIR';
 
-/** The five packages a lump can import with only `npm i -g lumpcode`. */
+/**
+ * The five authoring packages `lump-plan` reports. Only `lumpcode` comes with `npm i -g lumpcode`;
+ * the four scoped ones resolve from a project install only.
+ */
 export const COVERED_AUTHORING_PACKAGES = [
     'lumpcode',
     '@lumpcode/recipes',
@@ -17,7 +20,17 @@ export const COVERED_AUTHORING_PACKAGES = [
     '@lumpcode/core',
 ] as const;
 
-const SCOPED_AUTHORING_PACKAGES = COVERED_AUTHORING_PACKAGES.filter((name) => name !== 'lumpcode');
+export const SCOPED_AUTHORING_PACKAGES = COVERED_AUTHORING_PACKAGES.filter((name) => name !== 'lumpcode');
+
+/** Failure for `lumpcode` with no project copy and no `LUMPCODE_LIBRARY_DIR` copy. */
+export const INSTALL_LUMPCODE_MESSAGE =
+    'Cannot import lumpcode: install lumpcode (npm i -g lumpcode), or add it to the project.';
+
+/** Failure for a `@lumpcode/*` specifier (subpaths included) with no project copy. */
+export function importFromLumpcodeMessage(specifier: string): string {
+    const packageName = specifier.split('/').slice(0, 2).join('/');
+    return `Cannot import ${specifier}: import from lumpcode instead, or add ${packageName} to the project.`;
+}
 
 /** `@lumpcode/recipes` → `recipesMarker`, `lumpcode` → `lumpcodeMarker`. One unique export per fake package. */
 export function fakeMarkerExportName(packageName: string): string {

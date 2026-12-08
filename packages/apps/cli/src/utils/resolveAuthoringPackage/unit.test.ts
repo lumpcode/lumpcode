@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     COVERED_AUTHORING_PACKAGES,
     createFakeLumpcodeLibrary,
+    importFromLumpcodeMessage,
+    INSTALL_LUMPCODE_MESSAGE,
     isRealPathInside,
+    SCOPED_AUTHORING_PACKAGES,
     withLumpcodeLibraryDir,
     writeProjectAuthoringPackage,
 } from '../../testing/authoringLibraryFixtures';
 import { AUTHORING_PACKAGES, resolveAuthoringPackage, type AuthoringPackageSource } from './main';
-
-const INSTALL_LUMPCODE_MESSAGE = (specifier: string) =>
-    `Cannot import ${specifier}: install lumpcode (npm i -g lumpcode), or add it to the project.`;
 
 function assertSuccess(result: Awaited<ReturnType<typeof resolveAuthoringPackage>>): AuthoringPackageSource {
     expect(result.success).toBe(true);
@@ -44,7 +44,7 @@ describe.skip('resolveAuthoringPackage', () => {
         await fs.rm(root, { recursive: true, force: true });
     });
 
-    it('RA1 covers exactly lumpcode and the four @lumpcode authoring packages', () => {
+    it('RA1 tracks exactly lumpcode and the four @lumpcode authoring packages', () => {
         expect([...AUTHORING_PACKAGES].sort()).toEqual([...COVERED_AUTHORING_PACKAGES].sort());
     });
 
@@ -76,21 +76,14 @@ describe.skip('resolveAuthoringPackage', () => {
         });
     });
 
-    it.each(['@lumpcode/recipes', '@lumpcode/cli-utils', '@lumpcode/cli-types', '@lumpcode/core'] as const)(
-        'RA4 falls back to LUMPCODE_LIBRARY_DIR for %s when the project has no copy',
+    it.each(SCOPED_AUTHORING_PACKAGES)(
+        'RA4 never serves %s from LUMPCODE_LIBRARY_DIR, even though the lumpcode install contains it',
         async (specifier) => {
             const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
 
             await withLumpcodeLibraryDir(libraryDir, async () => {
-                const resolved = assertSuccess(await resolveAuthoringPackage({ specifier, importerPath }));
-                expect(resolved).toMatchObject({ name: specifier, source: 'lumpcode', version: '0.0.9' });
-                expect(path.isAbsolute(resolved.resolvedPath)).toBe(true);
-                expect(
-                    await isRealPathInside(
-                        resolved.resolvedPath,
-                        path.join(libraryDir, 'node_modules', ...specifier.split('/')),
-                    ),
-                ).toBe(true);
+                const message = assertFailure(await resolveAuthoringPackage({ specifier, importerPath }));
+                expect(message).toBe(importFromLumpcodeMessage(specifier));
             });
         },
     );
@@ -116,18 +109,19 @@ describe.skip('resolveAuthoringPackage', () => {
         });
     });
 
-    it('RA7 resolves subpaths and reports the owning package name and version', async () => {
+    it('RA7 resolves a @lumpcode subpath from the project only, reporting the owning package', async () => {
         const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
         const specifier = '@lumpcode/recipes/schemas/backlogDesc.schema.json';
 
         await withLumpcodeLibraryDir(libraryDir, async () => {
-            const fromLibrary = assertSuccess(await resolveAuthoringPackage({ specifier, importerPath }));
-            expect(fromLibrary).toMatchObject({ name: '@lumpcode/recipes', source: 'lumpcode', version: '0.0.9' });
-            expect(fromLibrary.resolvedPath.endsWith(path.join('schemas', 'backlogDesc.schema.json'))).toBe(true);
+            expect(assertFailure(await resolveAuthoringPackage({ specifier, importerPath }))).toBe(
+                importFromLumpcodeMessage(specifier),
+            );
 
             await writeProjectAuthoringPackage({ root: projectRoot, name: '@lumpcode/recipes', version: '0.0.7' });
             const fromProject = assertSuccess(await resolveAuthoringPackage({ specifier, importerPath }));
             expect(fromProject).toMatchObject({ name: '@lumpcode/recipes', source: 'project', version: '0.0.7' });
+            expect(fromProject.resolvedPath.endsWith(path.join('schemas', 'backlogDesc.schema.json'))).toBe(true);
         });
     });
 
@@ -135,34 +129,35 @@ describe.skip('resolveAuthoringPackage', () => {
         const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '3.2.1' });
 
         await withLumpcodeLibraryDir(libraryDir, async () => {
-            const resolved = assertSuccess(await resolveAuthoringPackage({ specifier: '@lumpcode/core', importerPath }));
+            const resolved = assertSuccess(await resolveAuthoringPackage({ specifier: 'lumpcode', importerPath }));
             expect(resolved.version).toBe('3.2.1');
         });
     });
 
-    it('RA9 fails with the install message when the project has no copy and LUMPCODE_LIBRARY_DIR is unset', async () => {
+    it('RA9 with no project copy and LUMPCODE_LIBRARY_DIR unset: install message for lumpcode, import-from-lumpcode for @lumpcode/*', async () => {
         await withLumpcodeLibraryDir(undefined, async () => {
-            for (const specifier of ['lumpcode', '@lumpcode/recipes', '@lumpcode/recipes/schemas/backlogDesc.schema.json']) {
+            expect(assertFailure(await resolveAuthoringPackage({ specifier: 'lumpcode', importerPath }))).toBe(
+                INSTALL_LUMPCODE_MESSAGE,
+            );
+            for (const specifier of ['@lumpcode/recipes', '@lumpcode/recipes/schemas/backlogDesc.schema.json']) {
                 const message = assertFailure(await resolveAuthoringPackage({ specifier, importerPath }));
-                expect(message).toBe(INSTALL_LUMPCODE_MESSAGE(specifier));
+                expect(message).toBe(importFromLumpcodeMessage(specifier));
             }
         });
     });
 
-    it('RA10 fails with the install message when LUMPCODE_LIBRARY_DIR does not contain the package', async () => {
+    it('RA10 fails with the install message when LUMPCODE_LIBRARY_DIR has no lumpcode entry', async () => {
         const emptyLibrary = path.join(root, 'empty-lumpcode');
         await fs.mkdir(emptyLibrary, { recursive: true });
         await fs.writeFile(
             path.join(emptyLibrary, 'package.json'),
-            `${JSON.stringify({ name: 'lumpcode', version: '0.0.9' })}\n`,
+            `${JSON.stringify({ name: 'lumpcode', version: '0.0.9', exports: { '.': './dist/index.js' } })}\n`,
             'utf-8',
         );
 
         await withLumpcodeLibraryDir(emptyLibrary, async () => {
-            const message = assertFailure(
-                await resolveAuthoringPackage({ specifier: '@lumpcode/recipes', importerPath }),
-            );
-            expect(message).toBe(INSTALL_LUMPCODE_MESSAGE('@lumpcode/recipes'));
+            const message = assertFailure(await resolveAuthoringPackage({ specifier: 'lumpcode', importerPath }));
+            expect(message).toBe(INSTALL_LUMPCODE_MESSAGE);
         });
     });
 
@@ -173,7 +168,8 @@ describe.skip('resolveAuthoringPackage', () => {
             await withLumpcodeLibraryDir(libraryDir, async () => {
                 const message = assertFailure(await resolveAuthoringPackage({ specifier, importerPath }));
                 expect(message).toContain(specifier);
-                expect(message).not.toBe(INSTALL_LUMPCODE_MESSAGE(specifier));
+                expect(message).not.toBe(INSTALL_LUMPCODE_MESSAGE);
+                expect(message).not.toBe(importFromLumpcodeMessage(specifier));
             });
         },
     );

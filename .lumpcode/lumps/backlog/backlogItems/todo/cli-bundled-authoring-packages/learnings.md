@@ -29,10 +29,10 @@ New skipped suites:
 - `utils/resolveAuthoringPackage/unit.test.ts` (RA1–RA11)
 - `utils/transpileTypeScriptToCachedMjs/authoringPackages.unit.test.ts` (TA1–TA11): library copy by absolute path and still external; `lumpcode` root import; covered imports in relative helpers; subpath import; project copy kept bare; non-covered imports stay bare; install message; cache reused, or rebuilt when the library dir changes, a project copy appears, or the CLI version recorded in `meta.json` changes.
 - `utils/writeAuthoringTypes/unit.test.ts` (WT1–WT6, TC1–TC6)
-- `commands/lump-plan/authoringPackages.unit.test.ts` (LA1–LA7)
+- `commands/lump-plan/authoringPackages.unit.test.ts` (LA1–LA8)
 - `src/packageBoundaries.unit.test.ts` (PB1, PB2, and CT1 for the cli-types `zod` check)
 - `src/types/ResolvedProjectLocalConfig.types.test.ts`: the type equals `z.infer` of the schema.
-- `src/e2e/authoring-packages-scenarios.test.ts` (AP1–AP4)
+- `src/e2e/authoring-packages-scenarios.test.ts` (AP1–AP5)
 - `packages/apps/cli-meta/unit.test.ts` (M1–M6)
 - `scripts/set-npm-versions.unit.test.mjs`: exact internal versions, run on a temp copy of the scripts and package files.
 
@@ -61,7 +61,8 @@ Wiring: `packages/apps/cli-meta/package.json` gains `"test": "vitest run"`, and 
 - Choices that fix the contract for the impl stage:
   - Tests observe the transpile result through the output file (bare specifier versus the library's absolute path) and esbuild call counts. They do not use a new return shape, so the impl can choose how the transpile exposes its `AuthoringPackageSource` list.
   - The CLI-version cache test (TA11) expects `meta.json` to contain the CLI version as a JSON string, and expects a rebuild when that value differs.
-  - The `.lumpcode/tsconfig.json` `paths` values are exactly `['../node_modules/<pkg>', './.types/<pkg>']`, plus `/*` entries for the four scoped packages. The tests make no assertion about `lumpcode/*`, since subpaths of `lumpcode` are a non-goal.
-  - `.lumpcode/.types/` contains only `.version`, `package.json` files and `.d.ts` files. `lumpcode`'s entry is under `.types/lumpcode/` without its `node_modules`.
+  - Narrowed on 2026-12-08: only `lumpcode` falls back to `LUMPCODE_LIBRARY_DIR`. A `@lumpcode/*` import with no project copy fails with `Cannot import <specifier>: import from lumpcode instead, or add <package> to the project.`, even when the variable is set (RA4, RA7, RA9, TA1, LA8, AP5). The fixture exports both messages.
+  - `.lumpcode/tsconfig.json` `paths` is exactly `{ lumpcode: ['../node_modules/lumpcode', './.types/lumpcode'] }`; `@lumpcode/*` get no entry.
+  - `.lumpcode/.types/` contains only `.version`, `package.json` files and `.d.ts` files: `lumpcode/` and, nested, `lumpcode/node_modules/@lumpcode/<pkg>/`, so `lumpcode`'s re-exports resolve and a lump's own `@lumpcode/*` import does not (AP5 checks `tsc` flags it).
   - E2E AP2 asserts no TS2307 on `lumpcode` / `@lumpcode/*` and no type error in lump files. It does not require a clean `tsc` over the copied `.d.ts` files.
 - The `cli-meta` package had no test runner, so this stage added its `test` script and the CI step.

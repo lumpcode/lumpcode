@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     CLI_VERSION,
     createFakeLumpcodeLibrary,
+    importFromLumpcodeMessage,
+    INSTALL_LUMPCODE_MESSAGE,
     withLumpcodeLibraryDir,
     writeProjectAuthoringPackage,
 } from '../../testing/authoringLibraryFixtures';
@@ -43,11 +45,17 @@ const RECIPES_CONFIG = [
     '',
 ].join('\n');
 
+const LUMPCODE_CONFIG = [
+    "import { lumpcodeMarker, retryUntilGreen } from 'lumpcode';",
+    'export default { lumpcodeMarker, fromFn: retryUntilGreen() };',
+    '',
+].join('\n');
+
 describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
-    it('TA1 runs a config.ts that imports @lumpcode/recipes from LUMPCODE_LIBRARY_DIR when the project has no node_modules', async () => {
+    it('TA1 fails a config.ts that imports @lumpcode/recipes with no project copy, even with LUMPCODE_LIBRARY_DIR set', async () => {
         await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
             // The library sits beside the project, never in a node_modules the lump walks up through.
-            const { libraryDir, markerFor } = await createFakeLumpcodeLibrary({
+            const { libraryDir } = await createFakeLumpcodeLibrary({
                 parentDir: path.join(projectRoot, '.global'),
                 version: '0.0.9',
             });
@@ -55,17 +63,10 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
             await fs.writeFile(sourcePath, RECIPES_CONFIG, 'utf-8');
 
             await withLumpcodeLibraryDir(libraryDir, async () => {
-                const outPath = assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath));
-                const outSource = await fs.readFile(outPath, 'utf-8');
-                expect(outSource).not.toMatch(bareImportPattern('@lumpcode/recipes'));
-                expect(await outputReferencesDir(outSource, libraryDir)).toBe(true);
-                // Still external: the library code is imported, not inlined.
-                expect(outSource).not.toContain(markerFor('@lumpcode/recipes'));
-
-                expect(await importDefault(outPath)).toEqual({
-                    recipesMarker: markerFor('@lumpcode/recipes'),
-                    fromFn: markerFor('@lumpcode/recipes'),
-                });
+                const result = await transpileTypeScriptToCachedMjs(sourcePath);
+                expect(result.success).toBe(false);
+                if (result.success) throw new Error('unreachable');
+                expect(result.data).toContain(importFromLumpcodeMessage('@lumpcode/recipes'));
             });
         });
     });
@@ -92,6 +93,8 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                 const outSource = await fs.readFile(outPath, 'utf-8');
                 expect(outSource).not.toMatch(bareImportPattern('lumpcode'));
                 expect(await outputReferencesDir(outSource, libraryDir)).toBe(true);
+                // Still external: the library code is imported, not inlined.
+                expect(outSource).not.toContain(markerFor('lumpcode'));
                 expect(await importDefault(outPath)).toEqual({
                     lumpcodeMarker: markerFor('lumpcode'),
                     fromFn: markerFor('@lumpcode/recipes'),
@@ -100,7 +103,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
         });
     });
 
-    it('TA3 points covered imports in relative helpers (any file the lump reaches) at the library copy', async () => {
+    it('TA3 points lumpcode imports in relative helpers (any file the lump reaches) at the library copy', async () => {
         await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
             const { libraryDir, markerFor } = await createFakeLumpcodeLibrary({
                 parentDir: path.join(projectRoot, '.global'),
@@ -108,7 +111,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
             });
             await fs.writeFile(
                 path.join(lumpDir, 'helper.ts'),
-                "import { coreMarker } from '@lumpcode/core';\nexport default coreMarker;\n",
+                "import { lumpcodeMarker } from 'lumpcode';\nexport default lumpcodeMarker;\n",
                 'utf-8',
             );
             const sourcePath = path.join(lumpDir, 'config.ts');
@@ -117,14 +120,15 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
             await withLumpcodeLibraryDir(libraryDir, async () => {
                 const outPath = assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath));
                 const outSource = await fs.readFile(outPath, 'utf-8');
-                expect(outSource).not.toMatch(bareImportPattern('@lumpcode/core'));
-                expect(await importDefault(outPath)).toEqual({ helper: markerFor('@lumpcode/core') });
+                expect(outSource).not.toMatch(bareImportPattern('lumpcode'));
+                expect(await importDefault(outPath)).toEqual({ helper: markerFor('lumpcode') });
             });
         });
     });
 
-    it('TA4 resolves a covered subpath import from LUMPCODE_LIBRARY_DIR', async () => {
+    it('TA4 keeps a @lumpcode subpath import bare when the project installed the package', async () => {
         await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
+            await writeProjectAuthoringPackage({ root: projectRoot, name: '@lumpcode/recipes', version: '0.0.7' });
             const { libraryDir } = await createFakeLumpcodeLibrary({
                 parentDir: path.join(projectRoot, '.global'),
                 version: '0.0.9',
@@ -143,13 +147,13 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
             await withLumpcodeLibraryDir(libraryDir, async () => {
                 const outPath = assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath));
                 const outSource = await fs.readFile(outPath, 'utf-8');
-                expect(outSource).not.toMatch(bareImportPattern('@lumpcode/recipes/schemas/backlogDesc.schema.json'));
-                expect(await outputReferencesDir(outSource, libraryDir)).toBe(true);
+                expect(outSource).toMatch(bareImportPattern('@lumpcode/recipes/schemas/backlogDesc.schema.json'));
+                expect(await outputReferencesDir(outSource, libraryDir)).toBe(false);
             });
         });
     });
 
-    it('TA5 keeps the import bare when the project installed the package (project copy wins)', async () => {
+    it('TA5 keeps a @lumpcode import bare when the project installed the package', async () => {
         await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
             await writeProjectAuthoringPackage({ root: projectRoot, name: '@lumpcode/recipes', version: '0.0.7' });
             const { libraryDir } = await createFakeLumpcodeLibrary({
@@ -191,18 +195,16 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
         });
     });
 
-    it('TA7 fails with the install-lumpcode message when no copy exists and LUMPCODE_LIBRARY_DIR is unset', async () => {
+    it('TA7 fails with the install-lumpcode message when no lumpcode copy exists and LUMPCODE_LIBRARY_DIR is unset', async () => {
         await withTsLumpProject(async ({ lumpDir }) => {
             const sourcePath = path.join(lumpDir, 'config.ts');
-            await fs.writeFile(sourcePath, RECIPES_CONFIG, 'utf-8');
+            await fs.writeFile(sourcePath, LUMPCODE_CONFIG, 'utf-8');
 
             await withLumpcodeLibraryDir(undefined, async () => {
                 const result = await transpileTypeScriptToCachedMjs(sourcePath);
                 expect(result.success).toBe(false);
                 if (result.success) throw new Error('unreachable');
-                expect(result.data).toContain(
-                    'Cannot import @lumpcode/recipes: install lumpcode (npm i -g lumpcode), or add it to the project.',
-                );
+                expect(result.data).toContain(INSTALL_LUMPCODE_MESSAGE);
             });
         });
     });
@@ -214,7 +216,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                 version: '0.0.9',
             });
             const sourcePath = path.join(lumpDir, 'config.ts');
-            await fs.writeFile(sourcePath, RECIPES_CONFIG, 'utf-8');
+            await fs.writeFile(sourcePath, LUMPCODE_CONFIG, 'utf-8');
 
             const buildSpy = vi.spyOn(esbuild, 'build');
             try {
@@ -241,7 +243,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                 version: '0.0.9',
             });
             const sourcePath = path.join(lumpDir, 'config.ts');
-            await fs.writeFile(sourcePath, RECIPES_CONFIG, 'utf-8');
+            await fs.writeFile(sourcePath, LUMPCODE_CONFIG, 'utf-8');
 
             const buildSpy = vi.spyOn(esbuild, 'build');
             try {
@@ -249,7 +251,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                     assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath)),
                 );
                 expect(await importDefault(firstPath)).toMatchObject({
-                    recipesMarker: oldLibrary.markerFor('@lumpcode/recipes'),
+                    lumpcodeMarker: oldLibrary.markerFor('lumpcode'),
                 });
 
                 const secondPath = await withLumpcodeLibraryDir(newLibrary.libraryDir, async () =>
@@ -260,7 +262,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                 expect(await outputReferencesDir(secondSource, newLibrary.libraryDir)).toBe(true);
                 expect(await outputReferencesDir(secondSource, oldLibrary.libraryDir)).toBe(false);
                 expect(await importDefault(secondPath)).toMatchObject({
-                    recipesMarker: newLibrary.markerFor('@lumpcode/recipes'),
+                    lumpcodeMarker: newLibrary.markerFor('lumpcode'),
                 });
             } finally {
                 buildSpy.mockRestore();
@@ -275,15 +277,15 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                 version: '0.0.9',
             });
             const sourcePath = path.join(lumpDir, 'config.ts');
-            await fs.writeFile(sourcePath, RECIPES_CONFIG, 'utf-8');
+            await fs.writeFile(sourcePath, LUMPCODE_CONFIG, 'utf-8');
 
             const buildSpy = vi.spyOn(esbuild, 'build');
             try {
                 await withLumpcodeLibraryDir(libraryDir, async () => {
                     assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath));
-                    await writeProjectAuthoringPackage({ root: projectRoot, name: '@lumpcode/recipes', version: '0.0.7' });
+                    await writeProjectAuthoringPackage({ root: projectRoot, name: 'lumpcode', version: '0.0.7' });
                     const secondPath = assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath));
-                    expect(await fs.readFile(secondPath, 'utf-8')).toMatch(bareImportPattern('@lumpcode/recipes'));
+                    expect(await fs.readFile(secondPath, 'utf-8')).toMatch(bareImportPattern('lumpcode'));
                 });
                 expect(buildSpy).toHaveBeenCalledTimes(2);
             } finally {
@@ -299,7 +301,7 @@ describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
                 version: '0.0.9',
             });
             const sourcePath = path.join(lumpDir, 'config.ts');
-            await fs.writeFile(sourcePath, RECIPES_CONFIG, 'utf-8');
+            await fs.writeFile(sourcePath, LUMPCODE_CONFIG, 'utf-8');
 
             const buildSpy = vi.spyOn(esbuild, 'build');
             try {

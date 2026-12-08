@@ -5,14 +5,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
     CLI_VERSION,
-    COVERED_AUTHORING_PACKAGES,
     createFakeLumpcodeLibrary,
+    SCOPED_AUTHORING_PACKAGES,
     withLumpcodeLibraryDir,
     writeProjectAuthoringPackage,
 } from '../../testing/authoringLibraryFixtures';
 import { ensureLumpcodeTsconfig, writeAuthoringTypes } from './main';
 
-const SCOPED = COVERED_AUTHORING_PACKAGES.filter((name) => name !== 'lumpcode');
+
+/** Scoped packages' types sit under `lumpcode/node_modules/`, so only `lumpcode`'s re-exports reach them. */
+function scopedTypesDir(typesDir: string, name: string): string {
+    return path.join(typesDir, 'lumpcode', 'node_modules', ...name.split('/'));
+}
 
 async function exists(filePath: string): Promise<boolean> {
     return fs.access(filePath).then(
@@ -54,21 +58,22 @@ describe.skip('writeAuthoringTypes', () => {
         await fs.rm(root, { recursive: true, force: true });
     });
 
-    it('WT1 copies package.json and .d.ts files of the five packages from LUMPCODE_LIBRARY_DIR, no JavaScript', async () => {
+    it('WT1 copies lumpcode and, nested under its node_modules, the four scoped packages (package.json and .d.ts only)', async () => {
         const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
 
         await withLumpcodeLibraryDir(libraryDir, async () => {
             expectOk(await writeAuthoringTypes({ projectRoot }));
         });
 
-        for (const name of SCOPED) {
-            const pkgDir = path.join(typesDir, ...name.split('/'));
+        for (const name of SCOPED_AUTHORING_PACKAGES) {
+            const pkgDir = scopedTypesDir(typesDir, name);
             const pkg = JSON.parse(await fs.readFile(path.join(pkgDir, 'package.json'), 'utf-8')) as { name: string };
             expect(pkg.name).toBe(name);
             expect(await exists(path.join(pkgDir, 'index.d.ts'))).toBe(true);
         }
 
-        // lumpcode's own re-export entry, without its node_modules.
+        // lumpcode's own re-export entry. No scoped package at the top level, where a lump would resolve it.
+        expect(await exists(path.join(typesDir, '@lumpcode'))).toBe(false);
         const lumpcodeDir = path.join(typesDir, 'lumpcode');
         expect(JSON.parse(await fs.readFile(path.join(lumpcodeDir, 'package.json'), 'utf-8'))).toMatchObject({
             name: 'lumpcode',
@@ -76,7 +81,6 @@ describe.skip('writeAuthoringTypes', () => {
         expect(await fs.readFile(path.join(lumpcodeDir, 'dist', 'index.d.ts'), 'utf-8')).toContain(
             "export * from '@lumpcode/recipes';",
         );
-        expect(await exists(path.join(lumpcodeDir, 'node_modules'))).toBe(false);
 
         const files = await listFiles(typesDir);
         expect(files.filter((file) => /\.(c|m)?js$/.test(file))).toEqual([]);
@@ -100,9 +104,9 @@ describe.skip('writeAuthoringTypes', () => {
 
         await withLumpcodeLibraryDir(libraryDir, async () => {
             expectOk(await writeAuthoringTypes({ projectRoot }));
-            const sentinel = path.join(typesDir, '@lumpcode', 'recipes', 'sentinel.d.ts');
+            const sentinel = path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'sentinel.d.ts');
             await fs.writeFile(sentinel, 'export {};\n', 'utf-8');
-            const recipesDts = path.join(typesDir, '@lumpcode', 'recipes', 'index.d.ts');
+            const recipesDts = path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'index.d.ts');
             const before = await fs.stat(recipesDts);
 
             expectOk(await writeAuthoringTypes({ projectRoot }));
@@ -114,7 +118,7 @@ describe.skip('writeAuthoringTypes', () => {
 
     it('WT4 rewrites the whole folder when .version differs from the running CLI', async () => {
         const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
-        const stale = path.join(typesDir, '@lumpcode', 'recipes', 'stale.d.ts');
+        const stale = path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'stale.d.ts');
         await fs.mkdir(path.dirname(stale), { recursive: true });
         await fs.writeFile(stale, 'export {};\n', 'utf-8');
         await fs.writeFile(path.join(typesDir, '.version'), '0.0.0-older-cli\n', 'utf-8');
@@ -124,7 +128,7 @@ describe.skip('writeAuthoringTypes', () => {
         });
 
         expect(await exists(stale)).toBe(false);
-        expect(await exists(path.join(typesDir, '@lumpcode', 'recipes', 'index.d.ts'))).toBe(true);
+        expect(await exists(path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'index.d.ts'))).toBe(true);
         expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
     });
 
@@ -190,16 +194,11 @@ describe.skip('ensureLumpcodeTsconfig', () => {
         expect(tsconfig.include).toEqual(['**/*.ts']);
     });
 
-    it('TC2 maps each covered package to ../node_modules first, then ./.types', async () => {
+    it('TC2 maps only lumpcode, to ../node_modules first, then ./.types; @lumpcode/* get no paths entry', async () => {
         expectOk(await ensureLumpcodeTsconfig({ projectRoot }));
 
         const paths = (await readTsconfig()).compilerOptions.paths ?? {};
-        for (const name of COVERED_AUTHORING_PACKAGES) {
-            expect(paths[name]).toEqual([`../node_modules/${name}`, `./.types/${name}`]);
-        }
-        for (const name of SCOPED) {
-            expect(paths[`${name}/*`]).toEqual([`../node_modules/${name}/*`, `./.types/${name}/*`]);
-        }
+        expect(paths).toEqual({ lumpcode: ['../node_modules/lumpcode', './.types/lumpcode'] });
     });
 
     it('TC3 omits types: ["node"] when @types/node does not resolve from the project', async () => {

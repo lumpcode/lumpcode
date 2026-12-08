@@ -1,7 +1,7 @@
 /**
  * Backlog cli-bundled-authoring-packages: a repo with no package.json runs TypeScript lumps that import
- * `lumpcode` and `@lumpcode/*`, with only the `lumpcode` package installed. Spawns the `lumpcode`
- * (cli-meta) bin, which passes its own folder to `@lumpcode/cli` as LUMPCODE_LIBRARY_DIR.
+ * `lumpcode`, with only the `lumpcode` package installed; `@lumpcode/*` imports need a project install.
+ * Spawns the `lumpcode` (cli-meta) bin, which passes its own folder to `@lumpcode/cli` as LUMPCODE_LIBRARY_DIR.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,6 @@ function packageVersion(packageJsonPath: string): string {
 }
 
 const META_VERSION = packageVersion(path.join(path.dirname(META_BIN), '..', 'package.json'));
-const RECIPES_VERSION = packageVersion(path.resolve(__dirname, '..', '..', '..', '..', 'recipes', 'package.json'));
 const CLI_VERSION = cliPackageJson.version;
 
 /** Runs `lumpcode <args>` through the cli-meta bin with LUMPCODE_LIBRARY_DIR left for the bin to set. */
@@ -80,12 +79,9 @@ type AuthoringEntry = { name: string; source: string; version: string };
 describe.skip('E2E authoring packages come with lumpcode', () => {
     const { createProject } = useE2eProjects();
 
-    it('AP1 a repo with no package.json plans and runs lumps importing lumpcode and @lumpcode/recipes', async () => {
+    it('AP1 a repo with no package.json plans and runs a lump importing lumpcode', async () => {
         const project = await createProject({
-            lumps: [
-                { name: 'fromLumpcode', configTs: FROM_LUMPCODE_TS },
-                { name: 'fromRecipes', configTs: FROM_RECIPES_TS },
-            ],
+            lumps: [{ name: 'fromLumpcode', configTs: FROM_LUMPCODE_TS }],
         });
         await expect(fs.access(path.join(project.projectRoot, 'package.json'))).rejects.toThrow();
         await expect(fs.access(path.join(project.projectRoot, 'node_modules'))).rejects.toThrow();
@@ -96,16 +92,8 @@ describe.skip('E2E authoring packages come with lumpcode', () => {
             { name: 'lumpcode', source: 'lumpcode', version: META_VERSION },
         ]);
 
-        const planRecipes = await runLumpcode(project, ['lump-plan', 'fromRecipes', '--json']);
-        expectCliOk(planRecipes, 'lump-plan fromRecipes');
-        expect(planRecipes.json.data?.authoringPackages as AuthoringEntry[]).toEqual([
-            { name: '@lumpcode/recipes', source: 'lumpcode', version: RECIPES_VERSION },
-        ]);
-
         expectCliOk(await runLumpcode(project, ['run', 'fromLumpcode', '--json']), 'run fromLumpcode');
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName: 'fromLumpcode', contextName: 'README' });
-        expectCliOk(await runLumpcode(project, ['run', 'fromRecipes', '--json']), 'run fromRecipes');
-        expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName: 'fromRecipes', contextName: 'README' });
 
         await expect(fs.access(path.join(project.projectRoot, 'package.json'))).rejects.toThrow();
     });
@@ -167,7 +155,31 @@ describe.skip('E2E authoring packages come with lumpcode', () => {
         const plan = await runLumpcode(project, ['lump-plan', 'needsLeftPad', '--json']);
         expect(plan.code).not.toBe(0);
         expect(`${plan.stdout}\n${plan.stderr}`).toContain(
-            'Install left-pad-not-installed in the project; only lumpcode and @lumpcode/* packages come with lumpcode.',
+            'Install left-pad-not-installed in the project; only lumpcode comes with the lumpcode install.',
         );
+    });
+
+    it('AP5 without a project install, a @lumpcode/recipes import is rejected by the CLI and flagged by the editor', async () => {
+        const project = await createProject({
+            lumps: [{ name: 'fromRecipes', configTs: FROM_RECIPES_TS }],
+        });
+
+        const plan = await runLumpcode(project, ['lump-plan', 'fromRecipes', '--json']);
+        expect(plan.code).not.toBe(0);
+        expect(`${plan.stdout}\n${plan.stderr}`).toContain(
+            'Cannot import @lumpcode/recipes: import from lumpcode instead, or add @lumpcode/recipes to the project.',
+        );
+
+        // The editor setup resolves lumpcode only, so it flags the same import the CLI rejects.
+        expectCliOk(await runLumpcode(project, ['lump-create', 'typedStub', '--json']), 'lump-create');
+        const lumpcodeDir = path.join(project.projectRoot, '.lumpcode');
+        const tsc = createRequire(__filename).resolve('typescript/bin/tsc');
+        const result = spawnSync(process.execPath, [tsc, '-p', path.join(lumpcodeDir, 'tsconfig.json')], {
+            cwd: project.projectRoot,
+            encoding: 'utf-8',
+        });
+        const output = `${result.stdout}\n${result.stderr}`;
+        expect(output).toMatch(/TS2307[^\n]*['"]@lumpcode\/recipes['"]/);
+        expect(output).not.toMatch(/TS2307[^\n]*['"]lumpcode['"]/);
     });
 });

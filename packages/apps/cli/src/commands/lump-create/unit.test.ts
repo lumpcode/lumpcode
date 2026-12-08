@@ -354,7 +354,9 @@ describe.skip('lump-create command — authoring packages (cli-bundled-authoring
 
         const typesDir = path.join(projectRoot, '.lumpcode', '.types');
         expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
-        await expect(fs.access(path.join(typesDir, '@lumpcode', 'recipes', 'index.d.ts'))).resolves.toBeUndefined();
+        await expect(
+            fs.access(path.join(typesDir, 'lumpcode', 'node_modules', '@lumpcode', 'recipes', 'index.d.ts')),
+        ).resolves.toBeUndefined();
         await expect(fs.access(path.join(typesDir, 'lumpcode', 'package.json'))).resolves.toBeUndefined();
     });
 

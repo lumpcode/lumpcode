@@ -364,13 +364,14 @@ describe('setup command — js/ts stubs', () => {
             const tsconfig = JSON.parse(
                 await fs.readFile(path.join(projectRoot, '.lumpcode', 'tsconfig.json'), 'utf-8'),
             ) as { compilerOptions: { paths?: Record<string, string[]> } };
-            expect(tsconfig.compilerOptions.paths?.['@lumpcode/recipes']).toEqual([
-                '../node_modules/@lumpcode/recipes',
-                './.types/@lumpcode/recipes',
-            ]);
+            expect(tsconfig.compilerOptions.paths).toEqual({
+                lumpcode: ['../node_modules/lumpcode', './.types/lumpcode'],
+            });
             const typesDir = path.join(projectRoot, '.lumpcode', '.types');
             expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
-            await expect(fs.access(path.join(typesDir, '@lumpcode', 'cli-utils', 'index.d.ts'))).resolves.toBeUndefined();
+            await expect(
+                fs.access(path.join(typesDir, 'lumpcode', 'node_modules', '@lumpcode', 'cli-utils', 'index.d.ts')),
+            ).resolves.toBeUndefined();
         });
     });
 });

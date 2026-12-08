@@ -1,6 +1,9 @@
 import type { Failure, Success } from '@lumpcode/core';
 
-/** Packages a lump can import with only `npm i -g lumpcode` (subpaths included). Single owner of the list. */
+/**
+ * Authoring packages, subpaths included. Single owner of the list. Only `lumpcode` falls back to
+ * `LUMPCODE_LIBRARY_DIR`; the scoped packages resolve from the project only.
+ */
 export const AUTHORING_PACKAGES = [
     'lumpcode',
     '@lumpcode/recipes',
@@ -21,8 +24,8 @@ export type AuthoringPackageSource = {
 };
 
 /**
- * Project-first resolution of a covered specifier imported by `importerPath`; falls back to
- * `LUMPCODE_LIBRARY_DIR`. Fails for a non-covered specifier and when no copy exists.
+ * Project-first resolution of an authoring specifier imported by `importerPath`. Only `lumpcode` falls
+ * back to `LUMPCODE_LIBRARY_DIR`. Fails for another specifier and when no copy exists.
  */
 export function resolveAuthoringPackage(_input: {
     specifier: string;
