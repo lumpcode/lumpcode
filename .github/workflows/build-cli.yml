@@ -65,6 +65,9 @@ jobs:
       - name: Unit tests (@lumpcode/recipes)
         run: npm run test -w=@lumpcode/recipes
 
+      - name: Unit tests (lumpcode)
+        run: npm run test -w=lumpcode
+
       - name: Unit tests (repo scripts)
         run: npm run test:scripts
 
