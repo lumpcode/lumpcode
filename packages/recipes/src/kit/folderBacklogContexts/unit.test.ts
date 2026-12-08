@@ -336,13 +336,33 @@ describe('folderBacklogContexts', () => {
         ).rejects.toThrow(/missing desc.yml/);
     });
 
-    it('throws when a ticket name collides with another item', async () => {
+    it('accepts the same ticket name under two parents when parseContext scopes it', async () => {
+        await writeTodoItem(backlogItemsDir, 'alpha/tickets/docs', { task: 'Alpha docs', priority: 1 });
+        await writeTodoItem(backlogItemsDir, 'beta/tickets/docs', { task: 'Beta docs', priority: 2 });
+
+        const getContextListFn = folderBacklogContexts({
+            backlogItemsDir,
+            parseContext: async (item, folderName) => ({
+                parsed: { name: `${folderName.split('/')[0]}-${item.name}` },
+                ignored: false,
+            }),
+        });
+        const contexts = await getContextListFn({
+            codeBasePaths: [],
+            lumpVariables: {},
+            discoveryBranch: 'main',
+        });
+
+        expect(contexts.map((ctx) => ctx.name)).toEqual(['alpha-docs', 'beta-docs']);
+    });
+
+    it('throws when two items resolve to the same context name', async () => {
         await writeTodoItem(backlogItemsDir, 't1', { task: 'Top', priority: 1 });
         await writeTodoItem(backlogItemsDir, 'umbrella/tickets/t1', { task: 'Nested', priority: 2 });
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
             getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' }),
-        ).rejects.toThrow(/Duplicate backlog item name "t1"/);
+        ).rejects.toThrow(/Duplicate backlog context name "t1"/);
     });
 });
