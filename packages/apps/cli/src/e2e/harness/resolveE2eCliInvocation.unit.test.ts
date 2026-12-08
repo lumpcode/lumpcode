@@ -44,4 +44,26 @@ describe('resolveE2eCliInvocation', () => {
 
         fs.unlinkSync(entry);
     });
+
+    // drop-sea-binaries: the Node runner is the only runner; a binary path is ignored.
+    it.skip('resolves the Node launcher by default and ignores LUMPCODE_E2E_BINARY', () => {
+        const entry = path.join(os.tmpdir(), `lumpcode-e2e-default-launcher-${process.pid}.js`);
+        const binary = path.join(os.tmpdir(), `lumpcode-e2e-ignored-binary-${process.pid}`);
+        fs.writeFileSync(entry, '');
+        fs.writeFileSync(binary, '');
+        delete process.env.LUMPCODE_E2E_RUNNER;
+        process.env.LUMPCODE_E2E_CLI_ENTRY = entry;
+        process.env.LUMPCODE_E2E_BINARY = binary;
+
+        try {
+            expect(resolveE2eCliInvocation()).toEqual({
+                runner: 'node',
+                executable: process.execPath,
+                argsPrefix: [entry],
+            });
+        } finally {
+            fs.unlinkSync(entry);
+            fs.unlinkSync(binary);
+        }
+    });
 });
