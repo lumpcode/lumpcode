@@ -152,6 +152,20 @@ describe.skip('writeAuthoringTypes', () => {
         expect(lines).toContain('dist/');
         expect(lines.filter((line) => line.trim() === '.lumpcode/.types/')).toHaveLength(1);
     });
+
+    it('WT7 writes the folder even when the project installs lumpcode (one rule, whatever the project has)', async () => {
+        const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+        await writeProjectAuthoringPackage({ root: projectRoot, name: 'lumpcode', version: '0.0.5' });
+
+        await withLumpcodeLibraryDir(libraryDir, async () => {
+            expectOk(await writeAuthoringTypes({ projectRoot }));
+        });
+
+        expect(JSON.parse(await fs.readFile(path.join(typesDir, 'lumpcode', 'package.json'), 'utf-8'))).toMatchObject({
+            name: 'lumpcode',
+            version: '0.0.9',
+        });
+    });
 });
 
 type LumpcodeTsconfig = {

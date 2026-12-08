@@ -28,7 +28,8 @@ New skipped suites:
 
 - `utils/resolveAuthoringPackage/unit.test.ts` (RA1–RA11)
 - `utils/transpileTypeScriptToCachedMjs/authoringPackages.unit.test.ts` (TA1–TA11): library copy by absolute path and still external; `lumpcode` root import; covered imports in relative helpers; subpath import; project copy kept bare; non-covered imports stay bare; install message; cache reused, or rebuilt when the library dir changes, a project copy appears, or the CLI version recorded in `meta.json` changes.
-- `utils/writeAuthoringTypes/unit.test.ts` (WT1–WT6, TC1–TC6)
+- `utils/writeAuthoringTypes/unit.test.ts` (WT1–WT7, TC1–TC6)
+- `commands/run/unit.test.ts`: skipped block RT1, `run` rewrites a stale `.lumpcode/.types/`.
 - `commands/lump-plan/authoringPackages.unit.test.ts` (LA1–LA8)
 - `src/packageBoundaries.unit.test.ts` (PB1, PB2, and CT1 for the cli-types `zod` check)
 - `src/types/ResolvedProjectLocalConfig.types.test.ts`: the type equals `z.infer` of the schema.

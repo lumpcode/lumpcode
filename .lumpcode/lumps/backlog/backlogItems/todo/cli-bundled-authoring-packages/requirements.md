@@ -29,7 +29,7 @@ TypeScript is the documented way to write a lump, and templates and recipes impo
 1. With only `npm i -g lumpcode`, a lump that imports `lumpcode` runs, in any repo, on a laptop or a worker.
 2. A project that installed `lumpcode` or a `@lumpcode/{recipes,cli-utils,cli-types,core}` package runs its own copy. `@lumpcode/*` imports work exactly as today: through the project install only.
 3. The operator sees which copy and version each import uses, and is warned when the project's version differs from the CLI's.
-4. Editors type-check lumps with no install in the repo.
+4. Editors type-check lumps when the project's `node_modules` has no `lumpcode`: no `package.json`, a `package.json` without `lumpcode`, or a clone before `npm install`.
 5. `setup` never installs a package.
 6. `lumpcode` is the one package users install and import: it provides the `lumpcode` command and exports the whole authoring library (`import { defineConfig, retryUntilGreen } from 'lumpcode'`). Installing it pins the CLI and the library to one version.
 7. `@lumpcode/cli` stays the runtime: it depends on `@lumpcode/core` only, never on `cli-utils`, `recipes` or `cli-types` (decided 2026-12-03).
@@ -42,6 +42,7 @@ TypeScript is the documented way to write a lump, and templates and recipes impo
 - A library fallback for `npm i -g @lumpcode/cli` installed alone. It still runs lumps whose imports the project can resolve; otherwise the error says to install `lumpcode`.
 - Merging or unpublishing the scoped packages. `@lumpcode/*` stay published and importable.
 - Subpath entries such as `lumpcode/recipes`. The root exports everything.
+- A `lumpcode upgrade` command. Upgrades happen outside the CLI (`npm i -g`, a Node version switch, a worker image), and `.lumpcode/.types/` is gitignored, so each repo needs a per-command version check anyway (see Editor types); that check also covers upgrades.
 - Writing a `package.json`, a root `tsconfig.json` or `node_modules` into the user's repo.
 - Template scaffolding (`ts-default-scaffolding`).
 - Changing this repo's own imports. Lumpcode dogfoods itself on the latest workspace versions: `.lumpcode/templates/main.ts` and the repo lumps keep importing `@lumpcode/cli-utils` and `@lumpcode/recipes`, which resolve from the workspace links like any project install. The docs, scaffolds and examples for users import from `lumpcode`.
@@ -81,6 +82,15 @@ The two re-exported packages share no export name today (27 in `cli-utils`, 103 
 ### How the CLI finds the library
 
 `lumpcode`'s `bin` sets `LUMPCODE_LIBRARY_DIR` to its own package folder in the environment of the `@lumpcode/cli` process it spawns (an existing value is kept, so tests and a dev checkout can point it elsewhere). The daemon and every child the CLI starts inherit it. The CLI never resolves `lumpcode` by walking up from its own install.
+
+| CLI started as | `LUMPCODE_LIBRARY_DIR` |
+| --- | --- |
+| `lumpcode` from `npm i -g lumpcode` | the global `…/node_modules/lumpcode` |
+| `npx lumpcode` from `npm i -D lumpcode` | the project's `node_modules/lumpcode` |
+| any, with the variable already set (tests, a dev checkout) | kept |
+| `@lumpcode/cli`'s own bin | unset: no library fallback, no `.lumpcode/.types/` |
+
+An upgrade usually reinstalls into the same folder, so the transpile cache key also carries the CLI version (step 4). A running daemon keeps the value and the old CLI code until it is restarted.
 
 ### Authoring packages
 
@@ -131,6 +141,8 @@ The import failure message gains one sentence: `Install <package> in the project
 
 `.lumpcode/.types/` is ignored the same way `.lumpcode/.cache/` is today: `appendMissingGitignoreLines` adds the line to the project's root `.gitignore` when missing, and the `.lumpcode/.gitignore` body written by `scaffoldLumpcodeProject` gains it for new projects. An existing `.lumpcode/tsconfig.json` is never modified.
 
+`.lumpcode/.types/` is written whenever `LUMPCODE_LIBRARY_DIR` is set, whatever the project installs. TypeScript tries `../node_modules/lumpcode` first, so a project that installs `lumpcode` never reads it; writing it anyway keeps one rule and covers a clone before `npm install`. Every listed command checks `.types/.version`, so a fresh clone or an upgrade done outside the CLI is picked up by the next one an operator runs; `run` is listed for operators who use nothing else. The daemon never writes it: workers have no editor, and the daemon does not write to the checkout outside a tick.
+
 ### `setup`
 
 The question `Install @lumpcode/cli-utils and @lumpcode/recipes?` and its `npm install` are removed.
@@ -157,7 +169,8 @@ The question `Install @lumpcode/cli-utils and @lumpcode/recipes?` and its `npm i
 | Unit | `resolveAuthoringPackage/unit.test.ts` | Project copy wins; `LUMPCODE_LIBRARY_DIR` fallback for `lumpcode` only; one of the four scoped packages with no project copy fails with the import-from-lumpcode message even when the variable is set; variable unset gives the install message; subpaths from the project; version read; other specifiers, `@lumpcode/cli` and `@lumpcode/dashboard` included, rejected |
 | Unit | `cli-meta/unit.test.ts` | `cli-utils` and `recipes` export names are disjoint; the entry exposes `defineConfig` and `retryUntilGreen`; `bin` sets `LUMPCODE_LIBRARY_DIR` and keeps an existing value |
 | Unit | `@lumpcode/cli` package check | `dependencies` has no `@lumpcode/*` other than `core`; no source file imports `cli-utils`, `recipes` or `cli-types` |
-| Unit | `writeAuthoringTypes/unit.test.ts` | Folder written, rewritten on version change, untouched on same version; tsconfig written only when missing |
+| Unit | `writeAuthoringTypes/unit.test.ts` | Folder written, rewritten on version change, untouched on same version, written even when the project installs `lumpcode`; tsconfig written only when missing |
+| Unit | `run` tests | `run` rewrites a stale `.lumpcode/.types/` |
 | Integration | `transpileTypeScriptToCachedMjs` tests with fixtures under `os.tmpdir()` | No `node_modules`: a `lumpcode` import runs from `LUMPCODE_LIBRARY_DIR`, a `@lumpcode/recipes` import fails. With a project copy: that copy is used. Cache invalidates when the CLI version or `LUMPCODE_LIBRARY_DIR` changes. |
 | Integration | `lump-plan` tests | `authoring:` lines, mismatch warning, `--json` field |
 | Unit | `setup` tests (`jsTsStubs.unit.test.ts`, `general.unit.test.ts`) | The install question is gone; tsconfig and `.types` are written. Existing assertions about the install prompt are removed. |
