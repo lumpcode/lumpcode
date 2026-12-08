@@ -9,6 +9,5 @@ task: >-
   server, and there is none.
 priority: 45
 dependsOn:
-  - backlog/release-0-11-0
   - backlog/worker-deploy-worker-cloud-templates
   - worker-connections-docs

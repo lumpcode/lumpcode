@@ -10,6 +10,5 @@ task: >-
   Record the line and the gallery in .agents/memory/writing/website.md.
 priority: 31
 dependsOn:
-  - backlog/release-0-11-0
   - backlog/recipe-catalog
   - ts-first-docs-and-landing

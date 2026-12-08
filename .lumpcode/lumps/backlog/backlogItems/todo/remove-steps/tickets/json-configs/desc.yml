@@ -8,8 +8,8 @@ task: >-
   validateLumpJsonConfig, LumpJsonConfig and lumpConfig.schema.json (and its
   publication on the website); decide in requirements.md whether
   contextListJson's path-template object survives as a TypeScript helper.
-  Update the TypeScript-first decision in
-  .lumpcode/lumps/backlog/last-20-percent-requirements.md and the experimental
+  Update the TypeScript-first line of AGENTS.md (Learned User
+  Preferences) and the experimental
   JSON section of the docs.
 priority: 21
 dependsOn:

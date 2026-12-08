@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: lump-sessions
+stages: [manualReq, testImpl, impl]
+manual: true
+task: >-
+  Named agent sessions: agent.session({ name }) with 'default' when omitted,
+  recorded in a worker-local registry under ~/.lumpcode/ keyed by (lump,
+  context, name) with branch, command, real session id and cwd. In the
+  workflow, the first call with a name in a run creates a new session and
+  replaces any older record; later calls reuse it. Resuming returns the
+  recorded session or a new one, with resumed: boolean; a resumed session
+  keeps its command and another command fails. Sessions are deleted when a
+  context's workflow ends (a caller such as followup may keep them longer);
+  add a deleteSession export to the built-in presets. Check and write down,
+  for each built-in preset, whether a session resumes from a workspace
+  removed and recreated at the same path. Global named sessions and session
+  commands are parked in keep/global-agent-sessions. See requirements.md.
+priority: 28
+dependsOn:
+  - lean-api

@@ -4,7 +4,7 @@
 | --- | --- |
 | **Backlog** | `live-step-transcripts` · priority **0** · type **feature** |
 | **Status** | Pending implementation |
-| **Depends on** | None. See [live-step-output-requirements.md](../../../live-step-output-requirements.md). |
+| **Depends on** | None. See [feature-requirements.md](feature-requirements.md). |
 | **Packages** | `@lumpcode/core` (chunk hook) and `@lumpcode/cli` (sink, path, presets, docs). Recipes unchanged. |
 
 ## Problem statement and motivation
@@ -41,7 +41,7 @@ Operators cannot see what a lump is doing until each command exits. Agent stdout
 
 ## Proposed behavior and UX
 
-Shared shape: [live-step-output-requirements.md](../../../live-step-output-requirements.md). This ticket implements that shape with `outputDetail` fixed to `'loud'`.
+Shared shape: [feature-requirements.md](feature-requirements.md). This ticket implements that shape with `outputDetail` fixed to `'loud'`.
 
 ### Core hook
 

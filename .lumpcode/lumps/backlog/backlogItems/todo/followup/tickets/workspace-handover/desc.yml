@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: workspace-handover
+task: >-
+  When the lump has a followup and the branch was pushed, the run keeps
+  the branch's agent sessions (no deletion at the end of each workflow,
+  the registry's default) and does not remove the branch workspace: it is handed over to the followup host and
+  lives until the branch closes; a host that finds it missing recreates it
+  at the same path. The workspace teardown hook runs once per workspace,
+  right before its removal (end of the run without followup, branch close
+  with one). Decide the checkout-strategy case (require worktrees for a
+  followup, or let the host create its own worktree) and whether the hook is
+  renamed teardownWorkspace. See the followup requirements.md, decisions 14
+  to 16, open questions 1 and 4.
+priority: 29

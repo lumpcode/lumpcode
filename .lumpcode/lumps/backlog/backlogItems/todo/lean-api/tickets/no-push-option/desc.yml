@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: no-push-option
+task: >-
+  Move skipCommitAndPush out of the lump config: lumpcode run --no-push and a
+  local config setting (name decided here) keep the run in the branch
+  workspace without commit or push. A lump config that still sets
+  skipCommitAndPush fails with a message pointing to the option. See the
+  lean-api requirements.md, decision 13.
+priority: 26

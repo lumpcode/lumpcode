@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: lump-variables
+task: >-
+  lumpVariables stays for the author's own data only: typed through
+  defineConfig and passed to contexts and workflow (and later followup). No
+  Lumpcode code reads agent settings from it any more. Reusing a lump with
+  other values stays a spread of lumpVariables; add a test and a docs example
+  for it. See the lean-api requirements.md, decision 7.
+priority: 25
+dependsOn:
+  - agent-config

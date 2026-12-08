@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: agent-config
+task: >-
+  Add agent: { command, model, extraArgs, options } to the lump config and
+  remove command and the preset keys of lumpVariables (model, extraArgs,
+  agentPermissions, outputDetail). command is a preset tag or an imported
+  command module; options is typed by the preset or module and holds the
+  preset-specific keys. Local and project config override agent.command as
+  they override command today. The agent (agent.session, agent.prompt) reads
+  its defaults from agent. Migrate the built-in presets, this repo's template
+  and lumps, recipes and scaffolds. Decide whether lump-plan --json shows the
+  resolved agent. See the lean-api requirements.md, decision 6.
+priority: 24

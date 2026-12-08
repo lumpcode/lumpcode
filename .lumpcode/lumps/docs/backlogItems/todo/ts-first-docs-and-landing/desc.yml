@@ -14,6 +14,5 @@ task: >-
   docs.md, which still require a JSON hero.
 priority: 30
 dependsOn:
-  - backlog/release-0-11-0
   - backlog/factory-templates-lump-create-from-recipe
   - backlog/workflow-first-docs-and-website

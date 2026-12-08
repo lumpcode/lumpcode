@@ -6,14 +6,16 @@ task: >-
   The Cursor CLI became Grok Build (2026-11-30). 0.11.0 ships the `grok`
   preset unlisted (decided 2026-12-04): a Cursor subscription did not log in
   to the standalone Grok Build CLI, so the preset was never checked against a
-  real account. Docs, setup, scaffolds, this repo and the worker use `cursor`,
-  which is not deprecated. Step 1, manual: verify `grok` with the
+  real account. Docs, setup and scaffolds list `cursor`, which is not
+  deprecated (this repo's template defaults to claude-code since
+  2026-12-05). Step 1, manual: verify `grok` with the
   presetSmoke lump (transcript shows the agent's text and tools, the second
   prompt reuses the session id, no approval prompt blocks), and check whether
   `cursor-agent` / `agent` keep working after the merger. Step 2, once grok
   passes: document `grok` (agents.md table and permissions, setup's
   AGENT_PRESETS, install prompt, examples, website agent lists, schema
-  examples), switch .lumpcode/templates/main.ts to COMMAND = 'grok', and put
+  examples), switch every default that still names `cursor` (scaffolds,
+  setup, install prompt, recipe and docs examples) to `grok`, and put
   `cursor` in DEPRECATED_PRESETS in utils/getCommandPath/main.ts with a
   removal version. Step 3, the release after: delete
   packages/apps/cli/src/presets/commands/cursor.js with presentCursorLine.js
@@ -25,5 +27,3 @@ task: >-
   note: `command: 'cursor'` becomes `command: 'grok'`. Skip step 3 if
   `cursor-agent` survives as a supported Grok Build entry point.
 priority: 19
-dependsOn:
-  - release-0-11-0

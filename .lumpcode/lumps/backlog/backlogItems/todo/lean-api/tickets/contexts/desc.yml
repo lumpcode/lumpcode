@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: contexts
+task: >-
+  Replace getContextListFn, contextMatchFn, contextListJson and
+  contextOptionsFn with one field, contexts: a literal Context[] or a function
+  ({ projectRoot, discoveryBranch, lumpVariables, files }) returning one.
+  files() walks the repo lazily (today getToDoContextList walks it before
+  every call). Context.variables accepts any JSON-serializable value,
+  validated when contexts returns; the name keeps [A-Za-z0-9_-]+. The file
+  scanner and the path-template map become kit helpers that return a contexts
+  function (matchFiles, fromPathTemplate with an options argument instead of
+  contextOptionsFn). defineConfig infers the context variables type and
+  passes it to workflow. Move this repo's lumps and the recipes
+  (backlogGetContextListFn and the others) to contexts. See the lean-api
+  requirements.md, decisions 1 to 5.
+priority: 24

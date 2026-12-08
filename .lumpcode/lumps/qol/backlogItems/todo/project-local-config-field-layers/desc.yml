@@ -12,5 +12,3 @@ task: >-
   a field, or the merge order. Lump-only fields such as steps stay out of the
   table.
 priority: 60
-dependsOn:
-  - backlog/release-0-11-0

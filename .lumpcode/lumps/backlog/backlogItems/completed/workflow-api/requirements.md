@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `workflow-api` · priority **11** · umbrella |
-| **Roadmap** | `.lumpcode/lumps/backlog/last-20-percent-requirements.md` |
+| **Roadmap** | `last-20-percent-requirements.md`, retired 2026-12-08 (git history) |
 | **Decided** | 2026-11-25/26, grilled |
 | **Packages** | `@lumpcode/core` (engine, public types), `@lumpcode/cli` (agent implementation, presets, config, `lump-plan`, transcripts), `@lumpcode/cli-utils` / `cli-types` (re-exported types), `@lumpcode/recipes` (kit, recipes, `openPrPostTeardown`) |
 

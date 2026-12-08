@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: followup-api
+task: >-
+  followup in the lump config and lump-plan, with FollowupInput as in the
+  followup requirements.md: branch (name, baseBranch, closed), contexts
+  (context, JSON result, agent bound to the context) with ofCommit(sha),
+  lumpVariables, workspacePath, shell, log, lock (reentrant exclusive
+  section), git.commit({ message, context? }) / git.push() under the git
+  lock with the "- LUMP followup: <lump> - <context>" suffix (a test locks
+  that it never matches the LUMP: marker), once(fn, key = 'default')
+  persisted per branch with the different-callback warning, and
+  onBranchClosed handlers run in order after followup resolved. git refuses
+  once the branch is closed. Decide where followup activity shows and
+  whether lumps that do not push start a followup. See the followup
+  requirements.md, decisions 1, 6 and 8 to 13.
+priority: 31
+dependsOn:
+  - followup-host

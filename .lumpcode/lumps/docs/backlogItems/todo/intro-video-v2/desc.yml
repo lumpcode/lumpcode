@@ -8,7 +8,6 @@ task: >-
   existing render pipeline; a human renders and publishes the video.
 priority: 51
 dependsOn:
-  - backlog/release-0-11-0
   - backlog/recipe-catalog
   - backlog/dashboard-v2
   - deploy-worker-page

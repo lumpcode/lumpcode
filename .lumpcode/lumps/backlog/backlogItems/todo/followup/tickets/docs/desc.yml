@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: docs
+task: >-
+  A "Follow up on a branch" author guide (followup, listeners, lock, git,
+  once, onBranchClosed, named sessions, what survives a restart and what
+  must be safe to run again), the config reference entry, the worker docs
+  (followups, their sessions and workspaces stay on the worker that pushed;
+  not on Windows), the session naming rules in the workflow guide, and
+  .agents/memory (ontology lump, context-status and workspaces, domain
+  daemon and engine-lifecycle).
+priority: 33
+dependsOn:
+  - workspace-handover
+  - followup-host
+  - followup-api
+  - open-pr-once

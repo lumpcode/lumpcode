@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: open-pr-once
+task: >-
+  Recipe kit: an idempotent openPr (looks for an open PR on the branch
+  first) meant for once in a followup, and a PR review comment listener
+  that gives the comment's commit sha for contexts.ofCommit. This repo's
+  template opens the PR in followup through once when the lump has a
+  followup, and keeps openPrPostTeardown in the teardown hook otherwise.
+  Both stay kit helpers; the CLI is not linked to any git host. See the
+  followup requirements.md, decision 17.
+priority: 32
+dependsOn:
+  - followup-api
