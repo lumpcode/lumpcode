@@ -15,6 +15,10 @@ const MODEL = 'claude-opus-5-5'
 const EFFORT = 'medium'
 const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true
+// The claude-code preset defaults to `acceptEdits`, which denies every shell command: the agent
+// could not build or test what it wrote. On the worker it runs any command, like Cursor's `--force`;
+// the preset still denies `git commit` and `git push`, which stay with Lumpcode.
+const AGENT_PERMISSIONS = { permissionMode: 'bypassPermissions' } as const
 
 function copyEnvFiles(projectRoot: string, workspacePath: string): void {
   const skip = new Set(['node_modules', '.git', '.worktrees', '.lumpcode'])
@@ -58,12 +62,17 @@ export function defineLump<
             config.postTeardownWorkspaceFn ??
             (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
         }
+  // Model, effort and permissions are Claude Code options: a lump that picks another agent
+  // gets none of them.
+  const agentDefaults =
+    (config.command ?? COMMAND) === COMMAND
+      ? { model: MODEL, extraArgs: ['--effort', EFFORT], agentPermissions: AGENT_PERMISSIONS }
+      : {}
   return defineConfig<V, SV>({
     command: COMMAND,
     ...config,
     lumpVariables: {
-      model: MODEL,
-      extraArgs: ['--effort', EFFORT],
+      ...agentDefaults,
       ...((config.lumpVariables ?? {}) as Record<string, unknown>),
     } as unknown as V,
     ...setup,
