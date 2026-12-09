@@ -5,7 +5,7 @@ on:
     branches: [main, dev]
     tags: ['v*']
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, 'feature/**']
     paths:
       - 'packages/apps/cli/**'
       - 'packages/apps/dashboard/**'
