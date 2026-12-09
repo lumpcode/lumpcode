@@ -41,8 +41,10 @@ describe('E2E daemon scenarios', () => {
         const project = await createProject({ lumps: [{ name: 'daemonLump' }] });
         const { pidFilePath, metaFilePath } = daemonPathsForProject(project);
 
+        // The initial tick is the only one this scenario needs. A per-minute cron could start a
+        // tick between waitForDaemonIdle and stop, which then refuses with daemonBusy.
         expectCliOk(
-            await runE2eCli({ project, args: ['start', '--cronSetup', '*/1 * * * *', '--json'] }),
+            await runE2eCli({ project, args: ['start', '--cronSetup', '0 0 1 1 *', '--json'] }),
             'detached start',
         );
         await waitForPath(pidFilePath, 30_000);
