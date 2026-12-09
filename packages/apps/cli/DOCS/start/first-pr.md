@@ -14,9 +14,11 @@ Install the CLI, run `lumpcode setup`, and rehearse one lump on the branch you a
 ## 2. Install the CLI
 
 ```bash
-npm install -g @lumpcode/cli
+npm i -g lumpcode
 lumpcode --version
 ```
+
+This also installs the library your lumps import from `lumpcode`. The repo needs no `package.json`.
 
 ## 2b. Optional: the `/lumpcode` skill
 
@@ -38,14 +40,14 @@ Setup is interactive. It checks git and your agents, then asks a few questions:
 
 - **Primary branch**: guessed from `origin` (`main`, `dev`, …). It must exist on the remote.
 - **Mode for this machine**: pick **shared** on your laptop. It means "rehearse here, never reset, never push".
-- **Format of the first lump**: **TypeScript** (the default) or JavaScript. Setup also offers to install `@lumpcode/cli-utils` and `@lumpcode/recipes`, which give your editor the types.
+- **Format of the first lump**: **TypeScript** (the default) or JavaScript. Setup also writes `.lumpcode/tsconfig.json`, which gives your editor the types. It never installs packages.
 
 It writes `.lumpcode/` and a first lump at `.lumpcode/lumps/myFirstLump/`, then **pauses so you can edit the config**.
 
 Point the lump at files that exist in this repo. Replace the config setup wrote with this one, which ports every component folder that has an `index.tsx` and a test:
 
 ```ts .lumpcode/lumps/myFirstLump/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',

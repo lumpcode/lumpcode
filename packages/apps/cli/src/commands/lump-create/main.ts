@@ -13,6 +13,11 @@ import { lumpDirPath } from '../../utils/lumpDirPath';
 import { readLocalConfig } from '../../utils/readLocalConfig';
 import { readProjectJson } from '../../utils/readProjectJson';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import {
+    ensureLumpcodeTsconfig,
+    STUB_LUMP_CONFIG_TYPE_IMPORT,
+    writeAuthoringTypes,
+} from '../../utils/writeAuthoringTypes';
 
 const CONFIG_FILE_NAMES = ['config.json', 'config.js', 'config.ts'] as const;
 
@@ -89,13 +94,13 @@ export const JSON_CONFIG_DEPRECATED =
 
 /**
  * Workflow stub around the same contextListJson as the JSON stub. `command` is left out when the
- * project already sets a default agent. The TypeScript stub only imports a type, so it runs
- * without @lumpcode/cli-utils installed.
+ * project already sets a default agent. The TypeScript stub only imports a type from `lumpcode`, so it
+ * runs with no project install.
  */
 export function workflowStubSource(input: { format: 'js' | 'ts'; command: string | undefined }): string {
     const ts = input.format === 'ts';
     const lines = [
-        ...(ts ? ["import type { LumpJsConfig } from '@lumpcode/cli-utils';", ''] : []),
+        ...(ts ? [STUB_LUMP_CONFIG_TYPE_IMPORT, ''] : []),
         'export default {',
         ...(input.command !== undefined ? [`  command: ${JSON.stringify(input.command)},`] : []),
         '  contextListJson: {',
@@ -170,10 +175,19 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         });
     }
 
+    const typesWarnings: string[] = [];
+    for (const result of [
+        await ensureLumpcodeTsconfig({ projectRoot }),
+        await writeAuthoringTypes({ projectRoot }),
+    ]) {
+        if (!result.success) typesWarnings.push(`Editor types not written: ${result.data}`);
+    }
+
     return success({
         messages: [
             `Created lump "${lumpName}" at ${relativeConfigPath}`,
             ...(configFormat === 'json' ? [JSON_CONFIG_DEPRECATED] : []),
+            ...typesWarnings,
         ],
         data: { lumpName, configPath: relativeConfigPath, configFormat },
     });

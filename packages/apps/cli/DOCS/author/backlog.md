@@ -10,15 +10,9 @@ This page is the generic `backlog` recipe. You scaffold a lump, drop a `desc.yml
 
 You need the [CLI](../start/first-pr.md), a git `origin`, a CLI agent on `PATH` (`cursor-agent` or `copilot`), and `.lumpcode/` from `lumpcode project-setup`. Git `user.name` and `user.email` must be set so commits succeed.
 
-## 1. Install packages in this repo
+The `backlog` recipe comes with `npm i -g lumpcode`, so this repo needs no `package.json` and no `npm install`.
 
-The global CLI does not resolve recipes. Add them to **this project's** `package.json` so a [worker](../start/worker.md) clone gets them from `npm install`.
-
-```bash
-npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
-```
-
-## 2. Scaffold the lump
+## 1. Scaffold the lump
 
 ```bash
 lumpcode lump-create ticketBacklog --config ts
@@ -26,12 +20,12 @@ lumpcode lump-create ticketBacklog --config ts
 
 That writes a stub `config.ts`. Replace it. JSON cannot hold the recipe factory.
 
-## 3. Write the config
+## 2. Write the config
 
 One stage is enough. `resolveItem` picks that stage for every ticket. The stage's `workflow` is an ordinary [workflow](workflows.md): it receives the same `context`, `agent`, and `shell`, and its return value decides what happens to the branch. `completion: 'moveToDone'` moves the folder to `completed/` after it.
 
 ```ts .lumpcode/lumps/ticketBacklog/config.ts
-import { backlog } from '@lumpcode/recipes'
+import { backlog } from 'lumpcode'
 
 export default backlog({
   configUrl: import.meta.url,
@@ -67,7 +61,7 @@ The recipe sets these context variables. Read them on `context.variables`:
 | `BACKLOG_ITEMS_DIR` | the `backlogItems/` folder |
 | `BACKLOG_STAGE` | the stage `resolveItem` returned |
 
-## 4. Add one item
+## 3. Add one item
 
 Folder name and `name:` must match. Letters, digits, `_`, `-` only.
 
@@ -88,7 +82,7 @@ backlogItems/
   todo/add-health-route/desc.yml
 ```
 
-## 5. Preview, then run
+## 4. Preview, then run
 
 ```bash
 lumpcode lump-plan ticketBacklog --contexts
@@ -103,6 +97,6 @@ A [worker](../start/worker.md) still cuts `lump/ticketBacklog/add-health-route`,
 
 On success the recipe moves the folder to `backlogItems/completed/add-health-route/` and stamps `completedAt`. After you merge, that ticket is gone from `todo/` and the marker is on the integration branch. The next run picks the next item.
 
-Commit `.lumpcode/` (and the new npm deps) before a worker clone needs them.
+Commit `.lumpcode/` before a worker clone needs it.
 
 Need several stages, tickets under a parent, or a requirements gate? That is `featureBacklog` on [Recipes](recipes.md), not this page. A tests gate fits in the stage workflow: call [`retryUntilGreen`](workflows.md#the-kit).

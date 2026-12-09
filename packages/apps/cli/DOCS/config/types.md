@@ -2,7 +2,7 @@
 
 Workflow, hook, and config shapes for `config.ts`. Each `*Fn` field is an inline function in JS/TS, or a path to a module whose default export matches.
 
-`Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Paths in `*Fn` fields are relative to the lump folder. Prefer `defineConfig` from `@lumpcode/cli-utils`. Refine bags with `defineConfig<V, SV>`.
+`Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Paths in `*Fn` fields are relative to the lump folder. Prefer `defineConfig` from `lumpcode`. Refine bags with `defineConfig<V, SV>`.
 
 ## Data
 
@@ -238,4 +238,4 @@ export const createSession?: (input: {
 
 `command` receives `sessionId` when a workflow sends the prompt. Use that id as the chat. When `sessionId` is absent, keep the steps behavior (`newChat`, `chatIdIndex`, the setup chat). `setup` may return `sessionId`: the chat it created, and the default session for `agent.prompt()`. `createSession` opens a further chat. A module without `createSession` still runs; Lumpcode supplies a UUID.
 
-`defineCommand` / `defineCommandSetup` / `defineCommandTeardown` / `defineCommandModule` from `@lumpcode/cli-utils`. When hooks run: [advanced](advanced.md). Preset option bags: [agents](../author/agents.md).
+`defineCommand` / `defineCommandSetup` / `defineCommandTeardown` / `defineCommandModule` from `lumpcode`. When hooks run: [advanced](advanced.md). Preset option bags: [agents](../author/agents.md).

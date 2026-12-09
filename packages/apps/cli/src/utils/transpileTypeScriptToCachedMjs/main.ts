@@ -2,11 +2,22 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import type { Plugin } from 'esbuild';
 
 import { failure, Failure, pathExists, success, Success } from '@lumpcode/core';
 
 import { appendMissingGitignoreLines } from '../appendMissingGitignoreLines';
+import { CLI_VERSION } from '../cliVersion';
 import { readJsonFile } from '../readJsonFile';
+import {
+    AUTHORING_SPECIFIER_FILTER,
+    authoringPackageNameOf,
+    lumpcodeLibraryDir,
+    resolveAuthoringPackage,
+    type AuthoringPackageSource,
+} from '../resolveAuthoringPackage';
 import { writeJsonFile } from '../writeJsonFile';
 
 const CACHE_GITIGNORE_LINE = '.lumpcode/.cache/';
@@ -62,8 +73,13 @@ type CachePaths = {
     metaPath: string;
 };
 
-function outPathForMtime(cacheDir: string, sourceMtimeMs: number): string {
-    return path.join(cacheDir, String(Math.trunc(sourceMtimeMs)), 'out.mjs');
+/**
+ * `<mtime>/<key>/out.mjs`: the key covers the CLI version, `LUMPCODE_LIBRARY_DIR` and each authoring import's
+ * copy, so a rebuild for another copy gets a fresh URL (Node caches imported modules by URL).
+ */
+function outPathForKey(input: { cacheDir: string; keyMs: number; buildKey: BuildKey }): string {
+    const keyHash = crypto.createHash('sha256').update(JSON.stringify(input.buildKey)).digest('hex').slice(0, 16);
+    return path.join(input.cacheDir, String(Math.trunc(input.keyMs)), keyHash, 'out.mjs');
 }
 
 function cacheKeyMs(sourceMtimeMs: number, dependencyMtimes: Record<string, number> | undefined): number {
@@ -83,13 +99,62 @@ function cachePathsForSource(cacheRoot: string, sourceAbsolutePath: string): Cac
     };
 }
 
-type CacheMeta = {
+/** One authoring import seen while bundling, and the copy `resolveAuthoringPackage` chose for it. */
+type AuthoringImportRecord = AuthoringPackageSource & {
+    specifier: string;
+    importerPath: string;
+};
+
+type BuildKey = {
+    cliVersion: string;
+    libraryDir: string | null;
+    authoringImports: AuthoringImportRecord[];
+};
+
+type CacheMeta = BuildKey & {
     sourcePath: string;
     sourceMtimeMs: number;
     outPath: string;
     /** Absolute paths and mtimes of bundled relative `.ts` dependencies, including ones reached through relative `.js` / `.mjs` files (entry excluded). */
     dependencyMtimes?: Record<string, number>;
 };
+
+/** Authoring packages used by each transpiled module in this process (last transpile wins). Read by `lump-plan`, `run` and the daemon. */
+const authoringPackagesBySource = new Map<string, AuthoringPackageSource[]>();
+
+/** The authoring package copies the last transpile of `sourcePath` used, or `undefined` when it was not transpiled in this process. */
+export function authoringPackagesUsedBy(sourcePath: string): AuthoringPackageSource[] | undefined {
+    return authoringPackagesBySource.get(path.resolve(sourcePath));
+}
+
+function uniqueAuthoringSources(records: AuthoringImportRecord[]): AuthoringPackageSource[] {
+    const byKey = new Map<string, AuthoringPackageSource>();
+    for (const { name, source, version, resolvedPath } of records) {
+        const key = `${name}\u0000${source}\u0000${version}`;
+        if (!byKey.has(key)) byKey.set(key, { name, source, version, resolvedPath });
+    }
+    return [...byKey.values()];
+}
+
+function currentLibraryDir(): string | null {
+    return lumpcodeLibraryDir() ?? null;
+}
+
+/** Every recorded authoring import still resolves to the same copy. */
+function areAuthoringImportsUnchanged(records: AuthoringImportRecord[]): boolean {
+    for (const record of records) {
+        const resolved = resolveAuthoringPackage({ specifier: record.specifier, importerPath: record.importerPath });
+        if (
+            !resolved.success
+            || resolved.data.source !== record.source
+            || resolved.data.resolvedPath !== record.resolvedPath
+            || resolved.data.version !== record.version
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
 
 async function readStoredMeta(metaPath: string): Promise<CacheMeta | null> {
     const result = await readJsonFile<CacheMeta>({ filePath: metaPath, ifMissing: 'undefined' });
@@ -235,6 +300,12 @@ async function isCacheValid(
     if (!stored || stored.sourcePath !== sourceAbsolutePath || stored.sourceMtimeMs !== sourceMtimeMs) {
         return null;
     }
+    if (stored.cliVersion !== CLI_VERSION || (stored.libraryDir ?? null) !== currentLibraryDir()) {
+        return null;
+    }
+    if (!Array.isArray(stored.authoringImports) || !areAuthoringImportsUnchanged(stored.authoringImports)) {
+        return null;
+    }
     if (!(await areStoredDependencyMtimesValid(sourceAbsolutePath, sourceContent, stored.dependencyMtimes))) {
         return null;
     }
@@ -265,42 +336,85 @@ function shouldBundleEntry(absolutePath: string, sourceContent: string): boolean
     return shouldBundleSource(sourceContent);
 }
 
-/** Keep npm deps (e.g. `@lumpcode/*`) external when bundling relative lump-local modules. */
+/** Keep npm deps external; relative lump-local modules are bundled. Output is unchanged for entries with no relative import. */
 const ESBUILD_PACKAGES_EXTERNAL = 'external' as const;
 
-async function patchImportMetaUrlInOutput(outPath: string, sourceAbsolutePath: string): Promise<void> {
-    const source = await fs.readFile(outPath, 'utf-8');
-    if (!source.includes('import.meta.url')) return;
+function patchImportMetaUrl(source: string, sourceAbsolutePath: string): string {
+    if (!source.includes('import.meta.url')) return source;
 
-    const patched = [
+    return [
         `import { pathToFileURL as __lumpPathToFileURL } from 'node:url';`,
         `const __lumpImportMetaUrl = __lumpPathToFileURL(${JSON.stringify(sourceAbsolutePath)}).href;`,
         source.split('import.meta.url').join('__lumpImportMetaUrl'),
     ].join('\n');
-    await fs.writeFile(outPath, patched, 'utf-8');
 }
 
-async function runEsbuildTranspile(absolutePath: string, outPath: string): Promise<void> {
-    const sourceContent = await fs.readFile(absolutePath, 'utf-8');
-    const bundle = shouldBundleEntry(absolutePath, sourceContent);
+/**
+ * Routes authoring imports through `resolveAuthoringPackage`: a project copy keeps its bare specifier, the copy
+ * installed with `lumpcode` is imported by absolute file URL (still external), and no copy fails the build.
+ */
+function authoringPackagesPlugin(records: AuthoringImportRecord[]): Plugin {
+    return {
+        name: 'lumpcode-authoring-packages',
+        setup(build) {
+            build.onResolve({ filter: AUTHORING_SPECIFIER_FILTER }, (args) => {
+                if (!authoringPackageNameOf(args.path)) return undefined;
+                const importerPath = args.importer || path.join(args.resolveDir, '__lumpcode_entry__.ts');
+                const resolved = resolveAuthoringPackage({ specifier: args.path, importerPath });
+                if (!resolved.success) return { errors: [{ text: resolved.data }] };
 
+                records.push({ ...resolved.data, specifier: args.path, importerPath });
+                if (resolved.data.source === 'lumpcode') {
+                    return { path: pathToFileURL(resolved.data.resolvedPath).href, external: true };
+                }
+                return { path: args.path, external: true };
+            });
+        },
+    };
+}
+
+async function runEsbuildTranspile(input: {
+    absolutePath: string;
+    cacheDir: string;
+}): Promise<{ code: string; authoringImports: AuthoringImportRecord[] }> {
+    const authoringImports: AuthoringImportRecord[] = [];
     const esbuild = await import('esbuild');
-    await esbuild.build({
-        absWorkingDir: path.dirname(absolutePath),
-        bundle,
-        entryPoints: [absolutePath],
+    const result = await esbuild.build({
+        absWorkingDir: path.dirname(input.absolutePath),
+        bundle: true,
+        entryPoints: [input.absolutePath],
         format: 'esm',
-        packages: bundle ? ESBUILD_PACKAGES_EXTERNAL : undefined,
+        packages: ESBUILD_PACKAGES_EXTERNAL,
         platform: 'node',
         target: 'node22',
-        write: true,
-        outfile: outPath,
+        write: false,
+        outfile: path.join(input.cacheDir, 'out.mjs'),
+        logLevel: 'silent',
+        plugins: [authoringPackagesPlugin(authoringImports)],
     });
+    const output = result.outputFiles?.find((file) => file.path.endsWith('.mjs')) ?? result.outputFiles?.[0];
+    if (!output) throw new Error('esbuild produced no output');
+    return { code: output.text, authoringImports };
 }
+
+export type TranspiledModule = {
+    outPath: string;
+    /** Authoring package copies the module (and every file it bundles) imports. */
+    authoringPackages: AuthoringPackageSource[];
+};
 
 export async function transpileTypeScriptToCachedMjs(
     sourceAbsolutePath: string,
 ): Promise<Success<string> | Failure<string>> {
+    const result = await transpileTypeScriptModule(sourceAbsolutePath);
+    if (!result.success) return result;
+    return success(result.data.outPath);
+}
+
+/** Transpiles (or reuses the cache for) a lump module and reports the authoring package copies it uses. */
+export async function transpileTypeScriptModule(
+    sourceAbsolutePath: string,
+): Promise<Success<TranspiledModule> | Failure<string>> {
     const absolutePath = path.resolve(sourceAbsolutePath);
 
     let sourceStat;
@@ -317,27 +431,42 @@ export async function transpileTypeScriptToCachedMjs(
 
     const cached = await isCacheValid(absolutePath, sourceStat.mtimeMs, sourceContent, paths);
     if (cached) {
-        return success(cached.outPath);
+        const authoringPackages = uniqueAuthoringSources(cached.authoringImports);
+        authoringPackagesBySource.set(absolutePath, authoringPackages);
+        return success({ outPath: cached.outPath, authoringPackages });
     }
 
     const dependencyMtimes = await dependencyMtimesForBundledEntry(absolutePath, sourceContent);
-    const outPath = outPathForMtime(paths.cacheDir, cacheKeyMs(sourceStat.mtimeMs, dependencyMtimes));
 
     try {
         await fs.mkdir(paths.cacheDir, { recursive: true });
-        await runEsbuildTranspile(absolutePath, outPath);
-        await patchImportMetaUrlInOutput(outPath, absolutePath);
+        const { code, authoringImports } = await runEsbuildTranspile({ absolutePath, cacheDir: paths.cacheDir });
+        const buildKey: BuildKey = {
+            cliVersion: CLI_VERSION,
+            libraryDir: currentLibraryDir(),
+            authoringImports,
+        };
+        const outPath = outPathForKey({
+            cacheDir: paths.cacheDir,
+            keyMs: cacheKeyMs(sourceStat.mtimeMs, dependencyMtimes),
+            buildKey,
+        });
+        await fs.mkdir(path.dirname(outPath), { recursive: true });
+        await fs.writeFile(outPath, patchImportMetaUrl(code, absolutePath), 'utf-8');
 
         const meta: CacheMeta = {
             sourcePath: absolutePath,
             sourceMtimeMs: sourceStat.mtimeMs,
             outPath,
             dependencyMtimes,
+            ...buildKey,
         };
-        const metaWrite = await writeJsonFile({ filePath: paths.metaPath, data: meta });
+        const metaWrite = await writeJsonFile({ filePath: paths.metaPath, data: meta, pretty: true });
         if (!metaWrite.success) throw new Error(metaWrite.data);
 
-        return success(outPath);
+        const authoringPackages = uniqueAuthoringSources(authoringImports);
+        authoringPackagesBySource.set(absolutePath, authoringPackages);
+        return success({ outPath, authoringPackages });
     } catch (error) {
         return failure(formatEsbuildError(absolutePath, error));
     }

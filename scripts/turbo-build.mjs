@@ -14,6 +14,7 @@ const packages = [
     '@lumpcode/recipes',
     '@lumpcode/dashboard',
     '@lumpcode/cli',
+    'lumpcode',
 ];
 
 const args = [

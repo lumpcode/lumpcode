@@ -8,7 +8,7 @@ Move every Vue component from scoped CSS to Tailwind classes. The matcher only p
 
 ```ts .lumpcode/lumps/cssToTailwind/config.ts
 import fs from 'node:fs'
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'copilot',
@@ -48,7 +48,7 @@ Remove a dependency file by file. Each file is a context; ten share a branch, so
 
 ```ts .lumpcode/lumps/dropLodash/config.ts
 import fs from 'node:fs'
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -80,8 +80,7 @@ Some migrations need a human or a script to decide the scope first. Write the li
 ```
 
 ```ts .lumpcode/lumps/unifyNumberFormat/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'copilot',
@@ -109,8 +108,7 @@ A list in a file is taken as written: files do not have to exist yet, and each i
 Bring every helper under `src/utils/` to the same layout (`main.ts`, `index.ts`, `unit.test.ts`). The prompt is one line because the repo already has a skill that explains the standard. The check verifies the layout and runs that module's tests.
 
 ```ts .lumpcode/lumps/utilCleanup/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'copilot',
@@ -146,7 +144,7 @@ Every source file without a sibling `.test.ts` becomes a context. Once the test 
 
 ```ts .lumpcode/lumps/addTests/config.ts
 import fs from 'node:fs'
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',

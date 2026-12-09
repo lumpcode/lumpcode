@@ -1,4 +1,4 @@
-import { defineConfig } from '@lumpcode/cli-utils';
+import { defineConfig } from 'lumpcode';
 
 const MAX_FIXES = 3;
 

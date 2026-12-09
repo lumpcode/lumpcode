@@ -38,6 +38,18 @@ export async function resolveImportable<T>(
         return success(resolved as T);
     }
     catch (error) {
-        return failure(`Failed to import ${value}, error: ${error}`);
+        const hint = missingPackageHint(error);
+        return failure(`Failed to import ${value}, error: ${error}${hint ? ` ${hint}` : ''}`);
     }
+}
+
+/** For Node's `Cannot find package 'x'` on a package other than `lumpcode`: say where to install it. */
+function missingPackageHint(error: unknown): string | undefined {
+    if (!error || typeof error !== 'object' || (error as { code?: unknown }).code !== 'ERR_MODULE_NOT_FOUND') {
+        return undefined;
+    }
+    const match = /Cannot find package '([^']+)'/.exec(String((error as { message?: unknown }).message ?? ''));
+    const packageName = match?.[1];
+    if (!packageName || packageName === 'lumpcode') return undefined;
+    return `Install ${packageName} in the project; only lumpcode comes with the lumpcode install.`;
 }

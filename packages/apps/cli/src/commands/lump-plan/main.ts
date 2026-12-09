@@ -6,6 +6,13 @@ import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import { commandFailure } from '../../utils/commandFailure';
 import {
+    authoringVersionWarnings,
+    formatAuthoringPackageLine,
+    lumpAuthoringPackages,
+    type AuthoringPackageEntry,
+} from '../../utils/lumpAuthoringPackages';
+import { writeAuthoringTypes } from '../../utils/writeAuthoringTypes';
+import {
     planLumpFromJsConfig,
     type LumpPlanDepth,
     type PlanLumpOutput,
@@ -51,7 +58,10 @@ export type Input = z.infer<typeof inputSchema>;
 
 export type Output = {
     messages: string[];
-    data?: PlanLumpOutput;
+    data?: PlanLumpOutput & {
+        /** Which copy of each authoring package the lump imports (`lumpcode`, `@lumpcode/*`). */
+        authoringPackages: AuthoringPackageEntry[];
+    };
 };
 
 export interface Injections {
@@ -148,6 +158,9 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
     if (!validationResult.success) return commandFailure(validationResult.data);
 
+    const typesResult = await writeAuthoringTypes({ projectRoot });
+    const typesWarnings = typesResult.success ? [] : [`Editor types not written: ${typesResult.data}`];
+
     const planResult = await planLumpFromJsConfig({
         lumpName,
         localConfigFolderPath,
@@ -161,10 +174,16 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
     if (!planResult.success) return commandFailure(planResult.data);
 
-    const data = planResult.data;
+    const authoringPackages = lumpAuthoringPackages({ localConfigFolderPath, lumpName });
+    const data = { ...planResult.data, authoringPackages };
+    const warnings = [...authoringVersionWarnings(authoringPackages), ...typesWarnings];
     const messages = input.options.json
-        ? [`Plan for lump "${lumpName}" (${depth}).`]
-        : formatHumanPlan(data, input.options.todoOnly);
+        ? [`Plan for lump "${lumpName}" (${depth}).`, ...warnings]
+        : [
+              ...formatHumanPlan(data, input.options.todoOnly),
+              ...authoringPackages.map(formatAuthoringPackageLine),
+              ...warnings,
+          ];
 
     return success({ messages, data });
 };

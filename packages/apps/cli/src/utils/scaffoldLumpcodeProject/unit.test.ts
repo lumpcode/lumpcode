@@ -116,3 +116,29 @@ describe('scaffoldLumpcodeProject', () => {
         }
     });
 });
+
+describe('scaffoldLumpcodeProject — authoring types (cli-bundled-authoring-packages)', () => {
+    it('ignores the generated .types/ folder in the new .lumpcode/.gitignore, next to .cache/', async () => {
+        const dirs = await createTempTestDirs({
+            prefix: 'lump-scaffold-types-',
+            remote: false,
+            global: false,
+            mkdirLocalConfig: false,
+        });
+        try {
+            const result = await scaffoldLumpcodeProject({
+                projectRoot: dirs.projectRoot,
+                project: { projectName: 'my-app', primaryBranch: 'main' },
+                local: { mode: 'shared' },
+            });
+            expect(result.success).toBe(true);
+            const lines = (await fs.readFile(path.join(dirs.projectRoot, '.lumpcode', '.gitignore'), 'utf-8')).split('\n');
+            expect(lines).toContain('/.cache/');
+            expect(lines).toContain('/.types/');
+            // .lumpcode/tsconfig.json is committed: never ignored.
+            expect(lines.some((line) => line.includes('tsconfig'))).toBe(false);
+        } finally {
+            await removeTempTestDirs({ projectRoot: dirs.projectRoot });
+        }
+    });
+});

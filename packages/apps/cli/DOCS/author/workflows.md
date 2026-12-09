@@ -5,8 +5,7 @@ A workflow is one async function that does the work for a context: it prompts yo
 ## A first workflow
 
 ```ts .lumpcode/lumps/returnTypes/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -119,7 +118,7 @@ Two sessions can work in parallel. One session takes one prompt at a time. The c
 
 ## The kit
 
-`@lumpcode/recipes` holds helpers for the usual shapes. They are plain functions you call from the workflow.
+`lumpcode` exports helpers for the usual shapes. They are plain functions you call from the workflow.
 
 | Helper | What it does |
 | --- | --- |
@@ -129,8 +128,7 @@ Two sessions can work in parallel. One session takes one prompt at a time. The c
 | `setTaskDone` | Moves a finished ticket from `todo/` to `completed/`. |
 
 ```ts .lumpcode/lumps/writeSpecs/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { mustSucceed, requireArtifact } from '@lumpcode/recipes'
+import { defineConfig, mustSucceed, requireArtifact } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
@@ -160,7 +158,7 @@ lumpcode lump-plan myLump --contexts
 
 `lump-plan` shows `run: workflow`, the contexts, and any config problem, without calling the agent. During a run, each prompt and command gets its own labeled block in the transcript; see [Watch it work](../start/observe.md). `keepHistory: true` also keeps each call's prompt and output in `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml` (gitignored).
 
-TypeScript lumps that import `@lumpcode/*` need those packages in the project: `npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes`.
+`lump-plan` also prints one `authoring:` line per Lumpcode package the lump imports, with its version and where it comes from; see [Packages](../reference/packages.md).
 
 ## Steps
 

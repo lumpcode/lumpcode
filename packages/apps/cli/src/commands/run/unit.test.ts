@@ -21,6 +21,7 @@ import * as retainLumpcodeLogsModule from '../../utils/retainLumpcodeLogs';
 import * as runLumpFromLumpNameModule from '../../utils/runLumpFromLumpName';
 import { command } from './main';
 import { createTempTestDirs, removeTempTestDirs } from '../../utils';
+import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 
 vi.mock('@lumpcode/core', async () => {
@@ -656,3 +657,51 @@ describe('run command — shared run review (shared-run-review)', () => {
     });
 });
 
+describe('run command — authoring types (cli-bundled-authoring-packages)', () => {
+    let projectRoot: string;
+    let remoteDir: string;
+    let globalConfigFolderPath: string;
+    let localConfigFolderPath: string;
+
+    beforeEach(async () => {
+        ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-types-' }));
+        initBareRemoteAndCheckout(projectRoot, remoteDir);
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-types-test' } });
+        await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
+        await writeMinimalLump(projectRoot, 'typed');
+        gitCommitAllAndPush({ cwd: projectRoot, message: 'lump' });
+        vi.mocked(core.runLump).mockResolvedValue(
+            core.success({
+                result: { branchName: 'lump/typed/README', contextNames: ['README'], contextRunStateList: [] },
+            } as unknown as core.RunLumpOutput),
+        );
+    });
+
+    afterEach(async () => {
+        await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
+        vi.restoreAllMocks();
+    });
+
+    it('RT1 rewrites a stale .lumpcode/.types/ from LUMPCODE_LIBRARY_DIR (lumpcode upgraded, only run used)', async () => {
+        const { libraryDir } = await createFakeLumpcodeLibrary({
+            parentDir: path.join(globalConfigFolderPath, 'npm-global'),
+            version: '0.0.9',
+        });
+        const typesDir = path.join(projectRoot, '.lumpcode', '.types');
+        const stale = path.join(typesDir, 'lumpcode', 'stale.d.ts');
+        await fs.mkdir(path.dirname(stale), { recursive: true });
+        await fs.writeFile(stale, 'export {};\n', 'utf-8');
+        await fs.writeFile(path.join(typesDir, '.version'), '0.0.0-older-cli\n', 'utf-8');
+
+        await withLumpcodeLibraryDir(libraryDir, async () => {
+            await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath })({
+                options: {},
+                arguments: { lumpName: 'typed' },
+            });
+        });
+
+        expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
+        await expect(fs.access(stale)).rejects.toThrow();
+        await expect(fs.access(path.join(typesDir, 'lumpcode', 'package.json'))).resolves.toBeUndefined();
+    });
+});

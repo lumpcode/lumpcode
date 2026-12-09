@@ -6,10 +6,10 @@ New to ticket folders? The [folder backlog](../author/backlog.md) tutorial build
 
 ## A feature backlog in git
 
-A roadmap where each feature goes through stages, each stage its own PR: requirements, a test plan, skipped tests, then the implementation that makes them pass. `featureBacklog` from `@lumpcode/recipes` is that whole pipeline.
+A roadmap where each feature goes through stages, each stage its own PR: requirements, a test plan, skipped tests, then the implementation that makes them pass. `featureBacklog` from `lumpcode` is that whole pipeline.
 
 ```ts .lumpcode/lumps/backlog/config.ts
-import { featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
+import { featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
@@ -26,12 +26,9 @@ The recipe picks up items from your primary branch and from `feature/<item>` bra
 ```json .lumpcode/project.json
 {
   "projectName": "my-app",
-  "primaryBranches": ["main", "feature/*"],
-  "refreshCommand": "npm install"
+  "primaryBranches": ["main", "feature/*"]
 }
 ```
-
-`refreshCommand` runs on the worker after each fetch, so a lump that imports `@lumpcode/recipes` always has its packages installed.
 
 One folder per feature, with a `desc.yml`:
 
@@ -77,7 +74,7 @@ lumps/
 ```
 
 ```ts .lumpcode/helpers/teamBacklog.ts
-import { defaultImplPrompt, featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
+import { defaultImplPrompt, featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export function teamBacklog(configUrl: string, options: { maxOpen?: number } = {}) {
   return featureBacklog({
@@ -119,7 +116,7 @@ export default teamBacklog(import.meta.url, { maxOpen: 3 })
 Not every queue needs requirements and tests. Docs tasks, copy changes, and chores can go straight to implementation with the generic `backlog` recipe:
 
 ```ts .lumpcode/lumps/docs/config.ts
-import { backlog } from '@lumpcode/recipes'
+import { backlog } from 'lumpcode'
 
 export default backlog({
   configUrl: import.meta.url,

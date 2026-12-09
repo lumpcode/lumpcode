@@ -43,7 +43,7 @@ Canonical docs (GitHub). Fetch the page that matches the question:
 | [author/workflows.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md) | **Write a workflow**: `agent`, `shell`, return values, time limits, the kit (`retryUntilGreen`, `requireArtifact`, `mustSucceed`) |
 | [author/contexts.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/contexts.md) | `contextListJson`, `getContextListFn`, `contextMatchFn`, ordering |
 | [author/agents.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/agents.md) | Presets, `model`, permissions, custom command modules |
-| [author/recipes.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md) | `@lumpcode/recipes`: `featureBacklog`, `backlog`, kit helpers, `openPrPostTeardown` |
+| [author/recipes.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md) | Recipes and kit: `featureBacklog`, `backlog`, kit helpers, `openPrPostTeardown` |
 | [author/backlog.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md) | Folder of tickets: scaffold, one `desc.yml`, preview, run |
 | [author/steps.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/steps.md) | **Deprecated** (removed in 0.12): `prompt`, `steps`, `{VAR}` templates, `retryUntilGreenSteps`. Only to read or convert an existing lump |
 | [config/lump.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/lump.md) | Every lump config field |
@@ -53,7 +53,8 @@ Canonical docs (GitHub). Fetch the page that matches the question:
 | [config/advanced.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/advanced.md) | Hook order, `contextRunState`, failure modes |
 | [config/types.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/types.md) | Hook and context type shapes |
 | [reference/commands.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/commands.md) | Subcommands and flags |
-| [reference/troubleshooting.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/troubleshooting.md) | Status surprises, busy workspaces, skipped lumps |
+| [reference/packages.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/packages.md) | Where `lumpcode` and `@lumpcode/*` imports come from, pinning a version, editor types |
+| [reference/troubleshooting.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/troubleshooting.md) | Status surprises, busy workspaces, skipped lumps, import errors |
 
 ## Operate an existing lump
 
@@ -111,11 +112,7 @@ lumpcode lump-create <lumpName> --config js  # config.js
 
 The stub is a path pattern and a `workflow` that sends one prompt; rewrite it (Step 5). `config.ts` is transpiled automatically. Precedence when several exist: `config.ts` → `config.js` → `config.json`. `config.json` cannot hold a workflow and is deprecated (removed in 0.12); do not create one.
 
-Install the authoring packages for `defineConfig` types and the kit:
-
-```bash
-npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
-```
+Import `defineConfig`, recipes and the kit from `'lumpcode'`. They come with the global `npm i -g lumpcode`: do not install packages or create a `package.json` for them. Write new imports from `lumpcode`, not `@lumpcode/*`: a `@lumpcode/*` import works only when the project installs that package. Editor types come from `.lumpcode/tsconfig.json`, which `lump-create` writes when missing.
 
 If the unit of work matches a bundled shape, copy that folder from this skill's `assets/lumps/` into `.lumpcode/lumps/<lumpName>/` and adapt paths, `command`, and the prompts. Read [references/pick-a-shape.md](references/pick-a-shape.md) to choose.
 
@@ -168,8 +165,7 @@ Deep reference: [contexts.md](https://github.com/lumpcode/lumpcode/blob/main/pac
 A runnable lump needs **exactly one** prompt definition: a `workflow`. It is one async function that Lumpcode calls once per context, in the branch workspace:
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -229,12 +225,12 @@ import { dirname, join } from 'node:path'
 
 import {
   defineConfig,
+  openPrPostTeardown,
   type LumpJsConfig,
   type LumpVariables,
   type PostSetupWorkspaceFn,
   type StepVariables,
-} from '@lumpcode/cli-utils'
-import { openPrPostTeardown } from '@lumpcode/recipes'
+} from 'lumpcode'
 
 const COMMAND = 'cursor'
 const MODEL: string | undefined = undefined
@@ -300,7 +296,7 @@ A lump imports the factory, passes one context source, and writes its workflow a
 
 ```ts config.ts
 import { defineLump } from '../../templates/main'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { retryUntilGreen } from 'lumpcode'
 
 export default defineLump({
   contextListJson: { FILE: 'src/{NAME}.ts' },

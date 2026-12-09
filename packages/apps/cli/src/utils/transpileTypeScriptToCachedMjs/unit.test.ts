@@ -13,6 +13,14 @@ function assertSuccess<T>(result: { success: boolean; data?: T }): T {
     return result.data as T;
 }
 
+/** `@lumpcode/*` imports resolve from the project only: link the workspace `@lumpcode/core` into the fixture. */
+async function installProjectCore(projectRoot: string): Promise<void> {
+    const target = path.resolve(__dirname, '../../../../../core');
+    const link = path.join(projectRoot, 'node_modules', '@lumpcode', 'core');
+    await fs.mkdir(path.dirname(link), { recursive: true });
+    await fs.symlink(target, link, 'junction');
+}
+
 describe('transpileTypeScriptToCachedMjs', () => {
     async function importDefault(cachedMjsPath: string): Promise<unknown> {
         const mod = await import(pathToImportUrl(cachedMjsPath));
@@ -67,7 +75,8 @@ describe('transpileTypeScriptToCachedMjs', () => {
     });
 
     it('T3b keeps @lumpcode/* npm imports external when bundling relative imports', async () => {
-        await withTsLumpProject(async ({ lumpDir }) => {
+        await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
+            await installProjectCore(projectRoot);
             await fs.writeFile(
                 path.join(lumpDir, 'helper.ts'),
                 'import { success } from "@lumpcode/core";\nexport default success("bundled-helper");',
@@ -224,7 +233,8 @@ describe('transpileTypeScriptToCachedMjs', () => {
     });
 
     it('T8b transpiles a .js entry that imports a .ts helper and invalidates when the helper changes', async () => {
-        await withTsLumpProject(async ({ lumpDir }) => {
+        await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
+            await installProjectCore(projectRoot);
             const helperPath = path.join(lumpDir, 'helper.ts');
             await fs.writeFile(helperPath, 'const value: string = "v1";\nexport default value;\n', 'utf-8');
             const sourcePath = path.join(lumpDir, 'config.js');

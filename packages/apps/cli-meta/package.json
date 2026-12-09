@@ -1,7 +1,8 @@
 {
   "name": "lumpcode",
   "version": "0.11.0",
-  "description": "Global install alias for the Lumpcode CLI (@lumpcode/cli)",
+  "description": "Lumpcode: the lumpcode CLI and the whole authoring library (recipes, kit, define helpers) in one package",
+  "homepage": "https://www.lumpcode.com",
   "keywords": [
     "lumpcode",
     "cli",
@@ -10,7 +11,9 @@
     "ai-agent",
     "automation",
     "git",
-    "codemod"
+    "codemod",
+    "recipes",
+    "software-factory"
   ],
   "license": "Apache-2.0",
   "author": "",
@@ -19,22 +22,46 @@
     "url": "git+https://github.com/lumpcode/lumpcode.git",
     "directory": "packages/apps/cli-meta"
   },
-  "type": "commonjs",
+  "type": "module",
   "engines": {
     "node": ">=22"
   },
   "bin": {
     "lumpcode": "./bin/lumpcode.js"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "bin/lumpcode.js",
+    "dist",
     "README.md",
     "LICENSE"
   ],
   "publishConfig": {
     "access": "public"
   },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "tsc -p tsconfig.json",
+    "check-types": "tsc --noEmit -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "pretest": "npm run build",
+    "test": "vitest run"
+  },
   "dependencies": {
-    "@lumpcode/cli": "^0.11.0"
+    "@lumpcode/cli": "0.11.0",
+    "@lumpcode/cli-utils": "0.11.0",
+    "@lumpcode/recipes": "0.11.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.4"
   }
 }

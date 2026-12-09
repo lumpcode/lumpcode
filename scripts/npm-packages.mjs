@@ -49,8 +49,8 @@ export const PUBLISHABLE_PACKAGES = [
     workspace: "lumpcode",
     packageJson: "packages/apps/cli-meta/package.json",
     aliases: ["lumpcode", "cli-meta", "meta"],
-    buildScript: null,
-    buildDeps: [],
+    buildScript: "build",
+    buildDeps: ["@lumpcode/cli-utils", "@lumpcode/recipes"],
   },
 ];
 

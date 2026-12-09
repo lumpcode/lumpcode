@@ -26,6 +26,7 @@ export const LUMPCODE_GITIGNORE_BODY = `# This file is written once.
 
 /local.json
 /.cache/
+/.types/
 /worktrees/
 **/contextStatusRecord.json
 **/history/

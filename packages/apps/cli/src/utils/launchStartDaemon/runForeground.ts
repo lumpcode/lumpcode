@@ -15,6 +15,7 @@ import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { installDaemonProcessGuards } from '../installDaemonProcessGuards';
 import { installProcessShutdown, type ProcessShutdown } from '../installProcessShutdown';
 import { fingerprintResolvedLocalConfig } from '../localConfigFingerprint';
+import { authoringVersionWarningsOncePerProcess } from '../lumpAuthoringPackages';
 import type { LumpLine } from '../lumpLine';
 import { readDaemonMeta, type DaemonMetaWrite } from '../readDaemonMeta';
 import { reorderDedicatedLumpLines } from '../reorderDedicatedLumpLines';
@@ -265,6 +266,12 @@ async function runLumpLine(
                   resolved: session.frozenLocalConfig,
               })
             : undefined;
+        for (const warning of authoringVersionWarningsOncePerProcess({
+            localConfigFolderPath: session.localConfigFolderPath,
+            lumpName,
+        })) {
+            session.logger.warn(`lump "${lumpName}": ${warning}`);
+        }
         const lumpLogger = createCliLogger({
             verbose: !!session.cliVerbose || !!overlaidLumpConfig?.verbose,
             json: !!session.json,

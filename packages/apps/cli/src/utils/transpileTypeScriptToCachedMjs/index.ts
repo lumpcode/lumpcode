@@ -1,1 +1,6 @@
-export { isTypeScriptModulePath, needsTypeScriptTranspile, transpileTypeScriptToCachedMjs } from './main';
+export {
+    authoringPackagesUsedBy,
+    isTypeScriptModulePath,
+    needsTypeScriptTranspile,
+    transpileTypeScriptToCachedMjs,
+} from './main';
