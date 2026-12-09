@@ -15,34 +15,10 @@ const MODEL = 'claude-opus-5-5'
 const EFFORT = 'medium'
 const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true
-// The claude-code preset runs in `acceptEdits`, which denies every shell command not listed here:
-// without this list the agent cannot build or test what it writes. The preset already denies
-// `git commit` and `git push`, which stay with Lumpcode.
-const AGENT_PERMISSIONS = {
-  allowedTools: [
-    'Bash(npm *)',
-    'Bash(npx *)',
-    'Bash(node *)',
-    'Bash(cd *)',
-    'Bash(git status *)',
-    'Bash(git diff *)',
-    'Bash(git log *)',
-    'Bash(git show *)',
-    'Bash(ls *)',
-    'Bash(cat *)',
-    'Bash(head *)',
-    'Bash(tail *)',
-    'Bash(grep *)',
-    'Bash(rg *)',
-    'Bash(find *)',
-    'Bash(sed *)',
-    'Bash(wc *)',
-    'Bash(mkdir *)',
-    'Bash(mv *)',
-    'Bash(cp *)',
-    'Bash(rm *)',
-  ],
-} as const
+// The claude-code preset defaults to `acceptEdits`, which denies every shell command: the agent
+// could not build or test what it wrote. On the worker it runs any command, like Cursor's `--force`;
+// the preset still denies `git commit` and `git push`, which stay with Lumpcode.
+const AGENT_PERMISSIONS = { permissionMode: 'bypassPermissions' } as const
 
 function copyEnvFiles(projectRoot: string, workspacePath: string): void {
   const skip = new Set(['node_modules', '.git', '.worktrees', '.lumpcode'])
