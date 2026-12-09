@@ -20,6 +20,7 @@ async function setupScheduler(input: {
     nextDelayMs?: number;
     runTick: (tick: TickCall) => Promise<{ owedLines: LumpLine[] }>;
     shouldStop?: () => Promise<boolean>;
+    onNextTickAtChange?: (iso: string | undefined) => Promise<void>;
 }) {
     const clock = createDaemonTickSchedulerManualClock(START_MS);
     const infos: string[] = [];
@@ -61,6 +62,7 @@ async function setupScheduler(input: {
         shouldStop: input.shouldStop ?? (async () => false),
         onNextTickAtChange: async (iso) => {
             nextTicks.push(iso);
+            await input.onNextTickAtChange?.(iso);
         },
         runTick: async (tick) => {
             expect(inTick).toBe(false);
@@ -215,6 +217,38 @@ describe('createDaemonTickScheduler', () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(calls).toHaveLength(3);
         expect(harness.clock.pendingCount()).toBe(0);
+    });
+
+    it('runs a lock retry that comes due while the owing tick still publishes nextTickAt', async () => {
+        const calls: TickCall[] = [];
+        let releasePublish: () => void = () => undefined;
+        let publishes = 0;
+        const harness = await setupScheduler({
+            runTick: async (tick) => {
+                calls.push(tick);
+                return { owedLines: tick.trigger === 'initial' ? [line] : [] };
+            },
+            onNextTickAtChange: async () => {
+                publishes += 1;
+                // Publish 1 is the scheduler's creation; publish 2 follows the retry decision.
+                if (publishes === 2) {
+                    await new Promise<void>((resolve) => {
+                        releasePublish = resolve;
+                    });
+                }
+            },
+        });
+        if (!harness.result.success) throw new Error(harness.result.data);
+
+        const started = harness.result.data.start();
+        await vi.waitFor(() => expect(publishes).toBe(2));
+        harness.clock.advance(CATCH_UP_RETRY_DELAY_MS);
+        expect(calls.map((call) => call.trigger)).toEqual(['initial']);
+
+        releasePublish();
+        await started;
+        await vi.waitFor(() => expect(calls.map((call) => call.trigger)).toEqual(['initial', 'lockRetry']));
+        expect(calls[1]?.onlyLines).toEqual([line]);
     });
 
     it('drops owed lines when the next fire is within the retry delay', async () => {

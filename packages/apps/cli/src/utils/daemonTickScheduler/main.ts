@@ -206,6 +206,8 @@ export async function createDaemonTickScheduler(
     let missed = false;
     let retryToken = 0;
     let pendingRetryAt: number | undefined;
+    /** Owed lines of a lock retry that came due while a tick was still finishing; run once idle. */
+    let deferredRetryLines: LumpLine[] | undefined;
     let retryTimer: DaemonTickSchedulerTimer | undefined;
     let idleTimer: DaemonTickSchedulerTimer | undefined;
 
@@ -227,6 +229,14 @@ export async function createDaemonTickScheduler(
         retryTimer?.clear();
         retryTimer = undefined;
         pendingRetryAt = undefined;
+        deferredRetryLines = undefined;
+    }
+
+    function runDeferredRetry(): void {
+        const lines = deferredRetryLines;
+        deferredRetryLines = undefined;
+        if (lines === undefined || busy || stopped || !armed) return;
+        void runGuarded('lockRetry', lines);
     }
 
     function nextTickAtIso(): string | undefined {
@@ -362,6 +372,7 @@ export async function createDaemonTickScheduler(
             }
         } finally {
             busy = false;
+            runDeferredRetry();
         }
     }
 
@@ -380,7 +391,11 @@ export async function createDaemonTickScheduler(
     async function runGuarded(trigger: TickTrigger, onlyLines?: LumpLine[]): Promise<void> {
         if (stopped || !armed) return;
         if (busy) {
-            if (trigger !== 'lockRetry') {
+            if (trigger === 'lockRetry') {
+                // The tick that owes these lines can still be publishing nextTickAt. A full tick
+                // started meanwhile clears this through clearRetry().
+                deferredRetryLines = onlyLines;
+            } else {
                 recordMissed();
             }
             return;

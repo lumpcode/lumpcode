@@ -62,13 +62,17 @@ export function defineLump<
             config.postTeardownWorkspaceFn ??
             (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
         }
+  // Model, effort and permissions are Claude Code options: a lump that picks another agent
+  // gets none of them.
+  const agentDefaults =
+    (config.command ?? COMMAND) === COMMAND
+      ? { model: MODEL, extraArgs: ['--effort', EFFORT], agentPermissions: AGENT_PERMISSIONS }
+      : {}
   return defineConfig<V, SV>({
     command: COMMAND,
     ...config,
     lumpVariables: {
-      model: MODEL,
-      extraArgs: ['--effort', EFFORT],
-      ...(COMMAND === 'claude-code' ? { agentPermissions: AGENT_PERMISSIONS } : {}),
+      ...agentDefaults,
       ...((config.lumpVariables ?? {}) as Record<string, unknown>),
     } as unknown as V,
     ...setup,

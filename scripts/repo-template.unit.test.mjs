@@ -65,19 +65,26 @@ function hookInput(projectRoot, workspacePath, workspaceStrategy) {
     };
 }
 
+const TEMPLATE_AGENT_VARIABLES = {
+    model: 'claude-opus-5-5',
+    extraArgs: ['--effort', 'medium'],
+    agentPermissions: { permissionMode: 'bypassPermissions' },
+};
+
 describe('defineLump', () => {
-    it('injects cursor, grok-4.7-high, worktree preparation, and GitHub PR opening', async () => {
+    it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions, worktree preparation, and GitHub PR opening', async () => {
         const { defineLump } = await loadTemplate();
         const source = readFileSync(templatePath, 'utf8');
-        expect(source).toContain("const COMMAND = 'cursor'");
-        expect(source).toContain("const MODEL = 'grok-4.7-high'");
+        expect(source).toContain("const COMMAND = 'claude-code'");
+        expect(source).toContain("const MODEL = 'claude-opus-5-5'");
+        expect(source).toContain("const EFFORT = 'medium'");
         expect(source).toContain("const INSTALL_COMMAND: string = 'npm ci'");
         expect(source).toContain('const OPEN_PR = true');
         expect(source).toContain("openPrPostTeardown({ provider: 'github' })");
 
         const config = defineLump({ prompt: { promptTemplate: 'Hi.' } });
-        expect(config.command).toBe('cursor');
-        expect(config.lumpVariables).toEqual({ model: 'grok-4.7-high' });
+        expect(config.command).toBe('claude-code');
+        expect(config.lumpVariables).toEqual(TEMPLATE_AGENT_VARIABLES);
         expect(config.steps).toBeUndefined();
         expect(config.postSetupWorkspaceFn).toEqual(expect.any(Function));
         expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function));
@@ -105,7 +112,10 @@ describe('defineLump', () => {
         expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown);
 
         const partial = defineLump({ lumpVariables: { outputDetail: 'quiet' } });
-        expect(partial.lumpVariables).toEqual({ model: 'grok-4.7-high', outputDetail: 'quiet' });
+        expect(partial.lumpVariables).toEqual({ ...TEMPLATE_AGENT_VARIABLES, outputDetail: 'quiet' });
+
+        const otherAgent = defineLump({ command: 'copilot' });
+        expect(otherAgent.lumpVariables).toEqual({});
 
         const withCommands = defineLump({
             postSetupWorkspaceCommand: 'npm ci',
@@ -205,6 +215,7 @@ describe('lane configs', () => {
         expect(backlog).toContain("'npm run build'");
         expect(backlog).toContain("'npm run check-types'");
         expect(backlog).toContain("'npm run test -w=@lumpcode/cli'");
+        expect(backlog).toContain("'npm run test:e2e:ci -w=@lumpcode/cli'");
 
         const docs = readFileSync(join(repoRoot, '.lumpcode/lumps/docs/config.ts'), 'utf8');
         expect(docs).toContain("baseBranch: 'dev'");
