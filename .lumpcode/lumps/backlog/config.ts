@@ -68,6 +68,8 @@ export default defineLump(featureBacklog<
         'npm run build',
         'npm run check-types',
         'npm run test -w=@lumpcode/cli',
+        // The unit tests run the TypeScript source; only E2E runs the ncc bundle and the bins.
+        'npm run test:e2e:ci -w=@lumpcode/cli',
     ].join(' && '),
     prompts: learningsPrompts({
         testImpl: (input) => withExpectMatch(stagePrompt(defaultTestImplPrompt), input),
