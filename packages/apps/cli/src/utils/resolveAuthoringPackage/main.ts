@@ -1,5 +1,5 @@
 import * as fs from 'node:fs';
-import { createRequire } from 'node:module';
+import nodeModule from 'node:module';
 import * as path from 'node:path';
 
 import { failure, success, type Failure, type Success } from '@lumpcode/core';
@@ -54,7 +54,9 @@ function importFromLumpcodeMessage(specifier: string, name: AuthoringPackageName
 /** Node resolution from `fromPath` (walks up through hoisted `node_modules`, honours `exports`). */
 function tryNodeResolve(fromPath: string, specifier: string): string | undefined {
     try {
-        return createRequire(fromPath).resolve(specifier);
+        // Called through the module object: ncc rewrites a bare `createRequire(x)` into its
+        // own bundle require, which ignores `fromPath` and never finds a project or library copy.
+        return nodeModule.createRequire(fromPath).resolve(specifier);
     } catch {
         return undefined;
     }
@@ -97,7 +99,7 @@ export function resolveAuthoringPackage(input: {
     if (fromProject) {
         return success({
             name,
-            source: 'project',
+            source: 'project' as const,
             version: readOwningPackageVersion(fromProject, name),
             resolvedPath: fromProject,
         });
@@ -114,7 +116,7 @@ export function resolveAuthoringPackage(input: {
         if (fromLibrary) {
             return success({
                 name,
-                source: 'lumpcode',
+                source: 'lumpcode' as const,
                 version: readOwningPackageVersion(fromLibrary, name),
                 resolvedPath: fromLibrary,
             });

@@ -106,3 +106,13 @@ Wiring: `packages/apps/cli-meta/package.json` gains `"test": "vitest run"`, and 
   - `exports["."]` uses `default`, not `import`, so the CLI's `createRequire` resolve of `lumpcode` finds it.
   - The transpile returns the same `Success<string>` as before; the authoring list travels through `authoringPackagesUsedBy` (an in-process record of the last transpile per source), so `lump-plan`, `run` and the daemon read it without a second resolve.
   - Exact versions are written by `set-npm-versions.mjs` on the next release; only `lumpcode`'s own dependencies were made exact now (`@lumpcode/cli` stays as it is, per the requirements).
+
+## Review fixes
+
+Found when the impl ran red ("Tests still red after 3 attempts"). The agent could not run any command (the `claude-code` preset's default `acceptEdits` denied them), so nothing above was verified before the push.
+
+- `transpileTypeScriptToCachedMjs/index.ts` did not export `authoringPackagesUsedBy`: the build and `check-types` failed, and 42 CLI tests failed with "authoringPackagesUsedBy is not a function".
+- `resolveAuthoringPackage` returned `source: 'project'` and `source: 'lumpcode'` as plain strings, which do not fit `AuthoringPackageSource`. They are now `as const`.
+- Bundle-only: ncc rewrote `createRequire(fromPath)` into its own bundle `require`, which ignores `fromPath`. In `dist/` every authoring import failed ("Cannot import lumpcode: install lumpcode…"), including E2E AP1 and AP3, while the unit tests (TypeScript source) passed. Calling `nodeModule.createRequire(fromPath)` keeps Node's own function.
+- After the fixes: build, `check-types`, CLI unit tests (1535) and CLI E2E (51/51) pass.
+- Follow-ups landed on `dev` in #489: the worker agent runs with `bypassPermissions`, the backlog `implValidateCommand` runs the CLI E2E, and CI runs on PRs into `feature/**`.
