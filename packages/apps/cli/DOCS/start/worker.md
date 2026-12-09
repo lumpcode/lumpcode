@@ -12,8 +12,6 @@ A worker is a second clone of your repo that runs every lump on a schedule and p
 
 Do the [First PR](first-pr.md) rehearsal on your laptop, then make sure `.lumpcode/` is committed and pushed. The worker reads lumps from git, not from your laptop.
 
-Writing TypeScript lumps that import `@lumpcode/cli-utils` or `@lumpcode/recipes`? Add both to the project `package.json` before you push. The global CLI does not provide them.
-
 ## 2. Make a second clone
 
 Clone the same repo into a folder you never edit. Another directory on your laptop is enough (`~/lumpcode-worker`). An always-on machine, such as a small server or VM, is the setup Lumpcode is built for, but you do not need one to start.
@@ -21,14 +19,14 @@ Clone the same repo into a folder you never edit. Another directory on your lapt
 That clone needs:
 
 - git fetch and push to `origin`, with `user.name` and `user.email` set
-- Node.js 22+ and `npm install -g @lumpcode/cli`
+- Node.js 22+ and `npm i -g lumpcode`
 - your CLI agent on `PATH`, already logged in
 
 ## 3. Start it
 
 ```bash
 cd ~/lumpcode-worker
-npm install            # only if your lumps import npm packages
+npm install            # only if your lumps import npm packages other than lumpcode
 lumpcode setup
 ```
 

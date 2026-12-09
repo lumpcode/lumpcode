@@ -31,6 +31,6 @@ These pages are the same as [lumpcode.com/docs](https://www.lumpcode.com/docs/st
 
 **Reference**
 
-- [Commands](reference/commands.md) · [Troubleshooting](reference/troubleshooting.md) · [Migrate to 0.11](reference/migrate-0-11.md)
+- [Commands](reference/commands.md) · [Packages](reference/packages.md) · [Troubleshooting](reference/troubleshooting.md) · [Migrate to 0.11](reference/migrate-0-11.md)
 
 Maintainers: [publishing](publishing.md).

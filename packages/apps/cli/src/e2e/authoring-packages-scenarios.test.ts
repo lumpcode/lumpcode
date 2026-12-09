@@ -76,7 +76,7 @@ function projectRecipesFiles(version: string): Record<string, string> {
 
 type AuthoringEntry = { name: string; source: string; version: string };
 
-describe.skip('E2E authoring packages come with lumpcode', () => {
+describe('E2E authoring packages come with lumpcode', () => {
     const { createProject } = useE2eProjects();
 
     it('AP1 a repo with no package.json plans and runs a lump importing lumpcode', async () => {

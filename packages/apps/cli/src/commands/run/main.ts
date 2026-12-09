@@ -4,12 +4,14 @@ import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import {
     applyLumpConfigDefaults,
+    authoringVersionWarnings,
     commandFailure,
     commitSharedRunReview,
     createCliLogger,
     getJsConfigFromLumpName,
     installRunAbortHandlers,
     isRunLumpWorkspacePathBusyFailure,
+    lumpAuthoringPackages,
     promptSharedRunReview,
     readProjectLocalConfig,
     resolveEffectiveDiscoveryBranch,
@@ -17,6 +19,7 @@ import {
     runLumpFromJsConfigFailureMessage,
     runLumpFromLumpName,
     shouldPromptSharedRunReview,
+    writeAuthoringTypes,
     type RunLumpFromLumpNameSuccess,
 } from '../../utils';
 import { execAsync, failure, shellSingleQuote, success } from '@lumpcode/core';
@@ -60,6 +63,9 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const { json, verbose: cliVerbose } = input.options;
     const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
 
+    // Editor types follow the CLI version even for operators who only use `run`.
+    const typesResult = await writeAuthoringTypes({ projectRoot });
+
     const resolvedResult = await readProjectLocalConfig({ localConfigFolderPath });
     if (!resolvedResult.success) return commandFailure(resolvedResult.data);
     const localConfig = resolvedResult.data;
@@ -101,6 +107,15 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             abortController,
             logger,
         });
+
+        if (!typesResult.success) {
+            logger.warn(`Editor types not written: ${typesResult.data}`);
+        }
+        for (const warning of authoringVersionWarnings(lumpAuthoringPackages({ localConfigFolderPath, lumpName }))) {
+            // `--json` keeps stdout for the result; the warning still reaches the operator on stderr.
+            if (json) process.stderr.write(`${warning}\n`);
+            else logger.warn(warning);
+        }
 
         try {
             const retainResult = await retainLumpcodeLogs({

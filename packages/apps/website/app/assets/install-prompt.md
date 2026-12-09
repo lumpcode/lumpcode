@@ -18,13 +18,15 @@ Work at the repository root. Stop with a clear message if any of these fail. Do 
 
 ## Step 1: CLI
 
-Run `lumpcode --version`.
+Run `lumpcode --version` and `npm ls -g --depth=0 lumpcode`.
 
-If the command is missing, run `npm install -g @lumpcode/cli`. If that fails (no npm, or permissions), stop and print this exact command for the user to run:
+If the command is missing, run `npm i -g lumpcode`. If the command exists but the global `lumpcode` package does not, it is an older `@lumpcode/cli` install that cannot load lumps importing `lumpcode`: run `npm uninstall -g @lumpcode/cli`, then `npm i -g lumpcode`. If that fails (no npm, or permissions), stop and print this exact command for the user to run:
 
 ```bash
-npm install -g @lumpcode/cli
+npm i -g lumpcode
 ```
+
+The `lumpcode` package is the CLI and the library lumps import. The repo needs no `package.json` for it.
 
 Report the installed version before you continue.
 
@@ -86,13 +88,7 @@ lumpcode project-setup --primaryBranch <primary> --projectName <name>
 
 That writes `.lumpcode/project.json` and a `shared` `.lumpcode/local.json`. If `.lumpcode/` already exists, do not run `project-setup`. Keep `project.json`, `local.json`, and every lump untouched, and only add files that are missing.
 
-Install the authoring packages so the template can load, with the package manager from step 3:
-
-```bash
-npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
-```
-
-Use `pnpm add -D`, `yarn add -D`, or `bun add -d` when that is the package manager. If the repo had no `package.json`, you may create one for these two packages, and you still leave `INSTALL_COMMAND` empty so worktrees do not get an install command.
+Do not install any package for Lumpcode: the template and lumps import from `lumpcode`, which comes with the global install. Do not create a `package.json`.
 
 Create `.lumpcode/templates/main.ts` when the repo is TypeScript, or `.lumpcode/templates/main.js` when it is JavaScript. If that file already exists, keep it. Do not overwrite a template, a lump, or `.lumpcode/` itself. For JavaScript, use the same factory with the type imports and type annotations removed.
 
@@ -106,12 +102,12 @@ import { dirname, join } from 'node:path'
 
 import {
   defineConfig,
+  openPrPostTeardown,
   type LumpJsConfig,
   type LumpVariables,
   type PostSetupWorkspaceFn,
   type StepVariables,
-} from '@lumpcode/cli-utils'
-import { openPrPostTeardown } from '@lumpcode/recipes'
+} from 'lumpcode'
 
 const COMMAND = 'cursor'
 const MODEL: string | undefined = undefined
@@ -190,7 +186,7 @@ Create it with `lumpcode lump-create <name>` (TypeScript) or `lumpcode lump-crea
 
 ```ts
 import { defineLump } from '../../templates/main'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { retryUntilGreen } from 'lumpcode'
 
 export default defineLump({
   contextListJson: { FILE: 'src/{NAME}.ts' },
@@ -215,7 +211,7 @@ When the task must produce a file, call `requireArtifact({ session, workspacePat
 
 A string check runs with `sh -c`. On Windows without `sh`, pass `{ executable, args }` instead (`cmd` with `/c`, or PowerShell). The rest of the lump stays the same.
 
-Import `retryUntilGreen` and `requireArtifact` from `@lumpcode/recipes` only as needed.
+Import `retryUntilGreen` and `requireArtifact` from `lumpcode` only as needed.
 
 Run:
 
@@ -243,9 +239,10 @@ Show `git status`. Stage only the files this setup created or changed:
 
 - `.lumpcode/project.json`
 - `.lumpcode/.gitignore`
+- `.lumpcode/tsconfig.json`
 - `.lumpcode/templates/`
 - `.lumpcode/lumps/<name>/`
-- `package.json` and its lockfile
+- the root `.gitignore`, when Lumpcode added lines to it (such as `.lumpcode/.types/`)
 - skill files the installer wrote into the repo, when they are not ignored
 
 Never use `git add -A`. Never stage `.lumpcode/local.json`. Never stage the user's unrelated changes. Commit with the message `Set up Lumpcode`, then push the setup branch, never the primary branch:

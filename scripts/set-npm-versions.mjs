@@ -162,7 +162,8 @@ function updatePackages(selectedPackages, action) {
         }
         const depVersion = versionByWorkspace.get(depName);
         if (depVersion !== undefined) {
-          data.dependencies[depName] = `^${depVersion}`;
+          // Exact, never `^`: `lumpcode` must always pull the CLI and library of its own release.
+          data.dependencies[depName] = depVersion;
         }
       }
     }

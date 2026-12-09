@@ -7,7 +7,7 @@ Small patterns that the bigger examples combine. Each one drops into any lump's 
 One context, a prompt that edits nothing. Use it to check the agent, your git remote, and marker commits before a real campaign.
 
 ```ts .lumpcode/lumps/smokeTest/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -25,11 +25,10 @@ lumpcode lump-status --lumpName smokeTest
 
 ## Retry until green
 
-Run your checks after the agent, and give it the output when they fail. `retryUntilGreen` from `@lumpcode/recipes` does the loop and returns `{ succeeded, attempts, lastCheck }`. It never throws on a red check, so the workflow decides what a red branch means.
+Run your checks after the agent, and give it the output when they fail. `retryUntilGreen` from `lumpcode` does the loop and returns `{ succeeded, attempts, lastCheck }`. It never throws on a red check, so the workflow decides what a red branch means.
 
 ```ts .lumpcode/lumps/returnTypes/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -61,7 +60,7 @@ Returning `succeeded: false` still pushes the branch, marked as failing, so you 
 The same loop without the helper, when you need your own fix prompt or counter. It is a plain loop in the workflow.
 
 ```ts .lumpcode/lumps/returnTypes/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 const MAX_FIXES = 4
 
@@ -91,7 +90,7 @@ The fix prompts go to the same session, so the agent remembers what it already t
 A cheap first prompt decides; the expensive one runs only when needed.
 
 ```ts .lumpcode/lumps/bumpDeps/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -162,7 +161,7 @@ A full lump that uses it: [Labelled bugs, verified in a browser](issue-queues.md
 Lumpcode stops at `git push`. On GitHub, `openPrPostTeardown` opens the PR (it needs `gh` on `PATH`):
 
 ```ts config.ts
-import { openPrPostTeardown } from '@lumpcode/recipes'
+import { openPrPostTeardown } from 'lumpcode'
 
 postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
 ```
@@ -173,7 +172,7 @@ On another host, write the hook yourself. It runs after the push, in the branch 
 
 ```ts .lumpcode/helpers/openAzurePr.ts
 import { execFileSync, spawnSync } from 'node:child_process'
-import type { PostTeardownWorkspaceFn } from '@lumpcode/cli-utils'
+import type { PostTeardownWorkspaceFn } from 'lumpcode'
 
 export const openAzurePr: PostTeardownWorkspaceFn = ({ branchName, baseBranch, contextList, workspacePath }) => {
   const pushed = spawnSync('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchName], { cwd: workspacePath })

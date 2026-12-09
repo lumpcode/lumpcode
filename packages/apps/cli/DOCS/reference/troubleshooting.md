@@ -52,7 +52,25 @@ There is no undo inside Lumpcode. Recover from git if the work was committed; if
 3. Lump `"disabled": true` soft-skips (exit 0). Local `"disabled": true` pauses every lump on that machine.
 4. `maximumNumberOfConcurrentBranches` can skip while older `lump/<name>/*` branches are still open. A branch stops counting when its `LUMP:` lines are already on a non-lump branch, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
 5. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Launch fails closed on a mismatch; check the worker log.
-6. TypeScript lumps that import `@lumpcode/recipes` need `npm install` on the worker clone. The global CLI does not provide those packages.
+6. The lump fails to load on that clone: see [Cannot import a package](#cannot-import-a-package).
+
+## Cannot import a package
+
+Lumps import Lumpcode's helpers and recipes from `lumpcode`. [Packages](packages.md) explains where each import comes from.
+
+| Message | What to do |
+| --- | --- |
+| `Cannot import lumpcode: install lumpcode (npm i -g lumpcode), or add it to the project.` | Run `npm i -g lumpcode` on this machine. An older install of `@lumpcode/cli` alone has no library: run `npm uninstall -g @lumpcode/cli` first. |
+| `Cannot import @lumpcode/recipes: import from lumpcode instead, or add @lumpcode/recipes to the project.` (same for `cli-utils`, `cli-types`, `core`) | Change the import to `from 'lumpcode'`. Or add that package to the project's `package.json` and run `npm install` on every clone that runs the lump. |
+| `… Install <package> in the project; only lumpcode comes with the lumpcode install.` | The lump imports another npm package. Add it to the project's `package.json` and run `npm install` on every clone that runs the lump, worker included. |
+
+## Version warning from `lump-plan` or `run`
+
+```text
+@lumpcode/cli-utils 0.11.0 from the project differs from CLI 0.12.0. Update it, or remove it to use the copy installed with lumpcode.
+```
+
+The project installs its own copy of a Lumpcode package, and it is not the CLI's version. The lump still runs with the project copy; it is only a warning, and a worker writes it to its log once per lump. Update the project copy to the CLI's version. Or remove it from the project, import from `lumpcode` instead of `@lumpcode/*`, and the lump uses the copy installed with `lumpcode`. A project that pins `lumpcode` itself sees this after a global upgrade: upgrade both together.
 
 ## `lump-plan` printed no contexts
 

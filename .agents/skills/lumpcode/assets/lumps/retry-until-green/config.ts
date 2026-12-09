@@ -1,5 +1,4 @@
-import { defineConfig } from '@lumpcode/cli-utils';
-import { retryUntilGreen } from '@lumpcode/recipes';
+import { defineConfig, retryUntilGreen } from 'lumpcode';
 
 export default defineConfig({
     command: 'cursor',

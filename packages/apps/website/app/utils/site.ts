@@ -27,7 +27,7 @@ export const docs = {
 } as const
 
 export const skillInstall = 'npx skills add lumpcode/skills'
-export const cliInstall = 'npm install -g @lumpcode/cli'
+export const cliInstall = 'npm i -g lumpcode'
 
 export const installCliLabel = 'The CLI. This is all you need to run a lump.'
 export const installSkillLabel =
@@ -325,11 +325,10 @@ export const anatomyExamples = [
     id: 'base',
     label: 'Base',
     file: '.lumpcode/lumps/strengthenTests/config.ts',
-    caption: ['The work: every util that has a test file, with both files.', 'The workflow: strengthen the tests; when npm test fails, the agent gets the output and tries again, up to 3 times.', 'After the push: a helper from @lumpcode/recipes opens the pull request.'],
+    caption: ['The work: every util that has a test file, with both files.', 'The workflow: strengthen the tests; when npm test fails, the agent gets the output and tries again, up to 3 times.', 'After the push: a helper from lumpcode opens the pull request.'],
     parts: [],
     code: `import { basename } from 'node:path'
-import { defineConfig } from '@lumpcode/cli-utils'
-import { openPrPostTeardown, retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
@@ -364,8 +363,7 @@ export default defineConfig({
     file: '.lumpcode/lumps/jiraTickets/config.ts',
     caption: ['The work: a JQL query, so tickets your team labels become items and done ones stop coming back.', 'The workflow: the ticket summary goes into the prompt.'],
     parts: ['getContextListFn', 'workflow'],
-    code: `import { defineConfig } from '@lumpcode/cli-utils'
-import { openPrPostTeardown, retryUntilGreen } from '@lumpcode/recipes'
+    code: `import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 import { jira } from '../../jira' // your Jira client
 
 export default defineConfig({
@@ -403,8 +401,7 @@ export default defineConfig({
     caption: ['The work: open issues with the agent label; closed ones drop out of the list.', 'The workflow: the issue text goes into the prompt, with a test for the bug.'],
     parts: ['getContextListFn', 'workflow'],
     code: `import { execFileSync } from 'node:child_process'
-import { defineConfig } from '@lumpcode/cli-utils'
-import { openPrPostTeardown, retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
@@ -440,8 +437,7 @@ export default defineConfig({
     file: '.lumpcode/lumps/polisher/config.ts',
     caption: ['The work: no list to maintain, one item a day, named after the date.', 'The workflow: the agent follows the polisher skill, then the build and the tests must pass.'],
     parts: ['getContextListFn', 'workflow'],
-    code: `import { defineConfig } from '@lumpcode/cli-utils'
-import { openPrPostTeardown, retryUntilGreen } from '@lumpcode/recipes'
+    code: `import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
@@ -473,8 +469,7 @@ export default defineConfig({
     parts: ['getContextListFn', 'workflow'],
     code: `import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { defineConfig } from '@lumpcode/cli-utils'
-import { openPrPostTeardown, retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
@@ -522,7 +517,7 @@ export const anatomyParts = [
   {
     name: 'postTeardownWorkspaceFn',
     title: 'After the push',
-    body: 'Here a helper from @lumpcode/recipes opens the pull request, as a draft when the checks failed. Or post to your chat, or nothing at all: Lumpcode itself stops at git\u00a0push.',
+    body: 'Here a helper from lumpcode opens the pull request, as a draft when the checks failed. Or post to your chat, or nothing at all: Lumpcode itself stops at git\u00a0push.',
   },
 ] as const
 

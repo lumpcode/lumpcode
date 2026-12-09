@@ -1,12 +1,14 @@
 # @lumpcode/recipes
 
-Plug-and-run software factories for [Lumpcode](https://www.npmjs.com/package/@lumpcode/cli). A **recipe** is a whole lump in one function call: `featureBacklog({…})` turns ticket folders in git into requirements, tests, code, and checks. The **kit** holds the smaller pieces you call from your own `workflow`: retry until your checks pass, require a file the agent must write, folder backlogs, and opening a GitHub PR after each push.
+Plug-and-run software factories for [Lumpcode](https://www.npmjs.com/package/lumpcode). A **recipe** is a whole lump in one function call: `featureBacklog({…})` turns ticket folders in git into requirements, tests, code, and checks. The **kit** holds the smaller pieces you call from your own `workflow`: retry until your checks pass, require a file the agent must write, folder backlogs, and opening a GitHub PR after each push.
 
-Install the CLI with `npm install -g @lumpcode/cli`. Add this package to your **project** (not globally) so a worker clone gets it from `npm install`:
+This package comes with `lumpcode`, which re-exports it. Install that and import from `'lumpcode'`; a lump then runs in any repo, worker clones included, with no `package.json`:
 
 ```bash
-npm install --save-dev @lumpcode/recipes @lumpcode/cli-utils
+npm i -g lumpcode
 ```
+
+Importing `@lumpcode/recipes` directly needs it installed in the project. See [Packages](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/packages.md).
 
 ## A ticket backlog
 
@@ -14,7 +16,7 @@ One folder per ticket under `backlogItems/todo/<name>/desc.yml`. Each stage is i
 
 ```ts
 // .lumpcode/lumps/backlog/config.ts
-import { featureBacklog, openPrPostTeardown } from '@lumpcode/recipes'
+import { featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
@@ -40,8 +42,7 @@ From a `workflow`, `retryUntilGreen({ session, shell, check })` runs the check, 
 
 ```ts
 // .lumpcode/lumps/typedExports/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',

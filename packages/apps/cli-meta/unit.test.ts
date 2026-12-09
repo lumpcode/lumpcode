@@ -26,7 +26,7 @@ function exportNames(mod: Record<string, unknown>): string[] {
     return Object.keys(mod).filter((name) => name !== 'default' && name !== '__esModule');
 }
 
-describe.skip('lumpcode package: library entry', () => {
+describe('lumpcode package: library entry', () => {
     it('M1 @lumpcode/cli-utils and @lumpcode/recipes share no export name', async () => {
         const cliUtils = (await import('@lumpcode/cli-utils')) as Record<string, unknown>;
         const recipes = (await import('@lumpcode/recipes')) as Record<string, unknown>;
@@ -85,7 +85,7 @@ describe.skip('lumpcode package: library entry', () => {
     });
 });
 
-describe.skip('lumpcode package: bin passes LUMPCODE_LIBRARY_DIR', () => {
+describe('lumpcode package: bin passes LUMPCODE_LIBRARY_DIR', () => {
     let root: string;
     let installedMetaDir: string;
 

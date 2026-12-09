@@ -41,12 +41,6 @@ New to the idea? Read [What is a software factory?](software-factory.md) for how
 - It stops at `git push`. Opening the pull request is yours, or opt-in with [`openPrPostTeardown`](../author/recipes.md#open-a-pull-request-after-push).
 - It never pushes agent work to your main branch. Work lands on `lump/<lumpName>/…` branches.
 
-## Packages
+## Install
 
-| Package | Install when |
-| --- | --- |
-| [`@lumpcode/cli`](https://www.npmjs.com/package/@lumpcode/cli) | Always. This is the `lumpcode` command. |
-| [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) | You write `config.ts` and want `defineConfig` and typed helpers. |
-| [`@lumpcode/recipes`](https://www.npmjs.com/package/@lumpcode/recipes) | You want a plug-and-run factory in one call (`featureBacklog`, …) or kit pieces: retry until green, open a PR after push. |
-
-Add the last two to the project `package.json`, not only globally, so a worker clone gets them from `npm install`.
+`npm i -g lumpcode` is the one install. It gives you the `lumpcode` command and everything a lump imports: `defineConfig`, typed helpers, plug-and-run factories (`featureBacklog`, …) and kit pieces such as retry until green or open a PR after push. Lumps import them from `lumpcode` and run in any repo, with no `package.json`. Pinning a version and the scoped packages: [Packages](../reference/packages.md).

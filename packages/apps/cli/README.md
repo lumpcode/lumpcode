@@ -13,8 +13,10 @@ Full docs: [lumpcode.com/docs](https://www.lumpcode.com/docs/start/overview).
 Requires Node.js 22+, a git repo you can push to, and a CLI agent on `PATH` (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own).
 
 ```bash
-npm install -g @lumpcode/cli
+npm i -g lumpcode
 ```
+
+This installs the `lumpcode` command and the library your lumps import (`import { defineConfig } from 'lumpcode'`). This package, `@lumpcode/cli`, is the runtime behind that command.
 
 Optional: `npx skills add lumpcode/skills` teaches the agent in your editor to write and fix lumps.
 
@@ -33,8 +35,7 @@ lumpcode setup
 `.lumpcode/lumps/portToVue/config.ts`:
 
 ```ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -58,13 +59,7 @@ export default defineConfig({
 
 Every folder where both files exist becomes one **context**, one unit of work. The `workflow` runs once per context: it prompts the agent, runs that component's tests, and hands failures back until they pass. It is plain TypeScript, so a second agent, a loop, or a call to your issue tracker is ordinary code. Guide: [Write a workflow](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md).
 
-Install the two packages it imports in your project, so a worker clone gets them too:
-
-```bash
-npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
-```
-
-Check it without calling the agent:
+The `lumpcode` import comes with the global install, so the lump runs in any repo, laptop or worker clone, with no `package.json` or `npm install`. Check it without calling the agent:
 
 ```bash
 lumpcode lump-plan portToVue --contexts
@@ -102,10 +97,11 @@ Each pass takes the next unfinished context, runs the agent, and pushes `lump/po
 
 | Package | Role |
 | --- | --- |
+| [`lumpcode`](https://www.npmjs.com/package/lumpcode) | What you install and import: this CLI plus everything below, at one exact version |
 | [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) | `defineConfig` and the workflow types for `config.ts` |
 | [`@lumpcode/recipes`](https://www.npmjs.com/package/@lumpcode/recipes) | Plug-and-run factories in one function call (`featureBacklog`, …), plus a kit for your workflows: `retryUntilGreen`, `requireArtifact`, open a PR after push |
 
-Install both in your project (not globally) when your lumps import them, so a worker clone gets them from `npm install`.
+Import these from `lumpcode`. Importing a `@lumpcode/*` package directly needs it installed in the project. All packages: [Packages](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/packages.md).
 
 ## Development
 

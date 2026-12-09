@@ -302,7 +302,7 @@ describe('lump-create command', () => {
     });
 });
 
-describe.skip('lump-create command — authoring packages (cli-bundled-authoring-packages)', () => {
+describe('lump-create command — authoring packages (cli-bundled-authoring-packages)', () => {
     let root: string;
     let projectRoot: string;
 

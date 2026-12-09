@@ -15,7 +15,7 @@ Try a lump on your laptop, then leave a **worker** running: a second clone you n
 Requires Node.js 22+, a git repo you can push to, and a CLI agent on `PATH`.
 
 ```bash
-npm install -g @lumpcode/cli
+npm i -g lumpcode
 lumpcode setup
 ```
 
@@ -23,8 +23,7 @@ lumpcode setup
 
 ```ts
 // .lumpcode/lumps/portToVue/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreen } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -46,7 +45,7 @@ export default defineConfig({
 })
 ```
 
-Every component folder with both files is one unit of work. The workflow is plain TypeScript: it prompts the agent, runs that component's tests, and hands failures back until they pass. Once your lump looks right, a worker runs them all, one branch each.
+Every component folder with both files is one unit of work. The workflow is plain TypeScript: it prompts the agent, runs that component's tests, and hands failures back until they pass. Once your lump looks right, a worker runs them all, one branch each. The `lumpcode` import comes with the global install, so the repo needs no `package.json`.
 
 Optional: `npx skills add lumpcode/skills` teaches the agent in your editor to write and fix lumps.
 
@@ -64,11 +63,12 @@ Start at [lumpcode.com/docs](https://www.lumpcode.com/docs/start/overview) or br
 
 | Package | Role |
 | --- | --- |
-| [`@lumpcode/cli`](packages/apps/cli) | The `lumpcode` command. This is what you install. |
-| [`@lumpcode/cli-utils`](packages/apps/cli/cli-utils) | `defineConfig` and typed helpers for `config.ts` |
-| [`@lumpcode/recipes`](packages/recipes) | Plug-and-run factories in one function call (`featureBacklog`, …), plus a kit: retry until green, open a PR after push |
+| [`lumpcode`](packages/apps/cli-meta) | The `lumpcode` command and the whole authoring library (`defineConfig`, recipes, kit). This is what you install and import. |
+| [`@lumpcode/cli`](packages/apps/cli) | The CLI runtime behind the `lumpcode` command |
+| [`@lumpcode/cli-utils`](packages/apps/cli/cli-utils) | `defineConfig` and typed helpers for `config.ts`, exported by `lumpcode` |
+| [`@lumpcode/recipes`](packages/recipes) | Plug-and-run factories in one function call (`featureBacklog`, …), plus a kit: retry until green, open a PR after push. Exported by `lumpcode` |
 | [`@lumpcode/core`](packages/core) | The engine behind the CLI. Not meant for direct use. |
-| [`@lumpcode/cli-types`](packages/apps/cli/cli-types) | Types only; prefer `@lumpcode/cli-utils` |
+| [`@lumpcode/cli-types`](packages/apps/cli/cli-types) | Types only |
 | `packages/apps/website` | [lumpcode.com](https://www.lumpcode.com), not published |
 
 Open source under [Apache 2.0](LICENSE). Contributing: see [GIT-FLOW.md](GIT-FLOW.md).

@@ -10,11 +10,7 @@ lumpcode lump-create myLump
 
 The CLI loads `config.ts` or `config.js` from `.lumpcode/lumps/<lumpName>/`. `lump-create` writes a starter `config.ts` (TypeScript is the default; `--config js` for JavaScript): a path pattern and a `workflow` that sends one prompt per file. Rewrite it as below.
 
-TypeScript lumps that import `@lumpcode/*` need the helper packages in the project, so a worker clone gets them too:
-
-```bash
-npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
-```
+Import helpers and recipes from `lumpcode`. They come with `npm i -g lumpcode`, so the lump runs on a laptop or a worker clone with no `package.json` or `npm install`. To pin a version, or to import `@lumpcode/*` packages directly, see [Packages](../reference/packages.md).
 
 ## The two required pieces
 
@@ -29,7 +25,7 @@ npm install --save-dev @lumpcode/cli-utils @lumpcode/recipes
 **2. A `workflow`**, the async function that does the work for one context:
 
 ```ts .lumpcode/lumps/myLump/config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
+import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',

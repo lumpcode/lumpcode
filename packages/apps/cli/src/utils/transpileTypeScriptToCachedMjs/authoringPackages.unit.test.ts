@@ -51,7 +51,7 @@ const LUMPCODE_CONFIG = [
     '',
 ].join('\n');
 
-describe.skip('transpileTypeScriptToCachedMjs — authoring packages', () => {
+describe('transpileTypeScriptToCachedMjs — authoring packages', () => {
     it('TA1 fails a config.ts that imports @lumpcode/recipes with no project copy, even with LUMPCODE_LIBRARY_DIR set', async () => {
         await withTsLumpProject(async ({ lumpDir, projectRoot }) => {
             // The library sits beside the project, never in a node_modules the lump walks up through.

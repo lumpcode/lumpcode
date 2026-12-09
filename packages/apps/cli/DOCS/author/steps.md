@@ -56,11 +56,10 @@ Steps run in order on the same context and the same branch. A string is a prompt
 
 A step does not have to call an agent. Give it a `commandFn` and it runs your build, linter, or tests. That is how you stop bad output from ever becoming a branch.
 
-`retryUntilGreenSteps` from `@lumpcode/recipes` wraps the usual loop: run your steps, run the check, and on failure hand the output back to the agent and try again, up to a cap.
+`retryUntilGreenSteps` from `lumpcode` wraps the usual loop: run your steps, run the check, and on failure hand the output back to the agent and try again, up to a cap.
 
 ```ts config.ts
-import { defineConfig } from '@lumpcode/cli-utils'
-import { retryUntilGreenSteps, shellCommand } from '@lumpcode/recipes'
+import { defineConfig, retryUntilGreenSteps, shellCommand } from 'lumpcode'
 
 export default defineConfig({
   command: 'cursor',
@@ -81,7 +80,7 @@ Retries get a default fix prompt with the command and its output. Pass `fixSteps
 A `steps` item can be a function (JS/TS). It receives the context and `contextRunState`, a plain object shared by every step of that context, and returns more steps or `[]`.
 
 ```ts config.ts
-import { defineConfig, type StepFn } from '@lumpcode/cli-utils'
+import { defineConfig, type StepFn } from 'lumpcode'
 
 const maybeDocs: StepFn = ({ contextRunState }) =>
   contextRunState.needsDocs ? [{ promptTemplate: 'Add module docs to @{FILE}.' }] : []

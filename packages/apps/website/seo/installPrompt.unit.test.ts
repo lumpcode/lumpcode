@@ -33,7 +33,7 @@ describe('install prompt asset', () => {
       'git repository root',
       'git remote get-url origin',
       'Node.js is 22',
-      'npm install -g @lumpcode/cli',
+      'npm i -g lumpcode',
       'npx skills add lumpcode/skills -y',
       'https://github.com/lumpcode/skills',
       'https://www.lumpcode.com/llms.txt',

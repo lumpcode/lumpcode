@@ -42,7 +42,7 @@ function expectOk(result: { success: boolean; data?: unknown }) {
     expect(result.success, String(result.data)).toBe(true);
 }
 
-describe.skip('writeAuthoringTypes', () => {
+describe('writeAuthoringTypes', () => {
     let root: string;
     let projectRoot: string;
     let typesDir: string;
@@ -179,7 +179,7 @@ type LumpcodeTsconfig = {
     include?: string[];
 };
 
-describe.skip('ensureLumpcodeTsconfig', () => {
+describe('ensureLumpcodeTsconfig', () => {
     let root: string;
     let projectRoot: string;
     let tsconfigPath: string;

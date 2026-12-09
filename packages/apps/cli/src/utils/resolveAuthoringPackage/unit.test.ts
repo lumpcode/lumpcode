@@ -27,7 +27,7 @@ function assertFailure(result: Awaited<ReturnType<typeof resolveAuthoringPackage
     return result.data;
 }
 
-describe.skip('resolveAuthoringPackage', () => {
+describe('resolveAuthoringPackage', () => {
     let root: string;
     let projectRoot: string;
     let importerPath: string;
