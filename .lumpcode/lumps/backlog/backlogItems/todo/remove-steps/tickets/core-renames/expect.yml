@@ -154,3 +154,7 @@ files:
     desc: "C2 mocks reason 'aborted' instead of stepWalkFailed and is renamed accordingly."
     "-": 2
     "+": 2
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/unit.test.ts:
+    desc: "promptThroughAgent calls commandFn without stepIndex (the typed input no longer has it). The untyped presets/commands/*.js and their tests keep their stepIndex reads until agent-command-module rewrites them."
+    "-": 1
+    "+": 0
