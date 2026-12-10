@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 
-import { writeLumpConfigJson } from '../writeLumpConfigJson';
+import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
 import { resolveTargetLumpNames } from './main';
 
 describe('resolveTargetLumpNames', () => {
@@ -27,7 +27,7 @@ describe('resolveTargetLumpNames', () => {
 
     it('returns all loadable lump names when lumpName is omitted', async () => {
         for (const name of ['beta', 'alpha']) {
-            await writeLumpConfigJson({ localConfigFolderPath, lumpName: name });
+            await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: name });
         }
 
         const result = await resolveTargetLumpNames({ localConfigFolderPath });
@@ -47,7 +47,7 @@ describe('resolveTargetLumpNames', () => {
     });
 
     it('returns the requested lump when its config is loadable', async () => {
-        await writeLumpConfigJson({ localConfigFolderPath, lumpName: 'alpha' });
+        await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
 
         const result = await resolveTargetLumpNames({
             localConfigFolderPath,
@@ -65,7 +65,8 @@ describe('resolveTargetLumpNames', () => {
             path.join(lumpDir, 'config.ts'),
             `export default {
   contextListJson: { NAME: '{NAME}.md' },
-  prompt: { promptTemplate: 'Hi', command: 'claude' as const },
+  command: 'claude' as const,
+  workflow: async ({ agent }) => { await agent.prompt('Hi'); },
 };`,
             'utf-8',
         );

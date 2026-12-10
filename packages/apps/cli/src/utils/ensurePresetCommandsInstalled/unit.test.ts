@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { CommandFn, GetContextListFn, PromptFn, Step } from '@lumpcode/core';
+import type { CommandDescriptor, CommandFn, ContextRunState, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
@@ -23,12 +23,12 @@ const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
 const stubCommandFn: CommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
-const stubPromptFn: PromptFn = () => 'do something';
 
 function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
         getContextListFn: stubGetContextListFn,
-        prompt: { promptFn: stubPromptFn, commandFn: stubCommandFn },
+        command: stubCommandFn,
+        workflow: async ({ agent }) => { await agent.prompt('do something'); },
         ...overrides,
     } as LumpJsConfig;
 }
@@ -55,15 +55,61 @@ function resolveJsConf(
     });
 }
 
-const commandFnCallArgs = {
-    context: { name: 'ctx', variables: {} },
-    prompt: 'test',
-    stepIndex: 0,
-    contextRunState: {},
-    lumpVariables: {},
-    projectRoot: '/tmp',
-    workspacePath: '/tmp',
-} as const;
+type AgentCall = Parameters<CreateAgentInput['runAgentCall']>[0];
+
+/** Sends `prompt` through the resolved lump's createAgent; returns the preset call and the argv it builds. */
+async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
+    call: AgentCall;
+    contextRunState: ContextRunState;
+    descriptor: CommandDescriptor | null | undefined | void;
+}> {
+    const calls: AgentCall[] = [];
+    const context = { name: 'ctx', variables: {} };
+    const lumpVariables = data.lumpVariables ?? {};
+    const contextRunState: ContextRunState = {};
+    const agent = data.createAgent!({
+        context,
+        lumpVariables,
+        contextRunState,
+        projectRoot: '/tmp',
+        workspacePath: '/tmp',
+        runAgentCall: async (call) => {
+            calls.push(call);
+            return { output: '', succeeded: true, exitCode: 0, timedOut: false };
+        },
+    });
+    await agent.prompt(prompt);
+    expect(calls).toHaveLength(1);
+    const call = calls[0]!;
+    const descriptor = await call.commandFn({
+        context,
+        prompt: call.prompt,
+        stepIndex: 0,
+        contextRunState,
+        lumpVariables,
+        stepVariables: call.stepVariables,
+        projectRoot: '/tmp',
+        workspacePath: '/tmp',
+        sessionId: call.sessionId,
+    });
+    return { call, contextRunState, descriptor };
+}
+
+/** Puts a fake `cursor-agent` on PATH whose `create-chat` prints `test-chat-id`. */
+async function withFakeCursorAgent(run: () => Promise<void>) {
+    const binDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-fake-cursor-agent-'));
+    const previousPath = process.env.PATH;
+    try {
+        const bin = path.join(binDir, 'cursor-agent');
+        await fs.writeFile(bin, '#!/bin/sh\necho test-chat-id\n', 'utf-8');
+        await fs.chmod(bin, 0o755);
+        process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ''}`;
+        await run();
+    } finally {
+        process.env.PATH = previousPath;
+        await fs.rm(binDir, { recursive: true, force: true });
+    }
+}
 
 function assertSuccess<T>(result: { success: true; data: T } | { success: false; data: string }): T {
     expect(result.success).toBe(true);
@@ -225,25 +271,20 @@ describe('ensurePresetCommandsInstalled', () => {
 
 describe('installed preset command resolution', () => {
     it('should fall back to a shipped preset when local and global overrides are missing', async () => {
-        await withInstalledPresets(async (globalConfigFolderPath) => {
+        await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
             const data = assertSuccess(await resolveJsConf(
-                { command: 'cursor', prompt: 'Do something' },
+                { command: 'cursor' },
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
                 },
             ));
-            const item = data.steps[0] as Step;
-            expect(item.commandFn.commandName).toBe('cursor');
-            expect(await item.commandFn({
-                ...commandFnCallArgs,
-                prompt: 'hello',
-                contextRunState: {
-                    cursorSetup: {
-                        setupChatId: 'test-chat-id',
-                    },
-                },
-            })).toEqual({
+            const { call, contextRunState, descriptor } = await promptThroughAgent(data, 'hello');
+            expect(call.commandName).toBe('cursor');
+            expect(call.commandFn.commandName).toBe('cursor');
+            expect(call.sessionId).toBe('test-chat-id');
+            expect(contextRunState.cursorSetup).toMatchObject({ setupChatId: 'test-chat-id' });
+            expect(descriptor).toEqual({
                 executable: 'cursor-agent',
                 args: [
                     '-p',
@@ -262,15 +303,14 @@ describe('installed preset command resolution', () => {
                     'test-chat-id',
                 ],
             });
-        });
+        }));
     });
 
     it('should set CURSOR_CONFIG_DIR when cursorConfigDir is in lumpVariables', async () => {
-        await withInstalledPresets(async (globalConfigFolderPath) => {
+        await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
             const data = assertSuccess(await resolveJsConf(
                 {
                     command: 'cursor',
-                    prompt: 'Do something',
                     lumpVariables: {
                         agentPermissions: { cursorConfigDir: '.lumpcode/cursor' },
                     },
@@ -280,19 +320,9 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             ));
-            const item = data.steps[0] as Step;
-            expect(await item.commandFn({
-                ...commandFnCallArgs,
-                prompt: 'hello',
-                lumpVariables: {
-                    agentPermissions: { cursorConfigDir: '.lumpcode/cursor' },
-                },
-                contextRunState: {
-                    cursorSetup: {
-                        setupChatId: 'test-chat-id',
-                    },
-                },
-            })).toEqual({
+            const { call, descriptor } = await promptThroughAgent(data, 'hello');
+            expect(call.sessionId).toBe('test-chat-id');
+            expect(descriptor).toEqual({
                 executable: 'cursor-agent',
                 env: { CURSOR_CONFIG_DIR: path.join('/tmp', '.lumpcode/cursor') },
                 args: [
@@ -312,29 +342,23 @@ describe('installed preset command resolution', () => {
                     'test-chat-id',
                 ],
             });
-        });
+        }));
     });
 
     it('should resolve the copilot preset with session resume from setup state', async () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const data = assertSuccess(await resolveJsConf(
-                { command: 'copilot', prompt: 'Do something' },
+                { command: 'copilot' },
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
                 },
             ));
-            const item = data.steps[0] as Step;
-            expect(item.commandFn.commandName).toBe('copilot');
-            expect(await item.commandFn({
-                ...commandFnCallArgs,
-                prompt: 'hello',
-                contextRunState: {
-                    copilotSetup: {
-                        setupChatId: 'test-session-id',
-                    },
-                },
-            })).toEqual({
+            const { call, contextRunState, descriptor } = await promptThroughAgent(data, 'hello');
+            expect(call.commandName).toBe('copilot');
+            expect(call.commandFn.commandName).toBe('copilot');
+            expect(contextRunState.copilotSetup).toMatchObject({ setupChatId: call.sessionId });
+            expect(descriptor).toEqual({
                 executable: 'copilot',
                 args: [
                     '-p',
@@ -348,7 +372,7 @@ describe('installed preset command resolution', () => {
                     '--model',
                     'auto',
                     '--session-id',
-                    'test-session-id',
+                    call.sessionId,
                 ],
             });
         });
@@ -359,7 +383,6 @@ describe('installed preset command resolution', () => {
             const data = assertSuccess(await resolveJsConf(
                 {
                     command: 'copilot',
-                    prompt: 'Do something',
                     lumpVariables: {
                         agentPermissions: {
                             writablePaths: ['packages/core/src/**'],
@@ -372,22 +395,9 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             ));
-            const item = data.steps[0] as Step;
-            expect(await item.commandFn({
-                ...commandFnCallArgs,
-                prompt: 'hello',
-                lumpVariables: {
-                    agentPermissions: {
-                        writablePaths: ['packages/core/src/**'],
-                        denyShell: ['shell(rm)'],
-                    },
-                },
-                contextRunState: {
-                    copilotSetup: {
-                        setupChatId: 'test-session-id',
-                    },
-                },
-            })).toEqual({
+            const { call, contextRunState, descriptor } = await promptThroughAgent(data, 'hello');
+            expect(contextRunState.copilotSetup).toMatchObject({ setupChatId: call.sessionId });
+            expect(descriptor).toEqual({
                 executable: 'copilot',
                 args: [
                     '-p',
@@ -404,7 +414,7 @@ describe('installed preset command resolution', () => {
                     '--model',
                     'auto',
                     '--session-id',
-                    'test-session-id',
+                    call.sessionId,
                 ],
             });
         });
@@ -413,7 +423,7 @@ describe('installed preset command resolution', () => {
     it('should fail with an actionable error for an unknown command name', async () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const result = await resolveJsConf(
-                { command: 'unknown-agent', prompt: 'Do something' },
+                { command: 'unknown-agent' },
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,

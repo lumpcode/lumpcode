@@ -61,9 +61,9 @@ describe('E2E run scenarios', () => {
                     configJs: `export default {
   baseBranch: 'main',
   contextListJson: { NAME: '{NAME}.md' },
-  prompt: {
-    promptTemplate: 'E2E @{NAME}',
-    command: '${commandModule}',
+  command: '${commandModule}',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
   },
   numberOfContextsPerBranch: 1,
 };`,
@@ -137,7 +137,10 @@ describe('E2E run scenarios', () => {
   baseBranch: 'main',
   contextListJson: { NAME: '{NAME}.md' },
   contextOptionsFn: () => ({ dependsOnContexts: ['${depLumpName}/${ctx}'] }),
-  prompt: { promptTemplate: 'E2E @{NAME}', command: 'e2e-agent-${consumerLumpName}' },
+  command: 'e2e-agent-${consumerLumpName}',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
+  },
   numberOfContextsPerBranch: 1,
 };`,
                 },
@@ -185,15 +188,15 @@ describe('E2E run scenarios', () => {
     it('RUN-S9 path-agent-preserves-multiline-backtick-prompt', async () => {
         const lumpName = 'pathPromptLump';
         const ctx = 'README';
-        // `{NAME}` is substituted; backticks/fences must reach the agent argv intact
+        // The workflow appends NAME; backticks/fences must reach the agent argv intact
         // (Windows: via npm-cmd-shim unwrap; POSIX: direct shebang spawn).
-        const promptTemplate = [
+        const promptPrefix = [
             'Look at `README.md:1`',
             '',
             '```md',
             '# e2e',
             '```',
-            'NAME={NAME}',
+            'NAME=',
         ].join('\n');
         // contextListJson `{ NAME: '{NAME}.md' }` sets variable NAME to the matched file.
         const expectedPrompt = [
@@ -209,12 +212,9 @@ describe('E2E run scenarios', () => {
             lumps: [{
                 name: lumpName,
                 usePathAgent: true,
-                configJson: {
-                    prompt: {
-                        promptTemplate,
-                        command: 'e2e-path-agent',
-                    },
-                },
+                workflowSource: `async ({ context, agent }) => {
+    await agent.prompt(${JSON.stringify(promptPrefix)} + context.variables.NAME);
+  }`,
             }],
         });
 

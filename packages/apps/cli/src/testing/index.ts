@@ -24,10 +24,15 @@ export {
     createIntegrationBranch,
     gitCurrentBranch,
     initBareRemoteAndCheckout,
-    MINIMAL_RUNNABLE_LUMP_JSON,
     scaffoldMultiBranchProject,
     writeLocalJson,
     writeMinimalLump,
     writeProjectJson,
 } from './multiBranchFixtures';
 export type { MultiBranchLumpSpec } from './multiBranchFixtures';
+export {
+    DEFAULT_RUNNABLE_WORKFLOW_SOURCE,
+    MINIMAL_RUNNABLE_LUMP_CONFIG,
+    runnableLumpConfigTsSource,
+    writeRunnableLumpConfigTs,
+} from './runnableLumpConfigTs';

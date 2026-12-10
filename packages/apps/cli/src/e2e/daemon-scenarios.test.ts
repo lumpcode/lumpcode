@@ -116,7 +116,10 @@ describe('E2E daemon scenarios', () => {
                 configJs: `export default {
   baseBranch: 'main',
   contextListJson: { NAME: '{NAME}.md' },
-  prompt: { promptTemplate: 'E2E @{NAME}', command: './slow-command.js' },
+  command: './slow-command.js',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
+  },
   numberOfContextsPerBranch: 1,
 };`,
                 hookFiles: {

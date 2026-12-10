@@ -10,6 +10,7 @@ import {
     gitCurrentBranch,
     writeLocalJson,
     writeMinimalLump,
+    writeRunnableLumpConfigTs,
 } from '../../testing';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
@@ -39,14 +40,13 @@ describe('lump-status command', () => {
     }, 60_000);
 
     async function writeLump(lumpName: string) {
-        const lumpDir = path.join(localConfigFolderPath, 'lumps', lumpName);
-        await fs.mkdir(lumpDir, { recursive: true });
-        await writeJsonFile({
-            filePath: path.join(lumpDir, 'config.json'),
-            data: {
+        await writeRunnableLumpConfigTs({
+            localConfigFolderPath,
+            lumpName,
+            configOverrides: {
                 baseBranch: 'main',
                 contextListJson: [{ name: 'c1', variables: { FILE: 'README.md' } }],
-                prompt: { promptTemplate: 'task', command: 'claude' },
+                command: 'claude',
             },
         });
     }
@@ -146,14 +146,13 @@ describe('lump-status command', () => {
                 primaryBranches: ['main'],
             },
         });
-        const lumpDir = path.join(localConfigFolderPath, 'lumps', 'unlisted');
-        await fs.mkdir(lumpDir, { recursive: true });
-        await writeJsonFile({
-            filePath: path.join(lumpDir, 'config.json'),
-            data: {
+        await writeRunnableLumpConfigTs({
+            localConfigFolderPath,
+            lumpName: 'unlisted',
+            configOverrides: {
                 discoveryBranch: 'ver/0.0.9',
                 contextListJson: [{ name: 'c1', variables: { FILE: 'README.md' } }],
-                prompt: { promptTemplate: 'task', command: 'claude' },
+                command: 'claude',
             },
         });
 
@@ -175,14 +174,13 @@ describe('lump-status command', () => {
                 primaryBranches: ['main'],
             },
         });
-        const lumpDir = path.join(localConfigFolderPath, 'lumps', 'unlisted');
-        await fs.mkdir(lumpDir, { recursive: true });
-        await writeJsonFile({
-            filePath: path.join(lumpDir, 'config.json'),
-            data: {
+        await writeRunnableLumpConfigTs({
+            localConfigFolderPath,
+            lumpName: 'unlisted',
+            configOverrides: {
                 discoveryBranch: 'ver/0.0.9',
                 contextListJson: [{ name: 'c1', variables: { FILE: 'README.md' } }],
-                prompt: { promptTemplate: 'task', command: 'claude' },
+                command: 'claude',
             },
         });
 
@@ -307,12 +305,8 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
                 filePath: path.join(localConfigFolderPath, 'local.json'),
                 data: { mode: 'shared', primaryBranch: 'main', verbose: true },
             });
+            // The minimal lump sets no verbose.
             await writeMinimalLump(projectRoot, 'alpha');
-            // Lump without verbose
-            const lumpPath = path.join(localConfigFolderPath, 'lumps', 'alpha', 'config.json');
-            const lump = JSON.parse(await fs.readFile(lumpPath, 'utf-8')) as Record<string, unknown>;
-            delete lump.verbose;
-            await writeJsonFile({ filePath: lumpPath, data: lump });
 
             const applySpy = vi.spyOn(
                 await import('../../utils/applyLumpConfigDefaults'),
