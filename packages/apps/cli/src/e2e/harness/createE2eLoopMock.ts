@@ -1,4 +1,4 @@
-/** Lump `config.js` mirroring dumb/config.js: validate, recurse, exit after mocked success. */
+/** Lump `config.js` with a workflow: write wrong content, validate per attempt until mocked success, write the attempts marker. */
 export function createE2eLoopLumpConfigJs(input: {
     lumpName: string;
     contextName: string;
@@ -13,17 +13,14 @@ import path from 'node:path';
 
 const LOOP_CONTEXT = '${contextName}';
 const LOOP_LUMP = '${lumpName}';
-const FAILURES_BEFORE_SUCCESS = ${failuresBeforeSuccess};
 const SUCCESS_ATTEMPT = ${successAttempt};
 
-const echoOk = () => ({ executable: 'echo', args: ['ok'] });
-
-function loopTargetPath(context) {
-    return \`loop-\${context.variables.NAME}.txt\`;
+function loopTargetPath(workspacePath, context) {
+    return path.join(workspacePath, \`loop-\${context.variables.NAME}.txt\`);
 }
 
-function writeLoopMarker(attempts) {
-    const markerDir = path.join('.lumpcode', 'e2e-markers', LOOP_LUMP);
+function writeLoopMarker(workspacePath, attempts) {
+    const markerDir = path.join(workspacePath, '.lumpcode', 'e2e-markers', LOOP_LUMP);
     fs.mkdirSync(markerDir, { recursive: true });
     fs.writeFileSync(path.join(markerDir, \`\${LOOP_CONTEXT}.done\`), \`attempts:\${attempts}\`);
 }
@@ -31,45 +28,19 @@ function writeLoopMarker(attempts) {
 export default {
     baseBranch: 'main',
     getContextListFn: async () => [{ name: LOOP_CONTEXT, variables: { NAME: LOOP_CONTEXT } }],
-    steps: getValidationLoopSteps(),
     numberOfContextsPerBranch: 1,
+    async workflow({ context, shell, workspacePath }) {
+        fs.writeFileSync(loopTargetPath(workspacePath, context), 'wrong content');
+        let attempts = 0;
+        let isValid = false;
+        while (!isValid) {
+            attempts += 1;
+            const validated = await shell('echo ok');
+            if (!validated.succeeded) return { succeeded: false, push: false, message: validated.output };
+            isValid = attempts >= SUCCESS_ATTEMPT;
+        }
+        writeLoopMarker(workspacePath, attempts);
+    },
 };
-
-function getValidationLoopSteps() {
-    return [
-        {
-            commandFn({ context }) {
-                fs.writeFileSync(loopTargetPath(context), 'wrong content');
-                return echoOk();
-            },
-        },
-        {
-            commandFn({ stepIndex }) {
-                const depth = Array.isArray(stepIndex) ? stepIndex.length : 1;
-                if (depth > SUCCESS_ATTEMPT) {
-                    return { executable: 'echo', args: ['Loop limit reached'] };
-                }
-                return echoOk();
-            },
-            postCommandExecFn({ contextRunState }) {
-                const attempt = (contextRunState.loopAttempts ?? 0) + 1;
-                contextRunState.loopAttempts = attempt;
-                contextRunState.loopIsValid = attempt >= SUCCESS_ATTEMPT;
-            },
-        },
-        ({ contextRunState, stepIndex }) => {
-            const depth = Array.isArray(stepIndex) ? stepIndex.length : 1;
-            if (depth > SUCCESS_ATTEMPT) {
-                writeLoopMarker(SUCCESS_ATTEMPT);
-                return [];
-            }
-            if (!contextRunState.loopIsValid) {
-                return getValidationLoopSteps();
-            }
-            writeLoopMarker(contextRunState.loopAttempts ?? SUCCESS_ATTEMPT);
-            return [];
-        },
-    ];
-}
 `;
 }

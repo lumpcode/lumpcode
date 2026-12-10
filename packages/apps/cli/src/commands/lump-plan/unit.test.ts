@@ -18,9 +18,9 @@ import { writeJsonFile } from '../../utils/writeJsonFile';
 
 const LUMP_CONFIG_JS = `export default {
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
-  prompt: {
-    promptFn: () => 'hello',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('hello');
   },
 };
 `;
@@ -128,9 +128,9 @@ describe('lump-plan command', () => {
             `export default {
   discoveryBranch: 'ver/0.0.9',
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
-  prompt: {
-    promptFn: () => 'hello',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('hello');
   },
 };`,
             'utf-8',
@@ -159,9 +159,9 @@ describe('lump-plan command', () => {
             `export default {
   discoveryBranch: 'ver/0.0.9',
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
-  prompt: {
-    promptFn: () => 'hello',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('hello');
   },
 };`,
             'utf-8',
@@ -192,9 +192,9 @@ describe('lump-plan command', () => {
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
   getContextListFn: () => [],
-  prompt: {
-    promptFn: () => 'hello',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('hello');
   },
 };
 `,

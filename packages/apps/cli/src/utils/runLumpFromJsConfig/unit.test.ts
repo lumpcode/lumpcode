@@ -52,10 +52,8 @@ describe('runLumpFromJsConfig', () => {
         return {
             projectRoot,
             getContextListFn: () => [{ name: 'ctx1', variables: {} }],
-            prompt: {
-                promptFn: () => 'do thing',
-                commandFn: () => ({ executable: 'echo', args: ['hi'] }),
-            },
+            command: () => ({ executable: 'echo', args: ['hi'] }),
+            workflow: async ({ agent }) => { await agent.prompt('do thing'); },
             ...overrides,
         } as LumpJsConfig;
     }

@@ -64,7 +64,9 @@ describe('E2E project/local config (clean-local-project-json-config)', () => {
                     // configJs omits top-level command so project/local default applies after overlay.
                     configJs: `export default {
   contextListJson: { NAME: '{NAME}.md' },
-  prompt: { promptTemplate: 'E2E @{NAME}' },
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
+  },
   numberOfContextsPerBranch: 1,
 };
 `,

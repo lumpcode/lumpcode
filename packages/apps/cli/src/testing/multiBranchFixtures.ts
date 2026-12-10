@@ -9,9 +9,7 @@ import {
     execGit,
     gitCommitAllAndPush,
     initBareRemoteAndCheckout as initBareRemoteAndCheckoutUtil,
-    MINIMAL_RUNNABLE_LUMP_CONFIG,
     writeJsonFile,
-    writeLumpConfigJson,
 } from '../utils';
 import { expect } from 'vitest';
 
@@ -19,12 +17,10 @@ import type { LocalConfig } from '../types/LocalConfig';
 import type { ProjectJsonConfig } from '../types/ProjectJsonConfig';
 import { LOCAL_CONFIG_FILE_NAME } from '../utils/readLocalConfig';
 import { PROJECT_JSON_FILE_NAME } from '../utils/readProjectJson';
-
-export const MINIMAL_RUNNABLE_LUMP_JSON = MINIMAL_RUNNABLE_LUMP_CONFIG;
+import { writeRunnableLumpConfigTs } from './runnableLumpConfigTs';
 
 export type MultiBranchLumpSpec = {
     name: string;
-    configJson?: Record<string, unknown>;
     configOverrides?: Record<string, unknown>;
 };
 
@@ -73,7 +69,7 @@ export async function writeMinimalLump(
     lumpName: string,
     configOverrides: Record<string, unknown> = {},
 ): Promise<void> {
-    await writeLumpConfigJson({
+    await writeRunnableLumpConfigTs({
         localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
         lumpName,
         configOverrides,
@@ -116,19 +112,7 @@ export async function createIntegrationBranch(input: {
     }
 
     for (const spec of lumpSpecs) {
-        const config =
-            spec.configOverrides !== undefined
-                ? {
-                      ...MINIMAL_RUNNABLE_LUMP_JSON,
-                      ...spec.configJson,
-                      ...spec.configOverrides,
-                  }
-                : spec.configJson !== undefined
-                  ? spec.configJson
-                  : { ...MINIMAL_RUNNABLE_LUMP_JSON };
-        const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', spec.name);
-        await fs.mkdir(lumpDir, { recursive: true });
-        await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: config });
+        await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
     }
 
     const pathsToStage = [
@@ -223,10 +207,7 @@ export async function scaffoldMultiBranchProject(input: {
     await writeLocalJson(localConfigFolderPath, input.localConfig);
 
     for (const spec of input.mainLumps ?? []) {
-        await writeMinimalLump(projectRoot, spec.name, {
-            ...spec.configJson,
-            ...spec.configOverrides,
-        });
+        await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
     }
 
     if ((input.mainLumps ?? []).length > 0 || Object.keys(input.localConfig).length > 0) {

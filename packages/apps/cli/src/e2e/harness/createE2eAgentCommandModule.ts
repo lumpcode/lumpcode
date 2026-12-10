@@ -1,3 +1,5 @@
+import { DEFAULT_RUNNABLE_WORKFLOW_SOURCE, runnableLumpConfigTsSource } from '../../testing/runnableLumpConfigTs';
+
 export const E2E_MOCK_AGENT_SCRIPT_BASENAME = 'e2e-mock-agent.cjs';
 
 /** CJS script invoked as `node e2e-mock-agent.cjs <contextName>` (avoids fragile `node -e` on Windows). */
@@ -52,17 +54,30 @@ export function defaultE2eTsLumpConfig(input: {
     const extra = input.extraFields ? `\n  ${input.extraFields}` : '';
     return `export default {
   contextListJson: { NAME: '{NAME}.md' },
-  prompt: { promptTemplate: 'E2E @{NAME}', command: '${command}' },
+  command: '${command}',
   numberOfContextsPerBranch: 1,${extra}
+  workflow: ${DEFAULT_RUNNABLE_WORKFLOW_SOURCE},
 };`;
 }
 
-/** Default lump `config.json` body: README contexts, one per branch, wired to the e2e agent command. */
-export function defaultE2eLumpConfigJson(input: { command?: string } = {}): Record<string, unknown> {
-    return {
-        baseBranch: 'main',
-        contextListJson: { NAME: '{NAME}.md' },
-        prompt: { promptTemplate: 'E2E @{NAME}', command: input.command ?? 'e2e-agent' },
-        numberOfContextsPerBranch: 1,
-    };
+/**
+ * Default lump `config.ts` source: README contexts, one per branch, a workflow calling
+ * `agent.prompt` with `E2E <NAME>`, wired to the e2e agent command when `command` is set.
+ * `fields` are merged over the defaults (undefined fields are omitted); `workflowSource` replaces the workflow.
+ */
+export function defaultE2eLumpConfigTs(input: {
+    command?: string;
+    fields?: Record<string, unknown>;
+    workflowSource?: string;
+} = {}): string {
+    return runnableLumpConfigTsSource({
+        fields: {
+            baseBranch: 'main',
+            contextListJson: { NAME: '{NAME}.md' },
+            command: input.command,
+            numberOfContextsPerBranch: 1,
+            ...input.fields,
+        },
+        ...(input.workflowSource !== undefined ? { workflowSource: input.workflowSource } : {}),
+    });
 }

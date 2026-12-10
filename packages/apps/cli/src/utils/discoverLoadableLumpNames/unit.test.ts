@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 
 import { createSpyLogger } from '../../testing';
-import { writeLumpConfigJson } from '../writeLumpConfigJson';
+import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
 import { discoverLoadableLumpNames, discoverLoadableLumps } from './main';
 
 describe('discoverLoadableLumps', () => {
@@ -20,7 +20,7 @@ describe('discoverLoadableLumps', () => {
     });
 
     it('warns on invalid lump directories when logger is provided', async () => {
-        await writeLumpConfigJson({ localConfigFolderPath, lumpName: 'alpha' });
+        await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
         await fs.mkdir(path.join(localConfigFolderPath, 'lumps', 'v0.0.9'), { recursive: true });
 
         const logger = createSpyLogger();

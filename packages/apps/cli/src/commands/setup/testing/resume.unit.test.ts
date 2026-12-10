@@ -20,10 +20,14 @@ import { command, type Injections, type SetupPrompter } from '../main';
 const ORIGINAL_PATH = process.env.PATH;
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const KEEP_PROJECT = { projectName: 'keep-this-name', primaryBranch: 'main' };
-const KEEP_STUB = {
-    contextListJson: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
-    prompt: { promptTemplate: 'do not rewrite @{FILE}', command: 'cursor' },
+const KEEP_STUB = `export default {
+  contextListJson: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
+  command: 'cursor',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('do not rewrite @' + context.variables.FILE);
+  },
 };
+`;
 const EXTRA_LOCAL = { refreshCommand: 'git fetch --all', disabled: false as const };
 
 function defaultPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter {
@@ -127,8 +131,8 @@ describe('setup resume and dedicated worker', () => {
         }
         if (writeLump) {
             await fs.writeFile(
-                path.join(dir, 'lumps', 'myFirstLump', 'config.json'),
-                `${JSON.stringify(KEEP_STUB, null, 2)}\n`,
+                path.join(dir, 'lumps', 'myFirstLump', 'config.ts'),
+                KEEP_STUB,
             );
         }
         execGit('add -- .lumpcode/project.json .lumpcode/lumps', projectRoot);
@@ -171,9 +175,7 @@ describe('setup resume and dedicated worker', () => {
         expect(result.success).toBe(true);
         const lumpcode = path.join(projectRoot, '.lumpcode');
         expect(JSON.parse(await fs.readFile(path.join(lumpcode, 'project.json'), 'utf-8'))).toEqual(KEEP_PROJECT);
-        expect(JSON.parse(await fs.readFile(path.join(lumpcode, 'lumps', 'myFirstLump', 'config.json'), 'utf-8'))).toEqual(
-            KEEP_STUB,
-        );
+        expect(await fs.readFile(path.join(lumpcode, 'lumps', 'myFirstLump', 'config.ts'), 'utf-8')).toBe(KEEP_STUB);
         expect(await fs.readFile(path.join(lumpcode, 'local.json'), 'utf-8')).toBe(beforeLocal);
         expect(pauses).toBe(0);
         expect(selects).toEqual([]);
@@ -197,9 +199,7 @@ describe('setup resume and dedicated worker', () => {
             await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8'),
         ) as Record<string, unknown>;
         expect(local).toMatchObject({ mode: 'dedicated' });
-        expect(JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', 'config.json'), 'utf-8'))).toEqual(
-            KEEP_STUB,
-        );
+        expect(await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', 'config.ts'), 'utf-8')).toBe(KEEP_STUB);
         expect(pauses).toBe(0);
         expect(selects.some((m) => /commit|push/i.test(m))).toBe(false);
         expect(inputs.some((m) => /lump name/i.test(m))).toBe(false);

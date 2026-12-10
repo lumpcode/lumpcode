@@ -153,9 +153,9 @@ describe('start command', () => {
             path.join(lumpDir, 'config.js'),
             `export default {
                 contextListJson: { FILE: "src/{NAME}.ts" },
-                prompt: {
-                    promptTemplate: "Improve the code at @{FILE}.",
-                    command: "claude",
+                command: "claude",
+                workflow: async ({ context, agent }) => {
+                    await agent.prompt("Improve the code at @" + context.variables.FILE + ".");
                 },
                 disabled: () => true,
             };`,
@@ -191,9 +191,9 @@ describe('start command', () => {
             path.join(lumpDir, 'config.js'),
             `export default {
                 contextListJson: { FILE: "src/{NAME}.ts" },
-                prompt: {
-                    promptTemplate: "Improve the code at @{FILE}.",
-                    command: "claude",
+                command: "claude",
+                workflow: async ({ context, agent }) => {
+                    await agent.prompt("Improve the code at @" + context.variables.FILE + ".");
                 },
                 disabled: async () => true,
             };`,
@@ -244,9 +244,9 @@ describe('start command', () => {
             path.join(lumpDir, 'config.js'),
             `export default {
                 contextListJson: { FILE: "src/{NAME}.ts" },
-                prompt: {
-                    promptTemplate: "Improve the code at @{FILE}.",
-                    command: "claude",
+                command: "claude",
+                workflow: async ({ context, agent }) => {
+                    await agent.prompt("Improve the code at @" + context.variables.FILE + ".");
                 },
                 disabled: ${JSON.stringify(disabledHookPath)},
             };`,

@@ -39,7 +39,7 @@ describe('createDaemonCommandTestProject', () => {
 
         await expect(fs.access(path.join(result.projectRoot, '.git'))).resolves.toBeUndefined();
         await expect(
-            fs.access(path.join(result.localConfigFolderPath, 'lumps', 'alpha', 'config.json')),
+            fs.access(path.join(result.localConfigFolderPath, 'lumps', 'alpha', 'config.ts')),
         ).resolves.toBeUndefined();
 
         const projectJson = JSON.parse(
@@ -69,10 +69,10 @@ describe('createDaemonCommandTestProject', () => {
 
         expect(getDaemonTestGlobalConfigFolder()).toBe('sentinel-unbound');
         await expect(
-            fs.access(path.join(result.localConfigFolderPath, 'lumps', 'beta', 'config.json')),
+            fs.access(path.join(result.localConfigFolderPath, 'lumps', 'beta', 'config.ts')),
         ).resolves.toBeUndefined();
         await expect(
-            fs.access(path.join(result.localConfigFolderPath, 'lumps', 'alpha', 'config.json')),
+            fs.access(path.join(result.localConfigFolderPath, 'lumps', 'alpha', 'config.ts')),
         ).rejects.toMatchObject({ code: 'ENOENT' });
     });
 });

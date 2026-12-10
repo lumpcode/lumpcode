@@ -136,4 +136,3 @@ export * from './validateLumpDiscoveryBranchAllowlist';
 export * from './validateLumpJsonConfig';
 export * from './writeAuthoringTypes';
 export * from './writeJsonFile';
-export * from './writeLumpConfigJson';

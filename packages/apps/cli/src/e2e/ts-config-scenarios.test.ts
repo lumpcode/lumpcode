@@ -39,7 +39,10 @@ describe('E2E TypeScript config scenarios', () => {
                 name: lumpName,
                 configTs: `export default {
   getContextListFn: './getContextList.ts',
-  prompt: { promptTemplate: 'E2E @{NAME}', command: 'e2e-agent' },
+  command: 'e2e-agent',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
+  },
   numberOfContextsPerBranch: 1,
 };`,
                 hookFiles: {
@@ -102,7 +105,10 @@ describe('E2E TypeScript config scenarios', () => {
                 configTs: `export default {
   contextListJson: { NAME: '{NAME}.md' },
   setupFn: './tsSetup.ts',
-  prompt: { promptTemplate: 'E2E @{NAME}', command: 'e2e-agent' },
+  command: 'e2e-agent',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
+  },
   numberOfContextsPerBranch: 1,
 };`,
                 hookFiles: {
@@ -130,7 +136,10 @@ export default function setup() {
             `export default {
   contextListJson: { NAME: '{NAME}.md' },
   setupFn: './jsSetup.js',
-  prompt: { promptTemplate: 'E2E @{NAME}', command: 'e2e-agent' },
+  command: 'e2e-agent',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME);
+  },
   numberOfContextsPerBranch: 1,
 };`,
             'utf-8',
@@ -190,7 +199,10 @@ export default function setup() {
                 configJs: `import { helperName } from '../../helpers/jsTsHelper/index.ts';
 export default {
   contextListJson: { NAME: '{NAME}.md' },
-  prompt: { promptTemplate: 'E2E @{NAME} ' + helperName, command: 'e2e-agent' },
+  command: 'e2e-agent',
+  workflow: async ({ context, agent }) => {
+    await agent.prompt('E2E ' + context.variables.NAME + ' ' + helperName);
+  },
   numberOfContextsPerBranch: 1,
 };`,
                 hookFiles: {

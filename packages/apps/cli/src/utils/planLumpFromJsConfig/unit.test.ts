@@ -13,9 +13,9 @@ import { writeJsonFile } from '../writeJsonFile';
 
 const LUMP_CONFIG_JS = `export default {
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `;
@@ -25,9 +25,9 @@ const TWO_CONTEXT_CONFIG_JS = `export default {
     { name: 'ctx-a', variables: { FILE: 'a.ts' } },
     { name: 'ctx-b', variables: { FILE: 'b.ts' } },
   ],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `;
@@ -89,6 +89,18 @@ describe('planLumpFromJsConfig', () => {
     });
 
     it('prompts depth includes prompt steps', async () => {
+        await fs.writeFile(
+            path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
+            `export default {
+  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  prompt: {
+    promptFn: () => 'preview prompt',
+    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  },
+};
+`,
+            'utf-8',
+        );
         const result = await planLumpFromJsConfig({
             lumpName: 'preview-lump',
             localConfigFolderPath,
@@ -281,9 +293,9 @@ describe('planLumpFromJsConfig', () => {
             path.join(lumpDir, 'config.ts'),
             `export default {
   getContextListFn: './getContextList.ts',
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };`,
             'utf-8',
@@ -316,9 +328,9 @@ describe('planLumpFromJsConfig', () => {
             `export default {
   discoveryBranch: 'ver/0.0.7',
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };`,
             'utf-8',
@@ -351,9 +363,9 @@ describe('planLumpFromJsConfig', () => {
   discoveryBranch: 'ver/0.0.9',
   baseBranch: 'ver/0.0.9',
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };`,
             'utf-8',
@@ -403,9 +415,8 @@ describe('planLumpFromJsConfig', () => {
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `,
@@ -505,9 +516,9 @@ describe('planLumpFromJsConfig', () => {
                 `export default {
   maximumNumberOfConcurrentBranches: 1,
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `,
@@ -537,9 +548,9 @@ describe('planLumpFromJsConfig', () => {
                 `export default {
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   postSetupWorkspaceCommand: 'npm i',
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `,
@@ -567,9 +578,9 @@ describe('planLumpFromJsConfig', () => {
   postSetupWorkspaceFn: () => {
     throw new Error('plan must not invoke postSetupWorkspaceFn');
   },
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `,
@@ -600,9 +611,9 @@ describe('planLumpFromJsConfig', () => {
   getContextListFn: ({ discoveryBranch }) => [
     { name: \`branch-\${discoveryBranch}\`, variables: {} },
   ],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
+  command: () => ({ executable: 'test-cli', args: [] }),
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
   },
 };
 `,

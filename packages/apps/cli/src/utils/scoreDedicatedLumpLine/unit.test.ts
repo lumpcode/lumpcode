@@ -59,7 +59,8 @@ const baseLocalConfig: LocalConfig = {
 
 const baseJsConfig = {
     contextListJson: [{ name: 'README', variables: { NAME: 'README' } }],
-    prompt: { promptTemplate: 'x', command: 'copilot' },
+    command: 'copilot',
+    workflow: async ({ agent }) => { await agent.prompt('x'); },
 } as LumpJsConfig;
 
 const getContextListFn = vi.fn(async (): Promise<Context[]> => []);
@@ -126,7 +127,7 @@ describe('scoreDedicatedLumpLine', () => {
                 gitCommitMessageFn: () => 'm',
                 lumpVariables: {},
                 refreshRemoteTrackingRefsFn: async () => success(undefined),
-                steps: [],
+                workflow: async () => undefined,
             } as never),
         );
     });
@@ -378,7 +379,7 @@ describe('scoreDedicatedLumpLine', () => {
                     gitCommitMessageFn: () => 'm',
                     lumpVariables: {},
                     refreshRemoteTrackingRefsFn: async () => success(undefined),
-                    steps: [],
+                    workflow: async () => undefined,
                     numberOfContextsPerBranch: 2,
                 } as never),
             );

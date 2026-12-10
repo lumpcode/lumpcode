@@ -14,7 +14,7 @@ import { gitCommitAllAndPush } from '../gitCommitAllAndPush';
 import { validateDaemonLaunch } from './main';
 import { writeJsonFile } from '../writeJsonFile';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
-import { writeLumpConfigJson } from '../writeLumpConfigJson';
+import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
 
 function launchTestLocalConfig(
     config: Pick<LocalConfig, 'mode'> & Partial<Omit<LocalConfig, 'mode'>> & { refreshCommand?: string },
@@ -48,7 +48,7 @@ describe('validateDaemonLaunch', () => {
     });
 
     it('warns and succeeds when a lump directory has no loadable config (dedicated)', async () => {
-        await writeLumpConfigJson({ localConfigFolderPath, lumpName: 'alpha' });
+        await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
         await fs.mkdir(path.join(localConfigFolderPath, 'lumps', 'v0.0.9'), { recursive: true });
         gitCommitAllAndPush({ cwd: projectRoot, message: 'alpha and empty v0.0.9 dir' });
 
