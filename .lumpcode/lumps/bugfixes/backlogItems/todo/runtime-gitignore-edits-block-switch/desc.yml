@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: runtime-gitignore-edits-block-switch
+stages:
+  - impl
+task: >-
+  The daemon dirties a tracked file in the worker's main checkout:
+  appendMissingGitignoreLines appends to the project's .gitignore at run
+  time (writeAuthoringTypes from run and lump-plan adds .lumpcode/.types/,
+  transpileTypeScriptToCachedMjs adds .lumpcode/.cache/, the transcript
+  writer adds .lumpcode/**/transcripts/). When the checked-out branch's
+  committed .gitignore lacks a line, the file becomes dirty and the next
+  pre-flight "git switch <branch>" fails with "Your local changes ... would be
+  overwritten" for every branch whose .gitignore differs, so the lumps on
+  that discovery branch are skipped every tick (seen on the worker
+  2026-12-08 and 2026-12-10). Runtime paths (run, lump-plan, the daemon,
+  transcripts, the transpile cache) must never modify a tracked file: they
+  write missing ignore lines to the repository's info/exclude (resolved
+  through git rev-parse --git-common-dir, so worktrees share it) and skip a
+  line already ignored by .gitignore or info/exclude. Only setup and
+  lump-create write the project's .gitignore. Cover with an integration test
+  under os.tmpdir(): a run on a branch whose committed .gitignore lacks the
+  lines leaves git status clean and a switch to a branch with a different
+  .gitignore succeeds.
+priority: 20

@@ -28,3 +28,4 @@ scripts/azure-daemon-vm/connect.sh
 scripts/hetzner-daemon-vm/connect.sh
 .lumpcode/.cache/
 .lumpcode/.types/
+.lumpcode/**/transcripts/
