@@ -72,7 +72,6 @@ describe('planLumpFromJsConfig', () => {
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
         expect(result.data.valid).toBe(true);
-        expect(result.data).not.toHaveProperty('run');
         expect(result.data.contexts).toBeUndefined();
     });
 

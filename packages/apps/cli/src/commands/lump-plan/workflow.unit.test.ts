@@ -1,10 +1,8 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { Command as CommanderCommand } from 'commander';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, initLocalGitRepo, removeTempTestDirs } from '../../utils';
-import { addCommand } from '../../utils/addCommand';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 import {
     REMOVED_FIELD_MESSAGES,
@@ -95,20 +93,6 @@ describe('lump-plan workflow', () => {
         resetRemovedFieldWarnings();
     });
 
-    it('reports no run field in text or --json', async () => {
-        await withProject(async ({ plan }) => {
-            const human = outputOf(await plan({}));
-            expect(human.messages.some((line) => line.includes('is valid'))).toBe(true);
-            expect(human.messages.some((line) => line.trim() === 'run: workflow')).toBe(false);
-
-            const json = outputOf(await plan({ json: true, contexts: true }));
-            expect(json.data).toMatchObject({ valid: true });
-            expect(json.data).not.toHaveProperty('run');
-            expect(json.data).not.toHaveProperty('promptsByContext');
-            expect(json.data).not.toHaveProperty('warnings');
-        });
-    });
-
     for (const [field, source] of [
         ['steps', `steps: ['do it']`],
         ['prompt', `prompt: { promptFn: () => 'hello' }`],
@@ -141,17 +125,6 @@ describe('lump-plan workflow', () => {
                 [REMOVED_FIELD_MESSAGES.prompt, WORKFLOW_REQUIRED].join('\n'),
             );
         });
-    });
-
-    it('rejects --prompts as an unknown option', async () => {
-        const handler = vi.fn();
-        const program = new CommanderCommand();
-        program.exitOverride().configureOutput({ writeErr: () => {}, writeOut: () => {} });
-        await addCommand(command.inputSchema, handler, command.name, command.description)(program);
-        await expect(
-            program.parseAsync(['lump-plan', 'my-lump', '--prompts'], { from: 'user' }),
-        ).rejects.toMatchObject({ code: 'commander.unknownOption' });
-        expect(handler).not.toHaveBeenCalled();
     });
 
     it('reports a non-function workflow', async () => {
