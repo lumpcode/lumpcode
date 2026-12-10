@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CommandFn, GetContextListFn } from '@lumpcode/core';
 
-import type { LumpJsConfig, LumpJsonConfig } from '../../types';
-import { jsonConfigToJsConfig } from '../jsonConfigToJsConfig';
-import { readJsonFile } from '../readJsonFile';
-import { validateLumpJsConfigFields } from '../validateLumpJsConfigFields';
-import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
+import type { LumpJsConfig } from '../../types';
 import { agentCommandOf, seedGlobalConfigFixture, stubWorkflow } from './testing/testHelpers';
 import { jsConfigToRunLumpInput } from './main';
 
@@ -123,36 +119,4 @@ describe('jsConfigToRunLumpInput TypeScript file-backed hooks', () => {
         expect((await commandFn(commandFnCallArgs))?.executable).toBe('local-agent');
     });
 
-    it('J6 should resolve .ts hook paths from config.json', async () => {
-        // A JSON config has no workflow, so loading it fails; json-configs removes JSON lumps.
-        const loaded = await getJsConfigFromLumpName({
-            lumpName: 'json-ts-hooks',
-            localConfigFolderPath: LOCAL_CONFIG_PATH,
-        });
-        expect(loaded).toEqual({ success: false, data: 'workflow is required.' });
-        const json = assertSuccess(await readJsonFile<LumpJsonConfig>({
-            filePath: path.join(LOCAL_CONFIG_PATH, 'lumps', 'json-ts-hooks', 'config.json'),
-        }));
-        const cfg = assertSuccess(validateLumpJsConfigFields({
-            config: { ...jsonConfigToJsConfig(json), workflow: stubWorkflow },
-            lumpName: 'json-ts-hooks',
-            localConfigFolderPath: LOCAL_CONFIG_PATH,
-        }));
-        const data = assertSuccess(await jsConfigToRunLumpInput({
-            config: cfg,
-            lumpName: 'json-ts-hooks',
-            localConfigFolderPath: LOCAL_CONFIG_PATH,
-            globalConfigFolderPath: await seedGlobalConfigFixture(),
-            projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
-            executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
-            workspaceStrategy: 'checkout',
-        }));
-
-        const setupResult = await data.setupFn!({
-            contextList: [{ name: 'ctx', variables: {} }],
-            lumpVariables: {},
-            currentContextIndex: 0,
-        });
-        expect(setupResult?.contextRunState).toMatchObject({ fromSetupHook: true });
-    });
 });

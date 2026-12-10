@@ -13,7 +13,7 @@ export async function resolveTargetLumpNames(input: {
         const cfg = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
         if (!cfg.success) {
             return failure(
-                `No lump named "${lumpName}" with a loadable config (config.json or config.js).`,
+                `No lump named "${lumpName}" with a loadable config (config.ts or config.js).`,
             );
         }
         return success([lumpName]);
@@ -21,7 +21,7 @@ export async function resolveTargetLumpNames(input: {
     const lumpNames = await discoverLoadableLumpNames({ localConfigFolderPath });
     if (lumpNames.length === 0) {
         return failure(
-            'No lumps with a loadable config (config.json or config.js) were found under .lumpcode/lumps.',
+            'No lumps with a loadable config (config.ts or config.js) were found under .lumpcode/lumps.',
         );
     }
     return success(lumpNames);

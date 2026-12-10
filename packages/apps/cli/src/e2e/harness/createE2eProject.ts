@@ -19,8 +19,6 @@ import { git } from './gitHelpers';
 
 export type E2eLumpSpec = {
     name: string;
-    /** Explicit `config.json` (JSON-config scenarios only), merged over the legacy JSON defaults. */
-    configJson?: Record<string, unknown>;
     /** Replaces the default workflow of the generated `config.ts` (a function expression). */
     workflowSource?: string;
     configJs?: string;
@@ -63,8 +61,7 @@ function e2eAgentCommandModuleName(lumpName: string, agentLumpNames: string[]): 
 
 type ResolvedLumpConfig =
     | { kind: 'ts'; body: string }
-    | { kind: 'js'; body: string }
-    | { kind: 'json'; body: Record<string, unknown> };
+    | { kind: 'js'; body: string };
 
 function resolveLumpConfig(lump: E2eLumpSpec, cmd: string): ResolvedLumpConfig {
     if (lump.configTs) return { kind: 'ts', body: lump.configTs };
@@ -78,19 +75,6 @@ function resolveLumpConfig(lump: E2eLumpSpec, cmd: string): ResolvedLumpConfig {
             ? { maximumNumberOfConcurrentBranches: lump.maximumNumberOfConcurrentBranches }
             : {}),
     };
-    if (lump.configJson) {
-        return {
-            kind: 'json',
-            body: {
-                baseBranch: 'main',
-                contextListJson: { NAME: '{NAME}.md' },
-                prompt: { promptTemplate: 'E2E @{NAME}', ...(command !== undefined ? { command } : {}) },
-                numberOfContextsPerBranch: 1,
-                ...lump.configJson,
-                ...specFields,
-            },
-        };
-    }
     return {
         kind: 'ts',
         body: defaultE2eLumpConfigTs({
@@ -202,9 +186,6 @@ export async function createE2eProject(input: {
                 break;
             case 'js':
                 await fs.writeFile(path.join(lumpDir, 'config.js'), config.body, 'utf-8');
-                break;
-            case 'json':
-                await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: config.body, pretty: true });
                 break;
             default: {
                 const _exhaustive: never = config;

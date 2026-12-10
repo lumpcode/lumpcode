@@ -67,8 +67,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
     if (lumpNames.length === 0) {
         const hint = lumpNameOpt
-            ? `No lump named "${lumpNameOpt}" with a loadable config (config.json or config.js).`
-            : 'No lumps with a loadable config (config.json or config.js) were found under .lumpcode/lumps.';
+            ? `No lump named "${lumpNameOpt}" with a loadable config (config.ts or config.js).`
+            : 'No lumps with a loadable config (config.ts or config.js) were found under .lumpcode/lumps.';
         return failure({ messages: [hint] });
     }
 

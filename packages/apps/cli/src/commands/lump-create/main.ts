@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
 
-import { failure, success } from '@lumpcode/core';
+import { type Failure, failure, type Success, success } from '@lumpcode/core';
 
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
@@ -19,9 +19,12 @@ import {
     writeAuthoringTypes,
 } from '../../utils/writeAuthoringTypes';
 
-const CONFIG_FILE_NAMES = ['config.json', 'config.js', 'config.ts'] as const;
+const CONFIG_FILE_NAMES = ['config.js', 'config.ts'] as const;
 
-type LumpConfigFormat = 'js' | 'json' | 'ts';
+type LumpConfigFormat = 'js' | 'ts';
+
+export const JSON_CONFIG_REMOVED =
+    'JSON lump configs were removed in 0.12.0: --config accepts ts (the default) or js.';
 
 const inputSchema = z
     .object({
@@ -29,20 +32,16 @@ const inputSchema = z
             config: z
                 .string()
                 .optional()
-                .describe('Configuration file format: ts, js, or json (default ts; json is deprecated)'),
+                .describe('Configuration file format: ts or js (default ts)'),
         }),
         arguments: z.object({
             lumpName: z.string().describe('The name of the lump to create'),
         }),
     })
     .superRefine((data, ctx) => {
-        const raw = data.options.config ?? 'ts';
-        if (raw !== 'js' && raw !== 'json' && raw !== 'ts') {
-            ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: 'option config must be json, js, or ts',
-                path: ['options', 'config'],
-            });
+        const format = normalizeConfigFormat(data.options.config);
+        if (!format.success) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: format.data, path: ['options', 'config'] });
         }
     });
 
@@ -57,10 +56,11 @@ export interface Injections {
     projectRoot: string;
 }
 
-function normalizeConfigFormat(raw: string | undefined): LumpConfigFormat {
+function normalizeConfigFormat(raw: string | undefined): Success<LumpConfigFormat> | Failure<string> {
     const v = raw ?? 'ts';
-    if (v === 'js' || v === 'json' || v === 'ts') return v;
-    return 'ts';
+    if (v === 'js' || v === 'ts') return success<LumpConfigFormat>(v);
+    if (v === 'json') return failure(JSON_CONFIG_REMOVED);
+    return failure('option config must be ts or js');
 }
 
 async function lumpDirHasAnyConfigFile(lumpDir: string): Promise<boolean> {
@@ -74,26 +74,11 @@ async function lumpDirHasAnyConfigFile(lumpDir: string): Promise<boolean> {
     return false;
 }
 
-const defaultStubLinesJson = `{
-  "baseBranch": "main",
-  "contextListJson": {
-    "FILE": "src/{NAME}.ts"
-  },
-  "prompt": {
-    "promptTemplate": "Improve the code at @{FILE}.",
-    "command": "claude-code"
-  }
-}
-`;
-
 /** Agent tag written into a new TS/JS stub when the project sets no default `command`. */
 export const DEFAULT_STUB_COMMAND = 'cursor';
 
-export const JSON_CONFIG_DEPRECATED =
-    'JSON configs are deprecated and removed in 0.12.0: they cannot hold a workflow. Use --config ts (the default) or --config js.';
-
 /**
- * Workflow stub around the same contextListJson as the JSON stub. `command` is left out when the
+ * Workflow stub. `command` is left out when the
  * project already sets a default agent. The TypeScript stub only imports a type from `lumpcode`, so it
  * runs with no project install.
  */
@@ -127,13 +112,11 @@ async function stubCommand(localConfigFolderPath: string): Promise<string | unde
 }
 
 function fileNameForFormat(format: LumpConfigFormat): string {
-    if (format === 'json') return 'config.json';
     if (format === 'ts') return 'config.ts';
     return 'config.js';
 }
 
 async function fileBodyForFormat(format: LumpConfigFormat, localConfigFolderPath: string): Promise<string> {
-    if (format === 'json') return defaultStubLinesJson;
     return workflowStubSource({ format, command: await stubCommand(localConfigFolderPath) });
 }
 
@@ -148,14 +131,16 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         return failure({ messages: [nameCheck.message] });
     }
 
-    const configFormat = normalizeConfigFormat(input.options.config);
+    const configFormatResult = normalizeConfigFormat(input.options.config);
+    if (!configFormatResult.success) return failure({ messages: [configFormatResult.data] });
+    const configFormat = configFormatResult.data;
     const localConfig = localConfigFolderPath({ projectRoot });
     const lumpDir = lumpDirPath({ localConfigFolderPath: localConfig, lumpName });
     const hasConfig = await lumpDirHasAnyConfigFile(lumpDir);
     if (hasConfig) {
         return failure({
             messages: [
-                `Lump "${lumpName}" already has a config (config.json, config.js, or config.ts) under ${lumpDir}`,
+                `Lump "${lumpName}" already has a config (config.js or config.ts) under ${lumpDir}`,
             ],
         });
     }
@@ -186,7 +171,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     return success({
         messages: [
             `Created lump "${lumpName}" at ${relativeConfigPath}`,
-            ...(configFormat === 'json' ? [JSON_CONFIG_DEPRECATED] : []),
             ...typesWarnings,
         ],
         data: { lumpName, configPath: relativeConfigPath, configFormat },

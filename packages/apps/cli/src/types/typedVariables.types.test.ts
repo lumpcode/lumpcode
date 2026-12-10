@@ -7,8 +7,6 @@ import type { CommandFn, SetupFn, TeardownFn, WorkflowFn } from '@lumpcode/core'
 import type { CommandModule } from './CommandModule';
 import type { ContextMatchFn } from './ContextMatchFn';
 import type { LumpJsConfig } from './LumpJsConfig';
-import type { LumpJsonConfig } from './LumpJsonConfig';
-import type { LumpJsonConfigStep } from './LumpJsonConfigStep';
 import type { PostSetupWorkspaceFn } from './PostSetupWorkspaceFn';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
@@ -31,23 +29,6 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     // @ts-expect-error — workflow is required
     const noWorkflow: LumpJsConfig<V, SV> = { lumpVariables: { myHookFlag: true } };
     void noWorkflow;
-  });
-
-  it('A3: LumpJsonConfig / step carry SV; function fields excluded', () => {
-    const json: LumpJsonConfig<V, SV> = {
-      baseBranch: 'main',
-      lumpVariables: { myHookFlag: true },
-      steps: [
-        {
-          stepVariables: { stepOnly: 1 },
-          promptTemplate: 'hello',
-        } satisfies LumpJsonConfigStep<V, SV>,
-      ],
-    };
-    expectTypeOf(json.lumpVariables).toEqualTypeOf<V | undefined>();
-
-    // Function-valued hooks are not part of JSON config
-    expectTypeOf<LumpJsonConfig<V, SV>>().not.toHaveProperty('branchFn');
   });
 
   it('A4: CommandModule command is dual-generic; setup/teardown lump-only', () => {
@@ -90,7 +71,7 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     expectTypeOf(mod).toMatchTypeOf<CommandModule>();
   });
 
-  it('post workspace hooks carry V; JSON keeps FilePath / command string only', () => {
+  it('post workspace hooks carry V', () => {
     const postSetup: PostSetupWorkspaceFn<V> = (input) => {
       expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
       expectTypeOf(input.workspacePath).toEqualTypeOf<string>();
@@ -108,13 +89,5 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     expectTypeOf(config.postSetupWorkspaceFn).toEqualTypeOf<
       LumpJsConfig<V, SV>['postSetupWorkspaceFn']
     >();
-
-    const json: LumpJsonConfig<V, SV> = {
-      postSetupWorkspaceCommand: 'npm i',
-      postSetupWorkspaceFn: './postSetup.ts',
-    };
-    expectTypeOf(json.postSetupWorkspaceCommand).toEqualTypeOf<string | undefined>();
-    expectTypeOf<LumpJsonConfig<V, SV>>().not.toHaveProperty('setupWorkspaceFn');
-    void json;
   });
 });

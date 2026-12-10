@@ -22,8 +22,6 @@ export * from './LocalJsonConfig';
 export * from './LumpJsConfig';
 export * from './LumpJsConfigStep';
 export * from './LumpJsConfigPostCommandExecFn';
-export * from './LumpJsonConfig';
-export * from './LumpJsonConfigStep';
 export * from './MergeObjs';
 export * from './Mode';
 export * from './OutputDetail';

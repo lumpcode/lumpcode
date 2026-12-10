@@ -290,22 +290,18 @@ describe('setup command — js/ts stubs', () => {
     });
 
     it('skips the stub write when a lump config already exists', async () => {
-        const existing = {
-            contextListJson: [README_CONTEXT],
-            prompt: { promptTemplate: 'clean and improve the code in @{FILE}', command: 'cursor' },
-        };
-        await fs.mkdir(path.dirname(lumpConfigPath('config.json')), { recursive: true });
+        const existing = "export default { workflow: async () => ({ message: 'existing' }) };\n";
+        await fs.mkdir(path.dirname(lumpConfigPath('config.ts')), { recursive: true });
         await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'already', primaryBranch: 'main' }, null, 2)}\n`);
         await fs.writeFile(
             path.join(projectRoot, '.lumpcode', 'local.json'),
             `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' }, null, 2)}\n`,
         );
-        await fs.writeFile(lumpConfigPath('config.json'), `${JSON.stringify(existing, null, 2)}\n`);
+        await fs.writeFile(lumpConfigPath('config.ts'), existing);
 
-        await runSetup(formatPrompter('ts'));
-        expect(await fs.access(lumpConfigPath('config.ts')).then(() => true, () => false)).toBe(false);
+        await runSetup(formatPrompter('js'));
         expect(await fs.access(lumpConfigPath('config.js')).then(() => true, () => false)).toBe(false);
-        expect(JSON.parse(await fs.readFile(lumpConfigPath('config.json'), 'utf-8'))).toMatchObject(existing);
+        expect(await fs.readFile(lumpConfigPath('config.ts'), 'utf-8')).toBe(existing);
         expect(npmInstallCalls()).toHaveLength(0);
     });
 
