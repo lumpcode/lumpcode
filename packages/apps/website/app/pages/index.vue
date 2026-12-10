@@ -45,7 +45,6 @@ useOceanStir(ocean)
       <div v-if="!heroB" class="wrap hero">
         <div class="hero-copy">
           <p class="hero-kicker enter" style="--i: 0">
-            <span class="hero-kicker-dot" aria-hidden="true" />
             Open source. You just need git and a CLI agent.
           </p>
           <h1>
@@ -88,7 +87,6 @@ useOceanStir(ocean)
       <div v-else class="wrap hero-b">
         <div class="hero-b-copy">
           <p class="hero-kicker enter" style="--i: 0">
-            <span class="hero-kicker-dot" aria-hidden="true" />
             Open source. You just need git and a CLI agent.
           </p>
           <h1>
@@ -159,7 +157,6 @@ useOceanStir(ocean)
           data-reveal
           :style="{ '--i': index }"
         >
-          <span class="tile-index" aria-hidden="true">0{{ index + 1 }}</span>
           <h3>{{ item.title }}</h3>
           <p>{{ item.body }}</p>
         </article>
@@ -243,16 +240,16 @@ useOceanStir(ocean)
       <h2 class="section-title" data-reveal>{{ needsTitle }}</h2>
       <div class="needs" data-reveal>
         <div>
-          <p class="eyebrow">What it needs</p>
+          <h3 class="needs-heading">What it needs</h3>
           <ul class="needs-list">
             <li v-for="need in needs" :key="need.title">
-              <h3>{{ need.title }}</h3>
+              <h4>{{ need.title }}</h4>
               <p>{{ need.body }}</p>
             </li>
           </ul>
         </div>
         <div>
-          <p class="eyebrow">What it touches</p>
+          <h3 class="needs-heading">What it touches</h3>
           <ul class="touches-list">
             <li v-for="point in touches" :key="point">
               <svg class="trust-check" viewBox="0 0 16 16" aria-hidden="true">

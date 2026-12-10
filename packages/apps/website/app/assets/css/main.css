@@ -125,10 +125,6 @@ body {
 }
 
 body {
-  background-image:
-    radial-gradient(ellipse 80% 48% at 50% -12%, var(--teal-glow), transparent 58%),
-    radial-gradient(ellipse 60% 40% at 100% 100%, var(--teal-wash), transparent 70%);
-  background-attachment: fixed;
   text-wrap: pretty;
 }
 
@@ -213,11 +209,9 @@ section[id] {
 .section-kicker,
 .eyebrow {
   margin: 0 0 0.7rem;
-  color: var(--teal);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 650;
 }
 
 .section-title {
@@ -280,13 +274,11 @@ section[id] {
 .btn-primary {
   background: var(--teal);
   color: var(--on-teal);
-  box-shadow: 0 6px 22px -6px color-mix(in srgb, var(--teal) 70%, transparent);
 }
 
 .btn-primary:hover {
   background: var(--teal-bright);
   color: var(--on-teal);
-  box-shadow: 0 10px 28px -6px color-mix(in srgb, var(--teal) 80%, transparent);
 }
 
 .btn-ghost {
@@ -935,26 +927,10 @@ section[id] {
 }
 
 .hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
   margin: 0 0 1rem;
-  padding: 0.32rem 0.85rem 0.32rem 0.7rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--teal-bright);
-  font-size: 0.88rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.hero-kicker-dot {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: var(--teal);
-  box-shadow: 0 0 0 0 var(--teal);
+  color: var(--text-soft);
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .hero-copy {
@@ -1054,13 +1030,11 @@ section[id] {
   from {
     opacity: 0;
     transform: translateY(14px);
-    filter: blur(4px);
   }
 
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 
@@ -1879,29 +1853,15 @@ section[id] {
 .objection-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.9rem;
+  gap: 0 2.4rem;
 }
 
 .objection-card {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding: 1.25rem 1.25rem 1.35rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.tile-index {
-  color: var(--teal);
-  font-family: var(--mono);
-  font-size: 0.74rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-
-.objection-card .tile-index {
-  margin-bottom: 0.9rem;
+  padding: 1.25rem 0 1.5rem;
+  border-top: 1px solid var(--border);
 }
 
 /* ------------------------------------------------------------------
@@ -1935,7 +1895,7 @@ section[id] {
 }
 
 /* Hover with a mouse stirs the water (useOceanStir): a light follows the pointer,
-   fish brighten and swim faster, and the call to action glows. The card itself is not a link. */
+   fish brighten and swim faster. The card itself is not a link. */
 .ocean-light {
   position: absolute;
   inset: 0;
@@ -1970,10 +1930,6 @@ section[id] {
 
   .ocean:hover .aq-drifter:has(.cargo) {
     opacity: 0.8;
-  }
-
-  .ocean:hover .btn-primary {
-    box-shadow: 0 0 0 4px rgb(78 201 195 / 18%), 0 10px 30px rgb(56 176 171 / 35%);
   }
 }
 
@@ -2390,10 +2346,6 @@ section[id] {
     animation: bubble-rise var(--duration) ease-in var(--delay) infinite;
   }
 
-  .hero-kicker-dot {
-    animation: kicker-ping 2.4s ease-out infinite;
-  }
-
   .flow::before {
     animation: flow-dash 1.2s linear infinite;
   }
@@ -2407,16 +2359,6 @@ section[id] {
   }
 }
 
-@keyframes kicker-ping {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--teal) 60%, transparent);
-  }
-
-  70%,
-  100% {
-    box-shadow: 0 0 0 0.5rem transparent;
-  }
-}
 
 @keyframes flow-dash {
   to {
@@ -3051,17 +2993,15 @@ section[id] {
 .fleet-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 1rem 2.4rem;
   margin: 1.6rem 0 0;
   padding: 0;
   list-style: none;
 }
 
 .fleet-stats li {
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--border);
 }
 
 .fleet-stats strong {
@@ -3326,7 +3266,14 @@ section[id] {
   list-style: none;
 }
 
-.needs-list h3 {
+.needs-heading {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.needs-list h4 {
   margin: 0 0 0.2rem;
   font-size: 1.05rem;
 }
