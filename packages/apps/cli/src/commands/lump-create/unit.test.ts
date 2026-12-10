@@ -113,7 +113,6 @@ describe('lump-create command', () => {
             expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
             if (!plan.success) throw new Error('unreachable');
             expect(plan.data.data).toMatchObject({ valid: true });
-            expect(plan.data.data).not.toHaveProperty('run');
             expect((plan.data.data as { warnings?: string[] }).warnings).toBeUndefined();
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });

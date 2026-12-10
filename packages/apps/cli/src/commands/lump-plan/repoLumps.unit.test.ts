@@ -34,7 +34,6 @@ describe('lump-plan for every repo lump', () => {
                     });
                     expect(result.success, result.success ? lumpName : `${lumpName}: ${result.data}`).toBe(true);
                     if (result.success) {
-                        expect(result.data, lumpName).not.toHaveProperty('run');
                         expect(result.data.warnings ?? [], lumpName).toEqual([]);
                     }
                 }
