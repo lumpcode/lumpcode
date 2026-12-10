@@ -274,6 +274,21 @@ export async function jsConfigToRunLumpInput({
         logger,
     };
 
+    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, daemon launch)
+    // rather than at the first agent call. Other commands still load on first use.
+    if (typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)) {
+        try {
+            await loadWorkflowCommandModule({
+                commandName: defaultCommand,
+                commandModules,
+                configPaths,
+                importBasePath: fnImportOptions.importBasePath,
+            });
+        } catch (error) {
+            return failure(error instanceof Error ? error.message : String(error));
+        }
+    }
+
     let resolvedUserSetupFn: SetupFn | undefined;
     if (userSetupFn) {
         const setupResult = await resolveFnOrDefaultImport<SetupFn>(userSetupFn, fnImportOptions);
