@@ -1,0 +1,237 @@
+desc: "@lumpcode/recipes keeps only workflow recipes and kit helpers: delete the steps recipes and helpers (with backlogRecipe, getRecursiveSteps, shellCommand, resolveImplValidateCommand) and their option types, fold folderSetTaskDoneStep into setTaskDone, type featureBacklog's default prompts as (input: FeatureBacklogPromptInput<V>) => string, and drop learningsPrompts' PromptFn wrapper. Core's step types still exist (core runs later); parseFeatureWorkflow stays."
+files:
+  # --- kit: deleted steps helpers ---
+  packages/recipes/src/kit/getValidationLoopSteps/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/getValidationLoopSteps/main.ts:
+    desc: "Deleted: getValidationLoopSteps, its getRecursiveSteps alias, ValidationCommandFn and the other steps-only types and constants."
+    "-": 173
+    "+": 0
+    symbols:
+      getValidationLoopSteps: delete
+      getRecursiveSteps: delete
+      GetValidationLoopStepsOptions: delete
+      GetRecursiveStepsOptions: delete
+      ValidationCommandFn: delete
+      ValidationCommandFnInput: delete
+      IsValidationCommandResultOkInput: delete
+      GetFirstStepsInput: delete
+      StepIndex: delete
+      DEFAULT_VALIDATION_FAILED_VARIABLE_NAME: delete
+  packages/recipes/src/kit/getValidationLoopSteps/unit.test.ts:
+    desc: "Deleted with the helper."
+    "-": 252
+    "+": 0
+  packages/recipes/src/kit/retryUntilGreenSteps/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/retryUntilGreenSteps/main.ts:
+    desc: "Deleted: retryUntilGreenSteps and RetryUntilGreenStepsInput."
+    "-": 81
+    "+": 0
+    symbols:
+      retryUntilGreenSteps: delete
+      RetryUntilGreenStepsInput: delete
+  packages/recipes/src/kit/requireArtifactStep/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/requireArtifactStep/main.ts:
+    desc: "Deleted: requireArtifactStep."
+    "-": 37
+    "+": 0
+    symbols:
+      requireArtifactStep: delete
+  packages/recipes/src/kit/requireArtifactStep/unit.test.ts:
+    desc: "Deleted with the helper."
+    "-": 100
+    "+": 0
+  packages/recipes/src/kit/setTaskDoneStep/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/setTaskDoneStep/main.ts:
+    desc: "Deleted: the deprecated setTaskDoneStep."
+    "-": 66
+    "+": 0
+    symbols:
+      setTaskDoneStep: delete
+  packages/recipes/src/kit/folderSetTaskDoneStep/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/folderSetTaskDoneStep/main.ts:
+    desc: "Deleted: its move logic now lives in setTaskDone."
+    "-": 176
+    "+": 0
+    symbols:
+      folderSetTaskDoneStep: delete
+  packages/recipes/src/kit/folderSetTaskDoneStep/unit.test.ts:
+    desc: "Deleted: its cases move to setTaskDone/unit.test.ts."
+    "-": 351
+    "+": 0
+  packages/recipes/src/kit/shellCommand/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/shellCommand/main.ts:
+    desc: "Deleted: shellCommand (only steps helpers, steps recipes and resolveImplValidateCommand used it)."
+    "-": 9
+    "+": 0
+    symbols:
+      shellCommand: delete
+  packages/recipes/src/kit/resolveImplValidateCommand/index.ts:
+    desc: "Deleted with the folder (only the steps recipes used it)."
+    "-": 1
+    "+": 0
+  packages/recipes/src/kit/resolveImplValidateCommand/main.ts:
+    desc: "Deleted: resolveImplValidateCommand and ImplValidateCommand, typed on ValidationCommandFn and used only by featureBacklogSteps and abstractionBacklogSteps."
+    "-": 25
+    "+": 0
+    symbols:
+      resolveImplValidateCommand: delete
+      ImplValidateCommand: delete
+  # --- kit: kept helpers ---
+  packages/recipes/src/kit/setTaskDone/main.ts:
+    desc: "Absorb folderSetTaskDoneStep's move (todo to completed, completedAt stamp, umbrella merge, TASK_NAME fallback, already-exists warning) as plain async code. No Step, no fake commandFn call with stepIndex or contextRunState."
+    "-": 20
+    "+": 135
+    symbols:
+      setTaskDone: update
+      mergeDirectoryContents: create
+      mergeTodoUmbrellaParentIntoCompleted: create
+  packages/recipes/src/kit/setTaskDone/unit.test.ts:
+    desc: "Port folderSetTaskDoneStep's cases (ticket paths, umbrella merge, conflicts, missing variables, missing folder) to setTaskDone."
+    "-": 0
+    "+": 250
+  packages/recipes/src/kit/index.ts:
+    desc: "Drop the shellCommand, getValidationLoopSteps, retryUntilGreenSteps, requireArtifactStep, folderSetTaskDoneStep, setTaskDoneStep and resolveImplValidateCommand exports."
+    "-": 27
+    "+": 0
+  packages/recipes/src/kit/kit.types.test.ts:
+    desc: "Drop the retryUntilGreenSteps assertion and the LumpJsConfigSteps import; workflow kit type checks stay."
+    "-": 6
+    "+": 0
+  # --- recipes: deleted steps recipes ---
+  packages/recipes/src/recipes/featureBacklogSteps/index.ts:
+    desc: "Deleted with the folder."
+    "-": 5
+    "+": 0
+  packages/recipes/src/recipes/featureBacklogSteps/main.ts:
+    desc: "Deleted: featureBacklogSteps."
+    "-": 125
+    "+": 0
+    symbols:
+      featureBacklogSteps: delete
+  packages/recipes/src/recipes/featureBacklogSteps/main.unit.test.ts:
+    desc: "Deleted with the recipe."
+    "-": 348
+    "+": 0
+  packages/recipes/src/recipes/backlogSteps/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/recipes/src/recipes/backlogSteps/main.ts:
+    desc: "Deleted: backlogSteps and its backlogRecipe alias."
+    "-": 118
+    "+": 0
+    symbols:
+      backlogSteps: delete
+      backlogRecipe: delete
+  packages/recipes/src/recipes/backlogSteps/main.unit.test.ts:
+    desc: "Deleted with the recipe."
+    "-": 384
+    "+": 0
+  packages/recipes/src/recipes/abstractionFinderSteps/index.ts:
+    desc: "Deleted with the folder."
+    "-": 5
+    "+": 0
+  packages/recipes/src/recipes/abstractionFinderSteps/main.ts:
+    desc: "Deleted: abstractionFinderSteps and its option types."
+    "-": 110
+    "+": 0
+    symbols:
+      abstractionFinderSteps: delete
+      AbstractionFinderStepsOptions: delete
+      AbstractionFinderScanCommand: delete
+  packages/recipes/src/recipes/abstractionFinderSteps/main.unit.test.ts:
+    desc: "Deleted with the recipe."
+    "-": 146
+    "+": 0
+  packages/recipes/src/recipes/abstractionBacklogSteps/index.ts:
+    desc: "Deleted with the folder."
+    "-": 4
+    "+": 0
+  packages/recipes/src/recipes/abstractionBacklogSteps/main.ts:
+    desc: "Deleted: abstractionBacklogSteps and AbstractionBacklogStepsOptions."
+    "-": 77
+    "+": 0
+    symbols:
+      abstractionBacklogSteps: delete
+      AbstractionBacklogStepsOptions: delete
+  # --- recipes: kept workflow recipes ---
+  packages/recipes/src/recipes/featureBacklog/defaultPrompts.ts:
+    desc: "Type the defaults (input: FeatureBacklogPromptInput<V>) => string; the fix-prompt factories return that type. No PromptFn import."
+    "-": 9
+    "+": 10
+    symbols:
+      defaultReqPrompt: update
+      defaultReqFixPrompt: update
+      defaultTestPlanPrompt: update
+      defaultTestPlanFixPrompt: update
+      defaultTestImplPrompt: update
+      defaultImplPrompt: update
+      defaultDirectImplPrompt: update
+  packages/recipes/src/recipes/featureBacklog/main.ts:
+    desc: "fallback and fixPrompt typed as the default prompt type; call them with { context, lumpVariables } only. No PromptFn import."
+    "-": 10
+    "+": 4
+    symbols:
+      promptText: update
+      artifactWorkflow: update
+      checkWorkflow: update
+  packages/recipes/src/recipes/featureBacklog/types.ts:
+    desc: "Delete FeatureBacklogStepsPromptFns and FeatureBacklogStepsOptions with their PromptFn and ValidationCommandFn imports."
+    "-": 30
+    "+": 0
+    symbols:
+      FeatureBacklogStepsPromptFns: delete
+      FeatureBacklogStepsOptions: delete
+  packages/recipes/src/recipes/featureBacklog/main.unit.test.ts:
+    desc: "Call the default fix prompts without stepIndex or contextRunState."
+    "-": 4
+    "+": 0
+  packages/recipes/src/recipes/featureBacklog/stages.unit.test.ts:
+    desc: "Delete the 'same context names as featureBacklogSteps' case and its import."
+    "-": 32
+    "+": 0
+  packages/recipes/src/recipes/backlog/types.ts:
+    desc: "Delete BacklogStageStepsDefinition and BacklogStepsOptions."
+    "-": 22
+    "+": 0
+    symbols:
+      BacklogStageStepsDefinition: delete
+      BacklogStepsOptions: delete
+  packages/recipes/src/recipes/backlog/index.ts:
+    desc: "Stop exporting the two steps types."
+    "-": 2
+    "+": 0
+  packages/recipes/src/recipes/index.ts:
+    desc: "Drop the four …Steps barrel lines."
+    "-": 4
+    "+": 0
+  packages/recipes/src/recipes/recipes.types.test.ts:
+    desc: "Drop the steps recipes' imports and assertions; the workflow recipes' rejection checks and FeatureBacklogPromptInput check stay."
+    "-": 22
+    "+": 1
+  # --- this repo's lumps ---
+  .lumpcode/helpers/learningsPrompts.ts:
+    desc: "Pass the default prompts straight to withLearnings; delete the asWorkflowPrompt wrapper and the PromptFn import."
+    "-": 13
+    "+": 5
+    symbols:
+      asWorkflowPrompt: delete
+      learningsPrompts: update

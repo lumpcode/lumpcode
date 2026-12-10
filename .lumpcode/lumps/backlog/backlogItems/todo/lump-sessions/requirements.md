@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `lump-sessions` · priority **28** |
-| **Order** | `remove-steps` → `lean-api` → **`lump-sessions`** → `followup`. Global named sessions and session commands: `keep/global-agent-sessions` (not grilled) |
+| **Order** | `remove-steps` → `agent-command-module` → `lean-api` → **`lump-sessions`** → `followup`. Global named sessions and session commands: `keep/global-agent-sessions` (not grilled) |
 | **Decided** | 2026-12-05/07, grilled with `followup`. The first idea: `keep/global-agent-sessions/memo.md` (where they differ, this file wins) |
 | **Packages** | `@lumpcode/core` (`Agent` session options and fields), `@lumpcode/cli` (registry, `createCliAgent`, presets), `cli-types` / `cli-utils` (types) |
 

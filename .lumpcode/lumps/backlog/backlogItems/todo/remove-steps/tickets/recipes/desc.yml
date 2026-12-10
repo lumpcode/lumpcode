@@ -1,16 +1,23 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: recipes
+stages: [impl]
 task: >-
   @lumpcode/recipes keeps only workflow recipes and kit helpers: remove
-  featureBacklogSteps, backlogSteps, abstractionFinderSteps,
-  abstractionBacklogSteps, retryUntilGreenSteps, getValidationLoopSteps,
-  getRecursiveSteps, requireArtifactStep, setTaskDoneStep and
-  folderSetTaskDoneStep, and their option types. Logic the workflow versions
-  still borrow moves into them first (setTaskDone wraps folderSetTaskDoneStep
-  today; the workflow backlog imports backlogGetContextListFn from the steps
-  module backlog/main.ts). The workflow recipes
-  keep their names, options and behavior; this repo's lumps pass lump-plan
-  unchanged.
-priority: 22
+  featureBacklogSteps, backlogSteps and its alias backlogRecipe,
+  abstractionFinderSteps, abstractionBacklogSteps, retryUntilGreenSteps,
+  getValidationLoopSteps and its alias getRecursiveSteps,
+  requireArtifactStep, setTaskDoneStep, folderSetTaskDoneStep, shellCommand
+  and resolveImplValidateCommand, with their option types
+  (FeatureBacklogStepsOptions, FeatureBacklogStepsPromptFns,
+  ValidationCommandFn, BacklogStepsOptions and the other steps-only types).
+  setTaskDone absorbs the logic of folderSetTaskDoneStep. The featureBacklog
+  default prompts are typed (input: FeatureBacklogPromptInput<V>) => string,
+  the public override's type, with no fake stepIndex or contextRunState.
+  .lumpcode/helpers/learningsPrompts.ts drops its PromptFn wrapper. No
+  recipe or repo lump imports PromptFn, Step or Steps afterwards. The
+  workflow recipes keep their names, options and behavior; the desc.yml
+  workflow alias of stages (parseFeatureWorkflow) stays. This repo's lumps
+  pass lump-plan unchanged. See the remove-steps requirements.md.
+priority: 20
 dependsOn:
-  - cli
+  - test-fixtures

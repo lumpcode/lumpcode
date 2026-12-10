@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `lean-api` · priority **24** · umbrella |
-| **Order** | `remove-steps` → **`lean-api`** → `lump-sessions` → `followup` |
+| **Order** | `remove-steps` → `agent-command-module` → **`lean-api`** → `lump-sessions` → `followup` |
 | **Decided** | 2026-12-05/07, grilled |
 | **Packages** | `@lumpcode/core` (`RunLumpInput`, workflow input, context results), `@lumpcode/cli` (config load, `lump-plan`, local and project layers, daemon telemetry), `cli-types` / `cli-utils` (`LumpJsConfig`, `defineConfig`, context helpers), `@lumpcode/recipes` (recipes and kit on the new fields), this repo's `.lumpcode/` (template and lumps) |
 
@@ -81,7 +81,7 @@ defineConfig({
 | 3 | `contextMatchFn`, the path-template map and the JSON file become **kit helpers that return a `contexts` function** (`matchFiles(fn)`, `fromPathTemplate(map, { options })`). The engine has one sourcing path. `contextOptionsFn` disappears: options are an argument of the helper. |
 | 4 | **`Context.variables` accepts any JSON-serializable value**, validated when `contexts` returns (the error names the context). The context **name** keeps `[A-Za-z0-9_-]+`: the `LUMP:` marker and the followup suffix parse it. |
 | 5 | **Types flow from `contexts`.** `defineConfig` infers the context variables type and passes it to `workflow` (and later `followup`): `context.variables.FILE` is typed without annotation. Same for `lumpVariables`. |
-| 6 | **`agent: { command, model, extraArgs, options }`.** `command` is a preset tag or an imported command module. `options` is typed by the preset or module (`AgentCommandModule<Options>`); preset-specific keys (`permissions`, `outputDetail`) live there. Local and project config layers override `agent.command` (as they override `command` today). |
+| 6 | **`agent: { command, model, extraArgs, options }`.** The module side (`AgentCommandModule<Options>` and its input) is the backlog item `agent-command-module`; this decision is the config side. `command` is a preset tag or an imported command module. `options` is typed by the preset or module (`AgentCommandModule<Options>`); preset-specific keys (`permissions`, `outputDetail`) live there. Local and project config layers override `agent.command` (as they override `command` today). |
 | 7 | **`lumpVariables` stays**, typed, for the author's data only. Reusing a lump with other values stays one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go there. |
 | 8 | **`setupFn`, `teardownFn` and `contextRunState` are removed.** Every place that read `contextRunState` reads the workflow result's `variables` instead: `RunLumpOutput` drops `contextRunStateList` (`contextResults` carries `result.variables`), history entries store `variables`, command-module session state moves to the command module itself (and to the session registry in `followup`), daemon telemetry uses an internal CLI hook. |
 | 9 | **`once(fn, key = 'default')` in `WorkflowInput`.** Memory: the current run of the branch, in process. The first call with a key runs `fn` and stores its value; later calls with that key (same or later context) return the stored value without running `fn`. A different callback (different source text) on a key already seen logs a warning naming the key. `fn` takes no argument (a plain closure). Same signature and warning as the followup `once`, which persists per branch. |
