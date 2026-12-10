@@ -36,11 +36,7 @@ type BacklogPrompt = (
 ) => Promise<string>;
 
 function stagePrompt(promptFn: typeof defaultTestImplPrompt): BacklogPrompt {
-    return (input) => Promise.resolve(promptFn({
-        ...input,
-        stepIndex: 0,
-        contextRunState: {},
-    }));
+    return (input) => Promise.resolve(promptFn(input));
 }
 
 async function withExpectMatch(base: BacklogPrompt, input: FeatureBacklogPromptInput<CursorPresetLumpVariables>) {

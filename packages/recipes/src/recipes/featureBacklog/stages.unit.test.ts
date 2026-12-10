@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GetContextListFn } from '@lumpcode/cli-utils';
 import { getContextStatus } from '@lumpcode/cli-utils';
 
-import { featureBacklogSteps } from '../featureBacklogSteps/main';
 import { featureBacklog } from './main';
 
 vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
@@ -121,37 +120,6 @@ describe('featureBacklog stages', () => {
         expect(contexts[0]?.name).toBe('alpha_testImpl');
         expect(contexts[0]?.variables.STAGES).toBe('manualReq,testImpl,impl');
         expect(contexts[0]?.variables.WORKFLOW).toBe('manualReq,testImpl,impl');
-    });
-
-    it('lists the same context names as featureBacklogSteps for the same stages', async () => {
-        const workflowFixture = await writeItem(
-            'name: alpha\ntask: Alpha\npriority: 1\nstages:\n  - req\n  - impl\n',
-        );
-        const stepsRoot = await mkdtemp(path.join(tmpdir(), 'feature-backlog-steps-same-'));
-        const stepsLump = path.join(stepsRoot, '.lumpcode', 'lumps', 'ship');
-        await mkdir(path.join(stepsLump, 'backlogItems', 'todo', 'alpha'), { recursive: true });
-        const stepsConfigPath = path.join(stepsLump, 'config.ts');
-        await writeFile(stepsConfigPath, 'export default {};\n');
-        await writeFile(
-            path.join(stepsLump, 'backlogItems', 'todo', 'alpha', 'desc.yml'),
-            'name: alpha\ntask: Alpha\npriority: 1\nworkflow:\n  - req\n  - impl\n',
-        );
-
-        const workflowContexts = await list(featureBacklog({ configUrl: workflowFixture.configUrl }), 'dev');
-        const stepsContexts = await list(featureBacklogSteps({ configUrl: pathToFileURL(stepsConfigPath) }), 'dev');
-
-        expect(workflowContexts.map((ctx) => ctx.name)).toEqual(stepsContexts.map((ctx) => ctx.name));
-        expect(workflowContexts.map((ctx) => ctx.variables.BACKLOG_STAGE)).toEqual(
-            stepsContexts.map((ctx) => ctx.variables.BACKLOG_STAGE),
-        );
-        for (const ctx of workflowContexts) {
-            expect(ctx.variables.STAGES).toBe(ctx.variables.WORKFLOW);
-            expect(ctx.variables.WORKFLOW).toBe(
-                stepsContexts.find((stepsCtx) => stepsCtx.name === ctx.name)?.variables.WORKFLOW,
-            );
-        }
-
-        await rm(stepsRoot, { recursive: true, force: true });
     });
 
     async function writeItem(alphaBody: string, secondName?: string, secondBody?: string) {

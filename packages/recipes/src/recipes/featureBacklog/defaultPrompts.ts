@@ -1,12 +1,13 @@
-import type { PromptFn } from '@lumpcode/cli-utils';
+import type { FeatureBacklogContextVariables, FeatureBacklogPromptInput } from './types';
 
-import type { FeatureBacklogContextVariables } from './types';
+/** A default stage prompt: built from the context's variables, synchronously. */
+type DefaultPrompt = (input: FeatureBacklogPromptInput) => string;
 
 function featureContextVars(context: { variables: unknown }): FeatureBacklogContextVariables {
     return context.variables as FeatureBacklogContextVariables;
 }
 
-export const defaultReqPrompt: PromptFn = ({ context }) => {
+export const defaultReqPrompt: DefaultPrompt = ({ context }) => {
     const { BACKLOG_ITEM_DIR, TASK_NAME, TASK, REQ_FILE } = featureContextVars(context);
     return `
 Write a requirements document for the following backlog item from @${BACKLOG_ITEM_DIR}/desc.yml.
@@ -33,7 +34,7 @@ The requirements document should not contain any testing strategy details.
     `.trim();
 };
 
-export function defaultReqFixPrompt(prevValidateCommandResult?: string | null): PromptFn {
+export function defaultReqFixPrompt(prevValidateCommandResult?: string | null): DefaultPrompt {
     return ({ context }) => {
         const { BACKLOG_ITEM_DIR, REQ_FILE } = featureContextVars(context);
         return `
@@ -49,7 +50,7 @@ ${prevValidateCommandResult ?? '(no output captured)'}
     };
 }
 
-export const defaultTestPlanPrompt: PromptFn = ({ context }) => {
+export const defaultTestPlanPrompt: DefaultPrompt = ({ context }) => {
     const { BACKLOG_ITEM_DIR, TASK_NAME, TASK, REQ_FILE, TEST_PLAN_FILE } = featureContextVars(context);
     return `
 Write a test plan for the following backlog item from @${BACKLOG_ITEM_DIR}/desc.yml.
@@ -70,7 +71,7 @@ The test plan should be self-contained and implementation-ready. Include:
     `.trim();
 };
 
-export function defaultTestPlanFixPrompt(prevValidateCommandResult?: string | null): PromptFn {
+export function defaultTestPlanFixPrompt(prevValidateCommandResult?: string | null): DefaultPrompt {
     return ({ context }) => {
         const { BACKLOG_ITEM_DIR, REQ_FILE, TEST_PLAN_FILE } = featureContextVars(context);
         return `
@@ -85,7 +86,7 @@ ${prevValidateCommandResult ?? '(no output captured)'}
     };
 }
 
-export const defaultTestImplPrompt: PromptFn = ({ context }) => {
+export const defaultTestImplPrompt: DefaultPrompt = ({ context }) => {
     const { BACKLOG_ITEM_DIR, TASK_NAME, TASK, REQ_FILE, TEST_PLAN_FILE } = featureContextVars(context);
     const planLine = TEST_PLAN_FILE
         ? `Follow the test plan in @${TEST_PLAN_FILE}.`
@@ -104,7 +105,7 @@ The requirements for this task are in @${REQ_FILE}.
     `.trim();
 };
 
-export const defaultImplPrompt: PromptFn = ({ context }) => {
+export const defaultImplPrompt: DefaultPrompt = ({ context }) => {
     const { REQ_FILE, TEST_PLAN_FILE, WORKFLOW } = featureContextVars(context);
     const wantsTestImpl = (WORKFLOW ?? '').split(',').includes('testImpl');
     if (wantsTestImpl) {
@@ -129,7 +130,7 @@ Do not edit @${REQ_FILE} unless absolutely necessary.
     `.trim();
 };
 
-export const defaultDirectImplPrompt: PromptFn = ({ context }) => {
+export const defaultDirectImplPrompt: DefaultPrompt = ({ context }) => {
     const { BACKLOG_ITEM_DIR, REQ_FILE, TEST_PLAN_FILE } = featureContextVars(context);
     const extras = [
         REQ_FILE ? `Use the requirements in @${REQ_FILE}.` : '',

@@ -1,4 +1,4 @@
-import type { Context, LumpVariables, PromptFn } from '@lumpcode/cli-utils';
+import type { Context, LumpVariables } from '@lumpcode/cli-utils';
 import {
     defaultDirectImplPrompt,
     defaultImplPrompt,
@@ -48,17 +48,6 @@ function learningsAddendum(context: Context): string {
     ].join('\n');
 }
 
-function asWorkflowPrompt<V extends LumpVariables>(
-    promptFn: PromptFn<V>,
-): (input: FeatureBacklogPromptInput<V>) => Promise<string> {
-    return (input) => Promise.resolve(promptFn({
-        context: input.context,
-        lumpVariables: input.lumpVariables,
-        stepIndex: 0,
-        contextRunState: {},
-    }));
-}
-
 /** Appends the capture-learnings instruction to a stage prompt. */
 export function withLearnings<V extends LumpVariables = LumpVariables>(
     prompt: NonNullable<FeatureBacklogPrompts<V>[Stage]>,
@@ -77,10 +66,10 @@ export function learningsPrompts<V extends LumpVariables = LumpVariables>(
     overrides: Partial<{ [K in Stage]: NonNullable<FeatureBacklogPrompts<V>[K]> }> = {},
 ): FeatureBacklogPrompts<V> {
     return {
-        req: withLearnings(overrides.req ?? asWorkflowPrompt(defaultReqPrompt)),
-        testPlan: withLearnings(overrides.testPlan ?? asWorkflowPrompt(defaultTestPlanPrompt)),
-        testImpl: withLearnings(overrides.testImpl ?? asWorkflowPrompt(defaultTestImplPrompt)),
-        impl: withLearnings(overrides.impl ?? asWorkflowPrompt(defaultImplPrompt)),
-        directImpl: withLearnings(overrides.directImpl ?? asWorkflowPrompt(defaultDirectImplPrompt)),
+        req: withLearnings(overrides.req ?? defaultReqPrompt),
+        testPlan: withLearnings(overrides.testPlan ?? defaultTestPlanPrompt),
+        testImpl: withLearnings(overrides.testImpl ?? defaultTestImplPrompt),
+        impl: withLearnings(overrides.impl ?? defaultImplPrompt),
+        directImpl: withLearnings(overrides.directImpl ?? defaultDirectImplPrompt),
     };
 }

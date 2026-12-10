@@ -3,8 +3,6 @@ export type {
     BacklogItemResolution,
     BacklogOptions,
     BacklogStageDefinition,
-    BacklogStageStepsDefinition,
-    BacklogStepsOptions,
 } from './types';
 export {
     BACKLOG_ITEM_DIR_VAR,

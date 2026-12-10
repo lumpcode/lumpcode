@@ -3,14 +3,6 @@ import type { MaybePromise, WorkflowFn } from '@lumpcode/core';
 import type { BaseBacklogItem } from '../../types';
 import type { BacklogPaths } from '../../kit';
 
-export type BacklogStageStepsDefinition<
-    V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-> = {
-    steps: NonNullable<LumpJsConfig<V, SV>['steps']>;
-    completion: 'keepPending' | 'moveToDone';
-};
-
 export type BacklogStageDefinition<
     V extends LumpVariables = LumpVariables,
     SV extends StepVariables = StepVariables,
@@ -48,19 +40,6 @@ type BacklogOptionsBase<
         discoveryBranch: string;
     }): MaybePromise<BacklogItemResolution<Extract<keyof Stages, string>>>;
 };
-
-export type BacklogStepsOptions<
-    Item extends BaseBacklogItem,
-    V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-    Stages extends Record<string, BacklogStageStepsDefinition<V, SV>> = Record<
-        string,
-        BacklogStageStepsDefinition<V, SV>
-    >,
-> = BacklogOptionsBase<Item, V, SV, Stages> & Omit<
-    LumpJsConfig<V, SV>,
-    'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps'
->;
 
 export type BacklogOptions<
     Item extends BaseBacklogItem,
