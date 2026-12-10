@@ -235,3 +235,9 @@ files:
     symbols:
       asWorkflowPrompt: delete
       learningsPrompts: update
+  .lumpcode/lumps/backlog/config.ts:
+    desc: "stagePrompt calls the retyped default prompts with the input only (no stepIndex / contextRunState)."
+    "-": 4
+    "+": 1
+    symbols:
+      stagePrompt: update
