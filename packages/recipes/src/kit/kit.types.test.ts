@@ -1,13 +1,11 @@
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { LumpJsConfigSteps } from '@lumpcode/cli-utils';
 import type { AgentSession, Shell, ShellResult } from '@lumpcode/core';
 
 import {
     mustSucceed,
     requireArtifact,
     retryUntilGreen,
-    retryUntilGreenSteps,
     type RetryUntilGreenInput,
 } from './index';
 
@@ -38,11 +36,6 @@ describe('kit workflow types', () => {
                     return 'fix';
                 },
             })).toEqualTypeOf<Promise<{ succeeded: boolean; attempts: number; lastCheck: ShellResult }>>();
-
-            expectTypeOf(retryUntilGreenSteps({
-                steps: [],
-                validationCommandFn: () => ({ executable: 'true', args: [] }),
-            })).toEqualTypeOf<LumpJsConfigSteps>();
 
             const shellResult = null as unknown as ShellResult;
             expectTypeOf(mustSucceed(shellResult, 'lint failed')).toEqualTypeOf<ShellResult>();

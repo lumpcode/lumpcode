@@ -1,4 +1,4 @@
-import type { LumpJsConfig, LumpVariables, PromptFn, StepVariables } from '@lumpcode/cli-utils';
+import type { LumpJsConfig, LumpVariables, StepVariables } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
 import { projectRootFromConfigUrl, requireArtifact, resolveBacklogPaths, retryUntilGreen } from '../../kit';
@@ -27,6 +27,8 @@ import type {
 
 const CHECKS_PASSED = 'Checks passed.';
 
+type DefaultPrompt = typeof defaultReqPrompt;
+
 function checksMessage(succeeded: boolean, maxAttempts: number): { succeeded: boolean; message: string } {
     if (succeeded) {
         return { succeeded: true, message: CHECKS_PASSED };
@@ -36,25 +38,15 @@ function checksMessage(succeeded: boolean, maxAttempts: number): { succeeded: bo
 
 async function promptText<V extends LumpVariables>(input: {
     prompt: FeatureBacklogPrompts<V>[FeatureBacklogPromptStage] | undefined;
-    fallback: PromptFn;
+    fallback: DefaultPrompt;
     workflowInput: WorkflowInput<V>;
 }): Promise<string> {
     const { prompt, fallback, workflowInput } = input;
     if (typeof prompt === 'string') {
         return prompt;
     }
-    if (typeof prompt === 'function') {
-        return prompt({
-            context: workflowInput.context,
-            lumpVariables: workflowInput.lumpVariables,
-        });
-    }
-    return fallback({
-        context: workflowInput.context,
-        lumpVariables: workflowInput.lumpVariables,
-        stepIndex: 0,
-        contextRunState: workflowInput.contextRunState,
-    });
+    const promptInput = { context: workflowInput.context, lumpVariables: workflowInput.lumpVariables };
+    return typeof prompt === 'function' ? prompt(promptInput) : fallback(promptInput);
 }
 
 async function resolveValidateCommand<V extends LumpVariables>(
@@ -75,8 +67,8 @@ async function resolveValidateCommand<V extends LumpVariables>(
 
 function artifactWorkflow<V extends LumpVariables, SV extends StepVariables>(input: {
     prompt: FeatureBacklogPrompts<V>[FeatureBacklogPromptStage] | undefined;
-    fallback: PromptFn;
-    fixPrompt: PromptFn;
+    fallback: DefaultPrompt;
+    fixPrompt: DefaultPrompt;
     pathVariable: string;
 }): WorkflowFn<V, SV> {
     return async (workflowInput) => {
@@ -88,11 +80,9 @@ function artifactWorkflow<V extends LumpVariables, SV extends StepVariables>(inp
         });
         await session.prompt(text);
         const relativePath = String(workflowInput.context.variables[input.pathVariable] ?? '');
-        const fix = await input.fixPrompt({
+        const fix = input.fixPrompt({
             context: workflowInput.context,
             lumpVariables: workflowInput.lumpVariables,
-            stepIndex: 0,
-            contextRunState: workflowInput.contextRunState,
         });
         const artifact = await requireArtifact({
             session,
@@ -109,7 +99,7 @@ function artifactWorkflow<V extends LumpVariables, SV extends StepVariables>(inp
 
 function checkWorkflow<V extends LumpVariables, SV extends StepVariables>(input: {
     prompt: FeatureBacklogPrompts<V>[FeatureBacklogPromptStage] | undefined;
-    fallback: PromptFn;
+    fallback: DefaultPrompt;
     implValidateCommand: FeatureBacklogValidateCommand<V> | undefined;
     maxAttempts: number;
 }): WorkflowFn<V, SV> {
