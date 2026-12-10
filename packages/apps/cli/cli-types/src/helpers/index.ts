@@ -10,8 +10,5 @@ export * from './defineGetContextListFn';
 export * from './defineGitAddCommitFn';
 export * from './defineGitCommitMessageFn';
 export * from './defineGitPushFn';
-export * from './definePostCommandExecFn';
-export * from './definePromptFn';
-export * from './defineStep';
 export * from './defineSetupFn';
 export * from './defineTeardownFn';

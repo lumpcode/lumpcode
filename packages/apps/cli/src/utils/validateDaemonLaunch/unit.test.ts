@@ -15,6 +15,7 @@ import { validateDaemonLaunch } from './main';
 import { writeJsonFile } from '../writeJsonFile';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
+import { REMOVED_FIELD_MESSAGES, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 function launchTestLocalConfig(
     config: Pick<LocalConfig, 'mode'> & Partial<Omit<LocalConfig, 'mode'>> & { refreshCommand?: string },
@@ -64,6 +65,38 @@ describe('validateDaemonLaunch', () => {
         expect(result.success).toBe(true);
         expect(logger.warnings).toEqual([
             `lump "v0.0.9": No config.ts, config.js, or config.json in ${path.join(localConfigFolderPath, 'lumps', 'v0.0.9')}; skipping`,
+        ]);
+    });
+
+    it('skips a lump with no workflow and warns once about a removed field on a workflow lump', async () => {
+        await writeRunnableLumpConfigTs({
+            localConfigFolderPath,
+            lumpName: 'alpha',
+            configOverrides: { registerCommands: ['copilot'] },
+        });
+        const legacyDir = path.join(localConfigFolderPath, 'lumps', 'legacy');
+        await fs.mkdir(legacyDir, { recursive: true });
+        await fs.writeFile(
+            path.join(legacyDir, 'config.ts'),
+            `export default { contextListJson: [], command: 'copilot' };\n`,
+            'utf-8',
+        );
+        gitCommitAllAndPush({ cwd: projectRoot, message: 'alpha and legacy' });
+
+        const launch = async (logger: ReturnType<typeof createSpyLogger>) => validateDaemonLaunch({
+            projectRoot,
+            localConfigFolderPath,
+            globalConfigFolderPath,
+            localConfig: launchTestLocalConfig({ mode: 'dedicated', primaryBranch: 'main' }),
+            logger,
+        });
+        const logger = createSpyLogger();
+        expect((await launch(logger)).success).toBe(true);
+        expect((await launch(logger)).success).toBe(true);
+        expect(logger.warnings).toEqual([
+            REMOVED_FIELD_MESSAGES.registerCommands,
+            `lump "legacy": ${WORKFLOW_REQUIRED}; skipping`,
+            `lump "legacy": ${WORKFLOW_REQUIRED}; skipping`,
         ]);
     });
 

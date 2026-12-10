@@ -29,11 +29,7 @@ const inputSchema = z.object({
         todoOnly: z
             .boolean()
             .optional()
-            .describe('With --contexts, --prompts, or --plan: only contexts run would pick next'),
-        prompts: z
-            .boolean()
-            .optional()
-            .describe('Include per-context prompt text and agent command preview (may run user hooks)'),
+            .describe('With --contexts or --plan: only contexts run would pick next'),
         plan: z
             .boolean()
             .optional()
@@ -41,7 +37,7 @@ const inputSchema = z.object({
         contextName: z
             .string()
             .optional()
-            .describe('Scope contexts, prompts, and plan to a single context name'),
+            .describe('Scope contexts and plan to a single context name'),
         discoveryBranch: z
             .string()
             .optional()
@@ -72,7 +68,6 @@ export interface Injections {
 
 function resolveDepth(options: Input['options']): LumpPlanDepth {
     if (options.plan) return 'plan';
-    if (options.prompts) return 'prompts';
     if (options.contexts) return 'contexts';
     return 'validate';
 }
@@ -81,9 +76,6 @@ function formatHumanPlan(data: PlanLumpOutput, todoOnly?: boolean): string[] {
     const lines: string[] = [
         `Lump "${data.lumpName}" is valid.`,
     ];
-    if (data.run === 'workflow') {
-        lines.push('run: workflow');
-    }
     for (const warning of data.warnings ?? []) {
         lines.push(warning);
     }
@@ -103,26 +95,6 @@ function formatHumanPlan(data: PlanLumpOutput, todoOnly?: boolean): string[] {
 
     if (todoOnly && data.todoContextNames?.length) {
         lines.push(`todoOnly filter: ${data.todoContextNames.join(', ')}`);
-    }
-
-    if (data.promptsByContext) {
-        for (const [name, steps] of Object.entries(data.promptsByContext)) {
-            lines.push(`prompts for "${name}" (${steps.length} step(s)):`);
-            for (const step of steps) {
-                const promptPreview = step.prompt && step.prompt.length > 0
-                    ? `${step.prompt.slice(0, 80)}${step.prompt.length > 80 ? '…' : ''}`
-                    : '(no prompt)';
-                lines.push(`  [${JSON.stringify(step.stepIndex)}] ${promptPreview}`);
-                if (step.command) {
-                    lines.push(`    → ${step.command.executable} ${step.command.args.join(' ')}`);
-                    if (step.command.env != null && Object.keys(step.command.env).length > 0) {
-                        lines.push(`    env: ${JSON.stringify(step.command.env)}`);
-                    }
-                } else {
-                    lines.push('    → (command skipped)');
-                }
-            }
-        }
     }
 
     if (data.plan) {
@@ -192,7 +164,7 @@ export const command = {
     handlerMaker,
     name: 'lump-plan',
     description:
-        'Preview lump config: validate hooks, list contexts, show prompts, or dry-run the next tick (no pre-flight or agent execution)',
+        'Preview lump config: validate hooks, list contexts, or dry-run the next tick (no pre-flight or agent execution)',
     inputSchema,
     defaultInjections: {
         projectRoot: process.cwd(),

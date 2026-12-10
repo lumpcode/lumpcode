@@ -3,7 +3,7 @@ import { defineConfig } from './main';
 
 describe('defineConfig', () => {
     it('returns the same config object', () => {
-        const config = { baseBranch: 'main', maximumNumberOfConcurrentBranches: 2 };
+        const config = { baseBranch: 'main', maximumNumberOfConcurrentBranches: 2, workflow: async () => {} };
 
         expect(defineConfig(config)).toBe(config);
     });
@@ -12,7 +12,8 @@ describe('defineConfig', () => {
         const config = {
             baseBranch: 'develop',
             keepHistory: true,
-            registerCommands: ['claude', 'aider'],
+            command: 'claude',
+            workflow: async () => {},
             maximumNumberOfConcurrentBranches: 4,
         };
 

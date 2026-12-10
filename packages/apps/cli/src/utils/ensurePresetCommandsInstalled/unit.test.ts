@@ -429,9 +429,11 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             );
-            expect(result.success).toBe(false);
-            if (result.success) throw new Error('unreachable');
-            expect(result.data).toContain("Failed to load command module 'unknown-agent'");
+            // Command modules load on first use, so the agent call fails, not the resolve.
+            const data = assertSuccess(result);
+            await expect(promptThroughAgent(data, 'hello')).rejects.toThrow(
+                "Failed to load command module 'unknown-agent'",
+            );
         });
     });
 });

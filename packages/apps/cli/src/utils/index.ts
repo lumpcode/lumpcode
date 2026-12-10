@@ -78,7 +78,6 @@ export * from './makeGetContextListFnFromTemplate';
 export * from './makeGitCommitMessageFnFromLumpName';
 export * from './makeLockedRefreshRemoteTrackingRefsFn';
 export * from './makeLumpWorkspaceFns';
-export * from './makePromptFnFromTemplate';
 export * from './noopLogger';
 export * from './planLumpFromJsConfig';
 export * from './pollUntil';

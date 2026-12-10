@@ -35,7 +35,7 @@ describe('lump-plan workflow recipes', () => {
                     });
                     expect(result.success, result.success ? lumpName : `${lumpName}: ${result.data}`).toBe(true);
                     if (!result.success) continue;
-                    expect(result.data.run).toBe('workflow');
+                    expect(result.data).not.toHaveProperty('run');
                     expect(Array.isArray(result.data.contexts)).toBe(true);
                 }
             });

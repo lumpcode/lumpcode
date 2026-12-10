@@ -3,14 +3,12 @@ import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import type { Step } from '@lumpcode/core';
-
 import { command, DEFAULT_STUB_COMMAND, JSON_CONFIG_DEPRECATED } from './main';
 import { command as lumpPlanCommand } from '../lump-plan/main';
 import { initLocalGitRepo } from '../../utils/initLocalGitRepo';
 import { getJsConfigFromLumpName } from '../../utils/getJsConfigFromLumpName';
-import { jsConfigToRunLumpInput } from '../../utils/jsConfigToRunLumpInput';
 import { listBundledPresetCommandNames } from '../../utils/ensurePresetCommandsInstalled';
+import { WORKFLOW_REQUIRED } from '../../utils/validateLumpJsConfigFields';
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 
@@ -22,21 +20,8 @@ async function shippedPresetTags(): Promise<string[]> {
 }
 
 function stubCommandTag(config: LumpJsConfig): string {
-    if (config.workflow !== undefined) {
-        if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
-        return config.command;
-    }
-    return commandTagFromPrompt(config.prompt);
-}
-
-function commandTagFromPrompt(prompt: LumpJsConfig['prompt']): string {
-    if (prompt == null || typeof prompt === 'string' || typeof prompt === 'function') {
-        throw new Error('stub prompt has no command tag');
-    }
-    if (typeof prompt.command !== 'string') {
-        throw new Error('stub command is not a tag');
-    }
-    return prompt.command;
+    if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
+    return config.command;
 }
 
 describe('lump-create command', () => {
@@ -127,7 +112,8 @@ describe('lump-create command', () => {
             })({ options: { json: true }, arguments: { lumpName: 'planned' } });
             expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
             if (!plan.success) throw new Error('unreachable');
-            expect(plan.data.data).toMatchObject({ valid: true, run: 'workflow' });
+            expect(plan.data.data).toMatchObject({ valid: true });
+            expect(plan.data.data).not.toHaveProperty('run');
             expect((plan.data.data as { warnings?: string[] }).warnings).toBeUndefined();
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
@@ -236,7 +222,6 @@ describe('lump-create command', () => {
         expect(tags.length).toBeGreaterThan(0);
 
         const formats = [
-            { config: 'json' as const, lumpName: 'stub-json' },
             { config: 'js' as const, lumpName: 'stub-js' },
             { config: undefined, lumpName: 'stub-ts' },
         ];
@@ -263,42 +248,18 @@ describe('lump-create command', () => {
         }
     });
 
-    it('loads the json stub command module', async () => {
-        const handle = makeHandler();
-        const created = await handle({
+    it('writes a json stub that no longer loads: it has no workflow', async () => {
+        const created = await makeHandler()({
             options: { config: 'json' },
             arguments: { lumpName: 'comps' },
         });
         expect(created.success).toBe(true);
-        if (!created.success) throw new Error('unreachable');
 
-        const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
         const loaded = await getJsConfigFromLumpName({
             lumpName: 'comps',
-            localConfigFolderPath,
+            localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
         });
-        expect(loaded.success).toBe(true);
-        if (!loaded.success) throw new Error(loaded.data);
-
-        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-presets-'));
-        try {
-            const resolved = await jsConfigToRunLumpInput({
-                config: loaded.data,
-                lumpName: 'comps',
-                localConfigFolderPath,
-                globalConfigFolderPath,
-                projectBaseBranch: 'main',
-                executionWorkspacePath: projectRoot,
-            });
-            expect(resolved.success).toBe(true);
-            if (!resolved.success) throw new Error(resolved.data);
-
-            const step = resolved.data.steps[0] as Step;
-            expect(typeof step.commandFn).toBe('function');
-            expect(step.commandFn.commandName).toBe(commandTagFromPrompt(loaded.data.prompt));
-        } finally {
-            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-        }
+        expect(loaded).toEqual({ success: false, data: WORKFLOW_REQUIRED });
     });
 });
 

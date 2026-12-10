@@ -19,6 +19,7 @@ export const jsonConfigToJsConfig = <V extends LumpVariables = LumpVariables>(
     const prompt = rawPrompt as LumpJsonConfigStep | undefined;
     const steps = rawSteps as (LumpJsonConfigStep | string)[] | undefined;
 
+    // JSON configs carry steps and no workflow: validateLumpJsConfigFields rejects them at load.
     return {
         ...rest,
         ...(prompt !== undefined && {
@@ -29,5 +30,5 @@ export const jsonConfigToJsConfig = <V extends LumpVariables = LumpVariables>(
                 typeof item === 'string' ? item : jsonConfigStepToJsConfigStep(item)
             ),
         }),
-    };
+    } as unknown as LumpJsConfig<V>;
 };

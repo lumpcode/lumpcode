@@ -111,18 +111,8 @@ export async function validateDaemonLaunch(input: {
         return failure(err instanceof Error ? err.message : String(err));
     }
 
-    const quietLogger: Logger = {
-        ...logger,
-        warn: () => {},
-        info: () => {},
-        verbose: () => {},
-        error: () => {},
-        child: () => quietLogger,
-    };
-    const allLoadable = await discoverLoadableLumps({
-        localConfigFolderPath,
-        logger: quietLogger,
-    });
+    // No logger: quiet here, so removed-field warnings still print once in the scan below.
+    const allLoadable = await discoverLoadableLumps({ localConfigFolderPath });
     for (const { lumpName, jsConfig } of allLoadable) {
         const rulesResult = normalizeDiscoveryRules({
             lumpConfig: jsConfig,
