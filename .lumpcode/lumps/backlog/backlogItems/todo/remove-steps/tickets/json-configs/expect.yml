@@ -128,6 +128,12 @@ files:
     desc: "Delete TS-S3 (config.json with setup.ts hook)."
     "-": 20
     "+": 0
+  packages/apps/cli/src/e2e/harness/createE2eProject.ts:
+    desc: "Drop the configJson spec field (TS-S3 was its only user), the legacy JSON defaults and the 'json' kind of the resolved config with its config.json writer."
+    "-": 25
+    "+": 0
+    symbols:
+      E2eLumpSpec: update
   packages/apps/website/nuxt.config.ts:
     desc: "Drop the lumpConfig.schema.json copy; the other schemas stay published."
     "-": 1
