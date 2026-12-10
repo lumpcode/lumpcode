@@ -1,0 +1,165 @@
+desc: "Prefactor with no product change: the shared CLI test fixtures, the E2E harness and every test that runs a lump as config.json or with prompt / steps write config.ts workflow lumps (agent.prompt, shell), through one shared helper, with the same assertions in meaning."
+files:
+  # --- One shared helper for a runnable workflow lump ---
+  packages/apps/cli/src/testing/runnableLumpConfigTs.ts:
+    desc: "New, test-only. MINIMAL_RUNNABLE_LUMP_CONFIG is data (contextListJson: [], command: 'copilot'). runnableLumpConfigTsSource serializes the fields (JSON.stringify, so undefined fields are omitted) into `export default { ...fields, workflow }`, the default workflow calling agent.prompt once; a workflowSource string replaces it. writeRunnableLumpConfigTs writes .lumpcode/lumps/<name>/config.ts with the shallow-merged overrides, same input as writeLumpConfigJson, and returns the lump dir."
+    "-": 0
+    "+": 55
+    symbols:
+      MINIMAL_RUNNABLE_LUMP_CONFIG: create
+      runnableLumpConfigTsSource: create
+      writeRunnableLumpConfigTs: create
+  packages/apps/cli/src/testing/runnableLumpConfigTs.unit.test.ts:
+    desc: "The writeLumpConfigJson cases on config.ts: path under .lumpcode/lumps/<name>/, parents created, overrides merged, returned dir; the written lump loads through getJsConfigFromLumpName with a workflow function and the override fields."
+    "-": 0
+    "+": 75
+  packages/apps/cli/src/testing/index.ts:
+    desc: "Export the new helper; drop MINIMAL_RUNNABLE_LUMP_JSON."
+    "-": 1
+    "+": 6
+  packages/apps/cli/src/utils/writeLumpConfigJson/main.ts:
+    desc: "Deleted: test-only fixture in the bundled utils, replaced by testing/runnableLumpConfigTs."
+    "-": 30
+    "+": 0
+    symbols:
+      MINIMAL_RUNNABLE_LUMP_CONFIG: delete
+      writeLumpConfigJson: delete
+  packages/apps/cli/src/utils/writeLumpConfigJson/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/utils/writeLumpConfigJson/unit.test.ts:
+    desc: "Deleted; its cases move to runnableLumpConfigTs.unit.test.ts."
+    "-": 77
+    "+": 0
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Drop the writeLumpConfigJson barrel line."
+    "-": 1
+    "+": 0
+  # --- Shared fixtures built on it ---
+  packages/apps/cli/src/testing/multiBranchFixtures.ts:
+    desc: "writeMinimalLump and createIntegrationBranch write config.ts through writeRunnableLumpConfigTs / runnableLumpConfigTsSource; configOverrides keep working as data; the unused configJson spec field and MINIMAL_RUNNABLE_LUMP_JSON go."
+    "-": 25
+    "+": 15
+    symbols:
+      writeMinimalLump: update
+      createIntegrationBranch: update
+      MINIMAL_RUNNABLE_LUMP_JSON: delete
+  packages/apps/cli/src/testing/createDaemonCommandTestProject.ts:
+    desc: "Write the lump with writeRunnableLumpConfigTs."
+    "-": 2
+    "+": 2
+    symbols:
+      createDaemonCommandTestProject: update
+  packages/apps/cli/src/testing/createDaemonCommandTestProject.unit.test.ts:
+    desc: "Assert config.ts exists instead of config.json."
+    "-": 3
+    "+": 3
+  packages/apps/cli/src/testing/tsLumpFixtures.ts:
+    desc: "LUMP_PLAN_COMMAND_CONFIG_TS and LUMP_PLAN_UTIL_CONFIG_TS carry command + a workflow calling agent.prompt instead of prompt: { promptFn, commandFn }."
+    "-": 8
+    "+": 8
+    symbols:
+      LUMP_PLAN_COMMAND_CONFIG_TS: update
+      LUMP_PLAN_UTIL_CONFIG_TS: update
+  # --- Unit tests whose lump fixture changes (subject is not steps or JSON) ---
+  packages/apps/cli/src/utils/resolveInspectBaseBranch/unit.test.ts:
+    desc: "Import writeRunnableLumpConfigTs from testing."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/discoverLoadableLumpNames/unit.test.ts:
+    desc: "Import swap; the loadable lump is config.ts."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/validateDaemonLaunch/unit.test.ts:
+    desc: "Import swap; the valid lump is config.ts."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/resolveTargetLumpNames/unit.test.ts:
+    desc: "Import swap; the ts-only lump is a workflow config."
+    "-": 3
+    "+": 3
+  packages/apps/cli/src/utils/runLumpFromLumpName/unit.test.ts:
+    desc: "The no-command lump is writeRunnableLumpConfigTs with command undefined and a README context; case C drops the JSON read-delete-rewrite (the default config has no cap)."
+    "-": 18
+    "+": 8
+  packages/apps/cli/src/commands/lump-status/unit.test.ts:
+    desc: "config.json prompt fixtures become config.ts workflow lumps (same contexts and baseBranch); W3 drops the JSON rewrite that removed verbose."
+    "-": 25
+    "+": 18
+  packages/apps/cli/src/commands/context-status/unit.test.ts:
+    desc: "writeLump writes a config.ts workflow lump with the same context list and extras."
+    "-": 8
+    "+": 8
+  packages/apps/cli/src/commands/start/testing/general.unit.test.ts:
+    desc: "The three inline config.js prompt fixtures (disabled-function cases) become command + workflow."
+    "-": 15
+    "+": 15
+  packages/apps/cli/src/commands/lump-plan/unit.test.ts:
+    desc: "LUMP_CONFIG_JS and the allowlist / shared-mode / plan inline configs become workflow configs."
+    "-": 16
+    "+": 16
+  packages/apps/cli/src/utils/planLumpFromJsConfig/unit.test.ts:
+    desc: "LUMP_CONFIG_JS, TWO_CONTEXT_CONFIG_JS and the allowlist / W2 inline configs become workflow configs. The prompts-depth case writes its own prompt config inline (the cli ticket deletes it)."
+    "-": 20
+    "+": 30
+  packages/apps/cli/src/utils/runLumpFromJsConfig/unit.test.ts:
+    desc: "makeJsConfig carries a workflow instead of prompt."
+    "-": 4
+    "+": 2
+  packages/apps/cli/src/utils/scoreDedicatedLumpLine/unit.test.ts:
+    desc: "baseJsConfig is command + workflow; the mocked RunLumpInput carries workflow instead of steps: []."
+    "-": 4
+    "+": 4
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/unit.test.ts:
+    desc: "Preset resolution cases resolve a workflow config and read the preset commandFn from createAgent (runAgentCall spy on agent.prompt) instead of data.steps[0]; same argv, env and session assertions."
+    "-": 30
+    "+": 45
+  packages/apps/cli/src/commands/setup/testing/resume.unit.test.ts:
+    desc: "The seeded existing lump is a config.ts workflow; assertions compare that file."
+    "-": 10
+    "+": 10
+  # --- E2E harness ---
+  packages/apps/cli/src/e2e/harness/createE2eAgentCommandModule.ts:
+    desc: "defaultE2eTsLumpConfig emits command + a workflow calling agent.prompt with `E2E <NAME>`; defaultE2eLumpConfigJson is replaced by defaultE2eLumpConfigTs (fields plus optional workflowSource, built on runnableLumpConfigTsSource)."
+    "-": 20
+    "+": 25
+    symbols:
+      defaultE2eTsLumpConfig: update
+      defaultE2eLumpConfigJson: delete
+      defaultE2eLumpConfigTs: create
+  packages/apps/cli/src/e2e/harness/createE2eProject.ts:
+    desc: "A lump with no configTs / configJs gets a config.ts (defaultE2eLumpConfigTs plus the spec's disabled / baseBranch / discoveryBranch / cap); new spec field workflowSource for RUN-S9 so path-agent wiring stays on the default path. configJson stays only as explicit JSON with its old defaults, for TS-S3. writeE2eLumpFixture writes config.ts."
+    "-": 25
+    "+": 30
+    symbols:
+      createE2eProject: update
+      resolveLumpConfig: update
+      writeE2eLumpFixture: update
+  packages/apps/cli/src/e2e/harness/createE2eLoopMock.ts:
+    desc: "Loop lump config.js as a workflow with no steps, stepIndex or postCommandExecFn: write wrong content, shell echo per attempt until the success attempt, write the attempts marker. Same marker content."
+    "-": 45
+    "+": 28
+    symbols:
+      createE2eLoopLumpConfigJs: update
+  # --- E2E scenarios ---
+  packages/apps/cli/src/e2e/run-scenarios.test.ts:
+    desc: "Worktree and dependsOn configJs lumps become command + workflow; RUN-S9 passes workflowSource sending the multiline prompt with NAME from context.variables, same expected argv."
+    "-": 20
+    "+": 22
+  packages/apps/cli/src/e2e/ts-config-scenarios.test.ts:
+    desc: "Inline prompt lumps (hook, command module, helper import) become workflows. TS-S3 (config.json) untouched."
+    "-": 8
+    "+": 10
+  packages/apps/cli/src/e2e/daemon-scenarios.test.ts:
+    desc: "Slow-command lump: command './slow-command.js' plus a workflow calling agent.prompt."
+    "-": 1
+    "+": 3
+  packages/apps/cli/src/e2e/project-local-config.test.ts:
+    desc: "Lump without command: workflow calling agent.prompt, so the project/local default command still applies."
+    "-": 1
+    "+": 3
+  packages/apps/cli/src/e2e/multi-base-branches.test.ts:
+    desc: "DAEMON-MDB-S3 integration-branch lump written as config.ts via defaultE2eLumpConfigTs."
+    "-": 8
+    "+": 6

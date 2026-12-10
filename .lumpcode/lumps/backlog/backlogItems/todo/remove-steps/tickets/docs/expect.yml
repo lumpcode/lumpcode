@@ -1,0 +1,156 @@
+desc: "Docs, website nav, package READMEs, memory and the lumpcode skill describe one API (workflow, TypeScript configs), and a new Migrate to 0.12 page holds the steps section."
+files:
+  packages/apps/cli/DOCS/reference/migrate-0-12.md:
+    desc: "New page. Steps section: steps / prompt / registerCommands are ignored with a warning and a lump without workflow is invalid (workflow is required.), so rewrite a steps lump as a workflow; each removed …Steps recipe and kit helper (shellCommand and resolveImplValidateCommand included) with its workflow replacement; a JSON-only lump fails, rewrite config.json as config.ts; lump-plan --prompts and run removed; stepIndex gone from events, history and transcripts; stepWalkFailed becomes aborted. Leaves room for agent-command-module and lean-api sections."
+    "-": 0
+    "+": 110
+  packages/apps/cli/DOCS/author/steps.md:
+    desc: "Delete the deprecated Steps page; its content moves to migrate-0-12 in migration form."
+    "-": 127
+    "+": 0
+  packages/apps/cli/DOCS/author/recipes.md:
+    desc: "Remove Steps recipes (deprecated) and Steps kit sections and the link to them from Kit."
+    "-": 40
+    "+": 1
+  packages/apps/cli/DOCS/author/workflows.md:
+    desc: "Remove the closing Steps section, the {FILE}-only-for-steps note and the registerCommands sentence."
+    "-": 6
+    "+": 1
+  packages/apps/cli/DOCS/author/agents.md:
+    desc: "Remove the steps-lump stepVariables / newChat / chatIdIndex paragraph."
+    "-": 2
+    "+": 0
+  packages/apps/cli/DOCS/author/write-a-lump.md:
+    desc: "Replace the 'prompt or steps still run' sentence with a link to migrate-0-12."
+    "-": 1
+    "+": 1
+  packages/apps/cli/DOCS/config/lump.md:
+    desc: "Drop config.json from load precedence and the --config json stub, the JSON configs and $schema paragraph, the 'older lumps' line, the steps timeout aside and the prompt / steps / registerCommands rows. One line: those fields are ignored with a warning, a lump without workflow is invalid, a JSON-only lump fails; link migrate-0-12."
+    "-": 10
+    "+": 3
+  packages/apps/cli/DOCS/config/advanced.md:
+    desc: "Remove Dynamic steps and promptFn sections, the steps asides in When hooks run (including the --prompts / --plan note) and contextRunState, and stepWalkFailed (now aborted) in failure modes."
+    "-": 18
+    "+": 3
+  packages/apps/cli/DOCS/config/types.md:
+    desc: "Command and prompt: drop PromptFn, PostCommandExecFn and stepIndex, the steps-only prose, and the steps fallback in the command module sessionId note."
+    "-": 30
+    "+": 4
+  packages/apps/cli/DOCS/examples/backlogs.md:
+    desc: "Default prompt call loses stepIndex / contextRunState (FeatureBacklogPromptInput from the recipes ticket); fix the matching bullet."
+    "-": 3
+    "+": 1
+  packages/apps/cli/DOCS/reference/commands.md:
+    desc: "lump-plan: drop the --prompts row, run: workflow and the steps notes; depth is --plan > --contexts > validate only; warnings are the removed-field warnings. lump-create --config takes ts or js."
+    "-": 5
+    "+": 3
+  packages/apps/cli/DOCS/reference/troubleshooting.md:
+    desc: "Replace the JSON config and registerCommands warning sections with one 'removed in 0.12.0' section: steps / prompt / registerCommands warn and are ignored, 'workflow is required.' and the JSON-only error fail; link migrate-0-12."
+    "-": 8
+    "+": 6
+  packages/apps/cli/DOCS/reference/migrate-0-11.md:
+    desc: "Point the steps links at migrate-0-12 instead of the deleted steps page; say removed rather than still run where it is a forward reference."
+    "-": 3
+    "+": 3
+  packages/apps/cli/DOCS/start/terms.md:
+    desc: "Remove the Step term and the call-numbering sentence."
+    "-": 1
+    "+": 0
+  packages/apps/cli/DOCS/start/run.md:
+    desc: "Remove the steps-lump-fails line."
+    "-": 1
+    "+": 0
+  packages/apps/cli/DOCS/start/observe.md:
+    desc: "Transcript example headers without the call index; drop 'numbered in call order'."
+    "-": 5
+    "+": 5
+  packages/apps/cli/DOCS/README.md:
+    desc: "Author line without Steps (deprecated); Reference line adds Migrate to 0.12."
+    "-": 2
+    "+": 2
+  packages/apps/website/app/utils/docsNav.ts:
+    desc: "Remove the Steps nav item, add Migrate to 0.12 under Reference, redirect /docs/author/steps, /docs/prompts and /docs/author/prompts to /docs/reference/migrate-0-12."
+    "-": 3
+    "+": 4
+    symbols:
+      docsNav: update
+  packages/core/README.md:
+    desc: "Remove the Steps concept, steps parameter and Recursive Steps sections; workflow is required; history and return value say aborted / RunLumpFailureData."
+    "-": 100
+    "+": 4
+  packages/recipes/README.md:
+    desc: "Remove the Steps versions paragraph (shellCommand with it)."
+    "-": 2
+    "+": 0
+  packages/apps/cli/cli-utils/README.md:
+    desc: "Remove normalizeSteps from the utils list."
+    "-": 1
+    "+": 0
+  packages/apps/cli/cli-types/README.md:
+    desc: "Config helpers line without defineStep."
+    "-": 1
+    "+": 1
+  .agents/skills/lumpcode/SKILL.md:
+    desc: "Drop the steps.md row, config.json precedence, the 'existing lumps may use prompt or steps' paragraph, run: workflow and the old-lump clause in lump-plan checks; old fields are ignored with a warning and a lump needs a workflow; point old lumps at migrate-0-12."
+    "-": 8
+    "+": 3
+  .agents/skills/lumpcode/references/pick-a-shape.md:
+    desc: "Old prompt / steps lumps point at migrate-0-12."
+    "-": 1
+    "+": 1
+  .agents/memory/ontology/steps.md:
+    desc: "Delete; the workflow paragraph moves to lump.md."
+    "-": 7
+    "+": 0
+  .agents/memory/ontology/AGENTS.md:
+    desc: "Drop the steps.md row; command.md row says what a workflow call runs."
+    "-": 2
+    "+": 1
+  .agents/memory/ontology/lump.md:
+    desc: "A lump has one context source and one workflow (WorkflowFn, WorkflowResult); config.ts > config.js, no config.json."
+    "-": 3
+    "+": 4
+  .agents/memory/ontology/command.md:
+    desc: "What a prompt call runs, not what a step runs."
+    "-": 1
+    "+": 1
+  .agents/memory/ontology/context-status.md:
+    desc: "Outcome from WorkflowResult without the steps-walk comparison."
+    "-": 1
+    "+": 1
+  .agents/memory/AGENTS.md:
+    desc: "Ontology row lists workflow instead of steps."
+    "-": 1
+    "+": 1
+  .agents/memory/domain/engine-lifecycle.md:
+    desc: "runContextList runs one workflow per context; remove the step-walk, steps-item and step-walk hook notes; isolation chosen per call."
+    "-": 4
+    "+": 2
+  .agents/memory/domain/recipes.md:
+    desc: "Drop steps recipe and kit names (backlogRecipe alias, shellCommand, resolveImplValidateCommand included), steps stages, getValidationLoopSteps and requireArtifactStep notes; retryUntilGreen described as the workflow helper."
+    "-": 6
+    "+": 3
+  .agents/memory/domain/commands-and-presets.md:
+    desc: "Preset options on lumpVariables / stepVariables without 'step overrides lump'; remove the promptTemplate resolution note."
+    "-": 2
+    "+": 1
+  .agents/memory/code-conventions/cli-framework.md:
+    desc: "Remove the LumpJsConfigSteps rule; keep the <V, SV> generics line."
+    "-": 1
+    "+": 0
+  .agents/memory/code-conventions/code-style.md:
+    desc: "Kit reuse example without normalizeSteps."
+    "-": 1
+    "+": 1
+  .agents/memory/writing/docs.md:
+    desc: "Workflow-first rule without the steps.md / deprecated-rows clause; schema rule no longer names lumpConfig.schema.json."
+    "-": 2
+    "+": 2
+  .agents/memory/writing/website.md:
+    desc: "Schema copy and deploy path lists without lumpConfig.schema.json; first-PR note uses lump-plan --contexts, no --prompts."
+    "-": 2
+    "+": 2
+  AGENTS.md:
+    desc: "Memory table ontology row without steps; TypeScript-first and steps Learned User Preferences lines say steps and JSON lump configs were removed in 0.12.0."
+    "-": 3
+    "+": 3

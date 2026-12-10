@@ -9,5 +9,8 @@ task: >-
   they override command today. The agent (agent.session, agent.prompt) reads
   its defaults from agent. Migrate the built-in presets, this repo's template
   and lumps, recipes and scaffolds. Decide whether lump-plan --json shows the
-  resolved agent. See the lean-api requirements.md, decision 6.
+  resolved agent. The module side (AgentCommandModule<Options>, its input
+  with model, extraArgs and options) comes from agent-command-module; this
+  ticket only changes where the CLI reads those values. See the lean-api
+  requirements.md, decision 6.
 priority: 24

@@ -1,17 +1,23 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: docs
+stages: [impl]
 task: >-
-  Docs, website and memory say one API. Remove the "Advanced: steps" and
-  "Experimental: JSON configs" material, step fields from
-  packages/apps/cli/DOCS/config/lump.md, steps from README and llms.txt, and
-  step-only concepts from .agents/memory (ontology steps, domain recipes and
-  engine notes). Add a "Migrate to 0.12" page under
-  packages/apps/cli/DOCS/reference/ with before/after snippets: a steps lump as
-  a workflow, each removed …Steps recipe and kit helper and its workflow
-  replacement, a JSON config as config.ts, registerCommands removed, and a custom
-  command module moved to the agent command module shape.
-priority: 23
+  Docs, website and memory say one API. In packages/apps/cli/DOCS: delete
+  author/steps.md; remove steps, prompt, registerCommands, JSON lump configs
+  and the $schema example from config/lump.md, config/advanced.md and the
+  author guides; drop --prompts from reference/commands.md; update the
+  transcript headers in start/observe.md; fix migrate-0-11.md's links to the
+  deleted page. Create reference/migrate-0-12.md with the steps section: a
+  steps lump as a workflow, each removed …Steps recipe and kit helper
+  (shellCommand included) and its workflow replacement, a JSON config as
+  config.ts, registerCommands and --prompts removed; agent-command-module and
+  lean-api add their sections later. Website nav (app/utils/docsNav.ts):
+  Steps out, "Migrate to 0.12" in, old steps URLs redirected to it. Package
+  READMEs (core, recipes, cli-types, cli-utils). .agents/memory (delete
+  ontology/steps.md, step-only concepts in domain notes, writing/docs.md's
+  lumpConfig.schema.json line), the lumpcode skill (.agents/skills/lumpcode),
+  and the TypeScript-first and steps lines of AGENTS.md (Learned User
+  Preferences): steps and JSON lump configs were removed in 0.12.0.
+priority: 25
 dependsOn:
-  - recipes
-  - json-configs
-  - agent-command-module
+  - core-renames

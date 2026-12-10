@@ -1,16 +1,23 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: json-configs
+stages: [impl]
 task: >-
   JSON lump configs are removed: a lump folder with config.json and no
-  config.ts / config.js fails at load, in lump-plan and in the daemon's
-  start-time validation with one message that says JSON configs were removed
-  in 0.12.0 and links the migration page. Remove the JSON loader,
-  validateLumpJsonConfig, LumpJsonConfig and lumpConfig.schema.json (and its
-  publication on the website); decide in requirements.md whether
-  contextListJson's path-template object survives as a TypeScript helper.
-  Update the TypeScript-first line of AGENTS.md (Learned User
-  Preferences) and the experimental
-  JSON section of the docs.
-priority: 21
+  config.ts / config.js is an invalid config with "JSON lump configs were
+  removed in 0.12.0: rewrite config.json as config.ts. See
+  https://www.lumpcode.com/docs/reference/migrate-0-12" (run and lump-plan
+  fail, the daemon skips it). getJsConfigFromLumpName owns the check. A
+  config.json beside a config.ts / config.js is ignored, as today. Remove
+  the JSON loader, jsonConfigToJsConfig, validateLumpJsonConfig,
+  LumpJsonConfig, LumpJsonConfigStep, src/schemas/lumpConfig.schema.json, its
+  entry in the website's nuxt.config.ts, its llms.txt line
+  (seo/generateSeoFiles.ts) and its path in
+  .github/workflows/deploy-website.yml; the URL stops being published.
+  lump-create --config accepts ts and js only (json fails naming the
+  removal); setup's "lump already has a config" check stops looking for
+  config.json. contextListJson stays a TypeScript field (lean-api turns it
+  into fromPathTemplate). projectConfig, localConfig and daemonConfig
+  schemas stay. See the remove-steps requirements.md.
+priority: 22
 dependsOn:
   - cli

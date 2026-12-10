@@ -1,0 +1,153 @@
+desc: "Core runs one workflow per context: runContextList replaces the step walk, and collectStepsForContext, workflowToSteps and the step types are deleted. stepIndex, stepWalkFailed and ExecuteStepsFailure* stay for core-renames."
+files:
+  # --- engine -----------------------------------------------------------------
+  packages/core/src/helpers/executeStepsForContextList/main.ts:
+    desc: "Deleted (folder renamed to runContextList). The context loop, workspaces, git hooks and workflow run move; the step walk, WalkStep, awaitUnlessAborted for promptFn/commandFn, continueOnError and the postCommandExecFn path go."
+    "-": 763
+    "+": 0
+    symbols:
+      executeStepsForContextList: delete
+      ExecuteStepsForContextListParams: delete
+      ExecuteStepsForContextListResult: delete
+  packages/core/src/helpers/executeStepsForContextList/index.ts:
+    desc: "Deleted with the folder."
+    "-": 1
+    "+": 0
+  packages/core/src/helpers/runContextList/main.ts:
+    desc: "Per-context loop: setup workspace, setupFn, one workflow run via createWorkflowRuntime (workflowStepIndex 0, timeout, abort), history, workflowEnd event, commit, push, teardown, ContextResult. Takes a workflow, not steps. Abort still returns reason stepWalkFailed (renamed by core-renames)."
+    "-": 0
+    "+": 470
+    symbols:
+      runContextList: create
+      RunContextListParams: create
+      RunContextListResult: create
+  packages/core/src/helpers/runContextList/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/core/src/helpers/collectStepsForContext/main.ts:
+    desc: "Deleted: steps preview walk. The cli ticket already removed its only consumer (lump-plan --prompts)."
+    "-": 128
+    "+": 0
+    symbols:
+      collectStepsForContext: delete
+      CollectedStep: delete
+  packages/core/src/helpers/collectStepsForContext/index.ts:
+    desc: "Deleted."
+    "-": 1
+    "+": 0
+  packages/core/src/helpers/collectStepsForContext/unit.test.ts:
+    desc: "Deleted with the code."
+    "-": 122
+    "+": 0
+  packages/core/src/helpers/workflowToSteps/main.ts:
+    desc: "Deleted: WorkflowStep, isWorkflowStep, workflowToSteps."
+    "-": 35
+    "+": 0
+    symbols:
+      workflowToSteps: delete
+      isWorkflowStep: delete
+      WorkflowStep: delete
+  packages/core/src/helpers/workflowToSteps/index.ts:
+    desc: "Deleted."
+    "-": 1
+    "+": 0
+  packages/core/src/helpers/workflowToSteps/unit.test.ts:
+    desc: "Deleted with the code."
+    "-": 39
+    "+": 0
+  packages/core/src/helpers/index.ts:
+    desc: "Export runContextList; drop collectStepsForContext and executeStepsForContextList."
+    "-": 2
+    "+": 1
+  packages/core/src/usages/runLump/main.ts:
+    desc: "RunLumpInput.workflow required, steps gone, no workflowToSteps or 'not both' check; calls runContextList with the workflow and timeoutMillis; step wording leaves the doc comments. Still returns Failure<ExecuteStepsFailureData>."
+    "-": 24
+    "+": 6
+    symbols:
+      runLump: update
+      RunLumpInput: update
+  # --- step types -------------------------------------------------------------
+  packages/core/src/types/Step.ts:
+    desc: "Deleted (continueOnError, postCommandExecFn and timeoutMillis go with it)."
+    "-": 17
+    "+": 0
+    symbols:
+      Step: delete
+  packages/core/src/types/Steps.ts:
+    desc: "Deleted."
+    "-": 13
+    "+": 0
+    symbols:
+      Steps: delete
+  packages/core/src/types/PromptFn.ts:
+    desc: "Deleted: PromptFn, PromptFnInput, PromptFnOutput. recipes and cli no longer import them."
+    "-": 23
+    "+": 0
+    symbols:
+      PromptFn: delete
+      PromptFnInput: delete
+      PromptFnOutput: delete
+  packages/core/src/types/PostCommandExecFn.ts:
+    desc: "Deleted."
+    "-": 23
+    "+": 0
+    symbols:
+      PostCommandExecFn: delete
+  packages/core/src/types/index.ts:
+    desc: "Drop the Step, Steps, PromptFn and PostCommandExecFn lines. ExecuteSteps* lines stay."
+    "-": 4
+    "+": 0
+  # --- tests ------------------------------------------------------------------
+  packages/core/src/helpers/executeStepsForContextList/testing/general.unit.test.ts:
+    desc: "Deleted: 39 step-walk cases. The context-loop behavior is re-covered with workflows under runContextList."
+    "-": 1357
+    "+": 0
+  packages/core/src/helpers/executeStepsForContextList/testing/teardownOnFailure.unit.test.ts:
+    desc: "Deleted, rewritten under runContextList with workflows."
+    "-": 393
+    "+": 0
+  packages/core/src/helpers/executeStepsForContextList/testing/timeoutAbort.unit.test.ts:
+    desc: "Deleted, rewritten under runContextList with workflows."
+    "-": 340
+    "+": 0
+  packages/core/src/helpers/executeStepsForContextList/testing/orphanCleanup.unit.test.ts:
+    desc: "Deleted, moved under runContextList with a workflow shell call."
+    "-": 149
+    "+": 0
+  packages/core/src/helpers/executeStepsForContextList/testing/testHelpers.ts:
+    desc: "Deleted, moved under runContextList."
+    "-": 63
+    "+": 0
+  packages/core/src/helpers/runContextList/testing/general.unit.test.ts:
+    desc: "Workflow cases for the context loop: setup and teardown fns, workspace commands, history file, multiple contexts per branch, commit, push, workflowNotPushed, workflowThrew, ContextResult."
+    "-": 0
+    "+": 550
+  packages/core/src/helpers/runContextList/testing/teardownOnFailure.unit.test.ts:
+    desc: "Teardown runs when the workflow throws, is aborted or does not push; reasons workflowThrew, stepWalkFailed, workspaceTeardownFailed."
+    "-": 0
+    "+": 300
+  packages/core/src/helpers/runContextList/testing/timeoutAbort.unit.test.ts:
+    desc: "Workflow timeout and signal abort kill in-flight shell and prompt calls (reason stepWalkFailed until core-renames)."
+    "-": 0
+    "+": 260
+  packages/core/src/helpers/runContextList/testing/orphanCleanup.unit.test.ts:
+    desc: "Orphan process cleanup through a workflow shell call."
+    "-": 0
+    "+": 140
+  packages/core/src/helpers/runContextList/testing/testHelpers.ts:
+    desc: "Shared fixtures from the old folder, workflow-based."
+    "-": 0
+    "+": 65
+  packages/core/src/usages/runLump/unit.test.ts:
+    desc: "Steps fixtures become workflows; a case for a missing workflow. stepWalkFailed assertions stay."
+    "-": 100
+    "+": 75
+  packages/core/src/usages/runLump/workflow.unit.test.ts:
+    desc: "Drop the workflow-or-steps cases. Behavior cases, stepIndex and stepWalkFailed assertions unchanged."
+    "-": 30
+    "+": 0
+  packages/core/src/types/typedVariables.types.test.ts:
+    desc: "Delete the Step / Steps / PromptFn / PostCommandExecFn cases; C5 and the other RunLumpInput cases pass workflow instead of steps."
+    "-": 80
+    "+": 20

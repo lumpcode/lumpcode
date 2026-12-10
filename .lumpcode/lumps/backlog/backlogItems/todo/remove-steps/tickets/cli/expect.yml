@@ -1,0 +1,267 @@
+desc: "The CLI stops using steps: workflow is required (`workflow is required.`), and steps / prompt / registerCommands are ignored with one warning each. lump-plan loses run, --prompts and promptsByContext. Steps resolution, the steps header, the 0.11 warning, LumpJsConfigSteps and the steps re-exports go. JSON code and core's step types stay."
+files:
+  # --- One owner for the field checks and messages ---
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/main.ts:
+    desc: "New: the three removal warnings and `workflow is required.` from requirements.md. Warns once per removed field and lump per process (the daemon loads at discovery and every tick), strips steps / prompt / registerCommands from the returned config, fails when workflow is missing. Exports the migrate-0-12 URL for json-configs."
+    "-": 0
+    "+": 55
+    symbols:
+      validateLumpJsConfigFields: create
+      resetRemovedFieldWarnings: create
+      MIGRATE_0_12_DOCS_URL: create
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/unit.test.ts:
+    desc: "Each removed field warns its exact message and is stripped. A second load stays quiet. No workflow fails, and a steps lump with no workflow prints the steps warning and then fails."
+    "-": 0
+    "+": 80
+  packages/apps/cli/src/utils/getJsConfigFromLumpName/main.ts:
+    desc: "Take an optional logger and run validateLumpJsConfigFields on the resolved config (TS, JS and, until json-configs, JSON)."
+    "-": 2
+    "+": 6
+    symbols:
+      getJsConfigFromLumpName: update
+  packages/apps/cli/src/utils/getJsConfigFromLumpName/unit.test.ts:
+    desc: "A config.ts with no workflow fails at load. Removed fields are warned through the logger and absent from the result."
+    "-": 5
+    "+": 40
+  packages/apps/cli/src/utils/runLumpFromLumpName/main.ts:
+    desc: "Pass the run / daemon-tick logger to both getJsConfigFromLumpName calls."
+    "-": 2
+    "+": 2
+    symbols:
+      runLumpFromLumpName: update
+  packages/apps/cli/src/utils/discoverLoadableLumpNames/main.ts:
+    desc: "Pass the logger, so daemon discovery warns about removed fields and skips a lump with no workflow (today's invalid-config path)."
+    "-": 1
+    "+": 1
+    symbols:
+      discoverLoadableLumps: update
+  packages/apps/cli/src/utils/validateDaemonLaunch/unit.test.ts:
+    desc: "Daemon start skips a lump with no workflow (warns `workflow is required.`) and warns once about a removed field on a workflow lump."
+    "-": 0
+    "+": 30
+  # --- Config to RunLumpInput: workflow only ---
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "Only the workflow path remains. resolveWorkflowField requires workflow (the message comes from validateLumpJsConfigFields) and keeps the non-function check. Remove: steps building for runLump, the 0.11 warning and its set, the `not both` and registerCommands messages, preRegisterCommands, the step resolvers, and composeSetupFn's command-setup loop that only steps used."
+    "-": 365
+    "+": 15
+    symbols:
+      jsConfigToRunLumpInput: update
+      resolveWorkflowField: update
+      composeSetupFn: update
+      STEPS_DEPRECATION_DOCS_URL: delete
+      resetStepsDeprecationWarnings: delete
+      stepsDeprecationMessage: delete
+      warnStepsDeprecated: delete
+      WORKFLOW_OR_STEPS: delete
+      REGISTER_COMMANDS_WITH_WORKFLOW: delete
+      preRegisterCommands: delete
+      resolveSteps: delete
+      jsConfigStepToStep: delete
+      resolvePromptFn: delete
+      resolveCommandFn: delete
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/normalizeSteps.ts:
+    desc: "Deleted."
+    "-": 57
+    "+": 0
+    symbols:
+      normalizeSteps: delete
+  packages/apps/cli/src/utils/makePromptFnFromTemplate/main.ts:
+    desc: "Deleted: only steps' promptTemplate used it."
+    "-": 28
+    "+": 0
+    symbols:
+      makePromptFnFromTemplate: delete
+  packages/apps/cli/src/utils/makePromptFnFromTemplate/index.ts:
+    desc: "Deleted (empty today)."
+    "-": 0
+    "+": 0
+  packages/apps/cli/src/utils/makePromptFnFromTemplate/unit.test.ts:
+    desc: "Deleted with the util."
+    "-": 70
+    "+": 0
+  packages/apps/cli/src/utils/resolvePromptTemplateString/main.ts:
+    desc: "Deleted: only resolvePromptFn used it."
+    "-": 30
+    "+": 0
+    symbols:
+      resolvePromptTemplateString: delete
+  packages/apps/cli/src/utils/resolvePromptTemplateString/index.ts:
+    desc: "Deleted."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Drop the makePromptFnFromTemplate line."
+    "-": 1
+    "+": 0
+  # --- lump-plan ---
+  packages/apps/cli/src/utils/planLumpFromJsConfig/main.ts:
+    desc: "Remove the run field, the 'prompts' depth, promptsByContext, the collectStepsForContext walk and the stepsDeprecationWarning option. Pass the plan logger to getJsConfigFromLumpName so removed fields appear in warnings."
+    "-": 35
+    "+": 2
+    symbols:
+      LumpPlanDepth: update
+      PlanLumpOutput: update
+      planLumpFromJsConfig: update
+  packages/apps/cli/src/commands/lump-plan/main.ts:
+    desc: "Remove the prompts option (Commander rejects it). resolveDepth is --plan > --contexts > validate. formatHumanPlan drops the `run: workflow` line and the prompt listing. todoOnly describe no longer names --prompts."
+    "-": 30
+    "+": 1
+    symbols:
+      resolveDepth: update
+      formatHumanPlan: update
+  packages/apps/cli/src/utils/planLumpFromJsConfig/unit.test.ts:
+    desc: "Delete the prompts-depth case (its inline prompt config included). The validate case asserts no run key."
+    "-": 22
+    "+": 2
+  packages/apps/cli/src/commands/lump-plan/workflow.unit.test.ts:
+    desc: "Drop the run and 0.11-deprecation cases. A steps / prompt / registerCommands field on a workflow lump shows its warning in text and --json. No workflow fails. --prompts is rejected. No run key."
+    "-": 115
+    "+": 65
+  packages/apps/cli/src/commands/lump-plan/recipeWorkflow.unit.test.ts:
+    desc: "Assert no run field."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/commands/lump-plan/repoLumps.unit.test.ts:
+    desc: "Every repo lump plans. Drop the run assertion."
+    "-": 1
+    "+": 1
+  # --- Transcript header ---
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/liveStepOutput.ts:
+    desc: "Delete the steps header and the workflowCall switch: every start event gets the workflow call header (its index stays until core)."
+    "-": 22
+    "+": 3
+    symbols:
+      formatLiveStepHeader: delete
+      createLiveStepOutput: update
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/liveStepOutput.unit.test.ts:
+    desc: "Drop the steps-header and nested-index cases. Presenter cases emit prompt start events."
+    "-": 25
+    "+": 10
+  # --- CLI types ---
+  packages/apps/cli/src/types/LumpJsConfig.ts:
+    desc: "workflow is required. Drop prompt, steps, registerCommands and LumpJsConfigSoloStep. command becomes CommandTag | FilePath | CommandFn. The timeoutMillis and skipCommitAndPush docs drop step wording."
+    "-": 30
+    "+": 6
+    symbols:
+      LumpJsConfig: update
+      LumpJsConfigSoloStep: delete
+  packages/apps/cli/src/types/LumpJsConfigSteps.ts:
+    desc: "Deleted."
+    "-": 28
+    "+": 0
+    symbols:
+      LumpJsConfigSteps: delete
+      LumpJsConfigStepsFn: delete
+      LumpJsConfigStepsItem: delete
+      StepFn: delete
+  packages/apps/cli/src/types/LumpJsConfigPostCommandExecFn.ts:
+    desc: "Kept for LumpJsConfigStep (which jsonConfigToJsConfig still casts to until json-configs). The return type no longer names LumpJsConfigSteps."
+    "-": 2
+    "+": 2
+    symbols:
+      LumpJsConfigPostCommandExecFn: update
+  packages/apps/cli/src/types/index.ts:
+    desc: "Drop the LumpJsConfigSteps line."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/types/typedVariables.types.test.ts:
+    desc: "Drop the LumpJsConfigSteps cases. Configs carry workflow."
+    "-": 30
+    "+": 5
+  # --- cli-types / cli-utils re-exports ---
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Drop the steps re-exports: LumpJsConfigStep, LumpJsConfigPostCommandExecFn, LumpJsConfigSteps*, StepFn, and core's PostCommandExecFn, PromptFn, PromptFnInput, Step, Steps. LumpJsonConfig* stays for json-configs."
+    "-": 12
+    "+": 0
+  packages/apps/cli/cli-types/src/helpers/defineStep.ts:
+    desc: "Deleted (steps-only helper)."
+    "-": 10
+    "+": 0
+    symbols:
+      defineStep: delete
+  packages/apps/cli/cli-types/src/helpers/definePromptFn.ts:
+    desc: "Deleted (steps-only helper)."
+    "-": 8
+    "+": 0
+    symbols:
+      definePromptFn: delete
+  packages/apps/cli/cli-types/src/helpers/definePostCommandExecFn.ts:
+    desc: "Deleted (steps-only helper)."
+    "-": 9
+    "+": 0
+    symbols:
+      definePostCommandExecFn: delete
+  packages/apps/cli/cli-types/src/helpers/index.ts:
+    desc: "Drop the three define lines."
+    "-": 3
+    "+": 0
+  packages/apps/cli/cli-utils/src/utils.ts:
+    desc: "Drop the normalizeSteps export."
+    "-": 1
+    "+": 0
+  packages/apps/cli/cli-utils/src/defineHelpers.types.test.ts:
+    desc: "Drop the defineStep / definePromptFn / definePostCommandExecFn cases. defineConfig cases use workflow."
+    "-": 65
+    "+": 10
+  packages/apps/cli/cli-utils/src/defineHelpers.cli-types.types.test.ts:
+    desc: "S1 keeps defineConfig / defineCommand / defineCommandModule with a workflow config."
+    "-": 18
+    "+": 4
+  packages/apps/cli/cli-utils/src/presets/presetVariables.types.test.ts:
+    desc: "Step-variable contract cases no longer go through steps: [{ stepVariables }]."
+    "-": 4
+    "+": 4
+  packages/apps/cli/src/utils/defineConfig/typedVariables.types.test.ts:
+    desc: "Steps cases become workflow cases."
+    "-": 20
+    "+": 8
+  packages/apps/cli/src/utils/defineConfig/unit.test.ts:
+    desc: "Fixtures carry workflow. No registerCommands."
+    "-": 3
+    "+": 3
+  # --- jsConfigToRunLumpInput tests ---
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/stepsDeprecation.unit.test.ts:
+    desc: "Deleted with the 0.11 warning."
+    "-": 149
+    "+": 0
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/promptCommandSteps.unit.test.ts:
+    desc: "Deleted: prompt / command step resolution."
+    "-": 392
+    "+": 0
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/validationLoopSteps.unit.test.ts:
+    desc: "Deleted: recursive steps and registerCommands."
+    "-": 280
+    "+": 0
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/fileReferences.unit.test.ts:
+    desc: "Drop the promptTemplate file cases. The lump-relative command file load and the missing-file case go through a workflow agent."
+    "-": 80
+    "+": 30
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/tsHooks.unit.test.ts:
+    desc: "Drop J2 (postCommandExecFn) and the promptFn half of J4. J5 loads its command module through a workflow. J6 (config.json) stays for json-configs."
+    "-": 60
+    "+": 20
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/workflowConfig.unit.test.ts:
+    desc: "The `not both` and registerCommands cases become a workflow lump that ignores the removed field. Add a no-workflow case."
+    "-": 45
+    "+": 40
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/testHelpers.ts:
+    desc: "The base config uses a stub workflow instead of prompt. Drop stubPromptFn and promptFnInput."
+    "-": 15
+    "+": 5
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/general.unit.test.ts:
+    desc: "The minimal-config case asserts workflow, not steps length."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/workflowAgentSessions.integration.test.ts:
+    desc: "Drop the steps-undefined assertion and the registerCommands wording."
+    "-": 3
+    "+": 1
+  # --- Other cli-specific test edits ---
+  packages/apps/cli/src/commands/lump-create/unit.test.ts:
+    desc: "No run assertion. The steps resolution check (Step import) goes or checks workflow."
+    "-": 10
+    "+": 2
