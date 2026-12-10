@@ -3,17 +3,11 @@ import * as path from 'node:path';
 import type { 
     RunLumpInput,
     BranchFn,
-    CommandFn,
     Failure,
     GetContextListFn,
     GitAddCommitFn,
     GitPushFn,
     Logger,
-    PostCommandExecFn,
-    PromptFn,
-    PromptFnInput,
-    Step,
-    Steps,
     SetupFn,
     Success,
     TeardownFn,
@@ -37,8 +31,6 @@ import type {
     ContextListJsonTemplate,
     ContextListJsonValue,
     LumpJsConfig,
-    LumpJsConfigPostCommandExecFn,
-    LumpJsConfigStep,
     CommandConfigPaths,
     PostSetupWorkspaceFn,
     PostTeardownWorkspaceFn,
@@ -46,11 +38,9 @@ import type {
 import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
 import { isCommandFileRef } from '../lumpConfigPathRef';
 import { isGitRefGlob } from '../isGitRefGlob';
-import { makePromptFnFromTemplate } from '../makePromptFnFromTemplate';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
 import { resolveImportable } from '../resolveImportable';
 import { resolveFnOrDefaultImport } from '../resolveFnOrDefaultImport';
-import { resolvePromptTemplateString } from '../resolvePromptTemplateString';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { makeGatedGitFns } from '../makeGatedGitFns';
 import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
@@ -65,25 +55,8 @@ import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import type { LumpLine } from '../lumpLine';
-import { normalizeSteps } from './normalizeSteps';
 import { createCliAgent } from '../createCliAgent';
-
-const WORKFLOW_OR_STEPS = 'Use workflow or steps/prompt, not both.';
-const REGISTER_COMMANDS_WITH_WORKFLOW =
-    'registerCommands is not needed with workflow; presets load on first use.';
-export const STEPS_DEPRECATION_DOCS_URL = 'https://www.lumpcode.com/docs/author/workflows';
-
-/** Lumps already warned about steps in this process, keyed by config folder and lump name. */
-const warnedStepsLumps = new Set<string>();
-
-/** Test-only: forget which lumps were warned about steps. */
-export function resetStepsDeprecationWarnings(): void {
-    warnedStepsLumps.clear();
-}
-
-export function stepsDeprecationMessage(lumpName: string): string {
-    return `${lumpName}: steps are deprecated and will be removed in 0.12.0; write a workflow instead. ${STEPS_DEPRECATION_DOCS_URL}`;
-}
+import { WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 /** CLI-only reporter: set / clear `contextName` on the active daemon lump line. */
 export type DaemonRunTelemetry = {
@@ -103,7 +76,6 @@ export async function jsConfigToRunLumpInput({
     effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
     gitLock,
     skipPostWorkspaceHooks = false,
-    stepsDeprecationWarning = 'oncePerProcess',
     daemonRunTelemetry,
     liveStepWrite,
 }: {
@@ -128,11 +100,6 @@ export async function jsConfigToRunLumpInput({
     gitLock?: GitCommonDirLockContext;
     /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
     skipPostWorkspaceHooks?: boolean;
-    /**
-     * `oncePerProcess` (run, daemon): warn the first time this lump resolves to steps in the process.
-     * `always` (lump-plan): every plan reports it.
-     */
-    stepsDeprecationWarning?: 'oncePerProcess' | 'always';
     /** Daemon tick only: report the active context on the in-flight lump line. */
     daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
@@ -149,9 +116,6 @@ export async function jsConfigToRunLumpInput({
         getContextListFn,
         keepHistory,
         maximumNumberOfConcurrentBranches,
-        prompt,
-        steps: jsSteps,
-        registerCommands,
         setupFn: userSetupFn,
         teardownFn: userTeardownFn,
         postSetupWorkspaceFn: postSetupWorkspaceFnField,
@@ -177,17 +141,7 @@ export async function jsConfigToRunLumpInput({
     const projectRoot = path.dirname(localConfigFolderPath);
     const fnImportOptions = { importBasePath: lumpImportBasePath({ localConfigFolderPath, lumpName }) };
 
-    const workflowResult = await resolveWorkflowField({
-        rawWorkflow,
-        prompt,
-        steps: jsSteps,
-        registerCommands,
-        fnImportOptions,
-        logger,
-        lumpName,
-        localConfigFolderPath,
-        stepsDeprecationWarning,
-    });
+    const workflowResult = await resolveWorkflowField({ rawWorkflow, fnImportOptions });
     if (!workflowResult.success) return workflowResult;
     const workflow = workflowResult.data;
 
@@ -320,19 +274,19 @@ export async function jsConfigToRunLumpInput({
         logger,
     };
 
-    const commandTagsToPreRegister = [...new Set([
-        ...(typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)
-            ? [defaultCommand]
-            : []),
-        ...(registerCommands ?? []),
-    ])];
-    if (commandTagsToPreRegister.length > 0) {
-        const preRegResult = await preRegisterCommands({
-            commandNames: commandTagsToPreRegister,
-            commandModules,
-            configPaths,
-        });
-        if (!preRegResult.success) return preRegResult;
+    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, daemon launch)
+    // rather than at the first agent call. Other commands still load on first use.
+    if (typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)) {
+        try {
+            await loadWorkflowCommandModule({
+                commandName: defaultCommand,
+                commandModules,
+                configPaths,
+                importBasePath: fnImportOptions.importBasePath,
+            });
+        } catch (error) {
+            return failure(error instanceof Error ? error.message : String(error));
+        }
     }
 
     let resolvedUserSetupFn: SetupFn | undefined;
@@ -349,21 +303,6 @@ export async function jsConfigToRunLumpInput({
         resolvedUserTeardownFn = teardownResult.data;
     }
 
-    let steps: Steps | undefined;
-    if (workflow === undefined) {
-        const stepsResult = await resolveSteps({
-            prompt,
-            jsSteps,
-            defaultCommand,
-            configTimeoutMillis,
-            commandModules,
-            configPaths,
-            fnImportOptions,
-        });
-        if (!stepsResult.success) return stepsResult;
-        steps = stepsResult.data;
-    }
-
     const branchFnResult = await makeBranchFn({
         lumpName,
         mode,
@@ -378,11 +317,7 @@ export async function jsConfigToRunLumpInput({
     });
 
     const { setupFn, teardownFn } = withDaemonContextTelemetry({
-        setupFn: composeSetupFn({
-            userSetupFn: resolvedUserSetupFn,
-            commandModules,
-            runCommandSetups: workflow === undefined,
-        }),
+        setupFn: composeSetupFn({ userSetupFn: resolvedUserSetupFn }),
         teardownFn: composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules }),
         daemonRunTelemetry,
         lumpName,
@@ -403,21 +338,18 @@ export async function jsConfigToRunLumpInput({
         gitCommitMessageFn,
         ...(gatedGitFns ?? {}),
         ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
-        ...(steps !== undefined ? { steps } : {}),
-        ...(workflow !== undefined ? {
-            workflow,
-            ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
-            createAgent: createCliAgent({
+        workflow,
+        ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
+        createAgent: createCliAgent({
+            commandModules,
+            defaultCommand,
+            loadCommandModule: (commandName) => loadWorkflowCommandModule({
+                commandName,
                 commandModules,
-                defaultCommand,
-                loadCommandModule: (commandName) => loadWorkflowCommandModule({
-                    commandName,
-                    commandModules,
-                    configPaths,
-                    importBasePath: fnImportOptions.importBasePath,
-                }),
+                configPaths,
+                importBasePath: fnImportOptions.importBasePath,
             }),
-        } : {}),
+        }),
         setupFn,
         teardownFn,
         setupWorkspaceFn,
@@ -433,64 +365,20 @@ export async function jsConfigToRunLumpInput({
 
 async function resolveWorkflowField(input: {
     rawWorkflow: unknown;
-    prompt: unknown;
-    steps: unknown;
-    registerCommands: unknown;
     fnImportOptions: { importBasePath: string };
-    logger: Logger;
-    lumpName: string;
-    localConfigFolderPath: string;
-    stepsDeprecationWarning: 'oncePerProcess' | 'always';
-}): Promise<Success<WorkflowFn | undefined> | Failure<string>> {
-    const { rawWorkflow, prompt, steps, registerCommands, fnImportOptions, logger } = input;
-    if (rawWorkflow === undefined) {
-        if (prompt !== undefined || steps !== undefined) {
-            warnStepsDeprecated({
-                logger,
-                lumpName: input.lumpName,
-                localConfigFolderPath: input.localConfigFolderPath,
-                once: input.stepsDeprecationWarning === 'oncePerProcess',
-            });
-        }
-        return success(undefined);
-    }
-
-    if (prompt !== undefined || steps !== undefined) {
-        return failure(WORKFLOW_OR_STEPS);
-    }
-
-    let workflowFn: unknown = rawWorkflow;
-    if (typeof rawWorkflow === 'string') {
-        const imported = await resolveFnOrDefaultImport<WorkflowFn>(rawWorkflow, fnImportOptions);
+}): Promise<Success<WorkflowFn> | Failure<string>> {
+    if (input.rawWorkflow === undefined) return failure(WORKFLOW_REQUIRED);
+    let workflowFn: unknown = input.rawWorkflow;
+    if (typeof workflowFn === 'string') {
+        const imported = await resolveFnOrDefaultImport<WorkflowFn>(workflowFn, input.fnImportOptions);
         if (!imported.success) return imported;
         workflowFn = imported.data;
     }
-
     if (typeof workflowFn !== 'function') {
         const kind = workflowFn === null ? 'null' : typeof workflowFn;
         return failure(`workflow must be a function (got ${kind}).`);
     }
-
-    if (registerCommands !== undefined) {
-        logger.warn(REGISTER_COMMANDS_WITH_WORKFLOW);
-    }
-
     return success(workflowFn as WorkflowFn);
-}
-
-/** Steps (`prompt`, `steps`, JSON configs, `…Steps` recipes) are deprecated: warn once per lump per process. */
-function warnStepsDeprecated(input: {
-    logger: Logger;
-    lumpName: string;
-    localConfigFolderPath: string;
-    once: boolean;
-}): void {
-    if (input.once) {
-        const key = `${input.localConfigFolderPath}\0${input.lumpName}`;
-        if (warnedStepsLumps.has(key)) return;
-        warnedStepsLumps.add(key);
-    }
-    input.logger.warn(stepsDeprecationMessage(input.lumpName));
 }
 
 async function resolveConcreteBaseBranch(input: {
@@ -584,30 +472,11 @@ function resolveGetKeepHistoryFilePathFn({
     return context => lumpHistoryFilePath({ projectRoot, lumpName, contextName: context.name });
 }
 
-function composeSetupFn({
-    userSetupFn,
-    commandModules,
-    runCommandSetups = true,
-}: {
-    userSetupFn: SetupFn | undefined;
-    commandModules: Map<string, CommandModule>;
-    /** Workflow sessions run command setup on first use, where `sessionId` is kept. */
-    runCommandSetups?: boolean;
-}): SetupFn {
+/** Command modules run their setup on first use in the workflow session, where `sessionId` is kept. */
+function composeSetupFn({ userSetupFn }: { userSetupFn: SetupFn | undefined }): SetupFn {
     return async (params) => {
         const userResult = await userSetupFn?.(params);
-        const contextRunState = { ...userResult?.contextRunState };
-
-        if (runCommandSetups) {
-            for (const [cmdName, mod] of commandModules) {
-                if (mod.setup) {
-                    const cmdResult = await mod.setup(params);
-                    contextRunState[`${cmdName}Setup`] = cmdResult?.contextRunState ?? {};
-                }
-            }
-        }
-
-        return { contextRunState };
+        return { contextRunState: { ...userResult?.contextRunState } };
     };
 }
 
@@ -667,28 +536,6 @@ function withDaemonContextTelemetry({
             }
         },
     };
-}
-
-async function preRegisterCommands({
-    commandNames,
-    commandModules,
-    configPaths,
-}: {
-    commandNames: string[];
-    commandModules: Map<string, CommandModule>;
-    configPaths: CommandConfigPaths;
-}): Promise<Success<void> | Failure<string>> {
-    const results = await Promise.all(commandNames.map(async (name) => {
-        if (commandModules.has(name)) return success(undefined);
-        return loadCommandModule({
-            cacheKey: name,
-            commandModules,
-            importPath: await getCommandPath(name, configPaths),
-        });
-    }));
-    const failed = results.find((r) => !r.success);
-    if (failed && !failed.success) return failed;
-    return success(undefined);
 }
 
 async function makeBranchFn(input: {
@@ -821,238 +668,6 @@ function createGetContextListFromMatchFn(
         }
         return Object.values(contextsRecord);
     };
-}
-
-async function resolveSteps({
-    prompt,
-    jsSteps,
-    defaultCommand,
-    configTimeoutMillis,
-    commandModules,
-    configPaths,
-    fnImportOptions,
-    inRecursiveCall,
-}: {
-    prompt: LumpJsConfig['prompt'];
-    jsSteps: LumpJsConfig['steps'];
-    defaultCommand: LumpJsConfig['command'];
-    configTimeoutMillis: LumpJsConfig['timeoutMillis'];
-    commandModules: Map<string, CommandModule>;
-    configPaths: CommandConfigPaths;
-    fnImportOptions: { importBasePath: string };
-    inRecursiveCall?: boolean;
-}): Promise<Success<Steps> | Failure<string>> {
-    const result: Steps = [];
-
-    const normalizedSteps = normalizeSteps({ prompt, jsSteps });
-
-    for (const item of normalizedSteps) {
-        if (typeof item === 'function') {
-            const fn = item;
-            result.push(async (input: Omit<PromptFnInput, 'stepVariables'>): Promise<Steps> => {
-                const resolved = await fn(input);
-                if (resolved == null || (Array.isArray(resolved) && resolved.length === 0)) {
-                    return [];
-                }
-                const subResult = await resolveSteps({
-                    prompt: undefined,
-                    jsSteps: resolved,
-                    defaultCommand,
-                    configTimeoutMillis,
-                    commandModules,
-                    configPaths,
-                    fnImportOptions,
-                    inRecursiveCall: true,
-                });
-                if (!subResult.success) throw new Error(subResult.data);
-                return subResult.data;
-            });
-        } else if (item) {
-            const normalizedItem =
-                typeof item === 'string'
-                    ? ({ promptTemplate: item } as LumpJsConfigStep)
-                    : item;
-
-            const resolved = await jsConfigStepToStep({
-                item: normalizedItem,
-                defaultCommand,
-                configTimeoutMillis,
-                commandModules,
-                configPaths,
-                fnImportOptions,
-                inRecursiveCall,
-            });
-            if (!resolved.success) return resolved;
-            result.push(resolved.data);
-        }
-    }
-
-    if (result.length === 0) {
-        return failure('At least one prompt or step must be provided');
-    }
-
-    return success(result);
-}
-
-async function jsConfigStepToStep({
-    item,
-    defaultCommand,
-    configTimeoutMillis,
-    commandModules,
-    configPaths,
-    fnImportOptions,
-    inRecursiveCall,
-}: {
-    item: LumpJsConfigStep;
-    defaultCommand: LumpJsConfig['command'];
-    configTimeoutMillis: LumpJsConfig['timeoutMillis'];
-    commandModules: Map<string, CommandModule>;
-    configPaths: CommandConfigPaths;
-    fnImportOptions: { importBasePath: string };
-    inRecursiveCall?: boolean;
-}): Promise<Success<Step> | Failure<string>> {
-    const {
-        promptTemplate,
-        promptFn,
-        command,
-        postCommandExecFn,
-        timeoutMillis: stepTimeoutMillis,
-        ...rest
-    } = item;
-
-    const resolvedTimeoutMillis = stepTimeoutMillis ?? configTimeoutMillis;
-
-    const promptFnResult = await resolvePromptFn({ promptFn, promptTemplate, fnImportOptions });
-    if (!promptFnResult.success) return promptFnResult;
-
-    const commandFnResult = await resolveCommandFn({
-        command: command ?? defaultCommand,
-        existingCommandFn: rest.commandFn,
-        commandModules,
-        configPaths,
-        fnImportOptions,
-        inRecursiveCall,
-    });
-    if (!commandFnResult.success) return commandFnResult;
-
-    let authorPostCommandExecFn: LumpJsConfigPostCommandExecFn | undefined =
-        typeof postCommandExecFn === 'function' ? postCommandExecFn : undefined;
-    if (typeof postCommandExecFn === 'string') {
-        const postCommandExecResult = await resolveFnOrDefaultImport<LumpJsConfigPostCommandExecFn>(
-            postCommandExecFn,
-            fnImportOptions,
-        );
-        if (!postCommandExecResult.success) return postCommandExecResult;
-        authorPostCommandExecFn = postCommandExecResult.data;
-    }
-
-    let resolvedPostCommandExecFn: PostCommandExecFn | undefined;
-    if (authorPostCommandExecFn) {
-        const userFn = authorPostCommandExecFn;
-        resolvedPostCommandExecFn = async (input) => {
-            const returned = await userFn(input);
-            if (returned == null || (Array.isArray(returned) && returned.length === 0)) {
-                return;
-            }
-            const subResult = await resolveSteps({
-                prompt: undefined,
-                jsSteps: returned,
-                defaultCommand,
-                configTimeoutMillis,
-                commandModules,
-                configPaths,
-                fnImportOptions,
-                inRecursiveCall: true,
-            });
-            if (!subResult.success) throw new Error(subResult.data);
-            return subResult.data;
-        };
-    }
-
-    return success({
-        ...rest,
-        ...(promptFnResult.data !== undefined && { promptFn: promptFnResult.data }),
-        commandFn: commandFnResult.data,
-        ...(resolvedPostCommandExecFn !== undefined && { postCommandExecFn: resolvedPostCommandExecFn }),
-        ...(resolvedTimeoutMillis !== undefined && { timeoutMillis: resolvedTimeoutMillis }),
-    });
-}
-
-async function resolvePromptFn({
-    promptFn,
-    promptTemplate,
-    fnImportOptions,
-}: {
-    promptFn: LumpJsConfigStep['promptFn'];
-    promptTemplate: LumpJsConfigStep['promptTemplate'];
-    fnImportOptions: { importBasePath: string };
-}): Promise<Success<PromptFn | undefined> | Failure<string>> {
-    if (promptFn) {
-        return resolveFnOrDefaultImport<PromptFn>(promptFn, fnImportOptions);
-    }
-
-    if (promptTemplate !== undefined) {
-        const templateResult = await resolvePromptTemplateString({
-            value: promptTemplate,
-            importBasePath: fnImportOptions.importBasePath,
-        });
-        if (!templateResult.success) return templateResult;
-        const promptFn = makePromptFnFromTemplate(templateResult.data);
-        return success(promptFn);
-    }
-
-    return success(undefined);
-}
-
-async function resolveCommandFn({
-    command,
-    existingCommandFn,
-    commandModules,
-    configPaths,
-    fnImportOptions,
-    inRecursiveCall,
-}: {
-    command: LumpJsConfigStep['command'] | undefined;
-    existingCommandFn: CommandFn | undefined;
-    commandModules: Map<string, CommandModule>;
-    configPaths: CommandConfigPaths;
-    fnImportOptions: { importBasePath: string };
-    inRecursiveCall?: boolean;
-}): Promise<Success<CommandFn> | Failure<string>> {
-    if (existingCommandFn) return success(existingCommandFn);
-
-    if (typeof command === 'function') return success(command);
-
-    if (typeof command === 'string') {
-        if (isCommandFileRef(command)) {
-            if (!commandModules.has(command)) {
-                const loadResult = await loadCommandModule({
-                    cacheKey: command,
-                    commandModules,
-                    importPath: command,
-                    importBasePath: fnImportOptions.importBasePath,
-                });
-                if (!loadResult.success) return loadResult;
-            }
-        } else if (!commandModules.has(command)) {
-            if (inRecursiveCall) {
-                throw new Error(`Command "${command}" is used by a step returned at run time but is not registered. Add it to registerCommands in the lump config: registerCommands: ['${command}'].`);
-            }
-            const commandPath = await getCommandPath(command, configPaths);
-            const loadResult = await loadCommandModule({
-                cacheKey: command,
-                commandModules,
-                importPath: commandPath,
-            });
-            if (!loadResult.success) return loadResult;
-        }
-        const resolved = commandModules.get(command)!;
-        const fn: CommandFn = resolved.command;
-        fn.commandName = command;
-        return success(fn);
-    }
-
-    return failure('A step has no command to run. Set command on the step or at the top of the lump config, or set a default command in .lumpcode/project.json or .lumpcode/local.json.');
 }
 
 async function loadCommandModule({

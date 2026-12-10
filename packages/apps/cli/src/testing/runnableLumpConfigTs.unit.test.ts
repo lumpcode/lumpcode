@@ -28,7 +28,6 @@ describe('writeRunnableLumpConfigTs', () => {
 
         expect(lumpDir).toBe(path.join(localConfigFolderPath, 'lumps', 'alpha'));
         await expect(fs.access(path.join(lumpDir, 'config.ts'))).resolves.toBeUndefined();
-        await expect(fs.access(path.join(lumpDir, 'config.json'))).rejects.toThrow();
     });
 
     it('creates parent directories when the lump dir is missing', async () => {

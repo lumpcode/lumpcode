@@ -429,6 +429,7 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             );
+            // The top-level command tag loads with the config, so the resolve fails.
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
             expect(result.data).toContain("Failed to load command module 'unknown-agent'");

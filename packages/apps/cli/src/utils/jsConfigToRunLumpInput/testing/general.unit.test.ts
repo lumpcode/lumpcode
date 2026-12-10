@@ -18,6 +18,7 @@ import {
     DEFAULT_TEST_WORKSPACE,
     makeConfig,
     resolveJsConf,
+    stubWorkflow,
     type DaemonRunTelemetry,
 } from './testHelpers';
 
@@ -30,7 +31,7 @@ describe('jsConfigToRunLumpInput', () => {
         const data = assertSuccess(await resolveJsConf({}));
         expect(data.baseBranch).toBe('main');
         expect(data.projectRoot).toBe('/tmp/project');
-        expect(data.steps).toHaveLength(1);
+        expect(data.workflow).toBe(stubWorkflow);
         expect(typeof data.branchFn).toBe('function');
         expect(typeof data.getContextListFn).toBe('function');
         expect(typeof data.setupFn).toBe('function');

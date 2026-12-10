@@ -45,7 +45,7 @@ describe('workflow recipe types', () => {
                         return 'implement';
                     },
                 },
-            }).workflow).toEqualTypeOf<FilePath | WorkflowFn | undefined>();
+            }).workflow).toEqualTypeOf<FilePath | WorkflowFn>();
 
             const promptInput = null as unknown as FeatureBacklogPromptInput;
             expectTypeOf(promptInput).toEqualTypeOf<{ context: Context; lumpVariables: LumpVariables }>();

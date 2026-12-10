@@ -1,8 +1,6 @@
 import * as path from 'node:path';
 
 import {
-    collectStepsForContext,
-    type CollectedStep,
     type Context,
     failure,
     type Failure,
@@ -24,7 +22,7 @@ import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBra
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import { resolveProjectExecutionContext } from '../resolveProjectExecutionContext';
 
-export type LumpPlanDepth = 'validate' | 'contexts' | 'prompts' | 'plan';
+export type LumpPlanDepth = 'validate' | 'contexts' | 'plan';
 
 export type PlanLumpContextEntry = {
     name: string;
@@ -35,9 +33,7 @@ export type PlanLumpContextEntry = {
 export type PlanLumpOutput = {
     lumpName: string;
     valid: true;
-    /** `workflow` when the lump defines `workflow`; otherwise `steps`. */
-    run: 'workflow' | 'steps';
-    /** Config warnings: steps deprecation on a steps lump, `registerCommands` on a workflow lump. */
+    /** Config warnings: removed fields (`steps`, `prompt`, `registerCommands`) the lump still sets. */
     warnings?: string[];
     disabled: boolean;
     discoveryBranch: string;
@@ -47,7 +43,6 @@ export type PlanLumpOutput = {
     workspaceStrategy: string;
     contexts?: PlanLumpContextEntry[];
     todoContextNames?: string[];
-    promptsByContext?: Record<string, CollectedStep[]>;
     plan?: {
         skipped?: {
             reason: 'tooManyOpenBranches';
@@ -91,8 +86,8 @@ export async function planLumpFromJsConfig(input: {
     const warnings: string[] = [];
     const logger = planLogger(warnings);
 
-    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-    if (!jsConfResult.success) return jsConfResult;
+    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
+    if (!jsConfResult.success) return failure([...warnings, jsConfResult.data].join('\n'));
     const jsConfig = applyLumpConfigDefaults({
         jsConfig: jsConfResult.data,
         resolved: resolvedResult.data,
@@ -136,7 +131,6 @@ export async function planLumpFromJsConfig(input: {
         localConfig,
         effectiveDiscoveryBranch: discoveryResult.data,
         skipPostWorkspaceHooks: true,
-        stepsDeprecationWarning: 'always',
         logger,
     });
     if (!runLumpInputResult.success) return runLumpInputResult;
@@ -147,7 +141,6 @@ export async function planLumpFromJsConfig(input: {
     const baseOutput: PlanLumpOutput = {
         lumpName,
         valid: true,
-        run: runLumpInput.workflow !== undefined ? 'workflow' : 'steps',
         ...(warnings.length > 0 ? { warnings } : {}),
         disabled: disabledResult.data.disabled,
         discoveryBranch: discoveryResult.data,
@@ -220,32 +213,6 @@ export async function planLumpFromJsConfig(input: {
     }));
 
     if (depth === 'contexts') {
-        return success(baseOutput);
-    }
-
-    if (runLumpInput.workflow === undefined) {
-        const workspacePathForPreview = runLumpInput.projectRoot;
-        const promptsByContext: Record<string, CollectedStep[]> = {};
-
-        for (let i = 0; i < contexts.length; i++) {
-            const context = contexts[i];
-            const steps = await collectStepsForContext({
-                context,
-                contextList: contexts,
-                currentContextIndex: i,
-                lumpVariables,
-                steps: runLumpInput.steps ?? [],
-                setupFn: runLumpInput.setupFn!,
-                projectRoot: runLumpInput.projectRoot,
-                workspacePath: workspacePathForPreview,
-            });
-            promptsByContext[context.name] = steps;
-        }
-
-        baseOutput.promptsByContext = promptsByContext;
-    }
-
-    if (depth === 'prompts') {
         return success(baseOutput);
     }
 

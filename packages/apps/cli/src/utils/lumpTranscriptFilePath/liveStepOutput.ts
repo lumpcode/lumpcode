@@ -9,20 +9,6 @@ function stepLabelOf(stepIndex: number | number[]): string {
     return Array.isArray(stepIndex) ? stepIndex.join('.') : String(stepIndex);
 }
 
-export function formatLiveStepHeader({
-    lumpName,
-    contextName,
-    stepIndex,
-    executable,
-}: {
-    lumpName: string;
-    contextName: string;
-    stepIndex: number | number[];
-    executable: string;
-}): string {
-    return `--- ${lumpName} ${contextName} ${stepLabelOf(stepIndex)} ${executable}\n`;
-}
-
 function formatWorkflowCallHeader(event: Extract<CommandOutputEvent, { kind: 'start' }>): string {
     const stepLabel = stepLabelOf(event.stepIndex);
     const label = event.label ?? '';
@@ -42,7 +28,6 @@ function formatWorkflowEnd(event: Extract<CommandOutputEvent, { kind: 'workflowE
 }
 
 export function createLiveStepOutput({
-    lumpName,
     write,
     logger,
 }: {
@@ -56,7 +41,6 @@ export function createLiveStepOutput({
     let modules: ReadonlyMap<string, CommandModule> = new Map();
     let presenter: PresentOutputFn | undefined;
     let outputDetail: OutputDetail = 'loud';
-    let workflowCall = false;
 
     const safeWrite = (text: string) => {
         if (!text) return;
@@ -80,15 +64,7 @@ export function createLiveStepOutput({
         }
 
         if (event.kind === 'start') {
-            workflowCall = event.callKind === 'prompt' || event.callKind === 'shell';
-            safeWrite(workflowCall
-                ? formatWorkflowCallHeader(event)
-                : formatLiveStepHeader({
-                    lumpName,
-                    contextName: event.contextName,
-                    stepIndex: event.stepIndex,
-                    executable: event.executable,
-                }));
+            safeWrite(formatWorkflowCallHeader(event));
             presenter = undefined;
             if (event.callKind === 'shell') return;
             const commandName = event.commandName;
@@ -116,11 +92,10 @@ export function createLiveStepOutput({
         }
 
         if (event.kind === 'end') {
-            if (workflowCall && event.succeeded === false) {
+            if (event.succeeded === false) {
                 safeWrite(event.timedOut ? '✗ timed out\n' : `✗ exit ${event.exitCode}\n`);
             }
             presenter = undefined;
-            workflowCall = false;
             return;
         }
 

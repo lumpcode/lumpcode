@@ -56,9 +56,8 @@ describe('E2E TypeScript config scenarios', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    it('TS-S3 config.json with setup.ts hook only', async () => {
+    it('TS-S3 config.json (no workflow) fails run until json-configs removes JSON lumps', async () => {
         const lumpName = 'jsonTsHookLump';
-        const ctx = 'README';
         const project = await createProject({
             lumps: [{
                 name: lumpName,
@@ -75,8 +74,10 @@ describe('E2E TypeScript config scenarios', () => {
                 },
             }],
         });
-        expectCliOk(await runE2eCli({ project, args: ['run', lumpName, '--json'] }), 'run');
-        expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
+        // `--json` keeps warnings off the output; the text run prints the prompt warning first.
+        const result = await runE2eCli({ project, args: ['run', lumpName, '--json'] });
+        expect(result.code).not.toBe(0);
+        expect(result.json.messages).toEqual(['workflow is required.']);
     });
 
     it('TS-S4 custom .ts command module in .lumpcode/commands/', async () => {

@@ -88,32 +88,6 @@ describe('planLumpFromJsConfig', () => {
         expect(result.data.contexts?.map((c) => c.name)).toEqual(['ctx1']);
     });
 
-    it('prompts depth includes prompt steps', async () => {
-        await fs.writeFile(
-            path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
-            `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  prompt: {
-    promptFn: () => 'preview prompt',
-    commandFn: () => ({ executable: 'test-cli', args: [] }),
-  },
-};
-`,
-            'utf-8',
-        );
-        const result = await planLumpFromJsConfig({
-            lumpName: 'preview-lump',
-            localConfigFolderPath,
-            globalConfigFolderPath,
-            projectRoot,
-            depth: 'prompts',
-        });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.promptsByContext?.ctx1).toHaveLength(1);
-        expect(result.data.promptsByContext?.ctx1?.[0].prompt).toBe('preview prompt');
-    });
-
     describe('plan batch from remote todo', () => {
         async function writeTwoContexts() {
             await fs.writeFile(

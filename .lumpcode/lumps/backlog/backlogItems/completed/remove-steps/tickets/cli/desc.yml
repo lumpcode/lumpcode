@@ -1,0 +1,24 @@
+name: cli
+stages:
+  - impl
+task: >-
+  @lumpcode/cli and cli-types / cli-utils stop using steps. workflow is the
+  required work field of LumpJsConfig; steps, prompt and registerCommands leave
+  the type and, when a config still sets them, are ignored with one warning each
+  in run, lump-plan and the daemon (messages in the remove-steps
+  requirements.md, linking
+  https://www.lumpcode.com/docs/reference/migrate-0-12). A config with no
+  workflow is invalid with "workflow is required." (run and lump-plan fail, the
+  daemon skips it, as for any invalid config). One CLI util owns these checks;
+  getJsConfigFromLumpName calls it. The CLI no longer builds steps for runLump
+  nor calls collectStepsForContext. lump-plan loses run (text and --json), the
+  --prompts flag and promptsByContext. Remove normalizeSteps, resolveSteps,
+  preRegisterCommands and the command-setup path only steps used, the steps
+  transcript header (formatLiveStepHeader), the 0.11 steps deprecation warning,
+  LumpJsConfigSteps and the steps-only re-exports of cli-types / cli-utils. JSON
+  config code stays (json-configs ticket) and core's step types stay (core
+  ticket).
+priority: 21
+dependsOn:
+  - recipes
+completedAt: '2026-12-10T13:09:13.880Z'

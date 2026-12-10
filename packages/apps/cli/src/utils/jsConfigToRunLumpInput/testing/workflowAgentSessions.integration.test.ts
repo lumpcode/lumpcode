@@ -38,7 +38,7 @@ function commandModuleSource(input: {
 }
 
 describe('workflow agent sessions', () => {
-    it('runs two fixture presets from one workflow without registerCommands', async () => {
+    it('runs two fixture presets from one workflow, loading each on first use', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-agent-sessions-', remote: false });
         const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
         try {
@@ -74,7 +74,6 @@ describe('workflow agent sessions', () => {
                     await beta.prompt('via-beta');
                 },
             } as LumpJsConfig;
-            expect(config).not.toHaveProperty('registerCommands');
 
             const resolved = await jsConfigToRunLumpInput({
                 config,
@@ -93,7 +92,6 @@ describe('workflow agent sessions', () => {
 
             expect(resolved.data.workflow).toEqual(expect.any(Function));
             expect(resolved.data.createAgent).toEqual(expect.any(Function));
-            expect(resolved.data.steps).toBeUndefined();
 
             const run = await runLump({
                 ...resolved.data,
