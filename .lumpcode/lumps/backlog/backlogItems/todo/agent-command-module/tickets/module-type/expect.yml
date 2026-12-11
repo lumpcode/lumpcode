@@ -1,0 +1,243 @@
+desc: "Agent adapter in its final shape: core passes a layered model, extraArgs and typed options with a required sessionId to an AgentCommandFn; the CLI adds the lump level in one util and AgentCommandModule replaces CommandModule; presets read their input only. Tests are in expect-test.yml."
+files:
+  # --- core: types --------------------------------------------------------------
+  packages/core/src/types/Json.ts:
+    desc: "New: JsonValue and JsonObject."
+    "-": 0
+    "+": 4
+    symbols:
+      JsonValue: create
+      JsonObject: create
+  packages/core/src/types/CommandFn.ts:
+    desc: "Deleted. CommandDescriptor moves to AgentCommand.ts."
+    "-": 29
+    "+": 0
+    symbols:
+      CommandFn: delete
+  packages/core/src/types/AgentCommand.ts:
+    desc: "New: CommandDescriptor (unchanged), AgentCommandInput<Options> (prompt, required sessionId, model, extraArgs, options, context, lumpVariables, projectRoot, workspacePath) and AgentCommandFn<Options>. No stepVariables, stepIndex or contextRunState."
+    "-": 0
+    "+": 35
+    symbols:
+      CommandDescriptor: create
+      AgentCommandInput: create
+      AgentCommandFn: create
+  packages/core/src/types/Agent.ts:
+    desc: "AgentCommand is a tag, an AgentCommandFn or any { command } object. PromptOptions / SessionOptions / AgentSession generic over Options; options replaces permissions; AgentPermissions deleted. Agent.session infers Options from a function or module. runAgentCall takes commandFn: AgentCommandFn, model, extraArgs, options instead of stepVariables."
+    "-": 30
+    "+": 40
+    symbols:
+      AgentCommand: update
+      AgentPermissions: delete
+      PromptOptions: update
+      SessionOptions: update
+      AgentSession: update
+      Agent: update
+      CreateAgentInput: update
+  packages/core/src/types/HistoryEntry.ts:
+    desc: "Prompt entries carry the resolved model, extraArgs, options (each only when set). The workflow entry's stepVariables field and SV stay for result-variables."
+    "-": 0
+    "+": 4
+    symbols:
+      HistoryEntry: update
+  packages/core/src/types/CommandOutputEvent.ts:
+    desc: "The start event carries model, extraArgs, options instead of stepVariables."
+    "-": 2
+    "+": 4
+    symbols:
+      CommandOutputEvent: update
+  packages/core/src/types/Shell.ts:
+    desc: "Import CommandDescriptor from AgentCommand."
+    "-": 1
+    "+": 1
+  packages/core/src/types/index.ts:
+    desc: "Export Json and AgentCommand; drop CommandFn."
+    "-": 1
+    "+": 2
+  # --- core: runtime ------------------------------------------------------------
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "layerStepVariables becomes call → session layering of model, extraArgs and options (options per top-level key), no lumpVariables read. resolveCommandFn accepts a function or { command } object. runAgentCall passes the new AgentCommandInput; recordCall and the start event record model / extraArgs / options."
+    "-": 45
+    "+": 50
+    symbols:
+      createWorkflowRuntime: update
+      CreateWorkflowRuntimeInput: update
+  # --- CLI: types ---------------------------------------------------------------
+  packages/apps/cli/src/types/CommandModule.ts:
+    desc: "Deleted, replaced by AgentCommandModule.ts."
+    "-": 20
+    "+": 0
+    symbols:
+      CommandModule: delete
+  packages/apps/cli/src/types/AgentCommandModule.ts:
+    desc: "New: AgentCommandModule<Options> (command: AgentCommandFn<Options>, createSession, setup, teardown, presentOutput)."
+    "-": 0
+    "+": 20
+    symbols:
+      AgentCommandModule: create
+  packages/apps/cli/src/types/PresentOutputFn.ts:
+    desc: "PresentOutputFnFactoryInput gets options (Options-typed) instead of stepVariables; factories generic over Options, not V / SV."
+    "-": 10
+    "+": 8
+    symbols:
+      PresentOutputFnFactoryInput: update
+      PresentOutputFnFactory: update
+  packages/apps/cli/src/types/OutputDetail.ts:
+    desc: "Comment: outputDetail is a module option (lumpVariables until agent-config), no step bag."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/types/index.ts:
+    desc: "Export AgentCommandModule instead of CommandModule."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/types/LumpJsConfig.ts:
+    desc: "command accepts a tag, a FilePath, an AgentCommandModule or an AgentCommandFn instead of CommandFn<V, SV>."
+    "-": 2
+    "+": 2
+    symbols:
+      LumpJsConfig: update
+  # --- CLI: resolution, agent, loading, transcript -----------------------------
+  packages/apps/cli/src/utils/resolveAgentCallSettings/main.ts:
+    desc: "New: the one CLI util that layers call → session → lump level (lumpVariables model, extraArgs, agentPermissions → options.permissions, outputDetail → options.outputDetail); options per top-level key; validates extraArgs."
+    "-": 0
+    "+": 45
+    symbols:
+      resolveAgentCallSettings: create
+  packages/apps/cli/src/utils/resolveAgentCallSettings/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/createCliAgent/main.ts:
+    desc: "Drop layerStepVariables and lumpModel; use resolveAgentCallSettings; AgentCommandModule; a passed { command } object or function is accepted; createSession gets the resolved model; no <name>Setup contextRunState write beyond what setup returns."
+    "-": 45
+    "+": 30
+    symbols:
+      createCliAgent: update
+      LoadCliCommandModule: update
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "CommandModule → AgentCommandModule in the module map and loaders."
+    "-": 7
+    "+": 7
+    symbols:
+      loadCommandModule: update
+      loadWorkflowCommandModule: update
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/resolveOutputDetail.ts:
+    desc: "Reads and validates options.outputDetail (already layered by resolveAgentCallSettings); no lumpVariables / stepVariables."
+    "-": 15
+    "+": 8
+    symbols:
+      resolveOutputDetail: update
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/liveStepOutput.ts:
+    desc: "Pass event.options to resolveOutputDetail and the presentOutput factory; AgentCommandModule map."
+    "-": 6
+    "+": 4
+    symbols:
+      createLiveStepOutput: update
+  # --- CLI: presets -------------------------------------------------------------
+  packages/apps/cli/src/presets/commands/claude-code.js:
+    desc: "command reads sessionId, model, extraArgs, options from its input only; null on whitespace-only prompt; setup returns { sessionId }."
+    "-": 25
+    "+": 8
+    symbols:
+      command: update
+      setup: update
+  packages/apps/cli/src/presets/commands/codex.js:
+    desc: "Same as claude-code."
+    "-": 25
+    "+": 8
+    symbols:
+      command: update
+      setup: update
+  packages/apps/cli/src/presets/commands/copilot.js:
+    desc: "Same as claude-code; model defaults to auto."
+    "-": 25
+    "+": 8
+    symbols:
+      command: update
+      setup: update
+  packages/apps/cli/src/presets/commands/cursor.js:
+    desc: "Same as claude-code; model defaults to auto; cursorConfigDir from options.permissions."
+    "-": 25
+    "+": 8
+    symbols:
+      command: update
+      setup: update
+  packages/apps/cli/src/presets/commands/grok.js:
+    desc: "Same as claude-code."
+    "-": 25
+    "+": 8
+    symbols:
+      command: update
+      setup: update
+  packages/apps/cli/src/presets/commands/opencode.js:
+    desc: "Same as claude-code."
+    "-": 25
+    "+": 8
+    symbols:
+      command: update
+      setup: update
+  packages/apps/cli/src/presets/commands/utils/resolvePresetChatSession.js:
+    desc: "Deleted with initialPresetChatRunState."
+    "-": 50
+    "+": 0
+    symbols:
+      resolvePresetChatSession: delete
+      initialPresetChatRunState: delete
+  packages/apps/cli/src/presets/commands/utils/resolveAgentPermissions.js:
+    desc: "Deleted: presets read options.permissions."
+    "-": 3
+    "+": 0
+    symbols:
+      resolveAgentPermissions: delete
+  packages/apps/cli/src/presets/commands/utils/resolvePresetExtraArgs.js:
+    desc: "Validates input.extraArgs only (no lumpVariables / stepVariables)."
+    "-": 6
+    "+": 3
+    symbols:
+      resolvePresetExtraArgs: update
+  # --- CLI: preset fixture copies (tests load them as global presets) -----------
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/claude-code.js:
+    desc: "Mirror the claude-code preset's new input."
+    "-": 20
+    "+": 8
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/codex.js:
+    desc: "Mirror the codex preset's new input."
+    "-": 20
+    "+": 8
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/opencode.js:
+    desc: "Mirror the opencode preset's new input."
+    "-": 20
+    "+": 8
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/copilot.js:
+    desc: "model from input.model."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/cursor.js:
+    desc: "model from input.model."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/utils/resolvePresetChatSession.js:
+    desc: "Deleted."
+    "-": 49
+    "+": 0
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/__fixtures__/global-config/commands/presets/utils/resolveAgentPermissions.js:
+    desc: "Deleted."
+    "-": 3
+    "+": 0
+  # --- cli-types ------------------------------------------------------------------
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Export AgentCommandModule, AgentCommandInput, AgentCommandFn, JsonValue, JsonObject; drop CommandModule, CommandFn, AgentPermissions."
+    "-": 3
+    "+": 5
+  packages/apps/cli/cli-types/src/helpers/defineCommand.ts:
+    desc: "defineCommand<Options>(fn: AgentCommandFn<Options>)."
+    "-": 7
+    "+": 5
+    symbols:
+      defineCommand: update
+  packages/apps/cli/cli-types/src/helpers/defineCommandModule.ts:
+    desc: "defineCommandModule<Options>(module: AgentCommandModule<Options>)."
+    "-": 9
+    "+": 6
+    symbols:
+      defineCommandModule: update

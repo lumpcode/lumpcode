@@ -17,7 +17,11 @@ task: >-
   agent-config only changes the source. Migrate the presets, agent.session,
   .lumpcode/commands/<name>.ts loading, the cli-types / cli-utils exports,
   and add the custom command module section of "Migrate to 0.12". No alias
-  of the old names. The contract is requirements.md (grilled 2026-12-09/10).
+  of the old names. Also deletes StepVariables (SV becomes RV extends
+  JsonObject, the result variables type) and moves per-call permissions into
+  the module's typed options (decided 2026-12-11). The contract is
+  requirements.md; tickets under tickets/ (module-type, result-variables,
+  docs).
 priority: 22
 dependsOn:
   - remove-steps
