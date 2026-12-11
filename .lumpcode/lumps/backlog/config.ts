@@ -18,17 +18,20 @@ import { defineLump } from '../../templates/main';
 
 const projectRoot = projectRootFromConfigUrl(import.meta.url);
 
-async function existingExpectPath(itemDir: string): Promise<string | undefined> {
+async function existingExpectPath(itemDir: string, fileNames: string[]): Promise<string | undefined> {
     if (!itemDir) {
         return undefined;
     }
-    const relativePath = `${itemDir}/expect.yml`;
-    try {
-        await access(path.join(projectRoot, relativePath));
-        return relativePath;
-    } catch {
-        return undefined;
+    for (const fileName of fileNames) {
+        const relativePath = `${itemDir}/${fileName}`;
+        try {
+            await access(path.join(projectRoot, relativePath));
+            return relativePath;
+        } catch {
+            // try the next name
+        }
     }
+    return undefined;
 }
 
 type BacklogPrompt = (
@@ -39,10 +42,16 @@ function stagePrompt(promptFn: typeof defaultTestImplPrompt): BacklogPrompt {
     return (input) => Promise.resolve(promptFn(input));
 }
 
-async function withExpectMatch(base: BacklogPrompt, input: FeatureBacklogPromptInput<CursorPresetLumpVariables>) {
+/** testImpl prefers expect-test.yml (the tests' scope), impl reads expect.yml. */
+async function withExpectMatch(
+    base: BacklogPrompt,
+    input: FeatureBacklogPromptInput<CursorPresetLumpVariables>,
+    fileNames: string[],
+) {
     const prompt = await base(input);
     const expectPath = await existingExpectPath(
         String(input.context.variables.BACKLOG_ITEM_DIR ?? ''),
+        fileNames,
     );
     if (!expectPath) {
         return prompt;
@@ -68,8 +77,8 @@ export default defineLump(featureBacklog<
         'npm run test:e2e:ci -w=@lumpcode/cli',
     ].join(' && '),
     prompts: learningsPrompts({
-        testImpl: (input) => withExpectMatch(stagePrompt(defaultTestImplPrompt), input),
-        impl: (input) => withExpectMatch(stagePrompt(defaultImplPrompt), input),
+        testImpl: (input) => withExpectMatch(stagePrompt(defaultTestImplPrompt), input, ['expect-test.yml', 'expect.yml']),
+        impl: (input) => withExpectMatch(stagePrompt(defaultImplPrompt), input, ['expect.yml']),
     }),
     timeoutMillis: 1000 * 60 * 60 * 4, // 4 hours
 }));

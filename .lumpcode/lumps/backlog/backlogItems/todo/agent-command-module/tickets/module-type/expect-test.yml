@@ -1,0 +1,75 @@
+desc: "Tests for module-type, written first (testImpl): layering precedence per top-level options key, every call reaching a module with a sessionId, presets building today's descriptors from the new input, a custom .lumpcode/commands module receiving typed options, and type tests for AgentCommandModule<Options>."
+files:
+  # --- core -----------------------------------------------------------------------
+  packages/core/src/helpers/createWorkflowRuntime/unit.test.ts:
+    desc: "Replace the stepVariables assertions: the command receives model, extraArgs, options layered call → session (options per top-level key: a call setting outputDetail keeps the session's permissions); no lumpVariables fallback in core; agent.session accepts a { command } object; history prompt entries and the start event carry model / extraArgs / options."
+    "-": 30
+    "+": 70
+  packages/core/src/types/AgentCommand.types.test.ts:
+    desc: "New type test: AgentCommandInput.sessionId is required; AgentCommandFn<Options> types input.options; agent.session(module).prompt(text, { options }) rejects a key the module does not declare; a tag gives JsonObject options; PromptOptions has no permissions."
+    "-": 0
+    "+": 60
+  packages/core/src/types/typedVariables.types.test.ts:
+    desc: "CommandFn cases (C2, the sessionId case, the null-cast case) move to AgentCommandFn: sessionId required, no stepVariables. SV cases stay for result-variables."
+    "-": 25
+    "+": 15
+  # --- CLI: resolution and agent ----------------------------------------------------
+  packages/apps/cli/src/utils/resolveAgentCallSettings/unit.test.ts:
+    desc: "New: call over session over lump level for model and extraArgs; agentPermissions → options.permissions, outputDetail → options.outputDetail; options merge per top-level key without deep merge; invalid extraArgs throws."
+    "-": 0
+    "+": 90
+  packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
+    desc: "'layers prompt options lump, then session, then call' asserts options instead of stepVariables / permissions; add: a call setting only options.outputDetail keeps lumpVariables.agentPermissions as options.permissions; every recorded call has a sessionId; a { command } module object opens a session."
+    "-": 30
+    "+": 45
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/workflowAgentSessions.integration.test.ts:
+    desc: "New case: a workflow with a custom .lumpcode/commands/<name>.ts module (defineCommandModule<{ tier: string }>) receives a sessionId and the layered options on every call."
+    "-": 0
+    "+": 45
+  # --- CLI: presets -----------------------------------------------------------------
+  packages/apps/cli/src/presets/commands/session.unit.test.ts:
+    desc: "Drop the newChat / chatIdIndex / missing-sessionId cases; each preset builds today's descriptor from sessionId, model, extraArgs, options in its input; setup returns { sessionId } only."
+    "-": 80
+    "+": 50
+  packages/apps/cli/src/presets/commands/extraArgs.unit.test.ts:
+    desc: "extraArgs come from input.extraArgs, not lumpVariables / stepVariables."
+    "-": 15
+    "+": 10
+  packages/apps/cli/src/presets/commands/presentOutput.unit.test.ts:
+    desc: "Factories called with options instead of stepVariables where the input is built."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/presets/commands/utils/resolvePresetChatSession.unit.test.ts:
+    desc: "Deleted with the util."
+    "-": 126
+    "+": 0
+  packages/apps/cli/src/presets/commands/utils/resolvePresetExtraArgs.unit.test.ts:
+    desc: "Validates input.extraArgs only; drop the lumpVariables / stepVariables precedence cases (now resolveAgentCallSettings)."
+    "-": 25
+    "+": 10
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/unit.test.ts:
+    desc: "The installed-utils cases name a util that still ships (resolvePresetExtraArgs.js) instead of the deleted resolveAgentPermissions.js."
+    "-": 4
+    "+": 4
+  # --- CLI: transcript ----------------------------------------------------------------
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/resolveOutputDetail.unit.test.ts:
+    desc: "Reads options.outputDetail: loud by default, quiet when set, warns and falls back on an invalid value."
+    "-": 35
+    "+": 20
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/liveStepOutput.unit.test.ts:
+    desc: "Start events carry options; the presenter gets options.outputDetail."
+    "-": 15
+    "+": 12
+  # --- type tests -----------------------------------------------------------------------
+  packages/apps/cli/src/types/typedVariables.types.test.ts:
+    desc: "A4 becomes AgentCommandModule<Options>: command input.options typed by Options; setup / teardown unchanged."
+    "-": 15
+    "+": 12
+  packages/apps/cli/cli-utils/src/defineHelpers.types.test.ts:
+    desc: "defineCommand / defineCommandModule cases use Options instead of <V, SV>; options typed, sessionId required."
+    "-": 20
+    "+": 15
+  packages/apps/cli/cli-utils/src/defineHelpers.cli-types.types.test.ts:
+    desc: "Same for the cli-types import path."
+    "-": 8
+    "+": 6

@@ -1,0 +1,38 @@
+desc: "Docs match the agent-command-module contract: AgentCommandModule<Options> for custom modules, per-call options instead of permissions, no StepVariables, and three migrate-0-12 sections."
+files:
+  packages/apps/cli/DOCS/author/agents.md:
+    desc: "Custom command module as defineCommandModule<Options> with AgentCommandInput (required sessionId, model, extraArgs, options); the model and permissions section: presets read options.permissions per call, agentPermissions in lumpVariables until agent-config; link to workflows.md for layering."
+    "-": 20
+    "+": 25
+  packages/apps/cli/DOCS/author/workflows.md:
+    desc: "Options are model, extraArgs, options, timeoutMillis, label; options layer per top-level key (call, session, lump); the session example passes options.permissions."
+    "-": 4
+    "+": 6
+  packages/apps/cli/DOCS/config/types.md:
+    desc: "No CommandFn, CommandModule, StepVariables or *PresetStepVariables; AgentCommandModule, AgentCommandInput, <Preset>PresetOptions, RV for result variables."
+    "-": 20
+    "+": 18
+  packages/apps/cli/DOCS/config/lump.md:
+    desc: "command accepts a tag or an AgentCommandModule; lumpVariables preset keys described as the lump level of options."
+    "-": 2
+    "+": 2
+  packages/apps/cli/DOCS/reference/migrate-0-12.md:
+    desc: "Three sections: a custom command module moves to AgentCommandModule (input fields before / after, sessionId always given, no stepVariables / contextRunState); permissions per call becomes options.permissions; StepVariables type arguments removed (SV → result variables type, *PresetStepVariables → *PresetOptions)."
+    "-": 0
+    "+": 45
+  packages/apps/cli/DOCS/reference/packages.md:
+    desc: "Exported type names updated."
+    "-": 1
+    "+": 1
+  packages/apps/cli/cli-types/README.md:
+    desc: "defineCommand / defineCommandModule examples with Options; no CommandFn / StepVariables."
+    "-": 6
+    "+": 6
+  packages/apps/cli/cli-utils/README.md:
+    desc: "Exported type names updated."
+    "-": 1
+    "+": 1
+  packages/core/README.md:
+    desc: "AgentCommandFn / AgentCommandInput instead of CommandFn; PromptOptions.options; WorkflowResult<RV>."
+    "-": 8
+    "+": 8

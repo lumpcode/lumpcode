@@ -1,0 +1,247 @@
+desc: "Delete StepVariables: SV becomes RV extends JsonObject where it typed the workflow result's variables, and goes everywhere else; cli-utils swaps *PresetStepVariables for <Preset>PresetOptions; this repo's .lumpcode follows."
+files:
+  # --- core -----------------------------------------------------------------------
+  packages/core/src/types/StepVariables.ts:
+    desc: "Deleted."
+    "-": 1
+    "+": 0
+    symbols:
+      StepVariables: delete
+  packages/core/src/types/index.ts:
+    desc: "Drop the StepVariables export."
+    "-": 1
+    "+": 0
+  packages/core/src/types/Workflow.ts:
+    desc: "WorkflowResult<RV extends JsonObject>, WorkflowFn<V, RV>; variables comment names the context's trace, not a step."
+    "-": 6
+    "+": 5
+    symbols:
+      WorkflowResult: update
+      WorkflowFn: update
+  packages/core/src/types/HistoryEntry.ts:
+    desc: "HistoryEntry<V, RV>; the workflow entry's stepVariables field becomes variables?: RV."
+    "-": 4
+    "+": 3
+    symbols:
+      HistoryEntry: update
+  packages/core/src/types/ContextResult.ts:
+    desc: "ContextResult<RV>."
+    "-": 3
+    "+": 3
+    symbols:
+      ContextResult: update
+  packages/core/src/types/Agent.ts:
+    desc: "No StepVariables import or SV left."
+    "-": 2
+    "+": 0
+  packages/core/src/types/CommandOutputEvent.ts:
+    desc: "No StepVariables import left."
+    "-": 1
+    "+": 0
+  packages/core/src/usages/runLump/main.ts:
+    desc: "runLump<V, RV> and RunLumpInput<V, RV>."
+    "-": 5
+    "+": 5
+    symbols:
+      runLump: update
+      RunLumpInput: update
+  packages/core/src/helpers/runContextList/main.ts:
+    desc: "SV → RV; the workflow history entry writes variables instead of stepVariables."
+    "-": 13
+    "+": 12
+    symbols:
+      runContextList: update
+      RunContextListParams: update
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "SV → RV in the input and history typing."
+    "-": 12
+    "+": 10
+    symbols:
+      createWorkflowRuntime: update
+      CreateWorkflowRuntimeInput: update
+  packages/core/src/types/typedVariables.types.test.ts:
+    desc: "SV cases become RV; add: WorkflowResult<RV> types variables and rejects a non-JSON value."
+    "-": 25
+    "+": 25
+  packages/core/src/helpers/createWorkflowRuntime/unit.test.ts:
+    desc: "No StepVariables import."
+    "-": 3
+    "+": 2
+  # --- CLI and cli-types ----------------------------------------------------------
+  packages/apps/cli/src/types/LumpJsConfig.ts:
+    desc: "LumpJsConfig<V, RV>."
+    "-": 4
+    "+": 4
+    symbols:
+      LumpJsConfig: update
+  packages/apps/cli/src/utils/defineConfig/main.ts:
+    desc: "defineConfig<V, RV>."
+    "-": 3
+    "+": 3
+    symbols:
+      defineConfig: update
+  packages/apps/cli/cli-types/src/helpers/defineConfig.ts:
+    desc: "defineConfig<V, RV>."
+    "-": 3
+    "+": 3
+    symbols:
+      defineConfig: update
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Drop the StepVariables export."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/utils/createCliAgent/main.ts:
+    desc: "No StepVariables import or SV left."
+    "-": 4
+    "+": 1
+  packages/apps/cli/src/types/typedVariables.types.test.ts:
+    desc: "SV → RV."
+    "-": 8
+    "+": 6
+  packages/apps/cli/src/utils/defineConfig/typedVariables.types.test.ts:
+    desc: "SV → RV."
+    "-": 5
+    "+": 5
+  packages/apps/cli/cli-utils/src/defineHelpers.types.test.ts:
+    desc: "defineConfig cases use RV."
+    "-": 8
+    "+": 8
+  packages/apps/cli/cli-utils/src/defineHelpers.cli-types.types.test.ts:
+    desc: "defineConfig case uses RV."
+    "-": 3
+    "+": 3
+  # --- cli-utils preset types ------------------------------------------------------
+  packages/apps/cli/cli-utils/src/presets/session.ts:
+    desc: "Deleted: PresetSessionStepVariables (newChat, chatIdIndex) has no reader."
+    "-": 4
+    "+": 0
+    symbols:
+      PresetSessionStepVariables: delete
+  packages/apps/cli/cli-utils/src/presets/claudeCode.ts:
+    desc: "ClaudeCodePresetOptions ({ permissions?: ClaudeCodeAgentPermissions; outputDetail?: OutputDetail }) replaces ClaudeCodePresetStepVariables."
+    "-": 3
+    "+": 4
+    symbols:
+      ClaudeCodePresetStepVariables: delete
+      ClaudeCodePresetOptions: create
+  packages/apps/cli/cli-utils/src/presets/codex.ts:
+    desc: "CodexPresetOptions replaces CodexPresetStepVariables."
+    "-": 3
+    "+": 4
+    symbols:
+      CodexPresetStepVariables: delete
+      CodexPresetOptions: create
+  packages/apps/cli/cli-utils/src/presets/copilot.ts:
+    desc: "CopilotPresetOptions replaces CopilotPresetStepVariables."
+    "-": 3
+    "+": 4
+    symbols:
+      CopilotPresetStepVariables: delete
+      CopilotPresetOptions: create
+  packages/apps/cli/cli-utils/src/presets/cursor.ts:
+    desc: "CursorPresetOptions replaces CursorPresetStepVariables."
+    "-": 3
+    "+": 4
+    symbols:
+      CursorPresetStepVariables: delete
+      CursorPresetOptions: create
+  packages/apps/cli/cli-utils/src/presets/grok.ts:
+    desc: "GrokPresetOptions replaces GrokPresetStepVariables."
+    "-": 3
+    "+": 4
+    symbols:
+      GrokPresetStepVariables: delete
+      GrokPresetOptions: create
+  packages/apps/cli/cli-utils/src/presets/opencode.ts:
+    desc: "OpenCodePresetOptions replaces OpenCodePresetStepVariables."
+    "-": 3
+    "+": 4
+    symbols:
+      OpenCodePresetStepVariables: delete
+      OpenCodePresetOptions: create
+  packages/apps/cli/cli-utils/src/presets/index.ts:
+    desc: "Export the *PresetOptions; drop *PresetStepVariables and PresetSessionStepVariables."
+    "-": 7
+    "+": 6
+  packages/apps/cli/cli-utils/src/index.ts:
+    desc: "Same re-exports from the package root."
+    "-": 7
+    "+": 6
+  packages/apps/cli/cli-utils/src/presets/presetVariables.types.test.ts:
+    desc: "StepVariables cases become *PresetOptions cases: permissions typed per preset, outputDetail is loud | quiet."
+    "-": 60
+    "+": 40
+  # --- recipes ----------------------------------------------------------------------
+  packages/recipes/src/types/Recipe.ts:
+    desc: "Recipe<Options, V, RV> returns LumpJsConfig<V, RV>."
+    "-": 4
+    "+": 4
+    symbols:
+      Recipe: update
+  packages/recipes/src/recipes/backlog/types.ts:
+    desc: "SV → RV."
+    "-": 9
+    "+": 9
+  packages/recipes/src/recipes/backlog/main.ts:
+    desc: "SV → RV."
+    "-": 10
+    "+": 10
+    symbols:
+      backlog: update
+  packages/recipes/src/recipes/featureBacklog/types.ts:
+    desc: "SV → RV."
+    "-": 3
+    "+": 3
+  packages/recipes/src/recipes/featureBacklog/main.ts:
+    desc: "SV → RV."
+    "-": 13
+    "+": 13
+    symbols:
+      featureBacklog: update
+  packages/recipes/src/recipes/abstractionBacklog/main.ts:
+    desc: "SV → RV."
+    "-": 10
+    "+": 10
+    symbols:
+      abstractionBacklog: update
+  packages/recipes/src/recipes/abstractionFinder/main.ts:
+    desc: "SV → RV."
+    "-": 7
+    "+": 7
+    symbols:
+      abstractionFinder: update
+  # --- this repo's .lumpcode ----------------------------------------------------------
+  .lumpcode/templates/main.ts:
+    desc: "defineLump<V, RV>; no StepVariables import."
+    "-": 4
+    "+": 4
+    symbols:
+      defineLump: update
+  .lumpcode/helpers/explanationWorkflow.ts:
+    desc: "WorkflowFn<V, RV>; no StepVariables import."
+    "-": 3
+    "+": 3
+  .lumpcode/lumps/autoTriage/config.ts:
+    desc: "Drop the CursorPresetStepVariables argument."
+    "-": 2
+    "+": 0
+  .lumpcode/lumps/backlog/config.ts:
+    desc: "Drop the CursorPresetStepVariables argument."
+    "-": 2
+    "+": 0
+  .lumpcode/lumps/bugfixes/config.ts:
+    desc: "Drop the CursorPresetStepVariables argument."
+    "-": 2
+    "+": 0
+  .lumpcode/lumps/bugHunter/config.ts:
+    desc: "Drop the CursorPresetStepVariables argument."
+    "-": 2
+    "+": 1
+  .lumpcode/lumps/docs/config.ts:
+    desc: "Drop the CursorPresetStepVariables argument."
+    "-": 2
+    "+": 1
+  .lumpcode/lumps/qol/config.ts:
+    desc: "Drop the CursorPresetStepVariables argument."
+    "-": 2
+    "+": 0
