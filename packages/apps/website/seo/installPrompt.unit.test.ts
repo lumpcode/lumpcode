@@ -212,10 +212,11 @@ describe('lumpcode skill', () => {
     expect(skill).toContain('Do not run the lump unless the user asks.')
   })
 
-  it('leads with workflows and keeps steps as deprecated', () => {
+  it('leads with workflows and points old lumps at the 0.12 migration', () => {
     expect(skill).toContain('### Step 5: Write the workflow')
     expect(skill).toContain('DOCS/author/workflows.md')
-    expect(skill).toContain('DOCS/author/steps.md')
+    expect(skill).not.toContain('DOCS/author/steps.md')
+    expect(skill).toContain('DOCS/reference/migrate-0-12.md')
     expect(skill).not.toContain('DOCS/author/prompts.md')
     expect(skill).toContain('removed in 0.12')
     expect(skill).not.toContain('step-graph')

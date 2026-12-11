@@ -28,7 +28,7 @@ export default defineConfig({
 
 Lumpcode calls `workflow` once per context, in the branch workspace, after the workspace is set up. Each file that matches `src/utils/{NAME}.ts` is one context. The agent edits, `npm run build` checks the result, and on failure the agent gets the output and tries again. When the function returns, Lumpcode commits and pushes the branch.
 
-Prompts are plain strings. Read the context's variables from `context.variables` and build the text yourself; `{FILE}` placeholders are only for steps.
+Prompts are plain strings. Read the context's variables from `context.variables` and build the text yourself.
 
 ## What the function receives
 
@@ -65,7 +65,7 @@ Every prompt returns `{ output, succeeded, exitCode, timedOut }`. A failed promp
 
 To come back to a session later in the same context, pass its id: `agent.session({ sessionId: writer.sessionId })`. A session belongs to the command that opened it; reusing it with another command fails.
 
-Presets load the first time a workflow uses them. A workflow needs no `registerCommands`.
+Presets load the first time a workflow uses them.
 
 ## Run commands
 
@@ -156,10 +156,6 @@ Whole factories in one call, such as `featureBacklog`, are [recipes](recipes.md)
 lumpcode lump-plan myLump --contexts
 ```
 
-`lump-plan` shows `run: workflow`, the contexts, and any config problem, without calling the agent. During a run, each prompt and command gets its own labeled block in the transcript; see [Watch it work](../start/observe.md). `keepHistory: true` also keeps each call's prompt and output in `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml` (gitignored).
+`lump-plan` shows the contexts and any config problem, without calling the agent. During a run, each prompt and command gets its own labeled block in the transcript; see [Watch it work](../start/observe.md). `keepHistory: true` also keeps each call's prompt and output in `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml` (gitignored).
 
 `lump-plan` also prints one `authoring:` line per Lumpcode package the lump imports, with its version and where it comes from; see [Packages](../reference/packages.md).
-
-## Steps
-
-Before workflows, a lump described its work as `prompt` or `steps`. Those lumps still run in 0.11 and are deprecated; [Steps](steps.md) documents them. New lumps use `workflow`.

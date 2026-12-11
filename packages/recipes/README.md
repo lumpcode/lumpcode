@@ -80,8 +80,6 @@ export default defineConfig({
 | `ephemeralContextListFn` | fresh contexts every pass, for hunts and scans |
 | `defaultReqPrompt`, `defaultImplPrompt`, … | the `featureBacklog` prompts, to wrap from `prompts` |
 
-Steps versions, deprecated with steps (removed in 0.12): `featureBacklogSteps`, `backlogSteps`, `abstractionFinderSteps`, `abstractionBacklogSteps`, `retryUntilGreenSteps`, `getValidationLoopSteps` (and its alias `getRecursiveSteps`), `requireArtifactStep`, `folderSetTaskDoneStep`, and `shellCommand`.
-
 Recipe factories need `configUrl: import.meta.url`. Every factory and helper keeps the `<V, SV>` generics of `defineConfig`, so typed preset options flow through.
 
 ## Docs

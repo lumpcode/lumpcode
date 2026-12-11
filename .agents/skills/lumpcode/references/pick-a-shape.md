@@ -13,7 +13,7 @@ Every asset is a `config.ts` with a `workflow`: one async function per context t
 
 Every asset imports from `lumpcode`, which comes with the global `npm i -g lumpcode`. The user's repo needs no `package.json` or install for it.
 
-An existing lump with `prompt` or `steps` (deprecated, removed in 0.12) is documented in [steps.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/steps.md). Prefer converting it to one of these workflow shapes: `branching-workflow` covers what a `StepFn` graph did.
+An existing lump with `prompt` or `steps` (removed in 0.12) converts with [migrate-0-12.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/migrate-0-12.md) to one of these workflow shapes: `branching-workflow` covers what a `StepFn` graph did.
 
 Staged folder backlogs (`todo/` → `completed/`, requirements, TDD stages) are **recipes** (`backlog`, `featureBacklog`, imported from `lumpcode`), not these templates. Walk through `backlog` in [backlog.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md). Recipe field list: [recipes README](https://github.com/lumpcode/lumpcode/blob/main/packages/recipes/README.md).
 

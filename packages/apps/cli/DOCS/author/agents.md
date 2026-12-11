@@ -72,8 +72,6 @@ export default defineConfig({
 
 Closed types for each preset's options: `CursorPresetLumpVariables`, `CopilotAgentPermissions`, … from `lumpcode`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
 
-Steps lumps (deprecated) set the same options per step in `stepVariables`, plus the step-only session keys `newChat` and `chatIdIndex`. See [Steps](steps.md).
-
 | Preset | `agentPermissions` |
 | --- | --- |
 | `cursor` | `cursorConfigDir` → `CURSOR_CONFIG_DIR` |
