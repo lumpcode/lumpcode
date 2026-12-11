@@ -9,4 +9,3 @@ export {
     getLumpCommitPrefixForLump,
 } from '../../src/utils/getGitCommitMessage/main';
 export { readYamlList } from '../../src/utils/readYamlList/main';
-export { normalizeSteps } from '../../src/utils/jsConfigToRunLumpInput/normalizeSteps';

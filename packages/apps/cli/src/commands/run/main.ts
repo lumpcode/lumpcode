@@ -70,6 +70,13 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!resolvedResult.success) return commandFailure(resolvedResult.data);
     const localConfig = resolvedResult.data;
 
+    // First load of the config: removed-field warnings print here, also when the load then fails.
+    const jsConfForVerbose = await getJsConfigFromLumpName({
+        lumpName,
+        localConfigFolderPath,
+        logger: createCliLogger({ json: !!json }),
+    });
+
     const discoveryResult = await resolveEffectiveDiscoveryBranch({
         discoveryBranchOpt,
         lumpName,
@@ -91,7 +98,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     let disposeAbortHandlers: (() => void) | undefined;
 
     try {
-        const jsConfForVerbose = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
         const effectiveForVerbose = jsConfForVerbose.success
             ? applyLumpConfigDefaults({
                   jsConfig: jsConfForVerbose.data,

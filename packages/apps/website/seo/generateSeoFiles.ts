@@ -28,7 +28,7 @@ const llmsFacts = [
   `Install with \`${cliInstall}\`, then run \`lumpcode setup\` in a git repo. Requires Node.js 22+, a git remote you can push to, and a CLI agent on PATH.`,
   'Works with Cursor, Claude Code, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
   'Try one item on your laptop with `lumpcode run` (it never pushes from there). Leave a worker running with `lumpcode start` on a dedicated clone, ideally an always-on machine.',
-  'Write a lump as a `workflow`: `async workflow({ context, agent, shell })` runs once per context, and its return value decides whether the branch is pushed. Helpers such as `retryUntilGreen` come from `@lumpcode/recipes`. `prompt`, `steps`, and JSON configs are deprecated in 0.11 and removed in 0.12.',
+  'Write a lump as a `workflow`: `async workflow({ context, agent, shell })` runs once per context, and its return value decides whether the branch is pushed. Helpers such as `retryUntilGreen` come from `@lumpcode/recipes`. `prompt`, `steps`, and JSON lump configs were removed in 0.12.0; see [Migrate to 0.12](https://www.lumpcode.com/docs/reference/migrate-0-12.md).',
   'A context is one unit of work (a file, a group of files, a ticket). One context per branch by default; several can share a branch.',
   'Lumpcode stops at `git push` and never merges. Open the pull request yourself, or opt in to `openPrPostTeardown` from `@lumpcode/recipes`.',
   'Progress is read from branches and marker commits on your git remote, so any clone resumes where another stopped.',
@@ -121,7 +121,6 @@ function llmsTxt(docs: AgentDoc[]): string {
     `- [All docs in one file](${siteUrl}/llms-full.txt): every page above, concatenated in reading order`,
     `- [Source on GitHub](${githubRepoUrl}): code, README, and this repo's own lumps in \`.lumpcode/lumps/\``,
     `- [@lumpcode/cli on npm](${npmCliUrl}): the \`lumpcode\` command`,
-    `- [Lump config JSON schema](${siteUrl}/schemas/lumpConfig.schema.json): every field of a deprecated \`config.json\``,
     `- [Setup prompt](${siteUrl}/install-prompt.md): paste into a coding agent to install the CLI and skill, set up the repo and a dedicated worker, and run a first lump`,
   ]
   return `${llmsHeader()}\n${sections.join('\n\n')}\n\n## Optional\n\n${optional.join('\n')}\n`

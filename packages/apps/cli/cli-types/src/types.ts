@@ -1,15 +1,5 @@
 /** CLI-side lump config shapes (from `@lumpcode/cli` sources). */
 export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
-export type { LumpJsConfigStep } from '../../src/types/LumpJsConfigStep';
-export type { LumpJsConfigPostCommandExecFn } from '../../src/types/LumpJsConfigPostCommandExecFn';
-export type {
-  LumpJsConfigSteps,
-  LumpJsConfigStepsFn,
-  LumpJsConfigStepsItem,
-  StepFn,
-} from '../../src/types/LumpJsConfigSteps';
-export type { LumpJsonConfig } from '../../src/types/LumpJsonConfig';
-export type { LumpJsonConfigStep } from '../../src/types/LumpJsonConfigStep';
 export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
 export type { ContextMatchFn } from '../../src/types/ContextMatchFn';
 export type { ContextOptionsFn } from '../../src/types/ContextOptionsFn';
@@ -49,12 +39,7 @@ export type {
   LumpVariables,
   Maybe,
   MaybePromise,
-  PostCommandExecFn,
-  PromptFn,
-  PromptFnInput,
-  Step,
   StepVariables,
-  Steps,
   SetupFn,
   TeardownFn,
   Agent,

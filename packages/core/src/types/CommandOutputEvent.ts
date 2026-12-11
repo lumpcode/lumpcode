@@ -7,7 +7,6 @@ export type CommandOutputEvent =
     | {
         kind: 'start';
         contextName: string;
-        stepIndex: number | number[];
         executable: string;
         commandName?: string;
         lumpVariables?: LumpVariables;
@@ -19,14 +18,12 @@ export type CommandOutputEvent =
     | {
         kind: 'chunk';
         contextName: string;
-        stepIndex: number | number[];
         stream: 'stdout' | 'stderr';
         chunk: string;
     }
     | {
         kind: 'end';
         contextName: string;
-        stepIndex: number | number[];
         succeeded: boolean;
         exitCode?: number | null;
         timedOut?: boolean;

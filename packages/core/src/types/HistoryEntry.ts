@@ -13,13 +13,11 @@ export type HistoryEntry<
     commandSucceeded: boolean;
     context: Context;
     prompt: string;
-    stepIndex: number | number[];
     contextRunState: ContextRunState;
     lumpVariables: V;
     stepVariables?: SV;
     projectRoot: string;
-    /** Absent on a classic step. */
-    kind?: 'prompt' | 'command' | 'shell' | 'workflow';
+    kind: 'prompt' | 'shell' | 'workflow';
     label?: string;
     command?: string;
     sessionId?: SessionId;

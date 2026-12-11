@@ -184,7 +184,7 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
       CursorPresetStepVariables & Extra
     >({
       lumpVariables: { model: 'auto', customKey: 'x' },
-      steps: [{ stepVariables: { newChat: true, customKey: 'x' } }],
+      workflow: async () => ({ variables: { newChat: true, customKey: 'x' } }),
     });
     void cfg;
   });
@@ -364,15 +364,15 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
 
     const claudeCfg = defineConfig<ClaudeLump, ClaudeStep>({
       lumpVariables: { model: 'auto', customKey: 'x' },
-      steps: [{ stepVariables: { newChat: true, customKey: 'x' } }],
+      workflow: async () => ({ variables: { newChat: true, customKey: 'x' } }),
     });
     const openCodeCfg = defineConfig<OpenCodeLump, OpenCodeStep>({
       lumpVariables: { customKey: 'x' },
-      steps: [{ stepVariables: { chatIdIndex: '0', customKey: 'x' } }],
+      workflow: async () => ({ variables: { chatIdIndex: '0', customKey: 'x' } }),
     });
     const codexCfg = defineConfig<CodexLump, CodexStep>({
       lumpVariables: { model: 'auto', customKey: 'x' },
-      steps: [{ stepVariables: { newChat: true, customKey: 'x' } }],
+      workflow: async () => ({ variables: { newChat: true, customKey: 'x' } }),
     });
     void claudeCfg;
     void openCodeCfg;

@@ -2,12 +2,10 @@ import type {
     Context,
     LumpJsConfig,
     LumpVariables,
-    PromptFn,
     StepVariables,
 } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, MaybePromise } from '@lumpcode/core';
 
-import type { ValidationCommandFn } from '../../kit';
 import type { BaseBacklogItem } from '../../types';
 
 /** `manualReq` is a wait-for-requirements.md gate, not a runnable agent stage. */
@@ -77,34 +75,6 @@ export type FeatureBacklogContextVariables = {
 };
 
 export type FeatureBacklogPromptStage = Exclude<FeatureBacklogStage, 'completion'>;
-
-export type FeatureBacklogStepsPromptFns<
-    V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-> = {
-    [K in FeatureBacklogPromptStage]?: PromptFn<V, SV>;
-};
-
-export type FeatureBacklogStepsOptions<
-    V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-> = {
-    configUrl: string | URL;
-    implValidateCommand?: ValidationCommandFn<V, SV> | string;
-    backlogItemsDir?: string;
-    primaryDiscoveryBranch?: string;
-    itemDiscoveryBranchPrefix?: string;
-    promptFns?: FeatureBacklogStepsPromptFns<V, SV>;
-} & Omit<
-    LumpJsConfig<V, SV>,
-    | 'contextListJson'
-    | 'contextMatchFn'
-    | 'getContextListFn'
-    | 'prompt'
-    | 'steps'
-    | 'discoveryBranch'
-    | 'discoveryBranches'
->;
 
 export type FeatureBacklogPromptInput<V extends LumpVariables = LumpVariables> = {
     context: Context;

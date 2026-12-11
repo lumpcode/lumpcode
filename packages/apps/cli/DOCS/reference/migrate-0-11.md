@@ -1,6 +1,6 @@
 # Migrate to 0.11
 
-0.11.0 adds workflows: a lump's `workflow` function drives the agent, runs checks, and decides what gets pushed. Steps still run in 0.11, with a warning, and are removed in 0.12.0. The breaking changes are in `@lumpcode/recipes`.
+0.11.0 adds workflows: a lump's `workflow` function drives the agent, runs checks, and decides what gets pushed. Steps still run in 0.11, with a warning. 0.12.0 removed them: see [Migrate to 0.12](migrate-0-12.md). The breaking changes are in `@lumpcode/recipes`.
 
 `^0.10.x` ranges do not pick up 0.11.0, so nothing changes until you edit the versions yourself:
 
@@ -164,9 +164,9 @@ A lump config takes a `workflow` function. See [Write a workflow](../author/work
 
 ## Deprecated, removed in 0.12.0
 
-These still run in 0.11. A lump that runs steps or a `prompt` warns once per lump per process, and `lumpcode lump-plan` shows the warning every time.
+These still run in 0.11 and were removed in 0.12.0 ([Migrate to 0.12](migrate-0-12.md)). A lump that runs steps or a `prompt` warns once per lump per process, and `lumpcode lump-plan` shows the warning every time.
 
-- `steps`, `prompt` and `registerCommands` in a lump config. Write a `workflow` instead. See [Steps (deprecated)](../author/steps.md).
+- `steps`, `prompt` and `registerCommands` in a lump config. Write a `workflow` instead. See [Migrate to 0.12](migrate-0-12.md#steps-become-a-workflow).
 - JSON lump configs (`config.json`). A JSON file cannot hold a workflow. Use `config.ts` or `config.js`. `lumpcode setup` no longer offers JSON, and `lumpcode lump-create` writes `config.ts` unless you pass `--config js` or `--config json`.
 - The `…Steps` recipes and the steps kit: `retryUntilGreenSteps`, `getValidationLoopSteps`, `requireArtifactStep`, `folderSetTaskDoneStep`, `setTaskDoneStep`, `shellCommand`.
 

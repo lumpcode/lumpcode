@@ -8,7 +8,6 @@ import type {
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,
-  PromptFn,
   SetupFn,
   TeardownFn,
 } from '@lumpcode/core';
@@ -25,17 +24,12 @@ import {
   defineGitAddCommitFn,
   defineGitCommitMessageFn,
   defineGitPushFn,
-  definePostCommandExecFn,
-  definePromptFn,
   defineSetupFn,
-  defineStep,
   defineTeardownFn,
   type CommandModule,
   type ContextMatchFn,
   type GetContextListFn,
   type LumpJsConfig,
-  type LumpJsConfigPostCommandExecFn,
-  type LumpJsConfigStep,
 } from '@lumpcode/cli-utils';
 
 type V = { model?: string; myHookFlag: boolean };
@@ -46,35 +40,19 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     const cfg = defineConfig<V, SV>({
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
-      steps: [{ stepVariables: { stepOnly: 1, newChat: true, model: 'auto' } }],
+      workflow: async ({ lumpVariables }) => {
+        expectTypeOf(lumpVariables).toEqualTypeOf<V>();
+        return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
+      },
     });
     expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
     expectTypeOf(cfg.lumpVariables).toEqualTypeOf<V | undefined>();
 
     defineConfig<V, SV>({
-      lumpVariables: { myHookFlag: true },
-      steps: [{
-        // @ts-expect-error — closed SV
-        stepVariables: { stepOnly: 1, notAStepKey: true },
-      }],
+      // @ts-expect-error — closed V
+      lumpVariables: { myHookFlag: true, notALumpKey: 1 },
+      workflow: async () => {},
     });
-  });
-
-  it('D2: defineStep does not widen stepVariables to StepVariables', () => {
-    const step = defineStep<V, SV>({
-      stepVariables: { stepOnly: 1, newChat: true },
-    });
-    expectTypeOf(step).toEqualTypeOf<LumpJsConfigStep<V, SV>>();
-    expectTypeOf(step.stepVariables).toEqualTypeOf<SV | undefined>();
-  });
-
-  it('D3: definePromptFn preserves PromptFn<V, SV>', () => {
-    const fn = definePromptFn<V, SV>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return '';
-    });
-    expectTypeOf(fn).toEqualTypeOf<PromptFn<V, SV>>();
   });
 
   it('D4: defineCommand preserves CommandFn<V, SV>', () => {
@@ -84,23 +62,6 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
       return { executable: 'echo', args: [] };
     });
     expectTypeOf(fn).toEqualTypeOf<CommandFn<V, SV>>();
-  });
-
-  it('D5: definePostCommandExecFn preserves LumpJsConfigPostCommandExecFn<V, SV>', () => {
-    const fn = definePostCommandExecFn<V, SV>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-    });
-    expectTypeOf(fn).toEqualTypeOf<LumpJsConfigPostCommandExecFn<V, SV>>();
-  });
-
-  it('definePostCommandExecFn accepts null or follow-on steps', () => {
-    const fn = definePostCommandExecFn<V, SV>(async ({ commandSucceeded }) => (
-      commandSucceeded
-        ? null
-        : [{ commandFn: () => ({ executable: 'echo', args: ['retry'] }) }]
-    ));
-    expectTypeOf(fn).toEqualTypeOf<LumpJsConfigPostCommandExecFn<V, SV>>();
   });
 
   it('D6: defineCommandModule<V, SV> does not erase to bare CommandModule', () => {
@@ -182,7 +143,7 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     const cfg = defineConfig({
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
-      steps: [{ stepVariables: { alsoAnything: true } }],
+      workflow: async () => ({ variables: { alsoAnything: true } }),
     });
     expectTypeOf(cfg).toMatchTypeOf<LumpJsConfig>();
   });
@@ -190,7 +151,7 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
   it('D10: erasure guard — return is LumpJsConfig<V, SV> not bare LumpJsConfig', () => {
     const cfg = defineConfig<V, SV>({
       lumpVariables: { myHookFlag: true },
-      steps: [{ stepVariables: { stepOnly: 1 } }],
+      workflow: async () => ({ variables: { stepOnly: 1 } }),
     });
     expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
     expectTypeOf(cfg).not.toEqualTypeOf<LumpJsConfig>();

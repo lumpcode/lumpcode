@@ -50,5 +50,4 @@ Each machine sets a mode in its gitignored `.lumpcode/local.json`:
 
 - **Tick** or **pass**: one scheduler round. Find lumps, run the ones with work. Default every five minutes.
 - **Supervisor**: a small process `lumpcode start` launches to restart daemons that die. You never run it yourself.
-- **Step**: the older, declarative way to describe the work (`prompt`, `steps`). Deprecated in 0.11, removed in 0.12. Workflow calls are still numbered like steps in logs and transcripts (`0.1`, `0.2`, …).
 - **Execution workspace** and **branch workspace**: the clone Lumpcode runs in, and the folder the agent edits (the same folder, or a git worktree under `.lumpcode/worktrees/`).

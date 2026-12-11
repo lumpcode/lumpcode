@@ -92,7 +92,7 @@ export async function runLumpFromLumpName(input: {
     }
 
     if (localConfig.mode === 'shared') {
-        const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+        const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
         if (!jsConfResult.success) {
             return failure(toRunLumpMessageFailure(jsConfResult.data));
         }
@@ -163,7 +163,7 @@ export async function runLumpFromLumpName(input: {
         holdForRun: true,
         workspaceStrategy,
         fn: async () => {
-            const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+            const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
             if (!jsConfResult.success) {
                 return failure(jsConfResult.data);
             }

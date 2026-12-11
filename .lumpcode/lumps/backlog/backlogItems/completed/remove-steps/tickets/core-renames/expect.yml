@@ -1,0 +1,160 @@
+desc: "Remove the last step vocabulary from core's public types: stepIndex leaves events, history (kind required), CommandFn, createWorkflowRuntime, scope unit names and its CLI consumers; stepWalkFailed becomes aborted and ExecuteStepsFailure* becomes RunLumpFailure*."
+files:
+  # --- core: stepIndex --------------------------------------------------------
+  packages/core/src/types/CommandOutputEvent.ts:
+    desc: "No stepIndex on start, chunk, end."
+    "-": 3
+    "+": 0
+    symbols:
+      CommandOutputEvent: update
+  packages/core/src/types/HistoryEntry.ts:
+    desc: "No stepIndex; kind required as 'prompt' | 'shell' | 'workflow' ('command' and the classic-step comment go)."
+    "-": 3
+    "+": 1
+    symbols:
+      HistoryEntry: update
+  packages/core/src/types/CommandFn.ts:
+    desc: "CommandFn input loses stepIndex; the sessionId comment no longer mentions steps. stepVariables and contextRunState stay."
+    "-": 2
+    "+": 1
+    symbols:
+      CommandFn: update
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "Drop the workflowStepIndex input, the call-index counter and stepIndex on events, history entries and CommandFn calls; scope unit name without index."
+    "-": 25
+    "+": 6
+    symbols:
+      CreateWorkflowRuntimeInput: update
+      createWorkflowRuntime: update
+  packages/core/src/utils/systemdScope/main.ts:
+    desc: "systemdScopeUnitName drops stepIndex: lump-<lump>-<ctx>-<random>.scope."
+    "-": 3
+    "+": 1
+    symbols:
+      systemdScopeUnitName: update
+  # --- core: aborted and RunLumpFailure* --------------------------------------
+  packages/core/src/types/ExecuteStepsFailureData.ts:
+    desc: "Deleted, renamed RunLumpFailureData."
+    "-": 9
+    "+": 0
+    symbols:
+      ExecuteStepsFailureData: delete
+  packages/core/src/types/ExecuteStepsFailureReason.ts:
+    desc: "Deleted, renamed RunLumpFailureReason."
+    "-": 6
+    "+": 0
+    symbols:
+      ExecuteStepsFailureReason: delete
+  packages/core/src/types/RunLumpFailureData.ts:
+    desc: "Same fields: message, reason?, contextResults?."
+    "-": 0
+    "+": 9
+    symbols:
+      RunLumpFailureData: create
+  packages/core/src/types/RunLumpFailureReason.ts:
+    desc: "'aborted' | 'workflowThrew' | 'workflowNotPushed' | 'gitAddCommitFailed' | 'workspaceTeardownFailed'."
+    "-": 0
+    "+": 6
+    symbols:
+      RunLumpFailureReason: create
+  packages/core/src/types/index.ts:
+    desc: "Export the RunLumpFailure* files instead of ExecuteSteps* (step-type lines already gone with core-workflow-only)."
+    "-": 2
+    "+": 2
+  packages/core/src/helpers/runContextList/main.ts:
+    desc: "Created by core-workflow-only. Here: abort returns reason 'aborted', the abort helpers lose the stepWalk naming, Failure<RunLumpFailureData>, no workflowStepIndex passed and no stepIndex in the workflow history entry."
+    "-": 14
+    "+": 10
+    symbols:
+      runContextList: update
+  packages/core/src/usages/runLump/main.ts:
+    desc: "Returns Failure<RunLumpFailureData>; the lumpName comment names the new scope unit."
+    "-": 3
+    "+": 3
+    symbols:
+      runLump: update
+  # --- core: tests ------------------------------------------------------------
+  packages/core/src/helpers/runContextList/testing/teardownOnFailure.unit.test.ts:
+    desc: "stepWalkFailed assertions become aborted."
+    "-": 5
+    "+": 5
+  packages/core/src/helpers/runContextList/testing/timeoutAbort.unit.test.ts:
+    desc: "stepWalkFailed assertions become aborted."
+    "-": 4
+    "+": 4
+  packages/core/src/helpers/runContextList/testing/general.unit.test.ts:
+    desc: "History assertions without stepIndex, with kind."
+    "-": 4
+    "+": 2
+  packages/core/src/usages/runLump/unit.test.ts:
+    desc: "stepWalkFailed assertions become aborted."
+    "-": 2
+    "+": 2
+  packages/core/src/usages/runLump/workflow.unit.test.ts:
+    desc: "stepIndex assertions removed; stepWalkFailed becomes aborted."
+    "-": 9
+    "+": 3
+  packages/core/src/helpers/createWorkflowRuntime/unit.test.ts:
+    desc: "Event and history assertions without stepIndex."
+    "-": 5
+    "+": 2
+  packages/core/src/utils/historyFile/unit.test.ts:
+    desc: "Entries without stepIndex, with required kind."
+    "-": 7
+    "+": 7
+  packages/core/src/utils/systemdScope/unit.test.ts:
+    desc: "Unit name without index."
+    "-": 4
+    "+": 3
+  packages/core/src/utils/liveStepIsolation/unit.test.ts:
+    desc: "systemdScopeUnitName call without stepIndex."
+    "-": 1
+    "+": 1
+  packages/core/src/helpers/execBinary/unit.test.ts:
+    desc: "systemdScopeUnitName call without stepIndex."
+    "-": 1
+    "+": 1
+  # --- cli: last stepIndex consumers (state after cli / json-configs) ---------
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/liveStepOutput.ts:
+    desc: "The cli ticket already removed formatLiveStepHeader; the workflow call headers drop the index ('── <ctx> · prompt · <label> (...) ──', '── <ctx> · shell · <label> ──') and stepLabelOf goes."
+    "-": 6
+    "+": 2
+    symbols:
+      stepLabelOf: delete
+      createLiveStepOutput: update
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/liveStepOutput.unit.test.ts:
+    desc: "Workflow events and expected headers without stepIndex."
+    "-": 14
+    "+": 10
+  packages/apps/cli/src/types/PresentOutputFn.ts:
+    desc: "PresentOutputFnFactoryInput loses stepIndex."
+    "-": 1
+    "+": 0
+    symbols:
+      PresentOutputFnFactoryInput: update
+  packages/apps/cli/src/presets/commands/presentOutput.unit.test.ts:
+    desc: "Factory input fixture without stepIndex."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/e2e/harness/createE2eLoopMock.ts:
+    desc: "Already a config.ts workflow lump after test-fixtures; drop any stepIndex left (none expected, check only)."
+    "-": 2
+    "+": 0
+    symbols:
+      createE2eLoopLumpConfigJs: update
+  packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
+    desc: "The fake runtime calls commandFn without stepIndex (a fresh literal, so check-types fails otherwise)."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/utils/killDaemonLeftovers/unit.test.ts:
+    desc: "systemdScopeUnitName call without stepIndex."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/runLumpFromJsConfig/unit.test.ts:
+    desc: "C2 mocks reason 'aborted' instead of stepWalkFailed and is renamed accordingly."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/unit.test.ts:
+    desc: "promptThroughAgent calls commandFn without stepIndex (the typed input no longer has it). The untyped presets/commands/*.js and their tests keep their stepIndex reads until agent-command-module rewrites them."
+    "-": 1
+    "+": 0

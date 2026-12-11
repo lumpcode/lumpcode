@@ -444,7 +444,7 @@ const isolationCases: Array<{ name: string; enabled: boolean; isolation: () => E
         enabled: scopeSupport.available,
         isolation: () => ({
             kind: 'systemdScope',
-            unitName: systemdScopeUnitName({ lumpName: 'execBinary', contextName: 'test', stepIndex: 0 }),
+            unitName: systemdScopeUnitName({ lumpName: 'execBinary', contextName: 'test' }),
         }),
     },
     {

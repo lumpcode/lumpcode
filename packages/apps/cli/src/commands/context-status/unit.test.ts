@@ -1,11 +1,11 @@
 import * as path from 'node:path';
-import * as fs from 'node:fs/promises';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { command } from './main';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
+import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
 
 describe('context-status command', () => {
     let projectRoot: string;
@@ -34,13 +34,12 @@ describe('context-status command', () => {
         contextKey: string,
         extra: Record<string, unknown> = { baseBranch: 'main' },
     ) {
-        const lumpDir = path.join(localConfigFolderPath, 'lumps', lumpName);
-        await fs.mkdir(lumpDir, { recursive: true });
-        await writeJsonFile({
-            filePath: path.join(lumpDir, 'config.json'),
-            data: {
+        await writeRunnableLumpConfigTs({
+            localConfigFolderPath,
+            lumpName,
+            configOverrides: {
                 contextListJson: [{ name: contextKey, variables: { CTX: contextKey } }],
-                prompt: { promptTemplate: 'task', command: 'claude' },
+                command: 'claude',
                 ...extra,
             },
         });

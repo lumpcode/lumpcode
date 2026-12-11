@@ -4,7 +4,8 @@ import * as fs from 'node:fs/promises';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 
 import { createSpyLogger } from '../../testing';
-import { writeLumpConfigJson } from '../writeLumpConfigJson';
+import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
+import { JSON_LUMP_CONFIG_REMOVED } from '../getJsConfigFromLumpName';
 import { discoverLoadableLumpNames, discoverLoadableLumps } from './main';
 
 describe('discoverLoadableLumps', () => {
@@ -20,7 +21,7 @@ describe('discoverLoadableLumps', () => {
     });
 
     it('warns on invalid lump directories when logger is provided', async () => {
-        await writeLumpConfigJson({ localConfigFolderPath, lumpName: 'alpha' });
+        await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
         await fs.mkdir(path.join(localConfigFolderPath, 'lumps', 'v0.0.9'), { recursive: true });
 
         const logger = createSpyLogger();
@@ -29,8 +30,21 @@ describe('discoverLoadableLumps', () => {
         expect(lumps.map((l) => l.lumpName)).toEqual(['alpha']);
         expect(lumps[0]?.jsConfig.contextListJson).toBeDefined();
         expect(logger.warnings).toEqual([
-            `lump "v0.0.9": No config.ts, config.js, or config.json in ${path.join(localConfigFolderPath, 'lumps', 'v0.0.9')}; skipping`,
+            `lump "v0.0.9": No config.ts or config.js in ${path.join(localConfigFolderPath, 'lumps', 'v0.0.9')}; skipping`,
         ]);
+    });
+
+    it('skips a JSON-only lump with the removal message', async () => {
+        await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
+        const legacyDir = path.join(localConfigFolderPath, 'lumps', 'legacy');
+        await fs.mkdir(legacyDir, { recursive: true });
+        await fs.writeFile(path.join(legacyDir, 'config.json'), '{ "contextListJson": {} }\n', 'utf-8');
+
+        const logger = createSpyLogger();
+        const lumps = await discoverLoadableLumps({ localConfigFolderPath, logger });
+
+        expect(lumps.map((l) => l.lumpName)).toEqual(['alpha']);
+        expect(logger.warnings).toEqual([`lump "legacy": ${JSON_LUMP_CONFIG_REMOVED}; skipping`]);
     });
 
     it('does not warn when logger is omitted', async () => {

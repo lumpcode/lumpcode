@@ -58,8 +58,6 @@ describe('featureBacklog workflow', () => {
         const fix = await defaultReqFixPrompt()({
             context,
             lumpVariables: {},
-            stepIndex: 0,
-            contextRunState: {},
         });
 
         expect(result).toEqual({
@@ -110,8 +108,6 @@ describe('featureBacklog workflow', () => {
         const fix = await defaultTestPlanFixPrompt()({
             context,
             lumpVariables: {},
-            stepIndex: 0,
-            contextRunState: {},
         });
 
         expect(result).toEqual({

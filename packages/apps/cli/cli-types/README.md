@@ -12,7 +12,7 @@ Importing `@lumpcode/cli-types` directly needs it installed in the project:
 npm install --save-dev @lumpcode/cli-types
 ```
 
-> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and cursor/copilot preset variable contracts). This package stays soft-aligned: `defineConfig` / `defineStep` / hook helpers accept the same `<V, SV>` (or lump-only `<V>`) signatures.
+> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and cursor/copilot preset variable contracts). This package stays soft-aligned: `defineConfig` / hook helpers accept the same `<V, SV>` (or lump-only `<V>`) signatures.
 
 ## Usage
 
@@ -50,7 +50,7 @@ Lumpcode transpiles project **`.ts`** config, hooks, and command modules at load
 
 ## What's exported
 
-- **Config helpers** — `defineConfig`, `defineStep`, hook `define*` helpers for lump `config.ts` / `config.js`.
+- **Config helpers** — `defineConfig`, hook `define*` helpers for lump `config.ts` / `config.js`.
 - **Command-module helpers** — `defineCommandModule`, `defineCommand`, `defineCommandSetup`, `defineCommandTeardown`.
 - **Types** — lump config and command-module shapes, plus engine types re-exported from [@lumpcode/core](https://www.npmjs.com/package/@lumpcode/core).
 

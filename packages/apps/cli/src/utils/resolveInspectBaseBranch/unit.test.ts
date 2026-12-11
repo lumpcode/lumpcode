@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { LocalConfig } from '../../types/LocalConfig';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
-import { writeLumpConfigJson } from '../writeLumpConfigJson';
+import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
 import { resolveInspectBaseBranch } from './main';
 
 function dedicated(primaryBranches: string[]): LocalConfig {
@@ -37,7 +37,7 @@ describe('resolveInspectBaseBranch', () => {
     });
 
     async function writeLump(lumpName: string, lumpConfig: Record<string, unknown>) {
-        await writeLumpConfigJson({
+        await writeRunnableLumpConfigTs({
             localConfigFolderPath,
             lumpName,
             configOverrides: lumpConfig,

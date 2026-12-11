@@ -149,15 +149,9 @@ describe('runLumpFromLumpName', () => {
                     command: 'cursor',
                 },
             });
-            await writeMinimalLump(projectRoot, 'my-lump', { command: undefined });
-            // Rewrite lump without top-level command (JSON omit).
-            const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'my-lump');
-            await writeJsonFile({
-                filePath: path.join(lumpDir, 'config.json'),
-                data: {
-                    contextListJson: [{ name: 'README', variables: { NAME: 'README' } }],
-                    prompt: { promptTemplate: 'E2E @{NAME}' },
-                },
+            await writeMinimalLump(projectRoot, 'my-lump', {
+                command: undefined,
+                contextListJson: [{ name: 'README', variables: { NAME: 'README' } }],
             });
 
             const applySpy = vi.spyOn(
@@ -199,15 +193,8 @@ describe('runLumpFromLumpName', () => {
                     maximumNumberOfConcurrentBranches: 2,
                 },
             });
+            // The minimal lump sets no cap, so the project cap applies.
             await writeMinimalLump(projectRoot, 'my-lump');
-            // Ensure lump omits cap
-            const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'my-lump');
-            const raw = JSON.parse(await fs.readFile(path.join(lumpDir, 'config.json'), 'utf-8')) as Record<
-                string,
-                unknown
-            >;
-            delete raw.maximumNumberOfConcurrentBranches;
-            await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: raw });
 
             createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
             createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });

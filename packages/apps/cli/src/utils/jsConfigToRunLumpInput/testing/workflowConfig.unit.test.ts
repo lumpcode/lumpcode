@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +8,7 @@ import type { LumpJsConfig } from '../../../types';
 import { withTsLumpProject } from '../../../testing/tsLumpFixtures';
 import { getJsConfigFromLumpName } from '../../getJsConfigFromLumpName';
 import { noopLogger } from '../../noopLogger';
+import { REMOVED_FIELD_MESSAGES, WORKFLOW_REQUIRED } from '../../validateLumpJsConfigFields';
 import { jsConfigToRunLumpInput } from '../main';
 import {
     assertFailure,
@@ -17,13 +17,8 @@ import {
     DEFAULT_TEST_LOCAL_CONFIG,
     DEFAULT_TEST_PROJECT_BASE_BRANCH,
     DEFAULT_TEST_WORKSPACE,
-    LOCAL_CONFIG_PATH,
-    seedGlobalConfigFixture,
 } from './testHelpers';
 
-const BOTH = 'Use workflow or steps/prompt, not both.';
-const JSON_ONLY = 'workflow needs a TypeScript or JavaScript config.';
-const REGISTER_COMMANDS = 'registerCommands is not needed with workflow; presets load on first use.';
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
 function workflowLump(fields: Record<string, unknown> = {}): LumpJsConfig {
@@ -55,47 +50,6 @@ function resolveWorkflow(
 }
 
 describe('workflow lump config', () => {
-    it('keeps workflow out of the JSON schema', () => {
-        const schemaPath = path.resolve(__dirname, '../../../schemas/lumpConfig.schema.json');
-        const schema = JSON.parse(readFileSync(schemaPath, 'utf8')) as { properties?: Record<string, unknown> };
-        expect(schema.properties).not.toHaveProperty('workflow');
-    });
-
-    it('rejects workflow in config.json', async () => {
-        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
-            await fs.writeFile(
-                path.join(lumpDir, 'config.json'),
-                JSON.stringify({
-                    contextListJson: { NAME: '{NAME}.md' },
-                    prompt: { promptTemplate: 'Hi', command: 'claude' },
-                    workflow: './workflow.js',
-                }),
-                'utf-8',
-            );
-            assertFailure(
-                await getJsConfigFromLumpName({ lumpName, localConfigFolderPath }),
-                JSON_ONLY,
-            );
-        });
-    });
-
-    it('rejects a JSON workflow even when prompt and steps are absent', async () => {
-        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
-            await fs.writeFile(
-                path.join(lumpDir, 'config.json'),
-                JSON.stringify({
-                    getContextListFn: './list.js',
-                    workflow: './workflow.js',
-                }),
-                'utf-8',
-            );
-            assertFailure(
-                await getJsConfigFromLumpName({ lumpName, localConfigFolderPath }),
-                JSON_ONLY,
-            );
-        });
-    });
-
     it('loads a workflow function from config.js', async () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, globalConfigFolderPath, lumpName, projectRoot }) => {
             await fs.writeFile(
@@ -170,26 +124,46 @@ describe('workflow lump config', () => {
         });
     });
 
-    it('rejects workflow together with prompt', async () => {
-        assertFailure(
-            await resolveWorkflow({
-                workflow: async () => ({ message: 'nope' }),
-                prompt: { promptFn: () => 'hi', commandFn: () => ({ executable: 'echo', args: ['x'] }) },
-            }),
-            BOTH,
-        );
+    it('fails a lump with no workflow', async () => {
+        assertFailure(await resolveWorkflow({ command: 'claude' }), WORKFLOW_REQUIRED);
     });
 
-    it('rejects workflow together with steps', async () => {
-        assertFailure(
-            await resolveWorkflow({
-                workflow: async () => ({ message: 'nope' }),
-                command: 'claude',
-                steps: ['do it'],
-            }),
-            BOTH,
-        );
-    });
+    for (const [field, source] of [
+        ['prompt', `prompt: { promptFn: () => 'hi' }`],
+        ['steps', `steps: ['do it']`],
+        ['registerCommands', `registerCommands: ['test-agent']`],
+    ] as const) {
+        it(`ignores ${field} beside a workflow, with its warning`, async () => {
+            await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, globalConfigFolderPath, lumpName, projectRoot }) => {
+                await fs.writeFile(
+                    path.join(lumpDir, 'config.ts'),
+                    `export default {
+  getContextListFn: () => [{ name: 'ctx', variables: {} }],
+  ${source},
+  async workflow() { return { message: 'ok' }; },
+};
+`,
+                    'utf-8',
+                );
+                const warnings: string[] = [];
+                const logger: Logger = { ...noopLogger, warn: (message) => { warnings.push(message); } };
+                const loaded = assertSuccess(await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger }));
+                expect(loaded).not.toHaveProperty(field);
+                const data = assertSuccess(await jsConfigToRunLumpInput({
+                    config: loaded,
+                    lumpName,
+                    localConfigFolderPath,
+                    globalConfigFolderPath,
+                    projectBaseBranch: 'main',
+                    executionWorkspacePath: projectRoot,
+                    logger,
+                }));
+                expect(data.steps).toBeUndefined();
+                expect(await data.workflow({} as never)).toEqual({ message: 'ok' });
+                expect(warnings).toEqual([REMOVED_FIELD_MESSAGES[field]]);
+            });
+        });
+    }
 
     it('rejects a workflow that is not a function', async () => {
         assertFailure(
@@ -217,27 +191,6 @@ describe('workflow lump config', () => {
                 'workflow must be a function (got string).',
             );
         });
-    });
-
-    it('warns when a workflow lists registerCommands and still loads', async () => {
-        const warnings: string[] = [];
-        const data = assertSuccess(await resolveWorkflow(
-            {
-                workflow: async () => ({ message: 'ok' }),
-                registerCommands: ['test-agent'],
-            },
-            {
-                localConfigFolderPath: LOCAL_CONFIG_PATH,
-                globalConfigFolderPath: await seedGlobalConfigFixture(),
-                logger: {
-                    ...noopLogger,
-                    warn: (message) => { warnings.push(message); },
-                },
-            },
-        ));
-        expect(data.steps).toBeUndefined();
-        expect(data.workflow).toEqual(expect.any(Function));
-        expect(warnings).toContain(REGISTER_COMMANDS);
     });
 
     it('leaves timeoutMillis unset so the engine default of 2 hours applies', async () => {

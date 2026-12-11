@@ -11,7 +11,7 @@ import type {
   CommandFn,
   CommandOutputEvent,
   ContextResult,
-  ExecuteStepsFailureData,
+  RunLumpFailureData,
   GetContextListFn,
   GetContextListFnInput,
   GitAddCommitFn,
@@ -19,22 +19,17 @@ import type {
   GitCommitMessageFnInput,
   GitPushFn,
   HistoryEntry,
-  PostCommandExecFn,
-  PromptFn,
   PromptOptions,
   SetupFn,
   Shell,
   ShellOptions,
   ShellResult,
-  Step,
-  Steps,
   TeardownFn,
   TeardownWorkspaceFn,
   WorkflowFn,
   WorkflowResult,
 } from './index';
 import type { RunLumpInput, runLump } from '../usages/runLump/main';
-import type * as coreTypes from './index';
 
 /** Refined lump bag */
 type V = { model?: string; myHookFlag: boolean };
@@ -42,16 +37,7 @@ type V = { model?: string; myHookFlag: boolean };
 /** Refined step bag — intentionally different from V (proves independence) */
 type SV = { model?: string; newChat?: boolean; stepOnly: number };
 
-describe('core dual-bag <V, SV> (C1–C8)', () => {
-  it('C1: PromptFn<V, SV> refines both bags', () => {
-    const fn: PromptFn<V, SV> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return '';
-    };
-    void fn;
-  });
-
+describe('core dual-bag <V, SV> (C2, C5–C8)', () => {
   it('C2: CommandFn<V, SV> refines both bags', () => {
     const fn: CommandFn<V, SV> = (params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
@@ -61,42 +47,6 @@ describe('core dual-bag <V, SV> (C1–C8)', () => {
     void fn;
   });
 
-  it('C3: PostCommandExecFn<V, SV> refines both bags', () => {
-    const fn: PostCommandExecFn<V, SV> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      expectTypeOf(params.signal).toEqualTypeOf<AbortSignal | undefined>();
-    };
-    void fn;
-  });
-
-  it('PostCommandExecFn accepts null sync and async', () => {
-    const syncNull: PostCommandExecFn<V, SV> = () => null;
-    const asyncNull: PostCommandExecFn<V, SV> = async () => null;
-    expectTypeOf(syncNull).toEqualTypeOf<PostCommandExecFn<V, SV>>();
-    expectTypeOf(asyncNull).toEqualTypeOf<PostCommandExecFn<V, SV>>();
-  });
-
-  it('C4: Step / Steps carry SV and dual-bag hooks', () => {
-    const step: Step<V, SV> = {
-      stepVariables: { stepOnly: 1, newChat: true, model: 'auto' },
-      promptFn: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-        expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-        return '';
-      },
-      commandFn: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-        expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-        return null;
-      },
-    };
-    expectTypeOf(step.stepVariables).toEqualTypeOf<SV | undefined>();
-
-    const steps: Steps<V, SV> = [step];
-    expectTypeOf(steps).toEqualTypeOf<Steps<V, SV>>();
-  });
-
   it('C5: RunLumpInput / runLump accept dual bags', () => {
     const input: RunLumpInput<V, SV> = {
       projectRoot: '/tmp',
@@ -104,14 +54,10 @@ describe('core dual-bag <V, SV> (C1–C8)', () => {
       lumpVariables: { myHookFlag: true, model: 'auto' },
       branchFn: () => 'lump/x',
       getContextListFn: () => [],
-      steps: [
-        {
-          stepVariables: { stepOnly: 2 },
-        },
-      ],
+      workflow: async () => ({ variables: { stepOnly: 2 } }),
     };
     expectTypeOf(input.lumpVariables).toEqualTypeOf<V | undefined>();
-    expectTypeOf(input.steps).toEqualTypeOf<Steps<V, SV> | undefined>();
+    expectTypeOf(input.workflow).toEqualTypeOf<WorkflowFn<V, SV>>();
     expectTypeOf<typeof runLump<V, SV>>().toBeFunction();
   });
 
@@ -128,7 +74,7 @@ describe('core dual-bag <V, SV> (C1–C8)', () => {
       lumpVariables: { anything: 1 },
       branchFn: () => 'b',
       getContextListFn: () => [],
-      steps: [{ stepVariables: { alsoAnything: true } }],
+      workflow: async () => ({ variables: { alsoAnything: true } }),
     };
     expectTypeOf(input).toMatchTypeOf<RunLumpInput>();
   });
@@ -141,7 +87,7 @@ describe('core dual-bag <V, SV> (C1–C8)', () => {
       lumpVariables: { myHookFlag: true },
       branchFn: () => 'b',
       getContextListFn: () => [],
-      steps: [{ stepVariables: { stepOnly: 1, newChat: true } }],
+      workflow: async () => ({ variables: { stepOnly: 1, newChat: true } }),
     };
     void ok;
     // SV has keys absent from V and vice versa — must compile
@@ -229,17 +175,17 @@ describe('workflow API types', () => {
         return { variables: { stepOnly: 1, newChat: true }, message: 'done' };
       },
     };
-    expectTypeOf(workflowOnly.workflow).toEqualTypeOf<WorkflowFn<V, SV> | undefined>();
+    expectTypeOf(workflowOnly.workflow).toEqualTypeOf<WorkflowFn<V, SV>>();
     expectTypeOf<NonNullable<RunLumpInput<V, SV>['createAgent']>>().toBeFunction();
     expectTypeOf<RunLumpInput<V, SV>['timeoutMillis']>().toEqualTypeOf<number | undefined>();
   });
 
-  it('keeps the public Step keys and hides WorkflowStep', () => {
-    expectTypeOf<keyof Step>().toEqualTypeOf<
-      'promptFn' | 'commandFn' | 'stepVariables' | 'postCommandExecFn' | 'continueOnError' | 'timeoutMillis'
-    >();
-    // @ts-expect-error WorkflowStep stays internal to workflowToSteps
-    type _WorkflowStep = coreTypes.WorkflowStep;
+  it('RunLumpInput requires workflow and has no steps', () => {
+    // @ts-expect-error workflow is required
+    const missing: RunLumpInput = { projectRoot: '/tmp', baseBranch: 'main', branchFn: () => 'b', getContextListFn: () => [] };
+    void missing;
+    // @ts-expect-error steps was removed
+    type _NoSteps = RunLumpInput['steps'];
   });
 
   it('CommandFn and SetupFn gain optional sessionId', () => {
@@ -254,7 +200,7 @@ describe('workflow API types', () => {
 
   it('history, events, shell, and context results match the contract', () => {
     expectTypeOf<HistoryEntry<V, SV>['kind']>().toEqualTypeOf<
-      'prompt' | 'command' | 'shell' | 'workflow' | undefined
+      'prompt' | 'shell' | 'workflow'
     >();
     expectTypeOf<HistoryEntry<V, SV>['workflowResult']>().toEqualTypeOf<WorkflowResult<SV> | undefined>();
     expectTypeOf<CommandOutputEvent['kind']>().toEqualTypeOf<'start' | 'chunk' | 'end' | 'log' | 'workflowEnd'>();
@@ -267,7 +213,7 @@ describe('workflow API types', () => {
     expectTypeOf<ContextResult<SV>['outcome']>().toEqualTypeOf<'pushed' | 'notPushed' | 'failed' | 'aborted'>();
     expectTypeOf<ContextResult<SV>['result']['succeeded']>().toEqualTypeOf<boolean>();
     expectTypeOf<ContextResult<SV>['result']['variables']>().toEqualTypeOf<SV | undefined>();
-    expectTypeOf<ExecuteStepsFailureData['contextResults']>().toEqualTypeOf<ContextResult[] | undefined>();
+    expectTypeOf<RunLumpFailureData['contextResults']>().toEqualTypeOf<ContextResult[] | undefined>();
     type WorkspaceHookInput = Parameters<TeardownWorkspaceFn>[0];
     expectTypeOf<WorkspaceHookInput['contextResults']>().toEqualTypeOf<ContextResult[]>();
 

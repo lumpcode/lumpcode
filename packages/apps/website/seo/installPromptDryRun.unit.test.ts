@@ -392,7 +392,7 @@ describe('lump-plan dry run', () => {
       })
       expect(real.success, real.success ? '' : String(real.data)).toBe(true)
       if (!real.success) return
-      expect(real.data.run).toBe('workflow')
+      expect(real.data).not.toHaveProperty('run')
       expect(real.data.contexts?.map((context) => context.name)).toEqual(['hello'])
       expect(real.data.contexts?.[0]?.variables).toEqual({ FILE: 'src/hello.ts' })
     } finally {

@@ -1,8 +1,9 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { createTempTestDirs, initLocalGitRepo, writeLumpConfigJson } from '../utils';
+import { createTempTestDirs, initLocalGitRepo } from '../utils';
 import { setDaemonTestGlobalConfigFolder } from './daemonTestEnv';
 import { writeLocalJson, writeProjectJson } from './multiBranchFixtures';
+import { writeRunnableLumpConfigTs } from './runnableLumpConfigTs';
 
 export type DaemonCommandTestProject = {
     projectRoot: string;
@@ -26,7 +27,7 @@ export async function createDaemonCommandTestProject(input: {
     });
     if (bindDaemonTestEnv) setDaemonTestGlobalConfigFolder(globalConfigFolderPath);
     initLocalGitRepo({ cwd: projectRoot });
-    await writeLumpConfigJson({ localConfigFolderPath, lumpName });
+    await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName });
     await writeProjectJson(localConfigFolderPath, { projectName });
     await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
     await fs.writeFile(path.join(projectRoot, 'README.md'), '# test\n', 'utf-8');

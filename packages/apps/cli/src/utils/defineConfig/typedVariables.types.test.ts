@@ -13,25 +13,23 @@ describe('defineConfig types (CLI)', () => {
     const cfg = defineConfig<V, SV>({
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
-      steps: [{ stepVariables: { stepOnly: 1, newChat: true, model: 'auto' } }],
+      workflow: async ({ lumpVariables }) => {
+        expectTypeOf(lumpVariables).toEqualTypeOf<V>();
+        return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
+      },
     });
     expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
     expectTypeOf(cfg.lumpVariables).toEqualTypeOf<V | undefined>();
 
-    defineConfig<V, SV>({
-      lumpVariables: { myHookFlag: true },
-      steps: [{
-        // @ts-expect-error — closed SV rejects excess keys once stepVariables is SV
-        stepVariables: { stepOnly: 1, notAStepKey: true },
-      }],
-    });
+    // @ts-expect-error — workflow is required
+    defineConfig<V, SV>({ lumpVariables: { myHookFlag: true } });
   });
 
   it('untyped defineConfig remains assignable (defaults)', () => {
     const untyped = defineConfig({
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
-      steps: [{ stepVariables: { alsoAnything: true } }],
+      workflow: async () => ({ variables: { alsoAnything: true } }),
     });
     expectTypeOf(untyped).toMatchTypeOf<LumpJsConfig>();
   });

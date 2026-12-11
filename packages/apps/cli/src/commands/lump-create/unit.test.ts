@@ -3,13 +3,10 @@ import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import type { Step } from '@lumpcode/core';
-
-import { command, DEFAULT_STUB_COMMAND, JSON_CONFIG_DEPRECATED } from './main';
+import { command, DEFAULT_STUB_COMMAND, JSON_CONFIG_REMOVED } from './main';
 import { command as lumpPlanCommand } from '../lump-plan/main';
 import { initLocalGitRepo } from '../../utils/initLocalGitRepo';
 import { getJsConfigFromLumpName } from '../../utils/getJsConfigFromLumpName';
-import { jsConfigToRunLumpInput } from '../../utils/jsConfigToRunLumpInput';
 import { listBundledPresetCommandNames } from '../../utils/ensurePresetCommandsInstalled';
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
@@ -22,21 +19,8 @@ async function shippedPresetTags(): Promise<string[]> {
 }
 
 function stubCommandTag(config: LumpJsConfig): string {
-    if (config.workflow !== undefined) {
-        if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
-        return config.command;
-    }
-    return commandTagFromPrompt(config.prompt);
-}
-
-function commandTagFromPrompt(prompt: LumpJsConfig['prompt']): string {
-    if (prompt == null || typeof prompt === 'string' || typeof prompt === 'function') {
-        throw new Error('stub prompt has no command tag');
-    }
-    if (typeof prompt.command !== 'string') {
-        throw new Error('stub command is not a tag');
-    }
-    return prompt.command;
+    if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
+    return config.command;
 }
 
 describe('lump-create command', () => {
@@ -75,24 +59,16 @@ describe('lump-create command', () => {
         expect(raw).not.toMatch(/\bprompt:|\bbaseBranch\b/);
         expect(result.data.data!.configFormat).toBe('ts');
         expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'add-tests', 'config.ts'));
-        expect(result.data.messages).not.toContain(JSON_CONFIG_DEPRECATED);
     });
 
-    it('still writes config.json with --config json and says JSON is deprecated', async () => {
-        const handle = makeHandler();
-        const result = await handle({
+    it('fails --config json with the removal message and writes nothing', async () => {
+        const result = await makeHandler()({
             options: { config: 'json' },
             arguments: { lumpName: 'legacy' },
         });
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-
-        const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'legacy', 'config.json');
-        const parsed = JSON.parse(await fs.readFile(configPath, 'utf-8')) as { prompt?: unknown };
-        expect(parsed.prompt).toBeDefined();
-        expect(result.data.data!.configFormat).toBe('json');
-        expect(result.data.messages).toContain(JSON_CONFIG_DEPRECATED);
+        expect(result).toEqual({ success: false, data: { messages: [JSON_CONFIG_REMOVED] } });
+        await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
     });
 
     it('leaves command out of the stub when the project sets a default command', async () => {
@@ -127,7 +103,7 @@ describe('lump-create command', () => {
             })({ options: { json: true }, arguments: { lumpName: 'planned' } });
             expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
             if (!plan.success) throw new Error('unreachable');
-            expect(plan.data.data).toMatchObject({ valid: true, run: 'workflow' });
+            expect(plan.data.data).toMatchObject({ valid: true });
             expect((plan.data.data as { warnings?: string[] }).warnings).toBeUndefined();
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
@@ -170,14 +146,14 @@ describe('lump-create command', () => {
         expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'typed-lump', 'config.ts'));
     });
 
-    it('fails when lump config already exists', async () => {
+    it('fails when config.ts already exists, whatever the --config format', async () => {
         const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'dup');
         await fs.mkdir(lumpDir, { recursive: true });
-        await fs.writeFile(path.join(lumpDir, 'config.json'), '{}\n', 'utf-8');
+        await fs.writeFile(path.join(lumpDir, 'config.ts'), 'export default {};\n', 'utf-8');
 
         const handle = makeHandler();
         const result = await handle({
-            options: {},
+            options: { config: 'js' },
             arguments: { lumpName: 'dup' },
         });
 
@@ -236,7 +212,6 @@ describe('lump-create command', () => {
         expect(tags.length).toBeGreaterThan(0);
 
         const formats = [
-            { config: 'json' as const, lumpName: 'stub-json' },
             { config: 'js' as const, lumpName: 'stub-js' },
             { config: undefined, lumpName: 'stub-ts' },
         ];
@@ -263,43 +238,6 @@ describe('lump-create command', () => {
         }
     });
 
-    it('loads the json stub command module', async () => {
-        const handle = makeHandler();
-        const created = await handle({
-            options: { config: 'json' },
-            arguments: { lumpName: 'comps' },
-        });
-        expect(created.success).toBe(true);
-        if (!created.success) throw new Error('unreachable');
-
-        const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
-        const loaded = await getJsConfigFromLumpName({
-            lumpName: 'comps',
-            localConfigFolderPath,
-        });
-        expect(loaded.success).toBe(true);
-        if (!loaded.success) throw new Error(loaded.data);
-
-        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-presets-'));
-        try {
-            const resolved = await jsConfigToRunLumpInput({
-                config: loaded.data,
-                lumpName: 'comps',
-                localConfigFolderPath,
-                globalConfigFolderPath,
-                projectBaseBranch: 'main',
-                executionWorkspacePath: projectRoot,
-            });
-            expect(resolved.success).toBe(true);
-            if (!resolved.success) throw new Error(resolved.data);
-
-            const step = resolved.data.steps[0] as Step;
-            expect(typeof step.commandFn).toBe('function');
-            expect(step.commandFn.commandName).toBe(commandTagFromPrompt(loaded.data.prompt));
-        } finally {
-            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-        }
-    });
 });
 
 describe('lump-create command — authoring packages (cli-bundled-authoring-packages)', () => {

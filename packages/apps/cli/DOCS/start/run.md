@@ -19,7 +19,7 @@ What happens when you type `lumpcode run`, how a worker differs, and how Lumpcod
 On a laptop (`shared`), steps 1, 4, and 6 are skipped. The agent edits your current branch. At the end a terminal prompt offers `c` to commit with markers (no push) or `e` to leave the tree as is.
 
 > [!TIP]
-> `lumpcode lump-plan myLump --contexts` does steps 2 and 3 and prints `run: workflow` and the contexts, without calling the agent or touching git.
+> `lumpcode lump-plan myLump --contexts` does steps 2 and 3 and prints the contexts, without calling the agent or touching git.
 
 ## When a context is not pushed
 
@@ -33,8 +33,6 @@ The workflow's return value decides what happens to its context ([Write a workfl
 | throws, or runs past `timeoutMillis` | Same as `push: false`, with the error as the message. | Same as `push: false`. |
 
 With the default of one context per branch, `push: false` simply means no branch this time; the context runs again on the next pass. With `numberOfContextsPerBranch` above one, one held-back context holds back the whole batch. On a worker, the next run recreates the branch from the base, so nothing half-done is left behind. On a laptop the edits stay in your working tree.
-
-A steps lump (deprecated) behaves like `push: false` when a step fails.
 
 ## Where "done" lives
 

@@ -7,7 +7,7 @@ import { gitCommitAllAndPush, initLocalGitRepo, writeJsonFile } from '../../util
 import {
     createE2eAgentCommandModule,
     createE2eMockAgentScript,
-    defaultE2eLumpConfigJson,
+    defaultE2eLumpConfigTs,
     E2E_MOCK_AGENT_SCRIPT_BASENAME,
 } from './createE2eAgentCommandModule';
 import {
@@ -19,7 +19,8 @@ import { git } from './gitHelpers';
 
 export type E2eLumpSpec = {
     name: string;
-    configJson?: Record<string, unknown>;
+    /** Replaces the default workflow of the generated `config.ts` (a function expression). */
+    workflowSource?: string;
     configJs?: string;
     configTs?: string;
     hookFiles?: Record<string, string>;
@@ -60,24 +61,27 @@ function e2eAgentCommandModuleName(lumpName: string, agentLumpNames: string[]): 
 
 type ResolvedLumpConfig =
     | { kind: 'ts'; body: string }
-    | { kind: 'js'; body: string }
-    | { kind: 'json'; body: Record<string, unknown> };
+    | { kind: 'js'; body: string };
 
 function resolveLumpConfig(lump: E2eLumpSpec, cmd: string): ResolvedLumpConfig {
     if (lump.configTs) return { kind: 'ts', body: lump.configTs };
     if (lump.configJs) return { kind: 'js', body: lump.configJs };
+    const command = lump.useE2eAgent !== false ? cmd : undefined;
+    const specFields = {
+        ...(lump.disabled ? { disabled: true } : {}),
+        ...(lump.baseBranch ? { baseBranch: lump.baseBranch } : {}),
+        ...(lump.discoveryBranch ? { discoveryBranch: lump.discoveryBranch } : {}),
+        ...(lump.maximumNumberOfConcurrentBranches !== undefined
+            ? { maximumNumberOfConcurrentBranches: lump.maximumNumberOfConcurrentBranches }
+            : {}),
+    };
     return {
-        kind: 'json',
-        body: {
-            ...defaultE2eLumpConfigJson(lump.useE2eAgent !== false ? { command: cmd } : {}),
-            ...lump.configJson,
-            ...(lump.disabled ? { disabled: true } : {}),
-            ...(lump.baseBranch ? { baseBranch: lump.baseBranch } : {}),
-            ...(lump.discoveryBranch ? { discoveryBranch: lump.discoveryBranch } : {}),
-            ...(lump.maximumNumberOfConcurrentBranches !== undefined
-                ? { maximumNumberOfConcurrentBranches: lump.maximumNumberOfConcurrentBranches }
-                : {}),
-        },
+        kind: 'ts',
+        body: defaultE2eLumpConfigTs({
+            command,
+            fields: specFields,
+            ...(lump.workflowSource !== undefined ? { workflowSource: lump.workflowSource } : {}),
+        }),
     };
 }
 
@@ -183,9 +187,6 @@ export async function createE2eProject(input: {
             case 'js':
                 await fs.writeFile(path.join(lumpDir, 'config.js'), config.body, 'utf-8');
                 break;
-            case 'json':
-                await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: config.body, pretty: true });
-                break;
             default: {
                 const _exhaustive: never = config;
                 return _exhaustive;
@@ -289,7 +290,7 @@ export function sharedModeCopyPath(globalConfigFolderPath: string, projectName: 
 }
 
 /**
- * Scaffolds a lump with e2e mock agent (`config.json`, `e2e-mock-agent.cjs`, and
+ * Scaffolds a lump with e2e mock agent (`config.ts`, `e2e-mock-agent.cjs`, and
  * `commands/e2e-agent-<lumpName>.js`) under an existing project checkout.
  */
 export async function writeE2eLumpFixture(input: {
@@ -303,14 +304,11 @@ export async function writeE2eLumpFixture(input: {
     const commandsDir = path.join(projectRoot, '.lumpcode', 'commands');
     await fs.mkdir(lumpDir, { recursive: true });
     await fs.mkdir(commandsDir, { recursive: true });
-    await writeJsonFile({
-        filePath: path.join(lumpDir, 'config.json'),
-        data: {
-            ...defaultE2eLumpConfigJson({ command: commandName }),
-            ...configOverrides,
-        },
-        pretty: true,
-    });
+    await fs.writeFile(
+        path.join(lumpDir, 'config.ts'),
+        defaultE2eLumpConfigTs({ command: commandName, fields: configOverrides }),
+        'utf-8',
+    );
     await fs.writeFile(
         path.join(lumpDir, E2E_MOCK_AGENT_SCRIPT_BASENAME),
         createE2eMockAgentScript({ lumpName }),

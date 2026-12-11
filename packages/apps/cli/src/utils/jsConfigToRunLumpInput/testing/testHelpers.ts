@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 
-import type { CommandFn, GetContextListFn, PromptFn } from '@lumpcode/core';
+import type { AgentResult, CommandFn, GetContextListFn, RunLumpInput, WorkflowFn } from '@lumpcode/core';
 
 import type { LocalConfig, LumpJsConfig } from '../../../types';
 import { jsConfigToRunLumpInput } from '../main';
@@ -20,7 +20,7 @@ export const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
 export const stubCommandFn: CommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 export const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
-export const stubPromptFn: PromptFn = () => 'do something';
+export const stubWorkflow: WorkflowFn = async () => ({ message: 'done' });
 
 /** CLI-only reporter forwarded into jsConfigToRunLumpInput (daemon-live-meta-context). */
 export type DaemonRunTelemetry = {
@@ -41,7 +41,7 @@ export function initTestGitRepo(projectRoot: string) {
 export function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
         getContextListFn: stubGetContextListFn,
-        prompt: { promptFn: stubPromptFn, commandFn: stubCommandFn },
+        workflow: stubWorkflow,
         ...overrides,
     } as LumpJsConfig;
 }
@@ -109,10 +109,6 @@ export async function resolveWithFixtures(
     });
 }
 
-export function promptFnInput(variables: Record<string, string> = {}) {
-    return { context: { name: 'ctx', variables }, stepIndex: 0, contextRunState: {}, lumpVariables: {} };
-}
-
 export const commandFnCallArgs = {
     context: { name: 'ctx', variables: {} },
     prompt: 'test',
@@ -122,6 +118,24 @@ export const commandFnCallArgs = {
     projectRoot: '/tmp',
     workspacePath: '/tmp',
 } as const;
+
+/** One `agent.prompt` through the resolved `createAgent`: returns the command the agent loaded. */
+export async function agentCommandOf(input: RunLumpInput): Promise<CommandFn> {
+    let loaded: CommandFn | undefined;
+    const agent = input.createAgent!({
+        context: { name: 'ctx', variables: {} },
+        lumpVariables: {},
+        contextRunState: {},
+        projectRoot: '/tmp',
+        workspacePath: '/tmp',
+        runAgentCall: async ({ commandFn }) => {
+            loaded = commandFn;
+            return {} as AgentResult;
+        },
+    });
+    await agent.prompt('Hi');
+    return loaded!;
+}
 
 export function assertSuccess<T>(result: { success: true; data: T } | { success: false; data: string }): T {
     expect(result.success).toBe(true);
