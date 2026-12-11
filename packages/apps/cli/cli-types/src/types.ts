@@ -1,7 +1,5 @@
 /** CLI-side lump config shapes (from `@lumpcode/cli` sources). */
 export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
-export type { LumpJsonConfig } from '../../src/types/LumpJsonConfig';
-export type { LumpJsonConfigStep } from '../../src/types/LumpJsonConfigStep';
 export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
 export type { ContextMatchFn } from '../../src/types/ContextMatchFn';
 export type { ContextOptionsFn } from '../../src/types/ContextOptionsFn';

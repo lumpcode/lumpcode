@@ -245,6 +245,20 @@ describe('setup resume and dedicated worker', () => {
         expect(result.data.messages.join('\n')).toContain(WORKER_URL);
     });
 
+    it('does not count a lump folder with only config.json as an existing config', async () => {
+        await seedExisting({ mode: 'dedicated', lump: false });
+        const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump');
+        const legacy = `${JSON.stringify({ contextListJson: { NAME: '{NAME}.md' } }, null, 2)}\n`;
+        await fs.writeFile(path.join(lumpDir, 'config.json'), legacy);
+
+        const result = await runSetup(trackingPrompter());
+        expect(result.success, JSON.stringify(result.data)).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.messages.join('\n')).not.toMatch(/already set up/i);
+        expect(await fs.readFile(path.join(lumpDir, 'config.ts'), 'utf-8')).toContain('async workflow');
+        expect(await fs.readFile(path.join(lumpDir, 'config.json'), 'utf-8')).toBe(legacy);
+    });
+
     it('does not call launchStartDaemon when dedicated run fails', async () => {
         await seedExisting({ mode: 'dedicated', lump: false });
         runSpy.mockResolvedValue(

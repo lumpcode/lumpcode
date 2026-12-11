@@ -3,12 +3,11 @@ import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import { command, DEFAULT_STUB_COMMAND, JSON_CONFIG_DEPRECATED } from './main';
+import { command, DEFAULT_STUB_COMMAND, JSON_CONFIG_REMOVED } from './main';
 import { command as lumpPlanCommand } from '../lump-plan/main';
 import { initLocalGitRepo } from '../../utils/initLocalGitRepo';
 import { getJsConfigFromLumpName } from '../../utils/getJsConfigFromLumpName';
 import { listBundledPresetCommandNames } from '../../utils/ensurePresetCommandsInstalled';
-import { WORKFLOW_REQUIRED } from '../../utils/validateLumpJsConfigFields';
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 
@@ -60,24 +59,16 @@ describe('lump-create command', () => {
         expect(raw).not.toMatch(/\bprompt:|\bbaseBranch\b/);
         expect(result.data.data!.configFormat).toBe('ts');
         expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'add-tests', 'config.ts'));
-        expect(result.data.messages).not.toContain(JSON_CONFIG_DEPRECATED);
     });
 
-    it('still writes config.json with --config json and says JSON is deprecated', async () => {
-        const handle = makeHandler();
-        const result = await handle({
+    it('fails --config json with the removal message and writes nothing', async () => {
+        const result = await makeHandler()({
             options: { config: 'json' },
             arguments: { lumpName: 'legacy' },
         });
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-
-        const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'legacy', 'config.json');
-        const parsed = JSON.parse(await fs.readFile(configPath, 'utf-8')) as { prompt?: unknown };
-        expect(parsed.prompt).toBeDefined();
-        expect(result.data.data!.configFormat).toBe('json');
-        expect(result.data.messages).toContain(JSON_CONFIG_DEPRECATED);
+        expect(result).toEqual({ success: false, data: { messages: [JSON_CONFIG_REMOVED] } });
+        await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
     });
 
     it('leaves command out of the stub when the project sets a default command', async () => {
@@ -155,14 +146,14 @@ describe('lump-create command', () => {
         expect(result.data.data!.configPath).toBe(path.join('.lumpcode', 'lumps', 'typed-lump', 'config.ts'));
     });
 
-    it('fails when lump config already exists', async () => {
+    it('fails when config.ts already exists, whatever the --config format', async () => {
         const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'dup');
         await fs.mkdir(lumpDir, { recursive: true });
-        await fs.writeFile(path.join(lumpDir, 'config.json'), '{}\n', 'utf-8');
+        await fs.writeFile(path.join(lumpDir, 'config.ts'), 'export default {};\n', 'utf-8');
 
         const handle = makeHandler();
         const result = await handle({
-            options: {},
+            options: { config: 'js' },
             arguments: { lumpName: 'dup' },
         });
 
@@ -247,19 +238,6 @@ describe('lump-create command', () => {
         }
     });
 
-    it('writes a json stub that no longer loads: it has no workflow', async () => {
-        const created = await makeHandler()({
-            options: { config: 'json' },
-            arguments: { lumpName: 'comps' },
-        });
-        expect(created.success).toBe(true);
-
-        const loaded = await getJsConfigFromLumpName({
-            lumpName: 'comps',
-            localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
-        });
-        expect(loaded).toEqual({ success: false, data: WORKFLOW_REQUIRED });
-    });
 });
 
 describe('lump-create command — authoring packages (cli-bundled-authoring-packages)', () => {

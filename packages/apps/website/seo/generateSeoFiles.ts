@@ -121,7 +121,6 @@ function llmsTxt(docs: AgentDoc[]): string {
     `- [All docs in one file](${siteUrl}/llms-full.txt): every page above, concatenated in reading order`,
     `- [Source on GitHub](${githubRepoUrl}): code, README, and this repo's own lumps in \`.lumpcode/lumps/\``,
     `- [@lumpcode/cli on npm](${npmCliUrl}): the \`lumpcode\` command`,
-    `- [Lump config JSON schema](${siteUrl}/schemas/lumpConfig.schema.json): every field of a deprecated \`config.json\``,
     `- [Setup prompt](${siteUrl}/install-prompt.md): paste into a coding agent to install the CLI and skill, set up the repo and a dedicated worker, and run a first lump`,
   ]
   return `${llmsHeader()}\n${sections.join('\n\n')}\n\n## Optional\n\n${optional.join('\n')}\n`

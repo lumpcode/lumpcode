@@ -9,7 +9,6 @@ const websiteRoot = dirname(fileURLToPath(import.meta.url))
 const publicSchemaDir = join(websiteRoot, 'public/schemas')
 mkdirSync(publicSchemaDir, { recursive: true })
 const schemaCopies: Array<{ fromDir: string; name: string }> = [
-  { fromDir: join(websiteRoot, '../cli/src/schemas'), name: 'lumpConfig.schema.json' },
   { fromDir: join(websiteRoot, '../cli/src/schemas'), name: 'daemonConfig.schema.json' },
   { fromDir: join(websiteRoot, '../cli/src/schemas'), name: 'projectConfig.schema.json' },
   { fromDir: join(websiteRoot, '../cli/src/schemas'), name: 'localConfig.schema.json' },

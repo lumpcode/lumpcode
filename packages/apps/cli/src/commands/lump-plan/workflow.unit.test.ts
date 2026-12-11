@@ -9,9 +9,8 @@ import {
     resetRemovedFieldWarnings,
     WORKFLOW_REQUIRED,
 } from '../../utils/validateLumpJsConfigFields';
+import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
 import { command } from './main';
-
-const JSON_ONLY = 'workflow needs a TypeScript or JavaScript config.';
 
 const STEPS_CONFIG_JS = `export default {
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
@@ -145,22 +144,18 @@ describe('lump-plan workflow', () => {
         });
     });
 
-    it('reports workflow in config.json', async () => {
+    it('fails a JSON-only lump with the removal message', async () => {
         await withProject(async ({ lumpDir, plan }) => {
             await fs.rm(path.join(lumpDir, 'config.js'));
             await writeJsonFile({
                 filePath: path.join(lumpDir, 'config.json'),
-                data: {
-                    contextListJson: { NAME: '{NAME}.md' },
-                    prompt: { promptTemplate: 'Hi', command: 'claude' },
-                    workflow: './workflow.js',
-                },
+                data: { contextListJson: { NAME: '{NAME}.md' } },
             });
             for (const json of [false, true]) {
                 const result = await plan({ json });
                 expect(result.success).toBe(false);
                 if (result.success) throw new Error('unreachable');
-                expect(result.data.messages.join('\n')).toContain(JSON_ONLY);
+                expect(result.data.messages).toContain(JSON_LUMP_CONFIG_REMOVED);
             }
         });
     });

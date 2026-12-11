@@ -11,7 +11,7 @@ import {
 import { discoverLoadableLumpNames } from '../discoverLoadableLumpNames';
 import { noopLogger } from '../noopLogger';
 import { REMOVED_FIELD_MESSAGES, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
-import { getJsConfigFromLumpName } from './main';
+import { getJsConfigFromLumpName, JSON_LUMP_CONFIG_REMOVED } from './main';
 
 function collectingLogger(warnings: string[]): Logger {
     return { ...noopLogger, warn: (message) => { warnings.push(message); } };
@@ -117,6 +117,22 @@ describe('getJsConfigFromLumpName', () => {
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
             expect(result.data).toContain(lumpName);
+            expect(result.data).toMatch(/^No config\.ts or config\.js in /);
+        });
+    });
+
+    it('G5b fails a JSON-only lump folder with the removal message', async () => {
+        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
+            await fs.writeFile(path.join(lumpDir, 'config.json'), minimalJsonConfig, 'utf-8');
+
+            const warnings: string[] = [];
+            const result = await getJsConfigFromLumpName({
+                lumpName,
+                localConfigFolderPath,
+                logger: collectingLogger(warnings),
+            });
+            expect(result).toEqual({ success: false, data: JSON_LUMP_CONFIG_REMOVED });
+            expect(warnings).toEqual([]);
         });
     });
 

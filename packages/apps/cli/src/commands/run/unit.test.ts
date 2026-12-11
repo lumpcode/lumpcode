@@ -19,6 +19,7 @@ import * as promptSharedRunReviewModule from '../../utils/promptSharedRunReview'
 import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
 import * as retainLumpcodeLogsModule from '../../utils/retainLumpcodeLogs';
 import * as runLumpFromLumpNameModule from '../../utils/runLumpFromLumpName';
+import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
 import { command } from './main';
 import { createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
@@ -112,6 +113,21 @@ describe('run command — multi discovery branches', () => {
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages.join(' ')).toMatch(/not found|releaseLine/i);
+        expect(preflightSpy).not.toHaveBeenCalled();
+    });
+
+    it('fails a JSON-only lump with the removal message before pre-flight', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
+        const lumpDir = path.join(localConfigFolderPath, 'lumps', 'legacy');
+        await fs.mkdir(lumpDir, { recursive: true });
+        await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: { contextListJson: { NAME: '{NAME}.md' } } });
+        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
+
+        const result = await makeHandler()({ options: { json: true }, arguments: { lumpName: 'legacy' } });
+
+        expect(result.success).toBe(false);
+        if (result.success) throw new Error('unreachable');
+        expect(result.data.messages).toContain(JSON_LUMP_CONFIG_REMOVED);
         expect(preflightSpy).not.toHaveBeenCalled();
     });
 

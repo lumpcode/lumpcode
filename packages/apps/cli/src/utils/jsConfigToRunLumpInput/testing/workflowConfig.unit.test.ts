@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +19,6 @@ import {
     DEFAULT_TEST_WORKSPACE,
 } from './testHelpers';
 
-const JSON_ONLY = 'workflow needs a TypeScript or JavaScript config.';
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
 function workflowLump(fields: Record<string, unknown> = {}): LumpJsConfig {
@@ -52,47 +50,6 @@ function resolveWorkflow(
 }
 
 describe('workflow lump config', () => {
-    it('keeps workflow out of the JSON schema', () => {
-        const schemaPath = path.resolve(__dirname, '../../../schemas/lumpConfig.schema.json');
-        const schema = JSON.parse(readFileSync(schemaPath, 'utf8')) as { properties?: Record<string, unknown> };
-        expect(schema.properties).not.toHaveProperty('workflow');
-    });
-
-    it('rejects workflow in config.json', async () => {
-        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
-            await fs.writeFile(
-                path.join(lumpDir, 'config.json'),
-                JSON.stringify({
-                    contextListJson: { NAME: '{NAME}.md' },
-                    prompt: { promptTemplate: 'Hi', command: 'claude' },
-                    workflow: './workflow.js',
-                }),
-                'utf-8',
-            );
-            assertFailure(
-                await getJsConfigFromLumpName({ lumpName, localConfigFolderPath }),
-                JSON_ONLY,
-            );
-        });
-    });
-
-    it('rejects a JSON workflow even when prompt and steps are absent', async () => {
-        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
-            await fs.writeFile(
-                path.join(lumpDir, 'config.json'),
-                JSON.stringify({
-                    getContextListFn: './list.js',
-                    workflow: './workflow.js',
-                }),
-                'utf-8',
-            );
-            assertFailure(
-                await getJsConfigFromLumpName({ lumpName, localConfigFolderPath }),
-                JSON_ONLY,
-            );
-        });
-    });
-
     it('loads a workflow function from config.js', async () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, globalConfigFolderPath, lumpName, projectRoot }) => {
             await fs.writeFile(
