@@ -1,13 +1,13 @@
 import { execSync } from 'node:child_process';
 
-import type { BranchFn, CommandFn, Logger, Steps } from '../../../types';
+import type { BranchFn, Logger, WorkflowFn } from '../../../types';
 import { success } from '../../../utils';
+import type { RunContextListParams } from '../main';
 
 export const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
 export const stubGitAddCommit = () => success('echo git-add-commit');
 export const stubGitPush = () => success('echo git-push');
 export const stubGitCommitMessage = () => 'LUMP:ctx';
-export const echoCommandFn: CommandFn = () => ({ executable: 'echo', args: ['ok'] });
 
 export function initTestGitRepo(projectRoot: string) {
     execSync(
@@ -16,12 +16,42 @@ export function initTestGitRepo(projectRoot: string) {
     );
 }
 
-export function makeSteps(prompts: string[]): Steps {
-    return prompts.map((promptTemplate) => ({
-        promptFn: () => promptTemplate,
-        commandFn: echoCommandFn,
-    }));
+/** Runs one shell call per command, in order. */
+export function shellWorkflow(...commands: string[]): WorkflowFn {
+    return async ({ shell }) => {
+        for (const command of commands) {
+            await shell(command);
+        }
+    };
 }
+
+/** Params for one `ctx` context in `projectRoot`, with stub git and workspace fns. */
+export function contextListParams(
+    projectRoot: string,
+    overrides: Partial<RunContextListParams> = {},
+): RunContextListParams {
+    return {
+        baseBranch: 'main',
+        branchFn: stubBranchFn,
+        lumpVariables: {},
+        contextList: [{ name: 'ctx', variables: {} }],
+        gitAddCommitFn: stubGitAddCommit,
+        gitPushFn: stubGitPush,
+        gitCommitMessageFn: stubGitCommitMessage,
+        projectRoot,
+        workflow: shellWorkflow('echo ok'),
+        setupFn: async () => ({ contextRunState: {} }),
+        teardownFn: async () => undefined,
+        setupWorkspaceFn: async () => ({ command: '', workspacePath: projectRoot }),
+        teardownWorkspaceFn: async () => '',
+        getKeepHistoryFilePathFn: () => undefined,
+        ...overrides,
+    };
+}
+
+export const throwingWorkflow: WorkflowFn = async () => {
+    throw new Error('workflow boom');
+};
 
 export function recordingGitFns(events: string[]) {
     return {

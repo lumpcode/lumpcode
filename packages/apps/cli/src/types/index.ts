@@ -20,8 +20,6 @@ export * from './GetContextListFn';
 export * from './LocalConfig';
 export * from './LocalJsonConfig';
 export * from './LumpJsConfig';
-export * from './LumpJsConfigStep';
-export * from './LumpJsConfigPostCommandExecFn';
 export * from './MergeObjs';
 export * from './Mode';
 export * from './OutputDetail';
