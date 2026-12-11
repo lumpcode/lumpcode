@@ -1,4 +1,4 @@
-import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, StepVariables, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, ExecuteStepsFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
+import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, StepVariables, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
     getToDoContextList,
@@ -12,7 +12,7 @@ export async function runLump<
     SV extends StepVariables = StepVariables,
 >(input: RunLumpInput<V, SV>): Promise<
 Success<RunLumpOutput> | 
-Failure<ExecuteStepsFailureData>
+Failure<RunLumpFailureData>
 > {
     const { 
         baseBranch,
@@ -162,7 +162,7 @@ export interface RunLumpInput<
     refreshRemoteTrackingRefsFn?: RefreshRemoteTrackingRefsFn;
     /** Live call feed. Omitted callers keep today's buffered command output. */
     onCommandOutput?: (event: CommandOutputEvent) => void;
-    /** Names the per-call systemd scope unit (`lump-<lumpName>-<context>-…`). */
+    /** Names the per-call systemd scope unit (`lump-<lumpName>-<context>-<random>.scope`). */
     lumpName?: string;
     /**
      * Run this context when it is `toDo` and its `dependsOnContexts` are `finished`.

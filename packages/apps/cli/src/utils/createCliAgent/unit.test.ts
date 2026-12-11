@@ -93,7 +93,6 @@ describe('createCliAgent', () => {
                 await call.commandFn({
                     context,
                     prompt: call.prompt,
-                    stepIndex: [0, calls.length],
                     contextRunState,
                     lumpVariables,
                     stepVariables: call.stepVariables,

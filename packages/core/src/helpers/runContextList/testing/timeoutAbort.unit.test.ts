@@ -100,7 +100,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         expect(result.success).toBe(false);
         if (!result.success) {
             expect(result.data.message).toMatch(/aborted/i);
-            expect(result.data.reason).toBe('stepWalkFailed');
+            expect(result.data.reason).toBe('aborted');
             expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
         }
         expect(order).toEqual([]);
@@ -129,7 +129,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         const result = await resultPromise;
         expect(result.success).toBe(false);
         if (!result.success) {
-            expect(result.data.reason).toBe('stepWalkFailed');
+            expect(result.data.reason).toBe('aborted');
         }
         expect(order).toEqual([]);
         expect(events).toEqual(['teardownFn', 'teardownWorkspaceFn']);
@@ -161,7 +161,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         const result = await resultPromise;
         expect(result.success).toBe(false);
         if (!result.success) {
-            expect(result.data.reason).toBe('stepWalkFailed');
+            expect(result.data.reason).toBe('aborted');
             expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
         }
         for (const pid of pids) {
@@ -188,7 +188,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         expect(result.success).toBe(false);
         if (!result.success) {
             expect(result.data.message).toMatch(/aborted/i);
-            expect(result.data.reason).toBe('stepWalkFailed');
+            expect(result.data.reason).toBe('aborted');
         }
         expect(order).toEqual([]);
         expect(events).toEqual(['teardownWorkspaceFn']);
@@ -213,7 +213,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
 
         expect(result.success).toBe(false);
         if (!result.success) {
-            expect(result.data.reason).toBe('stepWalkFailed');
+            expect(result.data.reason).toBe('aborted');
             expect(result.data.contextResults).toEqual([
                 expect.objectContaining({
                     outcome: 'aborted',

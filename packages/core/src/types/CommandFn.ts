@@ -17,13 +17,12 @@ export type CommandFn<
 > = ((params: {
     context: Context;
     prompt: string;
-    stepIndex: number | number[];
     contextRunState: ContextRunState;
     lumpVariables: V;
     stepVariables?: SV;
     projectRoot: string;
     workspacePath: string;
-    /** Set by a workflow prompt. Absent for steps. */
+    /** The prompt's agent session. */
     sessionId?: SessionId;
 }) => MaybePromise<CommandDescriptor | null | undefined | void>) & {
     commandName?: string;

@@ -63,17 +63,15 @@ function unitNamePart(value: string): string {
 }
 
 /**
- * `lump-<lump>-<context>-<step>-<random>.scope`. The random suffix keeps a
+ * `lump-<lump>-<context>-<random>.scope`. The random suffix keeps a
  * leftover unit from an earlier run from blocking the name.
  */
 export function systemdScopeUnitName(input: {
     lumpName?: string;
     contextName: string;
-    stepIndex: number | number[];
 }): string {
-    const { lumpName, contextName, stepIndex } = input;
-    const step = Array.isArray(stepIndex) ? stepIndex.join('.') : String(stepIndex);
-    const parts = ['lump', ...(lumpName ? [lumpName] : []), contextName, step].map(unitNamePart);
+    const { lumpName, contextName } = input;
+    const parts = ['lump', ...(lumpName ? [lumpName] : []), contextName].map(unitNamePart);
     const prefix = parts.join('-').slice(0, UNIT_NAME_PREFIX_MAX);
     return `${prefix}-${randomBytes(3).toString('hex')}.scope`;
 }

@@ -276,7 +276,7 @@ describe('runLump workflow', () => {
         const result = await resultPromise;
         expect(result.success).toBe(false);
         if (result.success) return;
-        expect(result.data.reason).toBe('stepWalkFailed');
+        expect(result.data.reason).toBe('aborted');
         expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
         expect(seen.teardown[0]?.outcome).toBe('aborted');
         expect(events).not.toContain('gitAddCommit');
@@ -305,7 +305,7 @@ describe('runLump workflow', () => {
         const result = await resultPromise;
         expect(result.success).toBe(false);
         if (result.success) return;
-        expect(result.data.reason).toBe('stepWalkFailed');
+        expect(result.data.reason).toBe('aborted');
         expect(result.data.reason).not.toBe('workflowThrew');
         expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
         expect(events).not.toContain('gitAddCommit');
@@ -349,7 +349,6 @@ describe('runLump workflow', () => {
             callKind: 'shell',
             label: 'echo ok',
             executable: 'sh',
-            stepIndex: [0, 1],
         });
         expect(events.some((event) => event.kind === 'chunk' && event.chunk.includes('ok'))).toBe(true);
         const end = events.find((event) => event.kind === 'end');
@@ -370,12 +369,10 @@ describe('runLump workflow', () => {
             kind: 'shell',
             label: 'echo ok',
             command: 'echo ok',
-            stepIndex: [0, 1],
         });
         expect(String(shellEntry?.commandResult)).toContain('ok');
         expect(workflowEntry).toMatchObject({
             kind: 'workflow',
-            stepIndex: 0,
             stepVariables: { marker: 'from-workflow' },
             workflowResult: {
                 succeeded: true,
@@ -386,7 +383,7 @@ describe('runLump workflow', () => {
         });
     });
 
-    it('gives parallel shells distinct indexes', async () => {
+    it('gives parallel shells their own start events', async () => {
         const events: CommandOutputEvent[] = [];
         const result = await runLump({
             ...common({
@@ -404,8 +401,8 @@ describe('runLump workflow', () => {
 
         expect(result.success).toBe(true);
         expect(events.filter((event) => event.kind === 'start').map((event) => (
-            event.kind === 'start' ? event.stepIndex : undefined
-        ))).toEqual([[0, 1], [0, 2]]);
+            event.kind === 'start' ? event.label : undefined
+        ))).toEqual(['echo A', 'echo B']);
     });
 
     it('runs a default-agent prompt through the executor', async () => {
@@ -431,7 +428,6 @@ describe('runLump workflow', () => {
         expect(history.find((entry) => entry.kind === 'prompt')).toMatchObject({
             kind: 'prompt',
             command: 'echo-agent',
-            stepIndex: [0, 1],
             label: 'hello',
         });
     });
@@ -478,7 +474,6 @@ describe('runLump workflow', () => {
             label: 'host prompt',
             command: 'host-agent',
             sessionId: 'host-session',
-            stepIndex: [0, 1],
             stepVariables: { model: 'auto' },
         });
         const start = events.find((event) => event.kind === 'start');

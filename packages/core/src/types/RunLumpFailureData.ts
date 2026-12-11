@@ -1,9 +1,9 @@
 import type { ContextResult } from './ContextResult';
-import type { ExecuteStepsFailureReason } from './ExecuteStepsFailureReason';
+import type { RunLumpFailureReason } from './RunLumpFailureReason';
 
-export type ExecuteStepsFailureData = {
+export type RunLumpFailureData = {
     message: string;
-    reason?: ExecuteStepsFailureReason;
+    reason?: RunLumpFailureReason;
     /** Contexts that produced a result before the run failed. */
     contextResults?: ContextResult[];
 };

@@ -26,7 +26,7 @@ const isolationCases = [
         enabled: scopeSupport.available,
         isolation: () => ({
             kind: 'systemdScope',
-            unitName: systemdScopeUnitName({ lumpName: 'exitHook', contextName: 'test', stepIndex: 0 }),
+            unitName: systemdScopeUnitName({ lumpName: 'exitHook', contextName: 'test' }),
         }),
     },
 ];

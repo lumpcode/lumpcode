@@ -70,7 +70,6 @@ describe('runContextList', () => {
 
             const history = await loadHistoryEntries(historyPath);
             expect(history.map((entry) => entry.kind)).toEqual(['shell', 'shell', 'workflow']);
-            expect(history.map((entry) => entry.stepIndex)).toEqual([[0, 1], [0, 2], 0]);
             expect(String(history[0]?.commandResult)).toContain('first');
             expect(history[0]?.commandSucceeded).toBe(true);
             expect(history[2]?.commandResult).toBe('done');
@@ -415,7 +414,7 @@ describe('runContextList', () => {
 
             expect(result.success).toBe(true);
             expect(events.map((event) => event.kind)).toEqual(['start', 'chunk', 'end', 'workflowEnd']);
-            expect(events[0]).toMatchObject({ kind: 'start', callKind: 'shell', label: 'say ok', stepIndex: [0, 1] });
+            expect(events[0]).toMatchObject({ kind: 'start', callKind: 'shell', label: 'say ok' });
             expect(events[2]).toMatchObject({ kind: 'end', succeeded: true, exitCode: 0 });
             expect(events[3]).toEqual({
                 kind: 'workflowEnd',

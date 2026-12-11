@@ -30,7 +30,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
         await rm(projectRoot, { recursive: true, force: true });
     });
 
-    it('R1: propagates stepWalkFailed when rewriting the run message', async () => {
+    it('R1: propagates aborted when rewriting the run message', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
@@ -53,7 +53,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             expect(result.data.message).toMatch(
                 /Error in runLump: Failed to run the context list\. Original Error: Process aborted/i,
             );
-            expect((result.data as { reason?: string }).reason).toBe('stepWalkFailed');
+            expect((result.data as { reason?: string }).reason).toBe('aborted');
         }
     });
 

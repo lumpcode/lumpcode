@@ -11,7 +11,7 @@ import type {
   CommandFn,
   CommandOutputEvent,
   ContextResult,
-  ExecuteStepsFailureData,
+  RunLumpFailureData,
   GetContextListFn,
   GetContextListFnInput,
   GitAddCommitFn,
@@ -200,7 +200,7 @@ describe('workflow API types', () => {
 
   it('history, events, shell, and context results match the contract', () => {
     expectTypeOf<HistoryEntry<V, SV>['kind']>().toEqualTypeOf<
-      'prompt' | 'command' | 'shell' | 'workflow' | undefined
+      'prompt' | 'shell' | 'workflow'
     >();
     expectTypeOf<HistoryEntry<V, SV>['workflowResult']>().toEqualTypeOf<WorkflowResult<SV> | undefined>();
     expectTypeOf<CommandOutputEvent['kind']>().toEqualTypeOf<'start' | 'chunk' | 'end' | 'log' | 'workflowEnd'>();
@@ -213,7 +213,7 @@ describe('workflow API types', () => {
     expectTypeOf<ContextResult<SV>['outcome']>().toEqualTypeOf<'pushed' | 'notPushed' | 'failed' | 'aborted'>();
     expectTypeOf<ContextResult<SV>['result']['succeeded']>().toEqualTypeOf<boolean>();
     expectTypeOf<ContextResult<SV>['result']['variables']>().toEqualTypeOf<SV | undefined>();
-    expectTypeOf<ExecuteStepsFailureData['contextResults']>().toEqualTypeOf<ContextResult[] | undefined>();
+    expectTypeOf<RunLumpFailureData['contextResults']>().toEqualTypeOf<ContextResult[] | undefined>();
     type WorkspaceHookInput = Parameters<TeardownWorkspaceFn>[0];
     expectTypeOf<WorkspaceHookInput['contextResults']>().toEqualTypeOf<ContextResult[]>();
 

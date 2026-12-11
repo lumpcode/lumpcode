@@ -59,8 +59,6 @@ export type CreateWorkflowRuntimeInput<
      * Called once with the resolved timeout (step, else this input, else 2 hours).
      */
     createTimeoutSignal?: (timeoutMillis: number) => AbortSignal;
-    /** Workflow step index. Inner calls use `[workflowStepIndex, n]`. */
-    workflowStepIndex?: number;
     /** Names the per-call systemd scope when one is available. */
     lumpName?: string;
     onHistoryEntry?: (entry: HistoryEntry<V, SV>) => Promise<void> | void;
@@ -135,7 +133,6 @@ export function createWorkflowRuntime<
         logger,
         createAgent,
         createTimeoutSignal,
-        workflowStepIndex = 0,
         lumpName,
         onHistoryEntry,
     } = input;
@@ -149,16 +146,10 @@ export function createWorkflowRuntime<
     const liveCalls = new Set<LiveCall>();
     const promptsInFlight = new Set<string>();
     const sessionOwners = new Map<SessionId, string>();
-    let callOrdinal = 0;
     let defaultPromptSession: AgentSession | undefined;
 
     function emit(event: CommandOutputEvent): void {
         onCommandOutput?.(event);
-    }
-
-    function takeCallIndex(): number[] {
-        callOrdinal += 1;
-        return [workflowStepIndex, callOrdinal];
     }
 
     function beginCall(): LiveCall {
@@ -247,7 +238,6 @@ export function createWorkflowRuntime<
         cwd: string;
         env?: NodeJS.ProcessEnv;
         timeoutMillis?: number;
-        stepIndex: number[];
         call: LiveCall;
     }): Promise<ProcessOutcome> {
         const scopeSupport = await detectSystemdScope();
@@ -262,11 +252,7 @@ export function createWorkflowRuntime<
             isolation: scopeSupport.available
                 ? {
                     kind: 'systemdScope',
-                    unitName: systemdScopeUnitName({
-                        lumpName,
-                        contextName: context.name,
-                        stepIndex: binary.stepIndex,
-                    }),
+                    unitName: systemdScopeUnitName({ lumpName, contextName: context.name }),
                 }
                 : { kind: 'processGroup' },
             ...(binary.env !== undefined ? { env: binary.env } : {}),
@@ -274,7 +260,6 @@ export function createWorkflowRuntime<
                 pushChunk(binary.call, {
                     kind: 'chunk',
                     contextName: context.name,
-                    stepIndex: binary.stepIndex,
                     stream,
                     chunk,
                 });
@@ -322,7 +307,6 @@ export function createWorkflowRuntime<
         label: string;
         command: string;
         prompt: string;
-        stepIndex: number[];
         outcome: ProcessOutcome;
         sessionId?: SessionId;
         stepVariables?: StepVariables;
@@ -333,7 +317,6 @@ export function createWorkflowRuntime<
             commandSucceeded: entry.outcome.succeeded,
             context,
             prompt: entry.prompt,
-            stepIndex: entry.stepIndex,
             contextRunState,
             lumpVariables,
             projectRoot,
@@ -347,11 +330,10 @@ export function createWorkflowRuntime<
         });
     }
 
-    function emitEnd(stepIndex: number[], outcome: ProcessOutcome | undefined): void {
+    function emitEnd(outcome: ProcessOutcome | undefined): void {
         emit({
             kind: 'end',
             contextName: context.name,
-            stepIndex,
             succeeded: outcome?.succeeded ?? false,
             exitCode: outcome?.exitCode ?? null,
             timedOut: outcome?.timedOut ?? false,
@@ -369,13 +351,11 @@ export function createWorkflowRuntime<
         const args = typeof command === 'string' ? ['-c', command] : command.args;
         const descriptorEnv = typeof command === 'string' ? undefined : command.env;
         const label = options?.label ?? commandText;
-        const stepIndex = takeCallIndex();
         const call = beginCall();
 
         emit({
             kind: 'start',
             contextName: context.name,
-            stepIndex,
             executable,
             callKind: 'shell',
             label,
@@ -390,12 +370,11 @@ export function createWorkflowRuntime<
                 cwd: options?.cwd ?? workspacePath,
                 env: mergeEnv(descriptorEnv, options?.env),
                 timeoutMillis: options?.timeoutMillis,
-                stepIndex,
                 call,
             });
         } finally {
             finishCall(call);
-            emitEnd(stepIndex, outcome);
+            emitEnd(outcome);
         }
 
         if (outcome) {
@@ -404,7 +383,6 @@ export function createWorkflowRuntime<
                 label,
                 command: commandText,
                 prompt: '',
-                stepIndex,
                 outcome,
             });
             if (outcome.aborted) throw abortError();
@@ -429,7 +407,6 @@ export function createWorkflowRuntime<
         }
         promptsInFlight.add(callInput.sessionId);
 
-        const stepIndex = takeCallIndex();
         const call = beginCall();
         const label = callInput.label ?? defaultPromptLabel(callInput.prompt);
         let outcome: ProcessOutcome | undefined;
@@ -439,7 +416,6 @@ export function createWorkflowRuntime<
             const descriptor = await callInput.commandFn({
                 context,
                 prompt: callInput.prompt,
-                stepIndex,
                 contextRunState,
                 lumpVariables,
                 stepVariables: callInput.stepVariables,
@@ -453,7 +429,6 @@ export function createWorkflowRuntime<
                 emit({
                     kind: 'start',
                     contextName: context.name,
-                    stepIndex,
                     executable: descriptor.executable,
                     callKind: 'prompt',
                     label,
@@ -470,7 +445,6 @@ export function createWorkflowRuntime<
                     cwd: workspacePath,
                     env: mergeEnv(descriptor.env, undefined),
                     timeoutMillis: callInput.timeoutMillis,
-                    stepIndex,
                     call,
                 });
             } else {
@@ -485,7 +459,7 @@ export function createWorkflowRuntime<
         } finally {
             finishCall(call);
             promptsInFlight.delete(callInput.sessionId);
-            if (started) emitEnd(stepIndex, outcome);
+            if (started) emitEnd(outcome);
         }
 
         if (!outcome) throw abortError();
@@ -494,7 +468,6 @@ export function createWorkflowRuntime<
             label,
             command: callInput.commandName,
             prompt: callInput.prompt,
-            stepIndex,
             outcome,
             sessionId: callInput.sessionId,
             stepVariables: callInput.stepVariables,

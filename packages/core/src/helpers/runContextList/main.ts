@@ -3,7 +3,7 @@ import {
     ContextList,  
     ContextResult,
     ContextRunState,
-    ExecuteStepsFailureData,
+    RunLumpFailureData,
     Failure,
     HistoryEntry,
     Logger,
@@ -37,19 +37,19 @@ function normalizeWorkflowResult<SV extends StepVariables>(
     };
 }
 
-const ABORT_STEP_WALK_MESSAGE = 'Process aborted';
+const ABORT_MESSAGE = 'Process aborted';
 
-function stepWalkAbortedFailure(): Failure<ExecuteStepsFailureData> {
+function abortedFailure(): Failure<RunLumpFailureData> {
     return {
         success: false,
         data: {
-            message: ABORT_STEP_WALK_MESSAGE,
-            reason: 'stepWalkFailed',
+            message: ABORT_MESSAGE,
+            reason: 'aborted',
         },
     };
 }
 
-function isStepWalkAbortError(error: unknown): boolean {
+function isAbortError(error: unknown): boolean {
     return (
         typeof error === 'object'
         && error !== null
@@ -202,12 +202,12 @@ export async function runContextList<
 
     injectedGitAndWorkspaceFnsInput.workspacePath = workspacePath;
 
-    let runFailure: Failure<ExecuteStepsFailureData> | undefined;
+    let runFailure: Failure<RunLumpFailureData> | undefined;
 
     try {
         for (let i = 0; i < contextList.length; i++) {
             if (signal?.aborted) {
-                runFailure = stepWalkAbortedFailure();
+                runFailure = abortedFailure();
                 break;
             }
 
@@ -228,10 +228,10 @@ export async function runContextList<
             const contextRunState = setupResult?.contextRunState || {};
             contextRunStateList[i] = contextRunState;
 
-            let stepWalkFailure: Failure<ExecuteStepsFailureData> | undefined;
+            let contextFailure: Failure<RunLumpFailureData> | undefined;
             let contextRecord: Pick<ContextResult<SV>, 'outcome' | 'result'> = {
                 outcome: 'aborted',
-                result: { succeeded: false, push: false, message: ABORT_STEP_WALK_MESSAGE },
+                result: { succeeded: false, push: false, message: ABORT_MESSAGE },
             };
 
             async function writeHistory(entry: HistoryEntry<V, SV>): Promise<void> {
@@ -261,7 +261,6 @@ export async function runContextList<
                     commandSucceeded: normalized.succeeded,
                     context,
                     prompt: '',
-                    stepIndex: 0,
                     contextRunState,
                     lumpVariables,
                     projectRoot,
@@ -284,7 +283,6 @@ export async function runContextList<
                     logger,
                     createAgent,
                     lumpName,
-                    workflowStepIndex: 0,
                     onHistoryEntry: writeHistory,
                 });
 
@@ -307,7 +305,7 @@ export async function runContextList<
                     };
                     await settleWorkflow(normalized);
                     if (!normalized.push) {
-                        stepWalkFailure = {
+                        contextFailure = {
                             success: false,
                             data: {
                                 message: normalized.message ?? 'Workflow did not push.',
@@ -316,16 +314,16 @@ export async function runContextList<
                         };
                     }
                 } catch (error) {
-                    if (isStepWalkAbortError(error)) {
+                    if (isAbortError(error)) {
                         await settleWorkflow(contextRecord.result);
-                        stepWalkFailure = stepWalkAbortedFailure();
+                        contextFailure = abortedFailure();
                         return;
                     }
                     const message = error instanceof Error ? error.message : String(error);
                     const result = { succeeded: false, push: false, message };
                     contextRecord = { outcome: 'failed', result };
                     await settleWorkflow(result);
-                    stepWalkFailure = {
+                    contextFailure = {
                         success: false,
                         data: {
                             message,
@@ -337,7 +335,7 @@ export async function runContextList<
 
             try {
                 if (signal?.aborted) {
-                    stepWalkFailure = stepWalkAbortedFailure();
+                    contextFailure = abortedFailure();
                 } else {
                     await runWorkflow();
                 }
@@ -357,8 +355,8 @@ export async function runContextList<
 
             injectedGitAndWorkspaceFnsInput.contextResults.push({ context, ...contextRecord });
 
-            if (stepWalkFailure) {
-                runFailure = stepWalkFailure;
+            if (contextFailure) {
+                runFailure = contextFailure;
                 break;
             }
 
