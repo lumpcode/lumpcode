@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 
-import type { BranchFn } from '../../types';
+import type { BranchFn, WorkflowFn } from '../../types';
 import { failure, success } from '../../utils';
 import { runLump } from './main';
 
 const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
+const okWorkflow: WorkflowFn = async () => undefined;
 
 function initTestGitRepo(projectRoot: string) {
     execSync(
@@ -29,18 +30,14 @@ describe('runLump failure reason preservation (R1/R2)', () => {
         await rm(projectRoot, { recursive: true, force: true });
     });
 
-    it('R1: propagates stepWalkFailed when rewriting execute-steps message', async () => {
+    it('R1: propagates stepWalkFailed when rewriting the run message', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
-            steps: [{
-                commandFn: () => ({
-                    executable: 'sh',
-                    args: ['-c', 'exit 1'],
-                }),
-            }],
+            workflow: okWorkflow,
+            signal: AbortSignal.abort(),
             setupFn: async () => ({ contextRunState: {} }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
@@ -54,21 +51,19 @@ describe('runLump failure reason preservation (R1/R2)', () => {
         expect(result.success).toBe(false);
         if (!result.success) {
             expect(result.data.message).toMatch(
-                /Error in runLump: Failed to execute steps for context list\. Original Error:.*Failed to run the command/i,
+                /Error in runLump: Failed to run the context list\. Original Error: Process aborted/i,
             );
             expect((result.data as { reason?: string }).reason).toBe('stepWalkFailed');
         }
     });
 
-    it('R2: propagates workspaceTeardownFailed when rewriting execute-steps message', async () => {
+    it('R2: propagates workspaceTeardownFailed when rewriting run message', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
-            steps: [{
-                commandFn: () => ({ executable: 'echo', args: ['ok'] }),
-            }],
+            workflow: okWorkflow,
             setupFn: async () => ({ contextRunState: {} }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
@@ -82,21 +77,19 @@ describe('runLump failure reason preservation (R1/R2)', () => {
         expect(result.success).toBe(false);
         if (!result.success) {
             expect(result.data.message).toMatch(
-                /Error in runLump: Failed to execute steps for context list\. Original Error:.*teardown/i,
+                /Error in runLump: Failed to run the context list\. Original Error:.*teardown/i,
             );
             expect((result.data as { reason?: string }).reason).toBe('workspaceTeardownFailed');
         }
     });
 
-    it('R3: propagates gitAddCommitFailed when rewriting execute-steps message', async () => {
+    it('R3: propagates gitAddCommitFailed when rewriting run message', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
-            steps: [{
-                commandFn: () => ({ executable: 'echo', args: ['ok'] }),
-            }],
+            workflow: okWorkflow,
             setupFn: async () => ({ contextRunState: {} }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => failure('lock busy'),
@@ -110,7 +103,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
         expect(result.success).toBe(false);
         if (!result.success) {
             expect(result.data.message).toMatch(
-                /Error in runLump: Failed to execute steps for context list\. Original Error:.*Failed to add and commit for context ctx: lock busy/i,
+                /Error in runLump: Failed to run the context list\. Original Error:.*Failed to add and commit for context ctx: lock busy/i,
             );
             expect((result.data as { reason?: string }).reason).toBe('gitAddCommitFailed');
         }
@@ -128,12 +121,9 @@ describe('runLump failure reason preservation (R1/R2)', () => {
                 { name: 'sooner', variables: {}, options: { priority: 0 } },
                 { name: 'later', variables: {}, options: { priority: 5 } },
             ],
-            steps: [{
-                commandFn: ({ context }) => {
-                    ran.push(context.name);
-                    return { executable: 'echo', args: ['ok'] };
-                },
-            }],
+            workflow: async ({ context }) => {
+                ran.push(context.name);
+            },
             setupFn: async () => ({ contextRunState: {} }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
@@ -150,7 +140,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
         expect(result.data.result.contextNames).toEqual(['later']);
     });
 
-    it('fails before steps when the named context is waiting on dependsOnContexts', async () => {
+    it('fails before the workflow when the named context is waiting on dependsOnContexts', async () => {
         const ran: string[] = [];
         const result = await runLump({
             projectRoot,
@@ -164,12 +154,9 @@ describe('runLump failure reason preservation (R1/R2)', () => {
                     options: { dependsOnContexts: ['dep'] },
                 },
             ],
-            steps: [{
-                commandFn: ({ context }) => {
-                    ran.push(context.name);
-                    return { executable: 'echo', args: ['ok'] };
-                },
-            }],
+            workflow: async ({ context }) => {
+                ran.push(context.name);
+            },
             setupFn: async () => ({ contextRunState: {} }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
@@ -189,6 +176,21 @@ describe('runLump failure reason preservation (R1/R2)', () => {
     });
 });
 
+describe('runLump input', () => {
+    it('fails without a workflow', async () => {
+        const result = await runLump({
+            projectRoot: tmpdir(),
+            baseBranch: 'main',
+            branchFn: stubBranchFn,
+            getContextListFn: async () => [{ name: 'ctx', variables: {} }],
+        } as unknown as Parameters<typeof runLump>[0]);
+
+        expect(result.success).toBe(false);
+        if (result.success) return;
+        expect(result.data.message).toBe('RunLumpInput needs a workflow.');
+    });
+});
+
 describe('runLump contextRunStateList', () => {
     let projectRoot: string;
 
@@ -201,7 +203,7 @@ describe('runLump contextRunStateList', () => {
         await rm(projectRoot, { recursive: true, force: true });
     });
 
-    it('forwards one contextRunState per context from executeStepsForContextList', async () => {
+    it('forwards one contextRunState per context from runContextList', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
@@ -211,12 +213,9 @@ describe('runLump contextRunStateList', () => {
                 { name: 'ctx-a', variables: {} },
                 { name: 'ctx-b', variables: {} },
             ],
-            steps: [{
-                commandFn: () => ({ executable: 'true', args: [] }),
-                postCommandExecFn: ({ context, contextRunState }) => {
-                    contextRunState.touchedBy = context.name;
-                },
-            }],
+            workflow: async ({ context, contextRunState }) => {
+                contextRunState.touchedBy = context.name;
+            },
             setupFn: async () => ({ contextRunState: { seeded: true } }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
@@ -242,9 +241,7 @@ describe('runLump contextRunStateList', () => {
             baseBranch: 'main',
             branchFn: stubBranchFn,
             getContextListFn: async () => [],
-            steps: [{
-                commandFn: () => ({ executable: 'true', args: [] }),
-            }],
+            workflow: okWorkflow,
             setupFn: async () => ({ contextRunState: { seeded: true } }),
             teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),

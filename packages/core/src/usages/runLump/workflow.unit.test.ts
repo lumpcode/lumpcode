@@ -19,7 +19,7 @@ import {
     stubGitAddCommit,
     stubGitCommitMessage,
     stubGitPush,
-} from '../../helpers/executeStepsForContextList/testing/testHelpers';
+} from '../../helpers/runContextList/testing/testHelpers';
 import {
     defaultGitAddCommitFn,
     defaultGitCommitMessageFn,
@@ -139,27 +139,6 @@ describe('runLump workflow', () => {
             await rm(remoteDir, { recursive: true, force: true });
             remoteDir = undefined;
         }
-    });
-
-    it('rejects workflow together with steps before either runs', async () => {
-        let ran = false;
-        const result = await runLump({
-            ...common(),
-            steps: [{
-                commandFn: () => {
-                    ran = true;
-                    return { executable: 'echo', args: ['no'] };
-                },
-            }],
-            workflow: async () => {
-                ran = true;
-            },
-        });
-
-        expect(result.success).toBe(false);
-        if (result.success) return;
-        expect(result.data.message).toContain('Use workflow or steps, not both.');
-        expect(ran).toBe(false);
     });
 
     it('runs shell, commits, pushes, and leaves the context branchPushed', async () => {
@@ -533,68 +512,5 @@ describe('runLump workflow', () => {
         expect(seen.teardown.map((entry) => entry.context.name)).toEqual(['one', 'two']);
         expect(events.filter((event) => event === 'gitAddCommit')).toHaveLength(2);
         expect(events.filter((event) => event === 'gitPush')).toHaveLength(1);
-    });
-
-    it('records a pushed context result for a steps lump and leaves kind off the history entry', async () => {
-        const historyPath = join(projectRoot, 'history.yaml');
-        const { seen, input } = captured({
-            getKeepHistoryFilePathFn: () => historyPath,
-            steps: [{
-                promptFn: () => 'say ok',
-                commandFn: () => ({ executable: 'echo', args: ['ok'] }),
-            }],
-        });
-        const result = await runLump(input);
-
-        expect(result.success).toBe(true);
-        if (!result.success) return;
-        expect(result.data.result.contextResults).toEqual([
-            expect.objectContaining({
-                outcome: 'pushed',
-                result: { succeeded: true, push: true },
-            }),
-        ]);
-        expect(seen.teardown[0]?.result).toEqual({ succeeded: true, push: true });
-        const history = loadYaml(await readFile(historyPath, 'utf8')) as Array<Record<string, unknown>>;
-        expect(history[0]?.kind).toBeUndefined();
-        expect(String(history[0]?.commandResult)).toContain('ok');
-        expect(history[0]?.prompt).toBe('say ok');
-    });
-
-    it('records the step-walk failure on a steps lump context result', async () => {
-        const events: string[] = [];
-        const { seen, input } = captured({
-            ...recordingGitFns(events),
-            steps: [{
-                commandFn: () => ({ executable: 'sh', args: ['-c', 'exit 1'] }),
-            }],
-        });
-        const result = await runLump(input);
-
-        expect(result.success).toBe(false);
-        if (result.success) return;
-        expect(result.data.reason).toBe('stepWalkFailed');
-        expect(result.data.contextResults?.[0]?.outcome).toBe('failed');
-        expect(result.data.contextResults?.[0]?.result.succeeded).toBe(false);
-        expect(result.data.contextResults?.[0]?.result.push).toBe(false);
-        expect(result.data.contextResults?.[0]?.result.message).toContain('Failed to run the command');
-        expect(seen.teardown[0]?.result.message).toContain('Failed to run the command');
-        expect(events).not.toContain('gitAddCommit');
-    });
-
-    it('keeps the 30 minute default for a steps lump', async () => {
-        const source = await readFile(
-            new URL('../../helpers/executeStepsForContextList/main.ts', import.meta.url),
-            'utf8',
-        );
-        expect(source).toMatch(/timeoutMillis = 1000 \* 60 \* 30/);
-
-        const result = await runLump({
-            ...common(),
-            steps: [{
-                commandFn: () => ({ executable: 'echo', args: ['still-steps'] }),
-            }],
-        });
-        expect(result.success).toBe(true);
     });
 });

@@ -1,0 +1,20 @@
+name: core-workflow-only
+stages:
+  - impl
+task: >-
+  With no consumer of steps left, @lumpcode/core runs only workflows.
+  RunLumpInput.workflow is required and steps is gone. Replace the step walk in
+  executeStepsForContextList (renamed runContextList, folder included) with a
+  per-context workflow run that keeps the context loop, workspaces, setup and
+  teardown, abort and timeouts, history, output events, commit, push and
+  ContextResult. Delete collectStepsForContext, workflowToSteps, isWorkflowStep,
+  continueOnError, the postCommandExecFn path and the step types (Step, Steps,
+  PromptFn, PromptFnInput, PromptFnOutput, PostCommandExecFn) with their barrel
+  lines. stepIndex, stepWalkFailed and the ExecuteStepsFailure* names stay for
+  core-renames. contextRunState, CommandFn's stepVariables and the StepVariables
+  name stay. The workflow tests are the safety net: they pass unchanged except
+  assertions on step internals. See the remove-steps requirements.md.
+priority: 23
+dependsOn:
+  - json-configs
+completedAt: '2026-12-11T01:41:11.609Z'
