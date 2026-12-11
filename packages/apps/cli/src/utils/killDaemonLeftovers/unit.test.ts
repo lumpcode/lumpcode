@@ -75,7 +75,7 @@ describe.skipIf(process.platform === 'win32')('killDaemonLeftovers', () => {
     });
 
     it.skipIf(!scopeSupport.available)('empties published scopes, including processes that left their group', async () => {
-        const unitName = systemdScopeUnitName({ lumpName: 'leftovers', contextName: 'test', stepIndex: 0 });
+        const unitName = systemdScopeUnitName({ lumpName: 'leftovers', contextName: 'test' });
         const pidFile = path.join(dir, 'escaped.pid');
         await execFileAsync('systemd-run', [
             '--user', '--scope', '--quiet', '--collect', `--unit=${unitName}`, '--',

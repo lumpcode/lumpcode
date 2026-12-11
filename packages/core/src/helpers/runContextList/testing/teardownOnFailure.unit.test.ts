@@ -93,7 +93,7 @@ describe('runContextList teardown on failure (F/W/G/O/M/N)', () => {
         expect(errorCalls.some((message) => /teardown/i.test(message) && /boom/i.test(message))).toBe(true);
     });
 
-    it('F3: an aborted workflow still runs teardownFn and workspace teardown — reason stepWalkFailed', async () => {
+    it('F3: an aborted workflow still runs teardownFn and workspace teardown — reason aborted', async () => {
         const events: string[] = [];
         const controller = new AbortController();
 
@@ -110,7 +110,7 @@ describe('runContextList teardown on failure (F/W/G/O/M/N)', () => {
 
         expect(result.success).toBe(false);
         if (!result.success) {
-            expect(result.data.reason).toBe('stepWalkFailed');
+            expect(result.data.reason).toBe('aborted');
             expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
         }
         expect(events).toEqual(['teardownFn:0', 'teardownWorkspaceFn']);

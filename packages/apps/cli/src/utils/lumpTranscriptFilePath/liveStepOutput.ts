@@ -5,19 +5,14 @@ import type { OutputDetail } from '../../types/OutputDetail';
 import type { PresentOutputFn } from '../../types/PresentOutputFn';
 import { resolveOutputDetail } from './resolveOutputDetail';
 
-function stepLabelOf(stepIndex: number | number[]): string {
-    return Array.isArray(stepIndex) ? stepIndex.join('.') : String(stepIndex);
-}
-
 function formatWorkflowCallHeader(event: Extract<CommandOutputEvent, { kind: 'start' }>): string {
-    const stepLabel = stepLabelOf(event.stepIndex);
     const label = event.label ?? '';
     if (event.callKind === 'shell') {
-        return `── ${event.contextName} · ${stepLabel} shell · ${label} ──\n`;
+        return `── ${event.contextName} · shell · ${label} ──\n`;
     }
     const command = event.commandName ?? event.executable;
     const sessionPrefix = (event.sessionId ?? '').slice(0, 8);
-    return `── ${event.contextName} · ${stepLabel} prompt · ${label} (${command}, session ${sessionPrefix}…) ──\n`;
+    return `── ${event.contextName} · prompt · ${label} (${command}, session ${sessionPrefix}…) ──\n`;
 }
 
 function formatWorkflowEnd(event: Extract<CommandOutputEvent, { kind: 'workflowEnd' }>): string {
@@ -80,7 +75,6 @@ export function createLiveStepOutput({
                     lumpVariables: event.lumpVariables ?? {},
                     ...(event.stepVariables !== undefined ? { stepVariables: event.stepVariables } : {}),
                     contextName: event.contextName,
-                    stepIndex: event.stepIndex,
                     executable: event.executable,
                     ...(event.commandName !== undefined ? { commandName: event.commandName } : {}),
                 });

@@ -15,7 +15,6 @@ export type PresentOutputFnFactoryInput<
     lumpVariables: V;
     stepVariables?: SV;
     contextName: string;
-    stepIndex: number | number[];
     executable: string;
     commandName?: string;
 };

@@ -83,7 +83,7 @@ describe('runContextList leftover processes', () => {
 
             const result = await resultPromise;
             expect(result.success).toBe(false);
-            if (!result.success) expect(result.data.reason).toBe('stepWalkFailed');
+            if (!result.success) expect(result.data.reason).toBe('aborted');
             for (const pid of pids) {
                 expect(await isRunning(pid)).toBe(false);
             }

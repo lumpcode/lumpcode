@@ -647,7 +647,7 @@ describe('runLumpFromJsConfig', () => {
         ).toBe(true);
     });
 
-    it('C2: does not warn the workspace-teardown message on stepWalkFailed', async () => {
+    it('C2: does not warn the workspace-teardown message on aborted', async () => {
         const warnCalls: string[] = [];
         const logger = {
             ...noopLogger,
@@ -660,7 +660,7 @@ describe('runLumpFromJsConfig', () => {
         vi.mocked(core.runLump).mockResolvedValue(
             core.failure({
                 message: 'Failed to run the command: boom',
-                reason: 'stepWalkFailed',
+                reason: 'aborted',
             } as { message: string }),
         );
 

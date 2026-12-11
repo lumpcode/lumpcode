@@ -138,7 +138,6 @@ describe('createWorkflowRuntime', () => {
         const shellStart = events.find((event) => event.kind === 'start');
         expect(shellStart && shellStart.kind === 'start' && shellStart.executable).toBe('sh');
         expect(shellStart && shellStart.kind === 'start' && shellStart.callKind).toBe('shell');
-        expect(shellStart && shellStart.kind === 'start' && shellStart.stepIndex).toEqual([0, 1]);
     });
 
     it('joins stdout and stderr in the result output', async () => {
@@ -270,18 +269,14 @@ describe('createWorkflowRuntime', () => {
         track(readyAPids.pids);
         await delay(200);
         expect(events.filter((event) => event.kind === 'chunk')).toEqual([]);
-        expect(events.filter((event) => event.kind === 'start').map((event) => (
-            event.kind === 'start' ? event.stepIndex : undefined
-        ))).toEqual([[0, 1]]);
+        expect(events.filter((event) => event.kind === 'start')).toHaveLength(1);
 
         const b = runtime.shell(holdCommand(readyB, releaseB, 'BBB'));
         const readyBPids = await waitForReadyFile(readyB);
         track(readyBPids.pids);
         await delay(200);
         expect(events.filter((event) => event.kind === 'chunk')).toEqual([]);
-        expect(events.filter((event) => event.kind === 'start').map((event) => (
-            event.kind === 'start' ? event.stepIndex : undefined
-        ))).toEqual([[0, 1], [0, 2]]);
+        expect(events.filter((event) => event.kind === 'start')).toHaveLength(2);
         expect(events.filter((event) => event.kind === 'start').every((event) => (
             event.kind === 'start' && event.callKind === 'shell'
         ))).toBe(true);

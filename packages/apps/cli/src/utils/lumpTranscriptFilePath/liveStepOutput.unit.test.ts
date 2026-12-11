@@ -27,11 +27,11 @@ function presenterModule(
 describe('createLiveStepOutput', () => {
     it('writes a header and the raw chunk when no presenter is registered', () => {
         const { lines, onCommandOutput } = sink();
-        const event = { contextName: 'ctx', stepIndex: 0 as const, executable: 'npm' };
+        const event = { contextName: 'ctx', executable: 'npm' };
         onCommandOutput({ kind: 'start', ...event, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...event, stream: 'stdout', chunk: 'added 1 package\n' });
         onCommandOutput({ kind: 'end', ...event, succeeded: true });
-        expect(lines.join('')).toBe('── ctx · 0 prompt · L (npm, session …) ──\nadded 1 package\n');
+        expect(lines.join('')).toBe('── ctx · prompt · L (npm, session …) ──\nadded 1 package\n');
     });
 
     it('writes presenter text, skips empty returns, and passes resolved outputDetail', () => {
@@ -40,11 +40,11 @@ describe('createLiveStepOutput', () => {
             seen.push(input.outputDetail);
             return input.chunk === 'drop' ? '' : `shown ${input.chunk}`;
         }));
-        const base = { contextName: 'ctx', stepIndex: 0 as const, executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
         onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'drop' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'hello' });
-        expect(lines.join('')).toBe('── ctx · 0 prompt · L (cursor, session …) ──\nshown hello');
+        expect(lines.join('')).toBe('── ctx · prompt · L (cursor, session …) ──\nshown hello');
         expect(seen).toEqual(['loud', 'loud']);
     });
 
@@ -54,7 +54,7 @@ describe('createLiveStepOutput', () => {
             seen.push(input.outputDetail);
             return input.chunk;
         }));
-        const base = { contextName: 'ctx', stepIndex: 0 as const, executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
         onCommandOutput({
             kind: 'start',
             ...base,
@@ -79,13 +79,12 @@ describe('createLiveStepOutput', () => {
         const { lines, onCommandOutput } = sink();
         const event = {
             contextName: 'ctx',
-            stepIndex: 0 as const,
             executable: 'npm',
             lumpVariables: { outputDetail: 'verbose' },
         };
         onCommandOutput({ kind: 'start', ...event, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...event, stream: 'stdout', chunk: 'added 1 package\n' });
-        expect(lines.join('')).toBe('── ctx · 0 prompt · L (npm, session …) ──\nadded 1 package\n');
+        expect(lines.join('')).toBe('── ctx · prompt · L (npm, session …) ──\nadded 1 package\n');
     });
 
     it('warns and uses loud for invalid outputDetail, then still starts the presenter', () => {
@@ -95,7 +94,7 @@ describe('createLiveStepOutput', () => {
             return input.chunk;
         });
         const { warn, onCommandOutput } = sink(presenterModule(factory));
-        const base = { contextName: 'ctx', stepIndex: 0 as const, executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
         onCommandOutput({
             kind: 'start',
             ...base,
@@ -113,10 +112,10 @@ describe('createLiveStepOutput', () => {
         const { lines, warn, onCommandOutput } = sink(presenterModule(
             (_start) => () => { throw new Error('bad frame'); },
         ));
-        const base = { contextName: 'ctx', stepIndex: 0 as const, executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
         onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: '{"type":"raw"}\n' });
-        expect(lines.join('')).toBe('── ctx · 0 prompt · L (cursor, session …) ──\n{"type":"raw"}\n');
+        expect(lines.join('')).toBe('── ctx · prompt · L (cursor, session …) ──\n{"type":"raw"}\n');
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('bad frame'));
     });
 });
@@ -126,7 +125,6 @@ describe('workflow transcript headers', () => {
         const { lines, onCommandOutput } = sink(presenterModule(() => (input) => `shown ${input.chunk}`));
         const base = {
             contextName: 'ctx',
-            stepIndex: [0, 4] as [number, number],
             executable: 'cursor-agent',
             commandName: 'cursor',
         };
@@ -140,7 +138,7 @@ describe('workflow transcript headers', () => {
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'hi' });
         onCommandOutput({ kind: 'end', ...base, succeeded: true, exitCode: 0, timedOut: false });
         expect(lines.join('')).toBe(
-            '── ctx · 0.4 prompt · Implement it (cursor, session abcdef01…) ──\nshown hi',
+            '── ctx · prompt · Implement it (cursor, session abcdef01…) ──\nshown hi',
         );
         expect(lines.join('')).not.toContain('✗');
         expect(lines.join('')).not.toContain('myLump');
@@ -150,7 +148,6 @@ describe('workflow transcript headers', () => {
         const { lines, onCommandOutput } = sink(presenterModule(() => (input) => `shown ${input.chunk}`));
         const base = {
             contextName: 'ctx',
-            stepIndex: [0, 2] as [number, number],
             executable: 'sh',
             commandName: 'cursor',
         };
@@ -162,7 +159,7 @@ describe('workflow transcript headers', () => {
         });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'ok\n' });
         onCommandOutput({ kind: 'end', ...base, succeeded: true, exitCode: 0, timedOut: false });
-        expect(lines.join('')).toBe('── ctx · 0.2 shell · echo ok ──\nok\n');
+        expect(lines.join('')).toBe('── ctx · shell · echo ok ──\nok\n');
         expect(lines.join('')).not.toContain('shown');
     });
 
@@ -170,25 +167,23 @@ describe('workflow transcript headers', () => {
         const { lines, onCommandOutput } = sink();
         const base = {
             contextName: 'ctx',
-            stepIndex: [0, 2] as [number, number],
             executable: 'sh',
         };
         onCommandOutput({ kind: 'start', ...base, callKind: 'shell', label: 'echo ok' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'ok\n' });
         onCommandOutput({ kind: 'end', ...base, succeeded: false, exitCode: 2, timedOut: false });
-        expect(lines.join('')).toBe('── ctx · 0.2 shell · echo ok ──\nok\n✗ exit 2\n');
+        expect(lines.join('')).toBe('── ctx · shell · echo ok ──\nok\n✗ exit 2\n');
     });
 
     it('writes the timeout line instead of an exit code', () => {
         const { lines, onCommandOutput } = sink();
         const base = {
             contextName: 'ctx',
-            stepIndex: [0, 1] as [number, number],
             executable: 'sh',
         };
         onCommandOutput({ kind: 'start', ...base, callKind: 'shell', label: 'sleep' });
         onCommandOutput({ kind: 'end', ...base, succeeded: false, exitCode: null, timedOut: true });
-        expect(lines.join('')).toBe('── ctx · 0.1 shell · sleep ──\n✗ timed out\n');
+        expect(lines.join('')).toBe('── ctx · shell · sleep ──\n✗ timed out\n');
         expect(lines.join('')).not.toContain('✗ exit');
     });
 

@@ -84,7 +84,6 @@ async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
     const descriptor = await call.commandFn({
         context,
         prompt: call.prompt,
-        stepIndex: 0,
         contextRunState,
         lumpVariables,
         stepVariables: call.stepVariables,
