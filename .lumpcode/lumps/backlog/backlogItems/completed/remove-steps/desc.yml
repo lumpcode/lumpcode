@@ -1,0 +1,22 @@
+name: remove-steps
+stages:
+  - manualReq
+  - testImpl
+  - impl
+manual: true
+task: >-
+  0.12.0 (breaking, released together with agent-command-module and lean-api):
+  Lumpcode keeps one API, workflow. Core runs one workflow per context (no
+  workflowToSteps / isWorkflowStep step walk), stepIndex is removed everywhere
+  with no replacement, stepWalkFailed becomes aborted and ExecuteStepsFailure*
+  becomes RunLumpFailure*. steps, prompt and registerCommands are ignored with a
+  warning; a lump with no workflow or a JSON-only lump is invalid. The …Steps
+  recipes and kit helpers go. Tickets clean every consumer before the API it
+  uses (test-fixtures, recipes, cli, json-configs, then core-workflow-only and
+  core-renames, then docs), so no bridge is needed. contextRunState, setupFn /
+  teardownFn, contextListJson and the StepVariables name stay for lean-api; the
+  agent command module shape is agent-command-module. No compatibility adapter.
+  The contract is requirements.md (grilled 2026-12-09/10); tickets under
+  tickets/.
+priority: 19
+completedAt: '2026-12-11T11:49:24.160Z'
