@@ -12,6 +12,7 @@ import { presentOutput as presentOpenCode } from './opencode.js';
 
 const factoryStart = {
     lumpVariables: {},
+    options: {},
     contextName: 'ctx',
     executable: 'agent',
 };
