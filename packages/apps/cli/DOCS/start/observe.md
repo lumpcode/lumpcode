@@ -41,17 +41,17 @@ lumpcode transcript --list                      # every transcript, newest first
 
 On your laptop, `lumpcode run` prints the same feed in the terminal and writes no file.
 
-Each prompt and command of a [workflow](../author/workflows.md) gets its own labeled block, numbered in call order. Lines from `log` start with `· log:`, a red command ends with `✗ exit <code>` (or `✗ timed out`), and each context ends with the workflow's result:
+Each prompt and command of a [workflow](../author/workflows.md) gets its own labeled block. Lines from `log` start with `· log:`, a red command ends with `✗ exit <code>` (or `✗ timed out`), and each context ends with the workflow's result:
 
 ```text transcript
-── UserCard · 0.1 prompt · Port @src/components/UserCard/index.tsx to Vue 3 (cursor, session 3f9c2a1b…) ──
+── UserCard · prompt · Port @src/components/UserCard/index.tsx to Vue 3 (cursor, session 3f9c2a1b…) ──
 …agent output…
-── UserCard · 0.2 shell · retry: npm test ──
+── UserCard · shell · retry: npm test ──
 …test output…
 ✗ exit 1
-── UserCard · 0.3 prompt · retry fix 1/3 (cursor, session 3f9c2a1b…) ──
+── UserCard · prompt · retry fix 1/3 (cursor, session 3f9c2a1b…) ──
 …
-── UserCard · 0.4 shell · retry: npm test ──
+── UserCard · shell · retry: npm test ──
 …
 · log: tests green
 ══ UserCard · workflow: succeeded, pushed · "Ported to Vue 3." ══

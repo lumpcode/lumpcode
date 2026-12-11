@@ -140,47 +140,24 @@ type CommandDescriptor = { executable: string; args: string[]; env?: Record<stri
 
 Options layer: the lump's `lumpVariables`, then the session, then the call. A string `command` runs with `sh -c`. Neither `agent` nor `shell` throws on a failed call. Usage: [Write a workflow](../author/workflows.md).
 
-## Command and prompt
+## Command
 
-`CommandFn` is what a command module or an inline `command` exports. `PromptFn` and `PostCommandExecFn` belong to [steps](../author/steps.md) (deprecated, removed in 0.12).
+`CommandFn` is what a command module or an inline `command` exports. It turns one `agent.prompt()` call into the process to run.
 
 ```ts command.ts
-type PromptFn<V = LumpVariables, SV = StepVariables> = (params: {
-  context: Context
-  stepIndex: number | number[]
-  contextRunState: ContextRunState
-  lumpVariables: V
-  stepVariables?: SV
-}) => MaybePromise<string>
-
 type CommandFn<V = LumpVariables, SV = StepVariables> = (params: {
   context: Context
   prompt: string
-  stepIndex: number | number[]
   contextRunState: ContextRunState
   lumpVariables: V
-  stepVariables?: SV
+  stepVariables?: SV // the session and call options
   projectRoot: string
   workspacePath: string
-  sessionId?: string // workflow prompt; absent for steps
+  sessionId?: string
 }) => MaybePromise<{ executable: string; args: string[]; env?: Record<string, string> } | null | undefined | void>
-
-type PostCommandExecFn<V = LumpVariables, SV = StepVariables> = (input: {
-  commandResult: string
-  commandSucceeded: boolean
-  context: Context
-  prompt: string
-  stepIndex: number | number[]
-  contextRunState: ContextRunState
-  lumpVariables: V
-  stepVariables?: SV
-  projectRoot: string
-}) => MaybePromise<Steps<V, SV> | null | undefined | void>
 ```
 
-`command` on a step or lump may be a tag, a lump-relative `.ts`/`.js` path, or this `CommandFn` inline (JS/TS). Return `{ executable, args }` to run; `null` / `undefined` / nothing to **skip** (no process). `postCommandExecFn` still runs with an empty `commandResult` and `commandSucceeded: true`. `keepHistory` is not written for a skip. `postCommandExecFn` returns steps to run next, or `null` / `undefined` / nothing / `[]` to continue.
-
-`promptFn` is not scanned for `{VAR}`. Nested dynamic steps get `stepIndex` as an array (`[1, 0]`). Steps returned from `postCommandExecFn` are runtime-only (`lump-plan` does not expand them).
+`command` on a lump or a session may be a tag, a lump-relative `.ts`/`.js` path, or this `CommandFn` inline (JS/TS). Return `{ executable, args }` to run; `null` / `undefined` / nothing to **skip** (no process). `keepHistory` is not written for a skip.
 
 ## Lifecycle
 
@@ -236,6 +213,6 @@ export const createSession?: (input: {
 }) => Promise<string>
 ```
 
-`command` receives `sessionId` when a workflow sends the prompt. Use that id as the chat. When `sessionId` is absent, keep the steps behavior (`newChat`, `chatIdIndex`, the setup chat). `setup` may return `sessionId`: the chat it created, and the default session for `agent.prompt()`. `createSession` opens a further chat. A module without `createSession` still runs; Lumpcode supplies a UUID.
+`command` receives the prompt's `sessionId`. Use that id as the chat. `setup` may return `sessionId`: the chat it created, and the default session for `agent.prompt()`. `createSession` opens a further chat. A module without `createSession` still runs; Lumpcode supplies a UUID.
 
 `defineCommand` / `defineCommandSetup` / `defineCommandTeardown` / `defineCommandModule` from `lumpcode`. When hooks run: [advanced](advanced.md). Preset option bags: [agents](../author/agents.md).

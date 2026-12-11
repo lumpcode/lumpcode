@@ -45,7 +45,6 @@ Canonical docs (GitHub). Fetch the page that matches the question:
 | [author/agents.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/agents.md) | Presets, `model`, permissions, custom command modules |
 | [author/recipes.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md) | Recipes and kit: `featureBacklog`, `backlog`, kit helpers, `openPrPostTeardown` |
 | [author/backlog.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md) | Folder of tickets: scaffold, one `desc.yml`, preview, run |
-| [author/steps.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/steps.md) | **Deprecated** (removed in 0.12): `prompt`, `steps`, `{VAR}` templates, `retryUntilGreenSteps`. Only to read or convert an existing lump |
 | [config/lump.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/lump.md) | Every lump config field |
 | [config/local.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/local.md) | Per-machine `.lumpcode/local.json` |
 | [config/project.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/project.md) | `.lumpcode/project.json` |
@@ -110,7 +109,7 @@ lumpcode lump-create <lumpName>              # config.ts (default)
 lumpcode lump-create <lumpName> --config js  # config.js
 ```
 
-The stub is a path pattern and a `workflow` that sends one prompt; rewrite it (Step 5). `config.ts` is transpiled automatically. Precedence when several exist: `config.ts` → `config.js` → `config.json`. `config.json` cannot hold a workflow and is deprecated (removed in 0.12); do not create one.
+The stub is a path pattern and a `workflow` that sends one prompt; rewrite it (Step 5). `config.ts` is transpiled automatically. Precedence when both exist: `config.ts` → `config.js`.
 
 Import `defineConfig`, recipes and the kit from `'lumpcode'`. They come with the global `npm i -g lumpcode`: do not install packages or create a `package.json` for them. Write new imports from `lumpcode`, not `@lumpcode/*`: a `@lumpcode/*` import works only when the project installs that package. Editor types come from `.lumpcode/tsconfig.json`, which `lump-create` writes when missing.
 
@@ -193,9 +192,9 @@ The rules that matter most ([workflows.md](https://github.com/lumpcode/lumpcode/
 - **Agent**: `agent.prompt(text)` uses the lump's `command` in one default session. `agent.session()` opens a new session; `agent.session('claude-code', { model })` opens another agent. Every prompt returns `{ output, succeeded, exitCode, timedOut }` and does not throw.
 - **Shell**: `shell('npm test')` (or `{ executable, args }`) runs in the branch workspace and returns `{ output, succeeded, exitCode, timedOut }`. A red command does not throw.
 - **Return value decides the branch**: nothing → committed and pushed; `{ succeeded: false }` → pushed, marked as failing; `{ push: false }` → not pushed, the context stays to do; a thrown error → same as `push: false`. `message` shows in the run output and the dashboard.
-- Branching, loops and a second agent are ordinary TypeScript. A workflow needs no `registerCommands`.
+- Branching, loops and a second agent are ordinary TypeScript. Presets load the first time the workflow uses them.
 
-**Existing lumps may use `prompt` or `steps`** (deprecated in 0.11, removed in 0.12). Read [steps.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/steps.md) to understand one, and prefer converting it to a workflow: each prompt step becomes an `await session.prompt(...)`, `{VAR}` becomes `${context.variables.VAR}`, a `commandFn` becomes `await shell(...)`, `postCommandExecFn` branching becomes an `if`, and `retryUntilGreenSteps` becomes `retryUntilGreen`. Do not mix: `workflow` cannot sit beside `prompt` or `steps`.
+A lump written before 0.12 (`prompt`, `steps`, `registerCommands`, `config.json`, all removed in 0.12): those fields are ignored with a warning, a lump needs a `workflow`, and a `config.json` alone fails. Convert it with [migrate-0-12.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/migrate-0-12.md).
 
 ### Step 6: Validate
 
@@ -205,11 +204,11 @@ Validate the config with `lump-plan`:
 lumpcode lump-plan <lumpName> --contexts
 ```
 
-`lump-plan` is non-destructive: it loads the config, runs context discovery, and reports `run: workflow` with the contexts, but does **not** run the agent, branch, or push. It surfaces the errors that break a lump: more than one (or no) context source, a `workflow` beside `prompt` / `steps`, unreadable modules, a config that does not load. Fix anything it reports and re-run until it succeeds. The workflow itself only runs with `lumpcode run`.
+`lump-plan` is non-destructive: it loads the config, runs context discovery, and reports the contexts, but does **not** run the agent, branch, or push. It surfaces the errors that break a lump: more than one (or no) context source, a missing `workflow`, unreadable modules, a config that does not load. Fix anything it reports and re-run until it succeeds. The workflow itself only runs with `lumpcode run`.
 
 Before running it, sanity-check the config yourself:
 
-- Exactly **one** context source (`contextListJson` / `getContextListFn` / `contextMatchFn`) and exactly **one** prompt definition (a `workflow`; or, in an old lump, `prompt` / `steps`).
+- Exactly **one** context source (`contextListJson` / `getContextListFn` / `contextMatchFn`) and exactly **one** prompt definition (a `workflow`).
 - Every `context.variables.X` the workflow reads is a key the context source produces.
 - The workflow returns `{ push: false }` or `{ succeeded: false }` where a red check should not look like success.
 

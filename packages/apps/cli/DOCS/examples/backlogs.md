@@ -85,12 +85,7 @@ export function teamBacklog(configUrl: string, options: { maxOpen?: number } = {
     maximumNumberOfConcurrentBranches: options.maxOpen ?? 2,
     prompts: {
       impl: async ({ context, lumpVariables }) => {
-        const body = await defaultImplPrompt({
-          context,
-          lumpVariables,
-          stepIndex: 0,
-          contextRunState: {},
-        })
+        const body = defaultImplPrompt({ context, lumpVariables })
         return `${body}\n\nWhen done, follow @.agents/skills/capture-learnings/SKILL.md ` +
           `and write what you learned to @${context.variables.BACKLOG_ITEM_DIR}/learnings.md.`
       },
@@ -106,7 +101,7 @@ import { teamBacklog } from '../../helpers/teamBacklog'
 export default teamBacklog(import.meta.url, { maxOpen: 3 })
 ```
 
-- `prompts` replaces the recipe's default prompt for one stage. Here every implementation also leaves a `learnings.md` for the reviewer. The exported defaults are the steps prompt functions; pass `stepIndex: 0` and `contextRunState: {}` when you call one from a workflow prompt.
+- `prompts` replaces the recipe's default prompt for one stage. Here every implementation also leaves a `learnings.md` for the reviewer. The exported defaults take the same `{ context, lumpVariables }` and return the prompt text.
 - Change the helper once and every lane follows on the next pass.
 - Lanes differ mostly through their tickets' `stages`: features take the full `[req, testPlan, testImpl]` path, bug tickets are often `[manualReq, directImpl]` (you write the diagnosis, the agent fixes it) or just `[directImpl]`.
 - Pair this with a [triage lump](pipelines.md#triage-an-inbox-into-lanes) that files new tickets into the right lane.

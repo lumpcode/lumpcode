@@ -92,27 +92,11 @@ interface CodeBasePath {
 
 ### ContextRunState
 
-A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from `promptFn`, `commandFn`, or `postCommandExecFn`.
+A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from the workflow, `commandFn`, or `teardownFn`.
 
 ### Workflow
 
 One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, contextRunState, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text)` sends a prompt; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Without a host `createAgent`, pass a `CommandFn` to `agent.session()`; string tags such as `cursor` are resolved by the CLI.
-
-### Steps
-
-Steps are the older, declarative form, deprecated in favor of `workflow`. Pass one or the other, not both. An array of `Step` objects that are executed sequentially for each context. Each `Step` groups the following fields:
-
-
-| Field               | Type                            | Description                                                                                                                                                                                                                             |
-| ------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `promptFn`          | `PromptFn | undefined`          | Optional. Generates the prompt string from the current context, run state, and variables. When omitted, `commandFn` receives an empty prompt string.                                                                                    |
-| `commandFn`         | `CommandFn`                     | Required. Returns `{ executable, args, env? }` to run a subprocess, or `null` / `undefined` to skip execution while still running `postCommandExecFn`. Optional `env` merges over the parent process environment for that command only. |
-| `stepVariables`     | `StepVariables | undefined`     | Optional extra variables passed into `promptFn`, `commandFn`, and `postCommandExecFn`.                                                                                                                                                  |
-| `postCommandExecFn` | `PostCommandExecFn | undefined` | Optional hook called after the command finishes, receiving the command output. May return `void` / `undefined` / `null` / `[]` (no-op) or a `Steps` array to run nested follow-on steps under this leaf. |
-| `timeoutMillis`     | `number | undefined`            | Maximum time in milliseconds allowed for the command execution. On expiry the process tree is terminated and the step fails with a timeout. Defaults to `1800000` (30 minutes).                                                         |
-
-
-Elements in the array can also be **functions** that return more `Steps` at runtime, enabling dynamic and recursive prompt chains. See [Recursive Steps](#recursive-steps) for details.
 
 ## Basic Parameters
 
@@ -163,19 +147,13 @@ Generates the git branch name for a batch of contexts. Called once per branch.
 
 **Type:** `WorkflowFn`
 
-The function to run for each context. See [Workflow](#workflow). Not together with `steps`.
+Required. The function to run for each context. See [Workflow](#workflow).
 
 #### `timeoutMillis`
 
 **Type:** `number` -- **Default:** `7200000` (2 hours)
 
 Limit for the whole workflow of one context.
-
-#### `steps`
-
-**Type:** `Steps` (deprecated, use `workflow`)
-
-The array of prompt items (or dynamic prompt-generating functions) to execute for each context. See the [Steps](#steps) section above for the full shape.
 
 **Optional**
 
@@ -197,13 +175,13 @@ See [Logging](#logging) below.
 
 **Type:** `AbortSignal` -- **Default:** none
 
-When aborted, the engine kills the in-flight command process tree and stops the step walk (even if the step has `continueOnError: true`). Step `timeoutMillis` expiry also terminates the process tree before failing the step.
+When aborted, the engine kills the in-flight command process tree, stops the workflow, and returns `reason: 'aborted'`. The workflow `timeoutMillis` expiry also terminates the process tree.
 
 #### `getKeepHistoryFilePathFn`
 
 **Type:** `(context: Context) => string | undefined` -- **Default:** `() => undefined`
 
-When this function returns a non-empty path for a context, the engine appends one YAML mapping per prompt step (after each successful agent command) to that file. The file is a YAML sequence (array); each element has the same shape as `postCommandExecFn` input (`commandResult`, `commandSucceeded`, `context`, `prompt`, `stepIndex`, `contextRunState`, `lumpVariables`, optional `stepVariables`, `projectRoot`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
+When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `contextRunState`, `lumpVariables`, optional `stepVariables`, `projectRoot`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
 
 The Lumpcode CLI sets this from lump config **`keepHistory: true`**, writing to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`. Library callers can supply a custom function for other paths or naming.
 
@@ -215,7 +193,7 @@ All advanced parameters are optional and have sensible defaults. Override them w
 
 **Type:** `Record<string, unknown>` -- **Default:** `{}`
 
-Custom variables that are passed through to every callback (`getContextListFn`, `branchFn`, `promptFn`, `commandFn`, etc.). Use this to share configuration across all stages without relying on closures.
+Custom variables that are passed through to every callback (`getContextListFn`, `branchFn`, `workflow`, `commandFn`, etc.). Use this to share configuration across all stages without relying on closures.
 
 ### `setupFn`
 
@@ -343,9 +321,10 @@ Promise<
         branchName: string;
         contextNames: string[];
         contextRunStateList: ContextRunState[];
+        contextResults?: ContextResult[];
       };
     }>
-  | Failure<{ message: string }>
+  | Failure<RunLumpFailureData>
 >
 ```
 
@@ -361,80 +340,7 @@ if (result.success) {
 }
 ```
 
-## Recursive Steps
-
-`Steps` is a recursive type. Each element is either a concrete `Step` or a **function that returns another `Steps` array**:
-
-```typescript
-type Steps = Array<
-  | Step
-  | ((input: PromptFnInput) => MaybePromise<Steps>)
->;
-```
-
-When the engine encounters a concrete `Step`, it runs optional `promptFn`, then `commandFn`, then `postCommandExecFn` (if provided). When `commandFn` returns `null`, `undefined`, or nothing, the subprocess is skipped and `postCommandExecFn` still runs with an empty `commandResult`. When `postCommandExecFn` returns a non-empty `Steps` array, those steps are executed recursively nested under the leaf (same `stepIndex` path rules as function-form children) before the walk continues with any remaining siblings. When the engine encounters a **function**, it calls it and recursively executes the returned `Steps` before moving to the next element. The returned array can itself contain more functions, allowing arbitrary nesting depth. An empty returned array is a no-op.
-
-This makes it possible to build dynamic prompt chains: a function can inspect the current context, run state, or variables and decide at runtime how many prompts to produce, what they contain, or whether to skip entirely by returning an empty array.
-
-`stepIndex` uses a **smart union** in every callback (concrete `promptFn` / `commandFn` / `postCommandExecFn` **and** function-form prompt items): at the top level it is a plain `number` (`0`, `1`, `2`, … — same as the item's position in the root `steps` array). When an item runs **inside** a nested array produced by a function-form parent, it is a `number[]` path from the root (e.g. a function-form item at root index `1` receives `1`; the items it returns receive `[1, 0]`, `[1, 1]`, …; and a function nested at `[1, 0]` would itself receive `[1, 0]`).
-
-**Example:** a static first prompt, a dynamic middle section, and a static final prompt:
-
-```typescript
-const steps: Steps = [
-  // Index 0 -- always runs
-  {
-    promptFn: ({ context }) =>
-      `Analyze @${context.variables.FILE}. If it needs refactoring, return just TRUE.`,
-    commandFn: ({ prompt }) => ({
-      executable: "claude",
-      args: ["-p", prompt],
-    }),
-    stepVariables: {},
-    postCommandExecFn: ({ commandResult, contextRunState }) => {
-      contextRunState.needsRefactor = commandResult.includes("TRUE");
-    },
-  },
-
-  // Index 1 -- dynamic: returns 0-N sub-prompts at runtime
-  ({ context, contextRunState }) => {
-    if (contextRunState.needsRefactor) {
-      return [
-        {
-          // Index [1, 0]
-          promptFn: () => `Refactor @${context.variables.FILE}`,
-          commandFn: ({ prompt }) => ({
-            executable: "claude",
-            args: ["-p", prompt],
-          }),
-          stepVariables: {},
-        },
-        {
-          // Index [1, 1]
-          promptFn: () =>
-            `Verify the refactoring @${context.variables.FILE} is well done`,
-          commandFn: ({ prompt }) => ({
-            executable: "claude",
-            args: ["-p", prompt],
-          }),
-          stepVariables: {},
-        },
-      ];
-    }
-    return []; // skip this step
-  },
-
-  // Index 2 -- always runs
-  {
-    promptFn: ({ context }) => `Write tests for @${context.variables.FILE}`,
-    commandFn: ({ prompt }) => ({
-      executable: "claude",
-      args: ["-p", prompt],
-    }),
-    stepVariables: {},
-  },
-];
-```
+`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'workflowThrew' | 'workflowNotPushed' | 'gitAddCommitFailed' | 'workspaceTeardownFailed'`.
 
 ## Context Tracking with Git Commits
 
@@ -524,7 +430,7 @@ flowchart TD
     SliceContexts --> SetupWorkspace["setupWorkspaceFn()"]
     SetupWorkspace --> LoopStart{"For each context"}
     LoopStart --> Setup["setupFn()"]
-    Setup --> ExecPrompts["Execute steps sequentially"]
+    Setup --> ExecPrompts["workflow()"]
     ExecPrompts --> Teardown["teardownFn()"]
     Teardown --> AddCommit["gitAddCommitFn (commitMessage from gitCommitMessageFn)"]
     AddCommit --> LoopCheck{"More contexts?"}

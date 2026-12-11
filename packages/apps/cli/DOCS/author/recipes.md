@@ -43,7 +43,7 @@ Editors autocomplete `desc.yml` with `# yaml-language-server: $schema=https://lu
 
 ## Kit
 
-Workflow helpers are async functions you call from a [workflow](workflows.md#the-kit). The deprecated steps versions are in [Steps kit](#steps-kit).
+Workflow helpers are async functions you call from a [workflow](workflows.md#the-kit).
 
 | Helper | Use when |
 | --- | --- |
@@ -78,43 +78,6 @@ export default defineConfig({
 ```
 
 `maxAttempts` is how many fix prompts follow a red check (default 3). A check that stays red returns `{ succeeded: false }` and does not throw, so the workflow decides: return it as is to push the branch marked failing, or return `push: false` to hold it back. `fixPrompt: (failed, attempt) => string` replaces the default fix prompt. `requireArtifact` prompts at most twice by default (`Write <path>. It is missing.`).
-
-## Steps recipes (deprecated)
-
-Steps are deprecated in 0.11 and removed in 0.12; see [Steps](steps.md). `featureBacklogSteps`, `backlogSteps`, `abstractionFinderSteps`, and `abstractionBacklogSteps` are the same recipes as steps. Behavior and options match the workflow recipes, except the step-typed fields keep their old names: `promptFns`, `stages.<name>.steps`, `steps`, and `implSteps`. `featureBacklogSteps` still reads `workflow` from `desc.yml` and does not read `stages`.
-
-## Steps kit
-
-Deprecated with steps, removed in 0.12. In a workflow, use the helpers in [Kit](#kit).
-
-| Helper | Use when |
-| --- | --- |
-| `retryUntilGreenSteps` | Agent edits, then your test/build command, retry with the failure output. |
-| `getValidationLoopSteps` | Same loop with more control over the fix steps. |
-| `folderSetTaskDoneStep` | The steps version of `setTaskDone`. |
-| `requireArtifactStep` | Exit 1 when a file is missing (requirements.md, and so on). The retry loop decides whether the context fails. |
-| `shellCommand` | `{ executable, args }` for `sh -c`. |
-
-`retryUntilGreenSteps` is the usual wrapper: iteration 0 runs your steps, retries call `fixSteps` or a default “here is the command output, fix it” prompt, until `validationCommandFn` exits 0 or the cap is hit. Hitting the cap still pushes the branch, and sets `lumpVariables.__VALIDATION_FAILED__` (`true` when the last check stayed red, `false` when a check passed). Pass `validationFailedVariableName` to write the flag under another name, for example when two loops run in one context. Pass `pushOnValidationFailure: false` to fail the context instead of pushing. `requireArtifactStep` still exits 1 when the file is missing. The loop, not that helper, decides whether the context fails.
-
-```ts config.ts
-import { defineConfig, retryUntilGreenSteps, requireArtifactStep, shellCommand } from 'lumpcode'
-
-export default defineConfig({
-  command: 'cursor',
-  contextListJson: { FILE: 'src/{NAME}.ts', REQ: 'docs/{NAME}.md' },
-  steps: retryUntilGreenSteps({
-    steps: [{ promptTemplate: 'Write @{REQ} for @{FILE}.' }],
-    validationCommandFn: requireArtifactStep('REQ'),
-  }),
-})
-```
-
-`shellCommand` is `{ executable: 'sh', args: ['-c', script] }`:
-
-```ts
-commandFn: () => shellCommand('npm test && npm run lint')
-```
 
 ## Open a pull request after push
 

@@ -60,4 +60,4 @@ Only write what you change. These are already the default:
 - `command`, if `project.json` sets a team default
 - `baseBranch`, unless this lump should land somewhere other than the primary branch
 
-Next: copy a shape from the [examples](../examples/overview.md), or turn a folder of tickets into a lump with the [folder backlog](backlog.md). Lumps written with `prompt` or `steps` still run and are deprecated; see [Steps](steps.md).
+Next: copy a shape from the [examples](../examples/overview.md), or turn a folder of tickets into a lump with the [folder backlog](backlog.md). Upgrading a lump written before 0.12? See [Migrate to 0.12](../reference/migrate-0-12.md).

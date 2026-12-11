@@ -23,18 +23,17 @@ Success includes a skipped run (`disabled`, or too many open `lump/<name>/*` bra
 
 ### `lumpcode lump-plan <lumpName>`
 
-Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump with a `workflow` prints `run: workflow`, then any config warning (for example a `registerCommands` it does not need). It also prints one `authoring:` line per Lumpcode package the lump imports, and warns when a project copy's version differs from the CLI's (`--json`: `authoringPackages`). See [Packages](packages.md).
+Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump without a `workflow` fails (`workflow is required.`). It prints any config warning, for example a `steps`, `prompt` or `registerCommands` field that 0.12.0 removed and ignores. It also prints one `authoring:` line per Lumpcode package the lump imports, and warns when a project copy's version differs from the CLI's (`--json`: `authoringPackages`). See [Packages](packages.md).
 
 | Option | Role |
 | --- | --- |
 | `--contexts` | Print resolved names and variables. |
-| `--todoOnly` | Filter the listed contexts and prompts. |
-| `--prompts` | Steps lumps only: resolved prompt text and agent argv. A workflow builds its prompts while it runs, so nothing is printed for it. |
+| `--todoOnly` | Filter the listed contexts. |
 | `--plan` | Dry-run of the branch, git strings, and batch `run` would pick next (remote todo). |
 | `--contextName` | One context. |
 | `--discoveryBranch` | Concrete discovery (shared: filter only). |
 
-Depth: `--plan` > `--prompts` > `--contexts` > validate only. On a steps lump, `--prompts` / `--plan` may execute your `promptFn` / dynamic `steps`.
+Depth: `--plan` > `--contexts` > validate only.
 
 ### `lumpcode lump-status`
 
@@ -63,7 +62,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, empty `lumps/` and `commands
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path pattern plus a one-prompt [`workflow`](../author/workflows.md), with `command: 'cursor'` unless `project.json` or `local.json` already sets a default `command`. `--config json` still writes a `prompt` stub and prints that JSON configs are deprecated (removed in 0.12). Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
+Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path pattern plus a one-prompt [`workflow`](../author/workflows.md), with `command: 'cursor'` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
 
 ## Worker
 

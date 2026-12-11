@@ -14,7 +14,7 @@ Preview with `lumpcode lump-plan <lumpName>` before you spend tokens.
 └── transcripts/              # daemon live feed, gitignored, gated on writeTranscripts
 ```
 
-Load precedence: **`config.ts` > `config.js` > `config.json`**. `lump-create` scaffolds `config.ts` by default, or `config.js` with `--config js`: a `workflow` stub. `--config json` still writes a deprecated `prompt` stub and says so.
+Load precedence: **`config.ts` > `config.js`**. `lump-create` scaffolds `config.ts` by default, or `config.js` with `--config js`: a `workflow` stub.
 
 `.ts` lump config, hooks, and project/global command modules are transpiled and cached under `.lumpcode/.cache/transpile/` (gitignored). Shipped presets stay `.js`.
 
@@ -22,8 +22,6 @@ Load precedence: **`config.ts` > `config.js` > `config.json`**. `lump-create` sc
 | --- | --- |
 | Lump config, `*Fn` paths, `.lumpcode/commands/<name>` | yes (`.ts` before `.js`) |
 | Shipped presets | `.js` only |
-
-JSON configs cannot hold a workflow. They are deprecated in 0.11 and removed in 0.12, along with `prompt` and `steps`. The JSON Schema for them is `https://lumpcode.com/schemas/lumpConfig.schema.json`.
 
 ## Required
 
@@ -41,7 +39,7 @@ export default defineConfig({
 })
 ```
 
-Older lumps define the work as `prompt` or `steps` instead. Those still run in 0.11 and are removed in 0.12: see [Steps](../author/steps.md).
+A lump without `workflow` is invalid (`workflow is required.`), and a folder with only a `config.json` fails to load. `steps`, `prompt` and `registerCommands` were removed in 0.12.0: they are ignored with a warning. See [Migrate to 0.12](../reference/migrate-0-12.md).
 
 ## Field forms
 
@@ -83,7 +81,7 @@ command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
 | --- | --- |
 | `workflow` | One async function per context: `({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. A string path loads a module whose default export is that function. [Write a workflow](../author/workflows.md). |
 | `command` | The agent `agent.prompt()` and `agent.session()` use when no command is passed. |
-| `timeoutMillis` | Limit for the whole workflow. Omitted: 2 hours. (Steps: default per step, 30 minutes.) |
+| `timeoutMillis` | Limit for the whole workflow. Omitted: 2 hours. |
 | `baseBranch` | Exact execution branch. Omit to use the concrete discovery / primary branch. JS/TS may use `({ effectiveDiscoveryBranch, contexts }) => string`. |
 | `discoveryBranch` / `discoveryBranches` | Where a dedicated worker finds this lump. Mutually exclusive. Globs allowed. Ignored for `run` in shared mode. |
 | `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean, function, or module path. |
@@ -99,8 +97,6 @@ command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
 | `postSetupWorkspaceFn` / `Command` | After generated git setup, in the branch workspace (`npm ci`). Not under the git lock; do not put git mutations here. Mutually exclusive pairs. The function receives `contextResults: []`. |
 | `postTeardownWorkspaceFn` / `Command` | Before generated teardown. Same rules. `openPrPostTeardown` hooks in here. The function receives `contextResults`, one per context run on this branch, in run order. The command string does not. |
 | `contextOptionsFn` | Only with a `contextListJson` path-template object: attach `priority` / `dependsOnContexts`. |
-| `prompt` / `steps` | Deprecated, removed in 0.12. The work as one prompt or a list of steps, instead of `workflow`. [Steps](../author/steps.md). |
-| `registerCommands` | Deprecated, removed in 0.12. Extra command tags that appear only inside dynamic `steps`. A workflow needs none. |
 
 There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs. The CLI generates git setup from `local.json` and `baseBranch`. `lump-plan` skips post-setup / post-teardown commands.
 

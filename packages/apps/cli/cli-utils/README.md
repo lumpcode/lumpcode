@@ -54,4 +54,3 @@ npm run build -w=@lumpcode/cli-utils
 - `makeGitCommitMessageFnFromLumpName` — default `LUMP:<lump> - <context>` messages
 - `getGitCommitMessage`, `getLumpCommitPrefixForLump` — commit message helpers
 - `readYamlList` — read a YAML file as a flat list (`[]` when missing or not an array)
-- `normalizeSteps` — normalize lump `steps` to an array (steps are deprecated, removed in 0.12)

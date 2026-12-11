@@ -121,13 +121,11 @@ The workflow returned `push: false`, threw, or ran past the lump's `timeoutMilli
 
 That is `succeeded: false`: the work is pushed so you can finish it, marked as failing (`openPrPostTeardown` opens it as a draft). Return `push: false` instead when a red branch is not worth reviewing.
 
-## JSON config cannot hold a workflow
+## "removed in 0.12.0"
 
-A workflow is a function, so it needs `config.ts` (or `config.js`). JSON configs are deprecated and removed in 0.12, with `prompt` and `steps`. Precedence if several configs exist: TypeScript wins.
+`steps was removed in 0.12.0`, `prompt was removed …` and `registerCommands was removed …` are warnings: the field is ignored and the lump still runs on its `workflow`. Delete the field.
 
-## `registerCommands` warning
-
-`lump-plan` warns when a workflow lump sets `registerCommands`. A workflow loads each preset the first time it uses it; remove the field.
+`workflow is required.` fails the lump: a lump that only had `steps` or `prompt` has no work left. `JSON lump configs were removed in 0.12.0` fails a folder that has only a `config.json`. Rewrite either as a `config.ts` with a `workflow`. See [Migrate to 0.12](migrate-0-12.md).
 
 ## First PR looks like the prompt is wrong
 
