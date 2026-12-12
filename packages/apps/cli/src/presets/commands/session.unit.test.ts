@@ -220,8 +220,7 @@ describe('preset command sessions', () => {
     });
 });
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('preset command input', () => {
+describe('preset command input', () => {
     it.each(presets)('$name builds today\'s descriptor from sessionId, model, extraArgs and options', async (preset) => {
         const result = await callCommand(preset, {
             sessionId: givenSession,

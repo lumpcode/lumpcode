@@ -1,8 +1,7 @@
-import type { CommandFn, LumpVariables, StepVariables } from '@lumpcode/core';
+import type { AgentCommandFn, JsonObject } from '@lumpcode/core';
 
-export function defineCommand<
-  V extends LumpVariables = LumpVariables,
-  SV extends StepVariables = StepVariables,
->(fn: NoInfer<CommandFn<V, SV>>): CommandFn<V, SV> {
+export function defineCommand<Options extends JsonObject = JsonObject>(
+  fn: NoInfer<AgentCommandFn<Options>>,
+): AgentCommandFn<Options> {
   return fn;
 }

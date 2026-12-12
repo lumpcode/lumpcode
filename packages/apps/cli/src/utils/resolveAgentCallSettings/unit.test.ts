@@ -9,8 +9,7 @@ const lumpVariables = {
     outputDetail: 'quiet',
 };
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('resolveAgentCallSettings', () => {
+describe('resolveAgentCallSettings', () => {
     it('maps the lump level: agentPermissions to options.permissions, outputDetail to options.outputDetail', () => {
         expect(resolveAgentCallSettings({ lumpVariables })).toEqual({
             model: 'lump-model',

@@ -1,10 +1,6 @@
 /**
  * Type contracts for AgentCommandModule<Options> (agent-command-module / module-type).
  * Replaces A4 of typedVariables.types.test.ts (CommandModule<V, SV>).
- *
- * Skipped until the impl stage, and excluded from the vitest typecheck (vitest.config.ts,
- * tsconfig.typecheck.json, cli-utils/tsconfig.typecheck.json) because these types do not exist yet.
- * Impl: remove the exclusions and unskip; do not rewrite.
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import type { AgentCommandFn, JsonObject, SetupFn, TeardownFn } from '@lumpcode/core';
@@ -13,7 +9,7 @@ import type { LumpJsConfig } from './LumpJsConfig';
 
 type TierOptions = { tier: string; outputDetail?: 'loud' | 'quiet' };
 
-describe.skip('AgentCommandModule<Options> (A4)', () => {
+describe('AgentCommandModule<Options> (A4)', () => {
     it('A4: command input.options is typed by Options; setup / teardown unchanged', () => {
         const mod: AgentCommandModule<TierOptions> = {
             command: (input) => {
@@ -50,7 +46,7 @@ describe.skip('AgentCommandModule<Options> (A4)', () => {
     });
 
     it('LumpJsConfig.command takes a module or its command', () => {
-        const mod = null as unknown as AgentCommandModule<TierOptions>;
+        const mod = { command: () => null } as AgentCommandModule<TierOptions>;
         const byModule: LumpJsConfig = { command: mod, workflow: async () => {} };
         const byFunction: LumpJsConfig = { command: mod.command, workflow: async () => {} };
         void byModule;

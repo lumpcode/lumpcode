@@ -8,8 +8,7 @@ describe('resolvePresetExtraArgs', () => {
     });
 });
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('resolvePresetExtraArgs from the command input', () => {
+describe('resolvePresetExtraArgs from the command input', () => {
     it('returns input.extraArgs', () => {
         expect(resolvePresetExtraArgs({ extraArgs: ['-c', 'model_reasoning_effort=high'] }))
             .toEqual(['-c', 'model_reasoning_effort=high']);

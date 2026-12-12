@@ -3,31 +3,31 @@ import { randomUUID } from 'node:crypto';
 import type {
     Agent,
     AgentCommand,
+    AgentCommandFn,
     AgentResult,
     AgentSession,
-    CommandFn,
     CreateAgentInput,
     LumpVariables,
     PromptOptions,
     SessionId,
     SessionOptions,
-    StepVariables,
 } from '@lumpcode/core';
 
-import type { CommandModule } from '../../types/CommandModule';
+import type { AgentCommandModule } from '../../types/AgentCommandModule';
+import { resolveAgentCallSettings } from '../resolveAgentCallSettings';
 
-export type LoadCliCommandModule = (commandName: string) => Promise<CommandModule>;
+export type LoadCliCommandModule = (commandName: string) => Promise<AgentCommandModule>;
 
 const PROMPT_LABEL_MAX = 60;
 
 type PreparedCommand = {
-    commandFn: CommandFn;
+    commandFn: AgentCommandFn;
     commandName: string;
-    createSession?: CommandModule['createSession'];
+    createSession?: AgentCommandModule['createSession'];
     setupSessionId?: SessionId;
 };
 
-function commandNameOf(commandFn: CommandFn): string {
+function commandNameOf(commandFn: AgentCommandFn): string {
     return typeof commandFn.commandName === 'string' && commandFn.commandName.length > 0
         ? commandFn.commandName
         : 'command';
@@ -42,20 +42,24 @@ function readSessionArgs(
     commandOrOptions?: AgentCommand | (SessionOptions & { command?: AgentCommand }),
     maybeOptions?: SessionOptions & { command?: AgentCommand },
 ): { command?: AgentCommand; options: SessionOptions } {
-    if (typeof commandOrOptions === 'string' || typeof commandOrOptions === 'function') {
+    // A module passed first with options second; alone, a module reads as options with its command.
+    const commandFirst = typeof commandOrOptions === 'string'
+        || typeof commandOrOptions === 'function'
+        || (maybeOptions !== undefined && commandOrOptions !== undefined);
+    if (commandFirst) {
         if (maybeOptions?.command !== undefined) {
             throw new Error('Pass the command once: as the first argument or as options.command.');
         }
-        return { command: commandOrOptions, options: maybeOptions ?? {} };
+        return { command: commandOrOptions as AgentCommand, options: maybeOptions ?? {} };
     }
-    const { command, ...options } = commandOrOptions ?? {};
+    const { command, ...options } = (commandOrOptions ?? {}) as SessionOptions & { command?: AgentCommand };
     return { command, options };
 }
 
 function promptOptionsOnly(options: SessionOptions): PromptOptions {
     return {
         ...(options.model !== undefined ? { model: options.model } : {}),
-        ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
+        ...(options.options !== undefined ? { options: options.options } : {}),
         ...(options.extraArgs !== undefined ? { extraArgs: options.extraArgs } : {}),
         ...(options.timeoutMillis !== undefined ? { timeoutMillis: options.timeoutMillis } : {}),
         ...(options.label !== undefined ? { label: options.label } : {}),
@@ -63,9 +67,9 @@ function promptOptionsOnly(options: SessionOptions): PromptOptions {
 }
 
 export function createCliAgent(factoryInput: {
-    commandModules: Map<string, CommandModule>;
+    commandModules: Map<string, AgentCommandModule>;
     loadCommandModule: LoadCliCommandModule;
-    defaultCommand?: string | CommandFn;
+    defaultCommand?: AgentCommand;
 }): (input: CreateAgentInput<LumpVariables>) => Agent {
     const { commandModules, loadCommandModule, defaultCommand } = factoryInput;
 
@@ -90,23 +94,6 @@ export function createCliAgent(factoryInput: {
             sessionOwners.set(sessionId, commandName);
         }
 
-        function lumpModel(): string | undefined {
-            return typeof lumpVariables.model === 'string' ? lumpVariables.model : undefined;
-        }
-
-        function layerStepVariables(sessionOptions: PromptOptions, callOptions?: PromptOptions): StepVariables {
-            const stepVariables: StepVariables = {};
-            const model = callOptions?.model ?? sessionOptions.model ?? lumpVariables.model;
-            const extraArgs = callOptions?.extraArgs ?? sessionOptions.extraArgs ?? lumpVariables.extraArgs;
-            const permissions = callOptions?.permissions
-                ?? sessionOptions.permissions
-                ?? lumpVariables.agentPermissions;
-            if (model !== undefined) stepVariables.model = model;
-            if (extraArgs !== undefined) stepVariables.extraArgs = extraArgs;
-            if (permissions !== undefined) stepVariables.agentPermissions = permissions;
-            return stepVariables;
-        }
-
         function resolvePromptLabel(
             text: string,
             sessionOptions: PromptOptions,
@@ -119,7 +106,7 @@ export function createCliAgent(factoryInput: {
 
         async function allocateSessionId(prepared: PreparedCommand, options: SessionOptions): Promise<SessionId> {
             if (prepared.createSession === undefined) return randomUUID();
-            const model = options.model ?? lumpModel();
+            const { model } = resolveAgentCallSettings({ lumpVariables, session: options });
             return prepared.createSession({
                 lumpVariables,
                 ...(model !== undefined ? { model } : {}),
@@ -146,7 +133,9 @@ export function createCliAgent(factoryInput: {
                         lumpVariables,
                         currentContextIndex: 0,
                     });
-                    contextRunState[`${name}Setup`] = result?.contextRunState ?? {};
+                    if (result?.contextRunState !== undefined) {
+                        contextRunState[`${name}Setup`] = result.contextRunState;
+                    }
                     if (typeof result?.sessionId === 'string') {
                         setupSessionId = result.sessionId;
                         claim(setupSessionId, name);
@@ -173,13 +162,11 @@ export function createCliAgent(factoryInput: {
         async function resolvePrepared(explicit: AgentCommand | undefined): Promise<PreparedCommand> {
             const selected = explicit !== undefined ? explicit : defaultCommand;
             if (typeof selected === 'string') return prepareNamed(selected);
-            if (typeof selected === 'function') {
-                return {
-                    commandFn: selected,
-                    commandName: commandNameOf(selected),
-                };
+            const commandFn = typeof selected === 'function' ? selected : selected?.command;
+            if (typeof commandFn === 'function') {
+                return { commandFn, commandName: commandNameOf(commandFn) };
             }
-            throw new Error('Pass a CommandFn. There is no default command for this workflow.');
+            throw new Error('Pass a command function or module. There is no default command for this workflow.');
         }
 
         function makeSession(
@@ -197,7 +184,7 @@ export function createCliAgent(factoryInput: {
                         commandName: prepared.commandName,
                         prompt: text,
                         sessionId,
-                        stepVariables: layerStepVariables(sessionOptions, callOptions),
+                        ...resolveAgentCallSettings({ lumpVariables, session: sessionOptions, call: callOptions }),
                         ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
                         label: resolvePromptLabel(text, sessionOptions, callOptions),
                     });

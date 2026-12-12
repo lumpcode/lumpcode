@@ -1,4 +1,4 @@
-import type { CommandDescriptor } from './CommandFn';
+import type { CommandDescriptor } from './AgentCommand';
 
 export interface ShellOptions {
     /** Default: workspacePath. */

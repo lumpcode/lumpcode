@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { CommandFn, GetContextListFn } from '@lumpcode/core';
+import type { AgentCommandFn, GetContextListFn } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { agentCommandOf, seedGlobalConfigFixture, stubWorkflow } from './testing/testHelpers';
@@ -12,7 +12,7 @@ const LOCAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'local-config');
 const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
-const stubCommandFn: CommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
+const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 
 const commandFnCallArgs = {

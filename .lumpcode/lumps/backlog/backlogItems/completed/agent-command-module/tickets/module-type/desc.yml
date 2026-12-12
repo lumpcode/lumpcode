@@ -1,0 +1,31 @@
+name: module-type
+stages:
+  - testImpl
+  - impl
+task: >-
+  Give the agent adapter its final shape. Core: add JsonValue / JsonObject;
+  replace CommandFn with AgentCommandFn<Options> / AgentCommandInput<Options>
+  (prompt, required sessionId, model, extraArgs, options, context,
+  lumpVariables, projectRoot, workspacePath); PromptOptions / SessionOptions /
+  AgentSession generic over Options, options replaces permissions
+  (AgentPermissions deleted); agent.session accepts a command function or any {
+  command } object and infers Options from it; runAgentCall and
+  createWorkflowRuntime pass layered model, extraArgs, options (call, then
+  session, options per top-level key) and record them on history entries and the
+  start event instead of stepVariables. CLI: one util adds the lump level
+  (lumpVariables model, extraArgs, agentPermissions -> options.permissions,
+  outputDetail -> options.outputDetail), used by createCliAgent and the
+  transcript's outputDetail; CommandModule becomes AgentCommandModule (a CLI
+  type: presentOutput and OutputDetail stay out of core); presets (and the
+  jsConfigToRunLumpInput fixture copies) read input.model / extraArgs / options
+  only, setup returns { sessionId }; delete resolvePresetChatSession,
+  initialPresetChatRunState, resolveAgentPermissions; presentOutput gets
+  options. cli-types exports AgentCommandModule, AgentCommandInput,
+  AgentCommandFn, JsonObject and drops CommandFn, CommandModule,
+  AgentPermissions (StepVariables, the SV generic and the cli-utils preset types
+  stay for result-variables). Tests (expect-test.yml): layering precedence,
+  presets build today's descriptors, a custom .lumpcode/commands module gets
+  typed options and a sessionId, type tests. See the agent-command-module
+  requirements.md.
+priority: 22
+completedAt: '2026-12-12T02:58:06.328Z'

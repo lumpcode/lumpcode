@@ -3,13 +3,8 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { resolveAgentPermissions } from './utils/resolveAgentPermissions.js';
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveCursorConfigDir } from './utils/resolveCursorConfigDir.js';
-import {
-    initialPresetChatRunState,
-    resolvePresetChatSession,
-} from './utils/resolvePresetChatSession.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentCursorEvent } from './utils/presentCursorLine.js';
 
@@ -33,28 +28,18 @@ export const createSession = async () => createChatId();
 export const command = (async ({
     prompt,
     sessionId,
-    stepVariables = {},
-    contextRunState,
-    stepIndex,
-    lumpVariables = {},
+    model: inputModel,
+    extraArgs,
+    options = {},
     projectRoot,
     workspacePath,
 }) => {
-    const model = stepVariables.model ?? lumpVariables.model ?? 'auto';
-
+    const model = inputModel ?? 'auto';
     const trimmedPrompt = (prompt ?? '').trim();
-    const chatId = sessionId ?? await resolvePresetChatSession({
-        prompt: trimmedPrompt,
-        contextRunState,
-        setupStateKey: 'cursorSetup',
-        stepIndex,
-        stepVariables,
-        createChatId,
-    });
-    if (chatId == null) return null;
+    if (!trimmedPrompt) return null;
 
-    const agentPermissions = resolveAgentPermissions({ lumpVariables, stepVariables });
-    const extraArgs = resolvePresetExtraArgs({ lumpVariables, stepVariables });
+    const agentPermissions = options.permissions ?? {};
+    const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
     const configDir = resolveCursorConfigDir({ agentPermissions, projectRoot });
 
     return {
@@ -74,19 +59,14 @@ export const command = (async ({
             '--model',
             model,
             '--resume',
-            chatId,
-            ...extraArgs,
+            sessionId,
+            ...presetExtraArgs,
         ],
     };
 });
 
 export const setup = (async ({}) => {
-    const setupChatIdStr = await createChatId();
-
-    return {
-        ...initialPresetChatRunState(setupChatIdStr),
-        sessionId: setupChatIdStr,
-    };
+    return { sessionId: await createChatId() };
 });
 
 export const teardown = ((() => {

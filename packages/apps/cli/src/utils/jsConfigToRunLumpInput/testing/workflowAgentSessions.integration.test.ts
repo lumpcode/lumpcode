@@ -145,8 +145,7 @@ describe('workflow agent sessions', () => {
         }
     });
 
-    // Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-    it.skip('gives a custom .lumpcode/commands module a sessionId and the layered options on every call', async () => {
+    it('gives a custom .lumpcode/commands module a sessionId and the layered options on every call', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-agent-options-', remote: false });
         const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
         try {

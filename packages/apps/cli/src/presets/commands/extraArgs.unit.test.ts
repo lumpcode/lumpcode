@@ -153,8 +153,7 @@ describe('preset extraArgs', () => {
     });
 });
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('preset extraArgs from the command input', () => {
+describe('preset extraArgs from the command input', () => {
     it.each(presets)('$name places input.extraArgs at the documented position', async (preset) => {
         const extra = ['--flag', 'v'];
         const result = await callCommand(preset.command, { extraArgs: extra });

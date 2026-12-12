@@ -1,5 +1,6 @@
 import type { SessionId } from './SessionId';
 import { Context } from './Context';
+import type { JsonObject } from './Json';
 import { ContextRunState } from './ContextRunState';
 import { LumpVariables } from './LumpVariables';
 import { StepVariables } from './StepVariables';
@@ -21,5 +22,9 @@ export type HistoryEntry<
     label?: string;
     command?: string;
     sessionId?: SessionId;
+    /** Prompt entries: the resolved model, extraArgs, options of the call, each only when set. */
+    model?: string;
+    extraArgs?: string[];
+    options?: JsonObject;
     workflowResult?: WorkflowResult<SV>;
 };

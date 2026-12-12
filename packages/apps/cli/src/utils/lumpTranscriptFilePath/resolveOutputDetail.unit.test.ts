@@ -9,8 +9,7 @@ describe('resolveOutputDetail', () => {
     });
 });
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('resolveOutputDetail from options', () => {
+describe('resolveOutputDetail from options', () => {
     it('is loud when options omit outputDetail and quiet when they set it', () => {
         expect(resolveOutputDetail({ options: {} })).toBe('loud');
         expect(resolveOutputDetail({ options: { outputDetail: 'quiet' } })).toBe('quiet');

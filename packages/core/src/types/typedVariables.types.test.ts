@@ -7,8 +7,8 @@ import type {
   Agent,
   AgentResult,
   AgentSession,
+  AgentCommandFn,
   BranchFn,
-  CommandFn,
   CommandOutputEvent,
   ContextResult,
   RunLumpFailureData,
@@ -37,16 +37,7 @@ type V = { model?: string; myHookFlag: boolean };
 /** Refined step bag — intentionally different from V (proves independence) */
 type SV = { model?: string; newChat?: boolean; stepOnly: number };
 
-describe('core dual-bag <V, SV> (C2, C5–C8)', () => {
-  it('C2: CommandFn<V, SV> refines both bags', () => {
-    const fn: CommandFn<V, SV> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return { executable: 'echo', args: [] };
-    };
-    void fn;
-  });
-
+describe('core dual-bag <V, SV> (C5–C8)', () => {
   it('C5: RunLumpInput / runLump accept dual bags', () => {
     const input: RunLumpInput<V, SV> = {
       projectRoot: '/tmp',
@@ -188,13 +179,8 @@ describe('workflow API types', () => {
     type _NoSteps = RunLumpInput['steps'];
   });
 
-  it('CommandFn and SetupFn gain optional sessionId', () => {
-    const command: CommandFn<V, SV> = (params) => {
-      expectTypeOf(params.sessionId).toEqualTypeOf<string | undefined>();
-      return null;
-    };
+  it('SetupFn gains optional sessionId', () => {
     const setup: SetupFn<V> = () => ({ sessionId: 'from-setup', contextRunState: {} });
-    void command;
     void setup;
   });
 
@@ -219,7 +205,7 @@ describe('workflow API types', () => {
 
     const shell = null as unknown as Shell;
     const agent = null as unknown as Agent;
-    const command = null as unknown as CommandFn;
+    const command = null as unknown as AgentCommandFn;
     // Not called: these values are null, and expectTypeOf evaluates its argument.
     const checkCalls = () => {
       expectTypeOf(shell('echo ok')).toEqualTypeOf<Promise<ShellResult>>();
