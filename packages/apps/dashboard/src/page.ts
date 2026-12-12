@@ -66,12 +66,6 @@ ${LUMPFISH_CSS}
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 16px; line-height: 1.6; }
 html { color-scheme: dark; }
-body {
-  background-image:
-    radial-gradient(ellipse 80% 48% at 50% -12%, var(--teal-glow), transparent 58%),
-    radial-gradient(ellipse 60% 40% at 100% 100%, var(--teal-wash), transparent 70%);
-  background-attachment: fixed;
-}
 main { width: min(var(--max), calc(100% - 2.5rem)); margin: 0 auto; padding: 2rem 0 3rem; }
 .masthead { display: flex; align-items: center; gap: 0.85rem; margin: 0 0 1.25rem; }
 .masthead .lumpfish { width: 2.35rem; height: auto; flex: none; }
