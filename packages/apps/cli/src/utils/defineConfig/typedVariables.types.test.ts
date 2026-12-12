@@ -6,11 +6,11 @@ import type { LumpJsConfig } from '../../types';
 import { defineConfig } from './main';
 
 type V = { model?: string; myHookFlag: boolean };
-type SV = { model?: string; newChat?: boolean; stepOnly: number };
+type RV = { model?: string; newChat?: boolean; stepOnly: number };
 
 describe('defineConfig types (CLI)', () => {
-  it('defineConfig<V, SV> returns LumpJsConfig<V, SV> without erasing bags', () => {
-    const cfg = defineConfig<V, SV>({
+  it('defineConfig<V, RV> returns LumpJsConfig<V, RV> without erasing bags', () => {
+    const cfg = defineConfig<V, RV>({
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
       workflow: async ({ lumpVariables }) => {
@@ -18,11 +18,11 @@ describe('defineConfig types (CLI)', () => {
         return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
       },
     });
-    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
+    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, RV>>();
     expectTypeOf(cfg.lumpVariables).toEqualTypeOf<V | undefined>();
 
     // @ts-expect-error — workflow is required
-    defineConfig<V, SV>({ lumpVariables: { myHookFlag: true } });
+    defineConfig<V, RV>({ lumpVariables: { myHookFlag: true } });
   });
 
   it('untyped defineConfig remains assignable (defaults)', () => {

@@ -21,7 +21,6 @@ import type {
     Shell,
     ShellOptions,
     ShellResult,
-    StepVariables,
 } from '../../types';
 import { execBinary } from '../execBinary';
 import { detectSystemdScope, systemdScopeUnitName } from '../../utils';
@@ -39,7 +38,7 @@ const SOLE_CALL_STREAM_DELAY_MS = 400;
 
 export type CreateWorkflowRuntimeInput<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
     context: Context;
     lumpVariables: V;
@@ -62,7 +61,7 @@ export type CreateWorkflowRuntimeInput<
     createTimeoutSignal?: (timeoutMillis: number) => AbortSignal;
     /** Names the per-call systemd scope when one is available. */
     lumpName?: string;
-    onHistoryEntry?: (entry: HistoryEntry<V, SV>) => Promise<void> | void;
+    onHistoryEntry?: (entry: HistoryEntry<V, RV>) => Promise<void> | void;
 };
 
 export type WorkflowRuntime = {
@@ -140,8 +139,8 @@ function shellCommandText(command: string | CommandDescriptor): string {
 
 export function createWorkflowRuntime<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
->(input: CreateWorkflowRuntimeInput<V, SV>): WorkflowRuntime {
+    RV extends JsonObject = JsonObject,
+>(input: CreateWorkflowRuntimeInput<V, RV>): WorkflowRuntime {
     const {
         context,
         lumpVariables,

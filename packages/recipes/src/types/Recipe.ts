@@ -1,12 +1,12 @@
-import type { LumpJsConfig, LumpVariables, StepVariables } from '@lumpcode/cli-utils';
+import type { LumpJsConfig, LumpVariables, JsonObject } from '@lumpcode/cli-utils';
 
 export type Recipe<
     Options,
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-> = (options: Options) => LumpJsConfig<V, SV>;
+    RV extends JsonObject = JsonObject,
+> = (options: Options) => LumpJsConfig<V, RV>;
 
-/** Identity helper — must preserve a generic `<V, SV>` function signature. */
+/** Identity helper — must preserve a generic `<V, RV>` function signature. */
 export function defineRecipe<R extends (options: never) => LumpJsConfig>(
     recipe: R,
 ): R {

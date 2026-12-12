@@ -20,6 +20,7 @@ describe('agent command types (module-type)', () => {
         expectTypeOf<{ a: [1, 'x', null, { b: true }] }>().toMatchTypeOf<JsonObject>();
         expectTypeOf<{ f: () => void }>().not.toMatchTypeOf<JsonObject>();
         expectTypeOf<TierOptions>().toMatchTypeOf<JsonObject>();
+        expectTypeOf<{ dirs?: readonly string[] }>().toMatchTypeOf<JsonObject>();
     });
 
     it('AgentCommandInput requires a sessionId and carries the layered settings', () => {

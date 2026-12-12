@@ -73,7 +73,7 @@ describe('runContextList', () => {
             expect(String(history[0]?.commandResult)).toContain('first');
             expect(history[0]?.commandSucceeded).toBe(true);
             expect(history[2]?.commandResult).toBe('done');
-            expect(history[2]?.stepVariables).toEqual({ stepOnly: 1 });
+            expect(history[2]?.variables).toEqual({ stepOnly: 1 });
             expect(history[2]?.workflowResult).toEqual({
                 succeeded: true,
                 push: true,

@@ -40,7 +40,6 @@ export type {
   LumpVariables,
   Maybe,
   MaybePromise,
-  StepVariables,
   SetupFn,
   TeardownFn,
   Agent,

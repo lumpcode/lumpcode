@@ -1,6 +1,6 @@
 /**
  * Type contracts for AgentCommandModule<Options> (agent-command-module / module-type).
- * Replaces A4 of typedVariables.types.test.ts (CommandModule<V, SV>).
+ * Replaces A4 of typedVariables.types.test.ts (the old CommandModule).
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import type { AgentCommandFn, JsonObject, SetupFn, TeardownFn } from '@lumpcode/core';

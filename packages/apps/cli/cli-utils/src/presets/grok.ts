@@ -1,5 +1,5 @@
 import type { PresetExtraArgsVariables } from './extraArgs';
-import type { PresetSessionStepVariables } from './session';
+import type { OutputDetail } from '@lumpcode/cli-types';
 
 /** Grok Build (`grok`) flags the preset passes through. */
 export type GrokAgentPermissions = {
@@ -17,5 +17,7 @@ export type GrokPresetLumpVariables = {
   agentPermissions?: GrokAgentPermissions;
 } & PresetExtraArgsVariables;
 
-export type GrokPresetStepVariables = GrokPresetLumpVariables &
-  PresetSessionStepVariables;
+export type GrokPresetOptions = {
+  permissions?: GrokAgentPermissions;
+  outputDetail?: OutputDetail;
+};

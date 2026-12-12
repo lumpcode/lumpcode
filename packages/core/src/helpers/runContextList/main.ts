@@ -10,7 +10,7 @@ import {
     LumpVariables,
     Maybe,
     MaybePromise,
-    StepVariables,
+    JsonObject,
     Success,
     WorkflowResult,
 } from "../../types";
@@ -25,9 +25,9 @@ import { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
 import type { RunLumpInput } from '../../usages';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
 
-function normalizeWorkflowResult<SV extends StepVariables>(
-    value: WorkflowResult<SV> | void,
-): ContextResult<SV>['result'] {
+function normalizeWorkflowResult<RV extends JsonObject>(
+    value: WorkflowResult<RV> | void,
+): ContextResult<RV>['result'] {
     const result = value ?? {};
     return {
         succeeded: result.succeeded ?? true,
@@ -99,9 +99,9 @@ async function runGitResultHook(input: {
 
 export type RunContextListParams<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = Required<Pick<
-    RunLumpInput<V, SV>,
+    RunLumpInput<V, RV>,
     | 'baseBranch' 
     | 'branchFn'
     | 'lumpVariables'
@@ -122,14 +122,14 @@ export type RunContextListParams<
     logger?: Logger;
     /** When aborted, in-flight calls are killed and the run stops. */
     signal?: AbortSignal;
-    onCommandOutput?: RunLumpInput<V, SV>['onCommandOutput'];
+    onCommandOutput?: RunLumpInput<V, RV>['onCommandOutput'];
     lumpName?: string;
-    createAgent?: RunLumpInput<V, SV>['createAgent'];
+    createAgent?: RunLumpInput<V, RV>['createAgent'];
 }
 
 export async function runContextList<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 >({
     baseBranch,
     branchFn,
@@ -151,7 +151,7 @@ export async function runContextList<
     onCommandOutput,
     lumpName,
     createAgent,
-}: RunContextListParams<V, SV>) {
+}: RunContextListParams<V, RV>) {
     const logger = loggerInput ?? createConsoleLogger({});
     const contextNames = contextList.map(context => context.name);
 
@@ -229,12 +229,12 @@ export async function runContextList<
             contextRunStateList[i] = contextRunState;
 
             let contextFailure: Failure<RunLumpFailureData> | undefined;
-            let contextRecord: Pick<ContextResult<SV>, 'outcome' | 'result'> = {
+            let contextRecord: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
                 outcome: 'aborted',
                 result: { succeeded: false, push: false, message: ABORT_MESSAGE },
             };
 
-            async function writeHistory(entry: HistoryEntry<V, SV>): Promise<void> {
+            async function writeHistory(entry: HistoryEntry<V, RV>): Promise<void> {
                 const keepHistoryFilePath = getKeepHistoryFilePathFn(context) || '';
                 if (keepHistoryFilePath.length === 0) return;
                 const appendResult = await appendHistoryEntry({
@@ -249,7 +249,7 @@ export async function runContextList<
             }
 
             async function settleWorkflow(
-                normalized: ContextResult<SV>['result'],
+                normalized: ContextResult<RV>['result'],
             ): Promise<void> {
                 onCommandOutput?.({
                     kind: 'workflowEnd',
@@ -266,7 +266,7 @@ export async function runContextList<
                     projectRoot,
                     kind: 'workflow',
                     workflowResult: normalized,
-                    ...(normalized.variables !== undefined ? { stepVariables: normalized.variables } : {}),
+                    ...(normalized.variables !== undefined ? { variables: normalized.variables } : {}),
                 });
             }
 

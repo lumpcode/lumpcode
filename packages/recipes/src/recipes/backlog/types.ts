@@ -1,13 +1,13 @@
-import type { LumpJsConfig, LumpVariables, StepVariables } from '@lumpcode/cli-utils';
+import type { LumpJsConfig, LumpVariables, JsonObject } from '@lumpcode/cli-utils';
 import type { MaybePromise, WorkflowFn } from '@lumpcode/core';
 import type { BaseBacklogItem } from '../../types';
 import type { BacklogPaths } from '../../kit';
 
 export type BacklogStageDefinition<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
-    workflow: WorkflowFn<V, SV>;
+    workflow: WorkflowFn<V, RV>;
     completion: 'keepPending' | 'moveToDone';
 };
 
@@ -24,7 +24,7 @@ export type BacklogItemResolution<StageName extends string> =
 type BacklogOptionsBase<
     Item extends BaseBacklogItem,
     V extends LumpVariables,
-    SV extends StepVariables,
+    RV extends JsonObject,
     Stages extends Record<string, { completion: 'keepPending' | 'moveToDone' }>,
 > = {
     configUrl: string | URL;
@@ -44,13 +44,13 @@ type BacklogOptionsBase<
 export type BacklogOptions<
     Item extends BaseBacklogItem,
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-    Stages extends Record<string, BacklogStageDefinition<V, SV>> = Record<
+    RV extends JsonObject = JsonObject,
+    Stages extends Record<string, BacklogStageDefinition<V, RV>> = Record<
         string,
-        BacklogStageDefinition<V, SV>
+        BacklogStageDefinition<V, RV>
     >,
-> = BacklogOptionsBase<Item, V, SV, Stages> & Omit<
-    LumpJsConfig<V, SV>,
+> = BacklogOptionsBase<Item, V, RV, Stages> & Omit<
+    LumpJsConfig<V, RV>,
     'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
 >;
 

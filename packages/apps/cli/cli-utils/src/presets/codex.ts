@@ -1,5 +1,5 @@
 import type { PresetExtraArgsVariables } from './extraArgs';
-import type { PresetSessionStepVariables } from './session';
+import type { OutputDetail } from '@lumpcode/cli-types';
 
 export type CodexAgentPermissions = {
   sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
@@ -12,5 +12,7 @@ export type CodexPresetLumpVariables = {
   agentPermissions?: CodexAgentPermissions;
 } & PresetExtraArgsVariables;
 
-export type CodexPresetStepVariables = CodexPresetLumpVariables &
-  PresetSessionStepVariables;
+export type CodexPresetOptions = {
+  permissions?: CodexAgentPermissions;
+  outputDetail?: OutputDetail;
+};

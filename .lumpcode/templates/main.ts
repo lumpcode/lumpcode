@@ -6,7 +6,7 @@ import {
   type LumpJsConfig,
   type LumpVariables,
   type PostSetupWorkspaceFn,
-  type StepVariables,
+  type JsonObject,
 } from '@lumpcode/cli-utils'
 import { openPrPostTeardown } from '@lumpcode/recipes'
 
@@ -48,8 +48,8 @@ const prepareWorktree: PostSetupWorkspaceFn = (input) => {
 
 export function defineLump<
   V extends LumpVariables = LumpVariables,
-  SV extends StepVariables = StepVariables,
->(config: LumpJsConfig<V, SV>): LumpJsConfig<V, SV> {
+  RV extends JsonObject = JsonObject,
+>(config: LumpJsConfig<V, RV>): LumpJsConfig<V, RV> {
   const setup =
     config.postSetupWorkspaceCommand !== undefined
       ? {}
@@ -68,7 +68,7 @@ export function defineLump<
     (config.command ?? COMMAND) === COMMAND
       ? { model: MODEL, extraArgs: ['--effort', EFFORT], agentPermissions: AGENT_PERMISSIONS }
       : {}
-  return defineConfig<V, SV>({
+  return defineConfig<V, RV>({
     command: COMMAND,
     ...config,
     lumpVariables: {

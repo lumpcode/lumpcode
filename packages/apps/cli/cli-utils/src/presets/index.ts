@@ -1,32 +1,31 @@
 export type {
   GrokAgentPermissions,
   GrokPresetLumpVariables,
-  GrokPresetStepVariables,
+  GrokPresetOptions,
 } from './grok';
 export type {
   CursorAgentPermissions,
   CursorPresetLumpVariables,
-  CursorPresetStepVariables,
+  CursorPresetOptions,
 } from './cursor';
 export type {
   CopilotAgentPermissions,
   CopilotPresetLumpVariables,
-  CopilotPresetStepVariables,
+  CopilotPresetOptions,
 } from './copilot';
 export type {
   ClaudeCodeAgentPermissions,
   ClaudeCodePresetLumpVariables,
-  ClaudeCodePresetStepVariables,
+  ClaudeCodePresetOptions,
 } from './claudeCode';
 export type {
   OpenCodeAgentPermissions,
   OpenCodePresetLumpVariables,
-  OpenCodePresetStepVariables,
+  OpenCodePresetOptions,
 } from './opencode';
 export type {
   CodexAgentPermissions,
   CodexPresetLumpVariables,
-  CodexPresetStepVariables,
+  CodexPresetOptions,
 } from './codex';
 export type { PresetExtraArgsVariables } from './extraArgs';
-export type { PresetSessionStepVariables } from './session';

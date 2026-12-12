@@ -1,5 +1,5 @@
 import type { PresetExtraArgsVariables } from './extraArgs';
-import type { PresetSessionStepVariables } from './session';
+import type { OutputDetail } from '@lumpcode/cli-types';
 
 export type ClaudeCodeAgentPermissions = {
   permissionMode?:
@@ -20,5 +20,7 @@ export type ClaudeCodePresetLumpVariables = {
   agentPermissions?: ClaudeCodeAgentPermissions;
 } & PresetExtraArgsVariables;
 
-export type ClaudeCodePresetStepVariables = ClaudeCodePresetLumpVariables &
-  PresetSessionStepVariables;
+export type ClaudeCodePresetOptions = {
+  permissions?: ClaudeCodeAgentPermissions;
+  outputDetail?: OutputDetail;
+};

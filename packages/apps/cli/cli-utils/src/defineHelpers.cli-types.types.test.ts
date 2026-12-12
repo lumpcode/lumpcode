@@ -10,21 +10,21 @@ import {
 } from '@lumpcode/cli-types';
 
 type V = { model?: string; myHookFlag: boolean };
-type SV = { model?: string; newChat?: boolean; stepOnly: number };
+type RV = { model?: string; newChat?: boolean; stepOnly: number };
 
 describe('soft-align @lumpcode/cli-types define* (S1–S2)', () => {
   it('S2: package remains importable', async () => {
     await expect(import('@lumpcode/cli-types')).resolves.toBeTypeOf('object');
   });
 
-  it('S1: defineConfig accepts <V, SV>', () => {
-    const cfg = defineConfig<V, SV>({
+  it('S1: defineConfig accepts <V, RV>', () => {
+    const cfg = defineConfig<V, RV>({
       lumpVariables: { myHookFlag: true, model: 'auto' },
       workflow: async ({ lumpVariables }) => {
         expectTypeOf(lumpVariables).toEqualTypeOf<V>();
         return { message: 'ok' };
       },
     });
-    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
+    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, RV>>();
   });
 });
