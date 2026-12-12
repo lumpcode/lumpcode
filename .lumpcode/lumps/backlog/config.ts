@@ -9,22 +9,19 @@ import {
     defaultImplPrompt,
     defaultTestImplPrompt,
     featureBacklog,
-    projectRootFromConfigUrl,
     type FeatureBacklogPromptInput,
 } from '@lumpcode/recipes';
 
 import { learningsPrompts } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';
 
-const projectRoot = projectRootFromConfigUrl(import.meta.url);
-
-async function existingExpectPath(itemDir: string): Promise<string | undefined> {
+async function existingExpectPath(workspacePath: string, itemDir: string): Promise<string | undefined> {
     if (!itemDir) {
         return undefined;
     }
     const relativePath = `${itemDir}/expect.yml`;
     try {
-        await access(path.join(projectRoot, relativePath));
+        await access(path.join(workspacePath, relativePath));
         return relativePath;
     } catch {
         return undefined;
@@ -46,6 +43,7 @@ function stagePrompt(promptFn: typeof defaultTestImplPrompt): BacklogPrompt {
 async function withExpectMatch(base: BacklogPrompt, input: FeatureBacklogPromptInput<CursorPresetLumpVariables>) {
     const prompt = await base(input);
     const expectPath = await existingExpectPath(
+        input.workspacePath,
         String(input.context.variables.BACKLOG_ITEM_DIR ?? ''),
     );
     if (!expectPath) {

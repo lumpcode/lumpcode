@@ -47,6 +47,7 @@ async function promptText<V extends LumpVariables>(input: {
         return prompt({
             context: workflowInput.context,
             lumpVariables: workflowInput.lumpVariables,
+            workspacePath: workflowInput.workspacePath,
         });
     }
     return fallback({
@@ -68,6 +69,7 @@ async function resolveValidateCommand<V extends LumpVariables>(
         return command({
             context: workflowInput.context,
             lumpVariables: workflowInput.lumpVariables,
+            workspacePath: workflowInput.workspacePath,
         });
     }
     return command;

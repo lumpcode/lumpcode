@@ -109,6 +109,8 @@ export type FeatureBacklogStepsOptions<
 export type FeatureBacklogPromptInput<V extends LumpVariables = LumpVariables> = {
     context: Context;
     lumpVariables: V;
+    /** The branch workspace the agent works in. Read repo files here, not in the project root. */
+    workspacePath: string;
 };
 
 export type FeatureBacklogPrompts<V extends LumpVariables = LumpVariables> = {

@@ -71,7 +71,7 @@ describe('workflow recipe types', () => {
             }).steps).toEqualTypeOf<LumpJsConfig['steps']>();
 
             const promptInput = null as unknown as FeatureBacklogPromptInput;
-            expectTypeOf(promptInput).toEqualTypeOf<{ context: Context; lumpVariables: LumpVariables }>();
+            expectTypeOf(promptInput).toEqualTypeOf<{ context: Context; lumpVariables: LumpVariables; workspacePath: string }>();
         }
 
         void unused;
