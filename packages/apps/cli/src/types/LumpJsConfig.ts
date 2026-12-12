@@ -1,5 +1,6 @@
-import type { CommandFn, ContextList, LumpVariables, MaybePromise, RunLumpInput, StepVariables, WorkflowFn } from "@lumpcode/core";
+import type { AgentCommandFn, ContextList, LumpVariables, MaybePromise, RunLumpInput, StepVariables, WorkflowFn } from "@lumpcode/core";
 
+import type { AgentCommandModule } from "./AgentCommandModule";
 import type { BaseBranchFn } from "./BaseBranchFn";
 import type { CommandTag } from "./CommandTag";
 import type { ContextMatchFn } from "./ContextMatchFn";
@@ -47,7 +48,8 @@ export type LumpJsConfig<
      * Discovery rules (exact and/or git-glob). Mutually exclusive with `discoveryBranch`.
      */
     discoveryBranches?: string[];
-    command?: CommandTag | FilePath | CommandFn<V, SV>;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    command?: CommandTag | FilePath | AgentCommandModule<any> | AgentCommandFn<any>;
     contextListJson?: FilePath | ContextListJsonValue;
     contextMatchFn?: FilePath | ContextMatchFn<V>;
     contextOptionsFn?: FilePath | ContextOptionsFn;

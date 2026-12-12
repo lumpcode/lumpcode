@@ -1,10 +1,9 @@
-import type { LumpVariables, StepVariables } from '@lumpcode/core';
+import type { JsonObject } from '@lumpcode/core';
 
-import type { CommandModule } from '../../../src/types/CommandModule';
+import type { AgentCommandModule } from '../../../src/types/AgentCommandModule';
 
-export function defineCommandModule<
-  V extends LumpVariables = LumpVariables,
-  SV extends StepVariables = StepVariables,
->(module: NoInfer<CommandModule<V, SV>>): CommandModule<V, SV> {
+export function defineCommandModule<Options extends JsonObject = JsonObject>(
+  module: NoInfer<AgentCommandModule<Options>>,
+): AgentCommandModule<Options> {
   return module;
 }

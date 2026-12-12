@@ -1,7 +1,7 @@
 export * from './ArrayPaths';
 export * from './BranchFn';
 export * from './CodeBasePath';
-export * from './CommandFn';
+export * from './AgentCommand';
 export * from './CommandOutputEvent';
 export * from './Context';
 export * from './ContextList';
@@ -15,6 +15,7 @@ export * from './GitCommitMessageFn';
 export * from './GitPushFn';
 export * from './Logger';
 export * from './LumpVariables';
+export * from './Json';
 export * from './Maybe';
 export * from './MaybePromise';
 export * from './StepVariables';

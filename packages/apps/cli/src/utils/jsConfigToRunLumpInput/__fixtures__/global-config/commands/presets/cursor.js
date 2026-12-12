@@ -1,7 +1,7 @@
 import { defineCommand, defineCommandSetup, defineCommandTeardown } from '@lumpcode/cli-types';
 
-export const command = defineCommand(({ prompt, stepVariables }) => {
-    const { model = 'composer-2.5' } = stepVariables || {};
+export const command = defineCommand(({ prompt, model: inputModel }) => {
+    const model = inputModel ?? 'composer-2.5';
 
     return {
         executable: 'cursor-agent',

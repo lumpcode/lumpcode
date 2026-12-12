@@ -1,7 +1,7 @@
 import { defineCommand, defineCommandSetup, defineCommandTeardown } from '@lumpcode/cli-types';
 
-export const command = defineCommand(({ prompt, stepVariables }) => {
-    const { model = 'auto' } = stepVariables || {};
+export const command = defineCommand(({ prompt, model: inputModel }) => {
+    const model = inputModel ?? 'auto';
 
     return {
         executable: 'copilot',

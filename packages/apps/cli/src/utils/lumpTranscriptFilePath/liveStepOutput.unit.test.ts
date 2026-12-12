@@ -173,8 +173,7 @@ describe('workflow transcript headers', () => {
     });
 });
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('createLiveStepOutput options', () => {
+describe('createLiveStepOutput options', () => {
     it('passes options.outputDetail of each start event to the presenter', () => {
         const seen: string[] = [];
         const { onCommandOutput } = sink(presenterModule((_start) => (input) => {

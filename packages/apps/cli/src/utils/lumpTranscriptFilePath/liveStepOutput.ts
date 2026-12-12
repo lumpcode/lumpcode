@@ -1,6 +1,6 @@
 import type { CommandOutputEvent, Logger } from '@lumpcode/core';
 
-import type { CommandModule } from '../../types/CommandModule';
+import type { AgentCommandModule } from '../../types/AgentCommandModule';
 import type { OutputDetail } from '../../types/OutputDetail';
 import type { PresentOutputFn } from '../../types/PresentOutputFn';
 import { resolveOutputDetail } from './resolveOutputDetail';
@@ -31,9 +31,9 @@ export function createLiveStepOutput({
     logger: Pick<Logger, 'warn'>;
 }): {
     onCommandOutput: (event: CommandOutputEvent) => void;
-    setCommandModules: (modules: ReadonlyMap<string, CommandModule>) => void;
+    setCommandModules: (modules: ReadonlyMap<string, AgentCommandModule>) => void;
 } {
-    let modules: ReadonlyMap<string, CommandModule> = new Map();
+    let modules: ReadonlyMap<string, AgentCommandModule> = new Map();
     let presenter: PresentOutputFn | undefined;
     let outputDetail: OutputDetail = 'loud';
 
@@ -65,15 +65,12 @@ export function createLiveStepOutput({
             const commandName = event.commandName;
             const factory = commandName ? modules.get(commandName)?.presentOutput : undefined;
             if (!factory) return;
-            outputDetail = resolveOutputDetail({
-                lumpVariables: event.lumpVariables ?? {},
-                ...(event.stepVariables !== undefined ? { stepVariables: event.stepVariables } : {}),
-                logger,
-            });
+            const options = event.options ?? {};
+            outputDetail = resolveOutputDetail({ options, logger });
             try {
                 presenter = factory({
                     lumpVariables: event.lumpVariables ?? {},
-                    ...(event.stepVariables !== undefined ? { stepVariables: event.stepVariables } : {}),
+                    options,
                     contextName: event.contextName,
                     executable: event.executable,
                     ...(event.commandName !== undefined ? { commandName: event.commandName } : {}),

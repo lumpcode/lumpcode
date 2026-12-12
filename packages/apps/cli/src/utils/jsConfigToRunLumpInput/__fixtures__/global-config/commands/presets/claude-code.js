@@ -2,34 +2,13 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { resolveAgentPermissions } from './utils/resolveAgentPermissions.js';
 import { resolveClaudeCodeArgs } from './utils/resolveClaudeCodeArgs.js';
-import {
-    initialPresetChatRunState,
-    resolvePresetChatSession,
-} from './utils/resolvePresetChatSession.js';
 
-export const command = (async ({
-    prompt,
-    stepVariables = {},
-    contextRunState,
-    stepIndex,
-    lumpVariables = {},
-}) => {
-    const model = stepVariables.model ?? lumpVariables.model;
-
+export const command = (async ({ prompt, sessionId, model, options = {} }) => {
     const trimmedPrompt = (prompt ?? '').trim();
-    const chatId = await resolvePresetChatSession({
-        prompt: trimmedPrompt,
-        contextRunState,
-        setupStateKey: 'claude-codeSetup',
-        stepIndex,
-        stepVariables,
-        createChatId: randomUUID,
-    });
-    if (chatId == null) return null;
+    if (!trimmedPrompt) return null;
 
-    const agentPermissions = resolveAgentPermissions({ lumpVariables, stepVariables });
+    const agentPermissions = options.permissions ?? {};
     const permissionArgs = resolveClaudeCodeArgs({ agentPermissions, model });
 
     return {
@@ -38,14 +17,14 @@ export const command = (async ({
             '-p',
             trimmedPrompt,
             '--session-id',
-            chatId,
+            sessionId,
             ...permissionArgs,
         ],
     };
 });
 
 export const setup = (({}) => {
-    return initialPresetChatRunState(randomUUID());
+    return { sessionId: randomUUID() };
 });
 
 export const teardown = ((() => {

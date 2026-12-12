@@ -363,7 +363,7 @@ describe('createWorkflowRuntime', () => {
     it('rejects a string command tag', async () => {
         const runtime = createWorkflowRuntime(runtimeInput());
         await expect(runtime.agent.session('cursor')).rejects.toThrow(
-            'Command tags like "cursor" need a host that resolves them (the Lumpcode CLI); pass a CommandFn.',
+            'Command tags like "cursor" need a host that resolves them (the Lumpcode CLI); pass a command function or module.',
         );
     });
 
@@ -519,8 +519,7 @@ describe('createWorkflowRuntime', () => {
     });
 });
 
-// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-describe.skip('createWorkflowRuntime agent command input', () => {
+describe('createWorkflowRuntime agent command input', () => {
     let projectRoot: string;
     let events: CommandOutputEvent[];
     let history: HistoryEntry[];

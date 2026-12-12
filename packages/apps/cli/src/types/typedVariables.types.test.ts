@@ -1,10 +1,10 @@
 /**
- * Type-level contracts for CLI authoring types (A1–A6).
+ * Type-level contracts for CLI authoring types (A1–A6; A4 is in AgentCommandModule.types.test.ts).
  * Source of truth: backlog typed-lump-and-step-variables testPlan §5.3.
  */
 import { describe, it, expectTypeOf } from 'vitest';
-import type { CommandFn, SetupFn, TeardownFn, WorkflowFn } from '@lumpcode/core';
-import type { CommandModule } from './CommandModule';
+import type { WorkflowFn } from '@lumpcode/core';
+import type { AgentCommandModule } from './AgentCommandModule';
 import type { ContextMatchFn } from './ContextMatchFn';
 import type { LumpJsConfig } from './LumpJsConfig';
 import type { PostSetupWorkspaceFn } from './PostSetupWorkspaceFn';
@@ -31,25 +31,6 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     void noWorkflow;
   });
 
-  it('A4: CommandModule command is dual-generic; setup/teardown lump-only', () => {
-    const command: CommandFn<V, SV> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return { executable: 'echo', args: [] };
-    };
-    const setup: SetupFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return {};
-    };
-    const teardown: TeardownFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-    };
-    const mod: CommandModule<V, SV> = { command, setup, teardown };
-    expectTypeOf(mod.command).toEqualTypeOf<CommandFn<V, SV>>();
-    expectTypeOf(mod.setup).toEqualTypeOf<SetupFn<V> | undefined>();
-    expectTypeOf(mod.teardown).toEqualTypeOf<TeardownFn<V> | undefined>();
-  });
-
   it('A5: ContextMatchFn<V> refines lumpVariables', () => {
     const match: ContextMatchFn<V> = (params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
@@ -64,11 +45,11 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
       lumpVariables: { anything: 1 },
       workflow: async () => ({ variables: { alsoAnything: true } }),
     };
-    const mod: CommandModule = {
+    const mod: AgentCommandModule = {
       command: () => ({ executable: 'echo', args: [] }),
     };
     expectTypeOf(config).toMatchTypeOf<LumpJsConfig>();
-    expectTypeOf(mod).toMatchTypeOf<CommandModule>();
+    expectTypeOf(mod).toMatchTypeOf<AgentCommandModule>();
   });
 
   it('post workspace hooks carry V', () => {

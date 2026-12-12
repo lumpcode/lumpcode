@@ -1,10 +1,6 @@
 /**
  * Type contracts for the agent adapter (agent-command-module / module-type).
  * Replaces the CommandFn cases of typedVariables.types.test.ts (C2, optional sessionId, the null cast).
- *
- * Skipped until the impl stage, and excluded from the vitest typecheck (vitest.config.ts,
- * tsconfig.typecheck.json) because these types do not exist yet. Impl: remove both exclusions
- * and unskip; do not rewrite.
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import type {
@@ -19,7 +15,7 @@ import type {
 
 type TierOptions = { tier: string; permissions?: { mode: 'plan' | 'edit' } };
 
-describe.skip('agent command types (module-type)', () => {
+describe('agent command types (module-type)', () => {
     it('JsonObject takes JSON values only', () => {
         expectTypeOf<{ a: [1, 'x', null, { b: true }] }>().toMatchTypeOf<JsonObject>();
         expectTypeOf<{ f: () => void }>().not.toMatchTypeOf<JsonObject>();

@@ -17,8 +17,7 @@ export default defineConfig({
             enabled: true,
             // Scope to CLI src only — `**/*.types.test.ts` also matches cli-utils/cli-types.
             include: ['src/**/*.types.test.ts'],
-            // agent-command-module / module-type testImpl: the types do not exist yet. Impl: remove.
-            exclude: ['**/node_modules/**', '**/dist/**', 'src/types/AgentCommandModule.types.test.ts'],
+            exclude: ['**/node_modules/**', '**/dist/**'],
             tsconfig: './tsconfig.typecheck.json',
             ignoreSourceErrors: true,
         },

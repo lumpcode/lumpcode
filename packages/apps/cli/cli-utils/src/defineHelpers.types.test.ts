@@ -1,10 +1,10 @@
 /**
  * define* helpers from @lumpcode/cli-utils (canonical consumer home) — D1–D10.
+ * D4 / D6 (defineCommand / defineCommandModule) are in defineCommandOptions.types.test.ts.
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import type {
   BranchFn,
-  CommandFn,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,
@@ -13,8 +13,6 @@ import type {
 } from '@lumpcode/core';
 import {
   defineBranchFn,
-  defineCommand,
-  defineCommandModule,
   defineCommandSetup,
   defineCommandTeardown,
   defineConfig,
@@ -26,7 +24,6 @@ import {
   defineGitPushFn,
   defineSetupFn,
   defineTeardownFn,
-  type CommandModule,
   type ContextMatchFn,
   type GetContextListFn,
   type LumpJsConfig,
@@ -53,34 +50,6 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
       lumpVariables: { myHookFlag: true, notALumpKey: 1 },
       workflow: async () => {},
     });
-  });
-
-  it('D4: defineCommand preserves CommandFn<V, SV>', () => {
-    const fn = defineCommand<V, SV>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return { executable: 'echo', args: [] };
-    });
-    expectTypeOf(fn).toEqualTypeOf<CommandFn<V, SV>>();
-  });
-
-  it('D6: defineCommandModule<V, SV> does not erase to bare CommandModule', () => {
-    const mod = defineCommandModule<V, SV>({
-      command: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-        expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-        return { executable: 'echo', args: [] };
-      },
-      setup: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-        return {};
-      },
-      teardown: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      },
-    });
-    expectTypeOf(mod).toEqualTypeOf<CommandModule<V, SV>>();
-    expectTypeOf(mod.command).toEqualTypeOf<CommandFn<V, SV>>();
   });
 
   it('D7: lump-only define* refine V without forcing SV', () => {

@@ -3,7 +3,7 @@ export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
 export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
 export type { ContextMatchFn } from '../../src/types/ContextMatchFn';
 export type { ContextOptionsFn } from '../../src/types/ContextOptionsFn';
-export type { CommandModule } from '../../src/types/CommandModule';
+export type { AgentCommandModule } from '../../src/types/AgentCommandModule';
 export type { CommandTag } from '../../src/types/CommandTag';
 /** Author-facing list fn (requires concrete `discoveryBranch`); core engine shape is unchanged. */
 export type {
@@ -26,7 +26,6 @@ export type {
   AsyncFnSuccess,
   BranchFn,
   CodeBasePath,
-  CommandFn,
   Context,
   ContextList,
   ContextRunState,
@@ -36,6 +35,8 @@ export type {
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,
+  JsonObject,
+  JsonValue,
   LumpVariables,
   Maybe,
   MaybePromise,
@@ -44,7 +45,8 @@ export type {
   TeardownFn,
   Agent,
   AgentCommand,
-  AgentPermissions,
+  AgentCommandFn,
+  AgentCommandInput,
   AgentResult,
   AgentSession,
   ContextResult,

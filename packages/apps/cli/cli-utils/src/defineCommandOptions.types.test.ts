@@ -3,10 +3,6 @@
  * from @lumpcode/cli-utils and from @lumpcode/cli-types. Replaces D4 / D6 of
  * defineHelpers.types.test.ts and the defineCommand / defineCommandModule part of S1 in
  * defineHelpers.cli-types.types.test.ts.
- *
- * Skipped until the impl stage, and excluded from the vitest typecheck (vitest.config.ts,
- * tsconfig.typecheck.json) because these types do not exist yet. Impl: remove the exclusions
- * and unskip; do not rewrite.
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import {
@@ -25,7 +21,7 @@ import {
 
 type TierOptions = { tier: string; permissions?: { mode: 'plan' | 'edit' } };
 
-describe.skip('defineCommand / defineCommandModule <Options>', () => {
+describe('defineCommand / defineCommandModule <Options>', () => {
     it('D4: defineCommand<Options> types options and requires a sessionId', () => {
         const fn = defineCommand<TierOptions>((input) => {
             expectTypeOf(input).toEqualTypeOf<AgentCommandInput<TierOptions>>();

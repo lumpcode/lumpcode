@@ -352,8 +352,7 @@ describe('createCliAgent', () => {
         expect(tornDown).toEqual(['alpha', 'beta']);
     });
 
-    // Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
-    describe.skip('agent call settings', () => {
+    describe('agent call settings', () => {
         it('layers prompt options lump, then session, then call', async () => {
             const { agent } = openAgent({
                 catalog: new Map([['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'chat-1' }]]),

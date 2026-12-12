@@ -3,15 +3,16 @@ import { randomUUID } from 'node:crypto';
 import type {
     Agent,
     AgentCommand,
+    AgentCommandFn,
     AgentResult,
     AgentSession,
     CommandDescriptor,
-    CommandFn,
     CommandOutputEvent,
     Context,
     ContextRunState,
     CreateAgentInput,
     HistoryEntry,
+    JsonObject,
     Logger,
     LumpVariables,
     PromptOptions,
@@ -45,7 +46,7 @@ export type CreateWorkflowRuntimeInput<
     contextRunState: ContextRunState;
     projectRoot: string;
     workspacePath: string;
-    /** Default command for `agent.session()` when it is a function. A string tag fails at call time. */
+    /** Default command for `agent.session()`: a function or a `{ command }` module. A string tag fails at call time. */
     command?: AgentCommand;
     /** Whole-workflow timeout. Omitted: 2 hours. */
     timeoutMillis?: number;
@@ -79,6 +80,27 @@ type LiveCall = {
     bufferedChunks: CommandOutputEvent[];
     promoteTimer?: ReturnType<typeof setTimeout>;
 };
+
+type CallSettings = {
+    model?: string;
+    extraArgs?: string[];
+    options: JsonObject;
+};
+
+/** model / extraArgs / options to record, each only when set. */
+function recordedSettings(settings: { model?: string; extraArgs?: string[]; options?: JsonObject }): {
+    model?: string;
+    extraArgs?: string[];
+    options?: JsonObject;
+} {
+    return {
+        ...(settings.model !== undefined ? { model: settings.model } : {}),
+        ...(settings.extraArgs !== undefined ? { extraArgs: settings.extraArgs } : {}),
+        ...(settings.options !== undefined && Object.keys(settings.options).length > 0
+            ? { options: settings.options }
+            : {}),
+    };
+}
 
 type ProcessOutcome = {
     output: string;
@@ -209,17 +231,21 @@ export function createWorkflowRuntime<
         for (const chunk of chunks) emit(chunk);
     }
 
-    function layerStepVariables(sessionOptions: PromptOptions, callOptions?: PromptOptions): StepVariables {
-        const stepVariables: StepVariables = {};
-        const model = callOptions?.model ?? sessionOptions.model ?? lumpVariables.model;
-        const extraArgs = callOptions?.extraArgs ?? sessionOptions.extraArgs ?? lumpVariables.extraArgs;
-        const permissions = callOptions?.permissions
-            ?? sessionOptions.permissions
-            ?? lumpVariables.agentPermissions;
-        if (model !== undefined) stepVariables.model = model;
-        if (extraArgs !== undefined) stepVariables.extraArgs = extraArgs;
-        if (permissions !== undefined) stepVariables.agentPermissions = permissions;
-        return stepVariables;
+    /** Call over session; options per top-level key. Core reads no lumpVariables key here. */
+    function layerCallSettings(sessionOptions: PromptOptions, callOptions?: PromptOptions): CallSettings {
+        const model = callOptions?.model ?? sessionOptions.model;
+        const extraArgs = callOptions?.extraArgs ?? sessionOptions.extraArgs;
+        const options: JsonObject = {};
+        for (const layer of [sessionOptions.options, callOptions?.options]) {
+            for (const [key, value] of Object.entries(layer ?? {})) {
+                if (value !== undefined) options[key] = value;
+            }
+        }
+        return {
+            ...(model !== undefined ? { model } : {}),
+            ...(extraArgs !== undefined ? { extraArgs } : {}),
+            options,
+        };
     }
 
     function resolvePromptLabel(
@@ -309,7 +335,7 @@ export function createWorkflowRuntime<
         prompt: string;
         outcome: ProcessOutcome;
         sessionId?: SessionId;
-        stepVariables?: StepVariables;
+        settings?: { model?: string; extraArgs?: string[]; options?: JsonObject };
     }): Promise<void> {
         if (!onHistoryEntry) return;
         await onHistoryEntry({
@@ -324,9 +350,7 @@ export function createWorkflowRuntime<
             label: entry.label,
             command: entry.command,
             ...(entry.sessionId !== undefined ? { sessionId: entry.sessionId } : {}),
-            ...(entry.stepVariables !== undefined && Object.keys(entry.stepVariables).length > 0
-                ? { stepVariables: entry.stepVariables as SV }
-                : {}),
+            ...(entry.settings !== undefined ? recordedSettings(entry.settings) : {}),
         });
     }
 
@@ -414,14 +438,15 @@ export function createWorkflowRuntime<
 
         try {
             const descriptor = await callInput.commandFn({
-                context,
                 prompt: callInput.prompt,
-                contextRunState,
+                sessionId: callInput.sessionId,
+                ...(callInput.model !== undefined ? { model: callInput.model } : {}),
+                ...(callInput.extraArgs !== undefined ? { extraArgs: callInput.extraArgs } : {}),
+                options: callInput.options ?? {},
+                context,
                 lumpVariables,
-                stepVariables: callInput.stepVariables,
                 projectRoot,
                 workspacePath,
-                sessionId: callInput.sessionId,
             });
 
             if (descriptor != null) {
@@ -435,9 +460,7 @@ export function createWorkflowRuntime<
                     sessionId: callInput.sessionId,
                     commandName: callInput.commandName,
                     lumpVariables,
-                    ...(Object.keys(callInput.stepVariables).length > 0
-                        ? { stepVariables: callInput.stepVariables }
-                        : {}),
+                    ...recordedSettings(callInput),
                 });
                 outcome = await runBinary({
                     executable: descriptor.executable,
@@ -470,7 +493,7 @@ export function createWorkflowRuntime<
             prompt: callInput.prompt,
             outcome,
             sessionId: callInput.sessionId,
-            stepVariables: callInput.stepVariables,
+            settings: callInput,
         });
         if (outcome.aborted) throw abortError();
         return {
@@ -485,33 +508,38 @@ export function createWorkflowRuntime<
         commandOrOptions?: AgentCommand | (SessionOptions & { command?: AgentCommand }),
         maybeOptions?: SessionOptions & { command?: AgentCommand },
     ): { command?: AgentCommand; options: SessionOptions } {
-        if (typeof commandOrOptions === 'string' || typeof commandOrOptions === 'function') {
+        // A module passed first with options second; alone, a module reads as options with its command.
+        const commandFirst = typeof commandOrOptions === 'string'
+            || typeof commandOrOptions === 'function'
+            || (maybeOptions !== undefined && commandOrOptions !== undefined);
+        if (commandFirst) {
             if (maybeOptions?.command !== undefined) {
                 throw new Error('Pass the command once: as the first argument or as options.command.');
             }
-            return { command: commandOrOptions, options: maybeOptions ?? {} };
+            return { command: commandOrOptions as AgentCommand, options: maybeOptions ?? {} };
         }
-        const { command, ...options } = commandOrOptions ?? {};
+        const { command, ...options } = (commandOrOptions ?? {}) as SessionOptions & { command?: AgentCommand };
         return { command, options };
     }
 
-    function resolveCommandFn(explicit: AgentCommand | undefined): CommandFn<V, SV> {
+    function resolveCommandFn(explicit: AgentCommand | undefined): AgentCommandFn {
         const selected = explicit !== undefined ? explicit : defaultCommand;
         if (typeof selected === 'string') {
             throw new Error(
-                `Command tags like "${selected}" need a host that resolves them (the Lumpcode CLI); pass a CommandFn.`,
+                `Command tags like "${selected}" need a host that resolves them (the Lumpcode CLI); pass a command function or module.`,
             );
         }
-        if (typeof selected !== 'function') {
-            throw new Error('Pass a CommandFn. There is no default command for this workflow.');
+        if (typeof selected === 'function') return selected;
+        if (typeof selected === 'object' && selected !== null && typeof selected.command === 'function') {
+            return selected.command;
         }
-        return selected;
+        throw new Error('Pass a command function or module. There is no default command for this workflow.');
     }
 
     function promptOptionsOnly(options: SessionOptions): PromptOptions {
         return {
             ...(options.model !== undefined ? { model: options.model } : {}),
-            ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
+            ...(options.options !== undefined ? { options: options.options } : {}),
             ...(options.extraArgs !== undefined ? { extraArgs: options.extraArgs } : {}),
             ...(options.timeoutMillis !== undefined ? { timeoutMillis: options.timeoutMillis } : {}),
             ...(options.label !== undefined ? { label: options.label } : {}),
@@ -519,7 +547,7 @@ export function createWorkflowRuntime<
     }
 
     function makeSession(
-        commandFn: CommandFn<V, SV>,
+        commandFn: AgentCommandFn,
         commandName: string,
         sessionId: SessionId,
         sessionOptions: PromptOptions,
@@ -529,11 +557,11 @@ export function createWorkflowRuntime<
             sessionId,
             prompt(text, callOptions) {
                 return runAgentCall({
-                    commandFn: commandFn as CommandFn<V>,
+                    commandFn,
                     commandName,
                     prompt: text,
                     sessionId,
-                    stepVariables: layerStepVariables(sessionOptions, callOptions),
+                    ...layerCallSettings(sessionOptions, callOptions),
                     timeoutMillis: callOptions?.timeoutMillis ?? sessionOptions.timeoutMillis,
                     label: resolvePromptLabel(text, sessionOptions, callOptions),
                 });
