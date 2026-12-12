@@ -20,3 +20,4 @@ priority: 28
 dependsOn:
   - lean-api
   - lump-sessions
+  - orchestration-rearch

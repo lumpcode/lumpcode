@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `followup` · priority **28** · umbrella |
-| **Order** | `remove-steps` → `lean-api` → `lump-sessions` → **`followup`** |
+| **Order** | `remove-steps` → `lean-api` → `lump-sessions` → `orchestration-rearch` (parked in `keep/`) → **`followup`**. Followup's host, its relaunch by the supervisor and its workspace hand-over build on that re-architecture (decided 2026-12-12) |
 | **Decided** | 2026-12-05/07, grilled. The first idea and its open questions: `memo-2026-11-28.md` (superseded by this file) |
 | **Packages** | `@lumpcode/core` (followup types), `@lumpcode/cli` (followup registry and host, supervisor, workspace and session hand-over), `cli-types` / `cli-utils` (types), `@lumpcode/recipes` (kit `openPr`, PR comment listener), this repo's template |
 

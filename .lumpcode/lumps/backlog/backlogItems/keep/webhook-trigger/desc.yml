@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: webhook-trigger
+stages: [manualReq, impl]
+task: >-
+  A daemon can be triggered by a webhook, beside cron and lumpcode run. The
+  trigger is daemon configuration, never a lump field. A small shared server
+  listens for POST requests carrying a daemonId, and optionally a context and
+  lumpVariables, then runs the daemon's lumps. ContextsInput gains a trigger
+  ({ kind: 'cron' | 'run' | 'webhook', payload? }) so the lump's contexts
+  function decides which contexts to return for this trigger. The field keeps
+  the name contexts: it always returns a list of contexts. Not for 0.12.0.
+  See memo.md for the decisions taken and the open questions.
+priority: 70
+dependsOn:
+  - lean-api

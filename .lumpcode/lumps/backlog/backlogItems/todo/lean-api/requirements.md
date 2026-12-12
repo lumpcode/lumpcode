@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `lean-api` · priority **24** · umbrella |
-| **Order** | `remove-steps` → **`lean-api`** → `lump-sessions` → `followup` |
+| **Order** | `remove-steps` → **`lean-api`** → `lump-sessions` → `orchestration-rearch` → `followup` |
 | **Decided** | 2026-12-05/07, grilled |
 | **Packages** | `@lumpcode/core` (`RunLumpInput`, workflow input, context results), `@lumpcode/cli` (config load, `lump-plan`, local and project layers, daemon telemetry), `cli-types` / `cli-utils` (`LumpJsConfig`, `defineConfig`, context helpers), `@lumpcode/recipes` (recipes and kit on the new fields), this repo's `.lumpcode/` (template and lumps) |
 

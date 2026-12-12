@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: orchestration-rearch
+stages: [manualReq, impl]
+manual: true
+task: >-
+  Re-architecture of worker orchestration after 0.12.0. The lump API does not
+  change; the process structure does. Daemons stop being processes and become
+  groups (configs with a trigger, lumps, weights). One project runs a light
+  supervisor (kept alive by systemd or launchd), an orchestrator that scans
+  discovery branches and fills a file queue with weighted LumpRuns, a webhook
+  server that also produces LumpRuns, and a dispatcher that starts one process
+  per LumpRun within maxParallelRun. A LumpRun discovers every line of its
+  lump on the main worktree (shared/exclusive lock), excludes contexts already
+  reserved, ranks the lines, reserves the best one by creating its execution
+  worktree (git worktree lock --reason holds the contexts and pid), then runs.
+  Supersedes keep/daemon-orchestration (deleted). Followup comes after this
+  and depends on it. Decisions and open questions in requirements.md; diagram
+  in architecture.excalidraw.
+priority: 40
+dependsOn:
+  - lean-api

@@ -1,0 +1,17 @@
+# Memo: webhook trigger
+
+Notes from a discussion on 2026-12-11, while preparing `lean-api`. Not a requirements file: `manualReq` writes that later.
+
+## Decided
+
+- **The trigger belongs to the daemon, not the lump.** A daemon may have a webhook trigger beside cron. `lumpcode run` stays available to every lump. A lump never declares its trigger.
+- **One shared server.** A small server, running for every daemon, listens for POST requests carrying a `daemonId`, and optionally a context, `lumpVariables`, and other data.
+- **`contexts` keeps its name.** It always returns a list of contexts. The trigger is one more input: `ContextsInput` gains `trigger: { kind: 'cron' | 'run' | 'webhook', payload? }`, and the author returns the contexts for this trigger (for example, a context built from the payload). `entry` was considered and rejected: it mixes "which units of work" with "when".
+- **Nothing to change in `lean-api`.** `ContextsInput` is an object, so `trigger` is added later without breaking anything.
+
+## Open questions
+
+1. **Resuming after a crash.** A context that exists only in a webhook payload is lost if the run fails before the push: the next cron evaluation calls `contexts` with `kind: 'cron'` and does not see it. Either this is intended (a webhook is a one-shot request and the caller sends it again), or the server keeps the request until the push, which looks like a store beside git and goes against the "marker commits are the only source of truth" rule. Leaning toward the first, documented.
+2. **The same context name received twice.** The `LUMP:` marker already says `done` for that name, so a second POST does nothing. Probably intended, but it must be stated, especially when the POST carries other `lumpVariables`.
+3. **`lumpVariables` in the POST.** Do they override the lump's values for this run (the same spread rule as reusing a lump, `lean-api` decision 7)? `followup` runs later in a detached host and needs them: probably through the workflow result's `variables`.
+4. **The server itself.** Where it runs (one per worker, beside the dashboard?), how a request is authenticated (shared secret per daemon?), and how `lumpcode run --context` lines up with a webhook that names a context.
