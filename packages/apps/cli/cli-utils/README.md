@@ -35,7 +35,7 @@ export default defineConfig<CursorPresetLumpVariables & { strict: boolean }>({
 });
 ```
 
-`defineConfig` (and the other variable-carrying `define*` helpers) take independent generics `<V, SV>` for lump and step variable bags. Preset option contracts (`CursorPreset*`, `CopilotPreset*`, `ClaudeCodePreset*`, `OpenCodePreset*`, `CodexPreset*`, `PresetSessionStepVariables`, …) are closed TypeScript types — intersect with your own keys via `& Extra`.
+`defineConfig` (and the other variable-carrying `define*` helpers) take independent generics `<V, RV>` for the lump variables and the workflow result's `variables`. Preset contracts (`CursorPresetOptions`, `CursorPresetLumpVariables`, `CopilotPreset*`, `ClaudeCodePreset*`, `OpenCodePreset*`, `CodexPreset*`, …) are closed TypeScript types — intersect with your own keys via `& Extra`.
 
 ## Build
 

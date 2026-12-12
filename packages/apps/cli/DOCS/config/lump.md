@@ -63,7 +63,7 @@ contextListJson: './files.json'
 
 - **Tag** — `cursor`, `copilot`, `claude-code`, `opencode`, `codex`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then shipped presets (`.js` only).
 - **Lump-relative file** — no whitespace, ends in `.ts` or `.js`. Loaded as a command module. `commandName` is the literal string.
-- **Inline `CommandFn`** — return `{ executable, args }` or skip. No registry lookup.
+- **Inline module or command function** — an `AgentCommandModule`, or its `command` returning `{ executable, args }` or skip. No registry lookup.
 
 Not a shell snippet. Flags go in `executable` + `args`. [Agents](../author/agents.md), [Types](types.md).
 
@@ -87,7 +87,7 @@ command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
 | `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean, function, or module path. |
 | `maximumNumberOfConcurrentBranches` | Skip the run when that many `lump/<name>/*` branches on origin are still open. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a non-lump branch, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
 | `numberOfContextsPerBranch` | Default `1`. Raise it to group small diffs. |
-| `lumpVariables` | Bag for the workflow, hooks, and preset options (`model`, `agentPermissions`, `extraArgs`, `outputDetail`). |
+| `lumpVariables` | Bag for the workflow and hooks. Its `model`, `extraArgs`, `agentPermissions` and `outputDetail` are the lump level of the agent's call settings (`options.permissions`, `options.outputDetail`): [Agents](../author/agents.md#model-and-permissions). |
 | `verbose` | Extra engine logs. Also on with `lumpcode run --verbose`. |
 | `keepHistory` | Write each call's prompt and output as YAML per context. Gitignored. |
 | `writeTranscripts` | Daemon only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |

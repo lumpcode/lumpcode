@@ -1,6 +1,6 @@
 # Agents
 
-Lumpcode runs the CLI agent you already have. Set `command` to a shipped preset, your own module, or an inline function. In a [workflow](workflows.md), `agent.prompt()` and `agent.session()` use that command, and `agent.session('claude-code')` opens a session with another one.
+Lumpcode runs the CLI agent you already have. Set `command` to a shipped preset, your own command module, or an inline function. In a [workflow](workflows.md), `agent.prompt()` and `agent.session()` use that command, and `agent.session('claude-code')` opens a session with another one.
 
 ```ts config.ts
 import { defineConfig } from 'lumpcode'
@@ -23,7 +23,7 @@ The lump field `command` is not a shell line. It is one of:
 
 1. **Tag**: `"cursor"`, `"copilot"`, `"claude-code"`, `"opencode"`, `"codex"`, or your module name.
 2. **Lump-relative file**: no whitespace, ends in `.ts` or `.js`. Loaded as a command module. `commandName` is the literal string.
-3. **Inline `CommandFn`**: JS/TS only. Return `{ executable, args, env? }` to run, or `null` / `undefined` / nothing to skip (no process).
+3. **Inline module or command function**: JS/TS only. An `AgentCommandModule` object, or its `command` alone. `command` returns `{ executable, args, env? }` to run, or `null` / `undefined` / nothing to skip (no process).
 
 `agent.session()` takes the same three forms.
 
@@ -53,26 +53,32 @@ Presets run headless. Copilot and Claude Code deny agent `git commit` / `git pus
 
 ## `model` and permissions
 
-Presets read `model`, `agentPermissions`, `extraArgs`, and `outputDetail` from the lump's `lumpVariables`. In a workflow, a session or a single prompt overrides `model`, `permissions` (the preset's `agentPermissions`), and `extraArgs`. They layer: the lump, then the session, then the call.
+A preset takes `model`, `extraArgs` and `options` per call: `options.permissions` (the table below) and `options.outputDetail`. A session or a single prompt sets them; how they layer is in [Talk to the agent](workflows.md#talk-to-the-agent). The lump level comes from `lumpVariables`: `model`, `extraArgs`, `agentPermissions` (the lump's `options.permissions`) and `outputDetail` (the lump's `options.outputDetail`).
 
 ```ts config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, type ClaudeCodePresetOptions } from 'lumpcode'
 
 export default defineConfig({
   command: 'claude-code',
   contextListJson: { FILE: 'src/{NAME}.ts' },
   lumpVariables: { model: 'sonnet', outputDetail: 'quiet' },
   async workflow({ context, agent }) {
-    const session = await agent.session({ model: 'opus' })
+    const session = await agent.session<ClaudeCodePresetOptions>({
+      model: 'opus',
+      options: { permissions: { permissionMode: 'plan' } },
+    })
     await session.prompt(`Analyze @${context.variables.FILE}. Do not edit.`)
-    await session.prompt(`Apply the safe fixes to @${context.variables.FILE}.`, { model: 'sonnet' })
+    await session.prompt(`Apply the safe fixes to @${context.variables.FILE}.`, {
+      model: 'sonnet',
+      options: { permissions: { permissionMode: 'acceptEdits' } },
+    })
   },
 })
 ```
 
-Closed types for each preset's options: `CursorPresetLumpVariables`, `CopilotAgentPermissions`, … from `lumpcode`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
+A preset tag gives untyped `options`; pass the preset's type to `agent.session<…>()` to check them. Closed types from `lumpcode`: `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, `CursorPresetOptions`, …) per call, `<Preset>PresetLumpVariables` for `lumpVariables`, `<Preset>AgentPermissions` for `permissions`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
 
-| Preset | `agentPermissions` |
+| Preset | `options.permissions` (and `agentPermissions`) |
 | --- | --- |
 | `cursor` | `cursorConfigDir` → `CURSOR_CONFIG_DIR` |
 | `copilot` | `writablePaths`, `denyShell` (preset already denies `git commit` / `git push`) |
@@ -108,16 +114,50 @@ lumpVariables: {
 
 ## Custom command module
 
+A command module is an `AgentCommandModule<Options>`: a `command` that turns one prompt into a process, and optional `setup`, `teardown` and `createSession`. `Options` is the module's own per-call settings. A file exports those fields by name:
+
 ```ts .lumpcode/commands/my-agent.ts
 import { defineCommand } from 'lumpcode'
 
-export const command = defineCommand(({ prompt }) => ({
+export type MyAgentOptions = { approval?: 'ask' | 'never' }
+
+export const command = defineCommand<MyAgentOptions>(({ prompt, sessionId, model, extraArgs = [], options }) => ({
   executable: 'my-agent',
-  args: ['--message', prompt],
+  args: [
+    '--chat', sessionId,
+    ...(model ? ['--model', model] : []),
+    ...(options.approval ? ['--approval', options.approval] : []),
+    ...extraArgs,
+    '--message', prompt,
+  ],
 }))
 ```
 
-A workflow passes `sessionId` into `command`: use it as the chat id so every prompt of a session lands in the same conversation. Optional `setup` and `teardown` compose with the lump’s `setupFn` / `teardownFn` (lump setup first; teardown reversed). Command setup state lives at `contextRunState["<commandName>Setup"]`. `setup` may return a session id, which becomes the default session for `agent.prompt()`, and `createSession` may open another chat. See [Command module](../config/types.md#command-module).
+`command` gets the prompt's `sessionId` (always set), `model`, `extraArgs` and `options`, already layered from the call, the session and the lump. Use `sessionId` as the chat id so every prompt of a session lands in the same conversation. `options` is `{}` when nothing is set.
+
+In a workflow, `defineCommandModule<Options>` builds the module inline, and `agent.session(module)` takes its `Options` for `options` on the session and every call:
+
+```ts config.ts
+import { defineCommandModule, defineConfig } from 'lumpcode'
+
+const myAgent = defineCommandModule<{ approval?: 'ask' | 'never' }>({
+  command: ({ prompt, sessionId, options }) => ({
+    executable: 'my-agent',
+    args: ['--chat', sessionId, ...(options.approval ? ['--approval', options.approval] : []), '--message', prompt],
+  }),
+})
+
+export default defineConfig({
+  command: 'claude-code',
+  contextListJson: { FILE: 'src/{NAME}.ts' },
+  async workflow({ context, agent }) {
+    const session = await agent.session(myAgent, { options: { approval: 'never' } })
+    await session.prompt(`Fix @${context.variables.FILE}.`)
+  },
+})
+```
+
+Optional `setup` and `teardown` compose with the lump’s `setupFn` / `teardownFn` (lump setup first; teardown reversed). Command setup state lives at `contextRunState["<commandName>Setup"]`. `setup` may return a session id, which becomes the default session for `agent.prompt()`, and `createSession` may open another chat. See [Command module](../config/types.md#command-module).
 
 Same skip contract as inline `command`: return nothing and no process runs.
 

@@ -57,7 +57,7 @@ Your editor type-checks lumps without a project install:
 | --- | --- |
 | [`lumpcode`](https://www.npmjs.com/package/lumpcode) | The `lumpcode` command and the whole authoring library. What you install and import. |
 | [`@lumpcode/cli`](https://www.npmjs.com/package/@lumpcode/cli) | The CLI runtime that the `lumpcode` command runs. Installed alone, it gives no `lumpcode` import. |
-| [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) | `defineConfig`, `defineCommand`, the other `define*` helpers and the config types. Exported by `lumpcode`. |
+| [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) | `defineConfig`, `defineCommand`, the other `define*` helpers, the config types (`AgentCommandModule`, `AgentCommandInput`, …) and the preset types (`<Preset>PresetOptions`, …). Exported by `lumpcode`. |
 | [`@lumpcode/recipes`](https://www.npmjs.com/package/@lumpcode/recipes) | [Recipes](../author/recipes.md) (`featureBacklog`, `backlog`, …) and the kit (`retryUntilGreen`, `openPrPostTeardown`, …). Exported by `lumpcode`. |
 | [`@lumpcode/cli-types`](https://www.npmjs.com/package/@lumpcode/cli-types) | Config types only. `cli-utils` re-exports them. |
 | [`@lumpcode/core`](https://www.npmjs.com/package/@lumpcode/core) | The engine behind the CLI. Not meant for direct use in lumps. |
