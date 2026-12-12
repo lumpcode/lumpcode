@@ -18,12 +18,14 @@ import {
   type CursorAgentPermissions,
   type CursorPresetLumpVariables,
   type CursorPresetOptions,
+  type GrokPresetOptions,
   type OpenCodeAgentPermissions,
   type OpenCodePresetLumpVariables,
   type OpenCodePresetOptions,
   type PresetExtraArgsVariables,
   type OutputDetail,
 } from '@lumpcode/cli-utils';
+import type { JsonObject } from '@lumpcode/core';
 
 type Extra = { customKey: string };
 
@@ -176,7 +178,7 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
   });
 
   it('P10: consumer pattern defineConfig<Preset & Extra, RV>', () => {
-    const cfg = defineConfig<CursorPresetLumpVariables & Extra, Extra>({
+    const cfg = defineConfig<CursorPresetLumpVariables & Extra, CursorPresetLumpVariables & Extra>({
       lumpVariables: { model: 'auto', customKey: 'x' },
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
@@ -355,15 +357,15 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
     void codexLump;
     expectTypeOf(claudeLump.customKey).toEqualTypeOf<string>();
 
-    const claudeCfg = defineConfig<ClaudeLump, Extra>({
+    const claudeCfg = defineConfig<ClaudeLump, ClaudeLump>({
       lumpVariables: { model: 'auto', customKey: 'x' },
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
-    const openCodeCfg = defineConfig<OpenCodeLump, Extra>({
+    const openCodeCfg = defineConfig<OpenCodeLump, OpenCodeLump>({
       lumpVariables: { customKey: 'x' },
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
-    const codexCfg = defineConfig<CodexLump, Extra>({
+    const codexCfg = defineConfig<CodexLump, CodexLump>({
       lumpVariables: { model: 'auto', customKey: 'x' },
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
@@ -421,5 +423,21 @@ describe('extraArgs on shipped preset variables', () => {
     void badClaudeLump;
     void badOpenCodeLump;
     void badCodexLump;
+  });
+});
+
+describe('preset options are JSON (AgentCommandModule<Options extends JsonObject>)', () => {
+  it('every *PresetOptions and *PresetLumpVariables is a JsonObject', () => {
+    expectTypeOf<ClaudeCodePresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<CodexPresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<CopilotPresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<CursorPresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<GrokPresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<OpenCodePresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<ClaudeCodePresetLumpVariables>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<CodexPresetLumpVariables>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<CopilotPresetLumpVariables>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<CursorPresetLumpVariables>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<OpenCodePresetLumpVariables>().toMatchTypeOf<JsonObject>();
   });
 });
