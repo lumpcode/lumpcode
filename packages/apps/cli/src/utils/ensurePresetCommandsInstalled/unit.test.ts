@@ -147,8 +147,8 @@ describe('installPresetCommands', () => {
                 expect(installed).toBe(source);
             }
 
-            const utilsDest = path.join(globalConfigFolderPath, 'commands', 'presets', 'utils', 'resolveAgentPermissions.js');
-            const utilsSource = path.join(bundlePresetsDir, 'utils', 'resolveAgentPermissions.js');
+            const utilsDest = path.join(globalConfigFolderPath, 'commands', 'presets', 'utils', 'resolvePresetExtraArgs.js');
+            const utilsSource = path.join(bundlePresetsDir, 'utils', 'resolvePresetExtraArgs.js');
             expect(await fs.readFile(utilsDest, 'utf-8')).toBe(await fs.readFile(utilsSource, 'utf-8'));
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
@@ -157,7 +157,7 @@ describe('installPresetCommands', () => {
 
     it('does not list preset utils helpers as invokable command names', async () => {
         const names = await listBundledPresetCommandNames(bundlePresetsDir);
-        expect(names).not.toContain('resolveAgentPermissions.js');
+        expect(names).not.toContain('resolvePresetExtraArgs.js');
         expect(names).not.toContain('utils');
     });
 
@@ -175,7 +175,7 @@ describe('installPresetCommands', () => {
         expect(names).toContain('claude-code.js');
         expect(names).toContain('opencode.js');
         expect(names).toContain('codex.js');
-        expect(names).not.toContain('resolveAgentPermissions.js');
+        expect(names).not.toContain('resolvePresetExtraArgs.js');
         expect(names).not.toContain('utils');
         expect(names.every((name) => !name.startsWith('utils/'))).toBe(true);
     });

@@ -37,6 +37,23 @@ function commandModuleSource(input: {
     ].join('\n');
 }
 
+function tieredModuleSource(argvFile: string): string {
+    const printExpr = JSON.stringify('process.stdout.write("tiered\\n")');
+    return [
+        `import { appendFileSync } from 'node:fs';`,
+        `import type { AgentCommandModule } from 'lumpcode';`,
+        `type TierOptions = { tier: string; permissions?: { mode: string } };`,
+        `const tiered: AgentCommandModule<TierOptions> = {`,
+        `    command: async ({ prompt, sessionId, options }) => {`,
+        `        appendFileSync(${JSON.stringify(argvFile)}, JSON.stringify({ prompt, sessionId, options }) + '\\n');`,
+        `        return { executable: process.execPath, args: ['-e', ${printExpr}] };`,
+        `    },`,
+        `};`,
+        `export const command = tiered.command;`,
+        '',
+    ].join('\n');
+}
+
 describe('workflow agent sessions', () => {
     it('runs two fixture presets from one workflow, loading each on first use', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-agent-sessions-', remote: false });
@@ -123,6 +140,77 @@ describe('workflow agent sessions', () => {
             }), 'utf8');
             expect(history).toContain('command: >-\n    alpha');
             expect(history).toContain('command: >-\n    beta');
+        } finally {
+            await removeTempTestDirs(dirs);
+        }
+    });
+
+    // Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
+    it.skip('gives a custom .lumpcode/commands module a sessionId and the layered options on every call', async () => {
+        const dirs = await createTempTestDirs({ prefix: 'lump-agent-options-', remote: false });
+        const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
+        try {
+            initLocalGitRepo({ cwd: projectRoot });
+            const argvFile = path.join(projectRoot, 'argv.jsonl');
+            const commandsDir = path.join(localConfigFolderPath, 'commands');
+            await mkdir(commandsDir, { recursive: true });
+            await writeFile(path.join(commandsDir, 'tiered.ts'), tieredModuleSource(argvFile));
+
+            const config = {
+                command: 'tiered',
+                lumpVariables: { agentPermissions: { mode: 'lump' } },
+                getContextListFn: () => [{ name: 'ctx', variables: {} }],
+                skipCommitAndPush: true,
+                workflow: async ({ agent }: { agent: Agent }) => {
+                    await agent.prompt('via-default');
+                    const session = await agent.session('tiered', { options: { tier: 'session' } });
+                    await session.prompt('session-tier');
+                    await session.prompt('call-tier', { options: { tier: 'call' } });
+                },
+            } as LumpJsConfig;
+
+            const resolved = await jsConfigToRunLumpInput({
+                config,
+                lumpName: 'agent-options',
+                localConfigFolderPath,
+                globalConfigFolderPath: globalConfigFolderPath!,
+                projectBaseBranch: 'main',
+                executionWorkspacePath: projectRoot,
+                logger: noopLogger,
+            });
+            expect(resolved.success, resolved.success ? '' : resolved.data).toBe(true);
+            if (!resolved.success) return;
+
+            const run = await runLump({
+                ...resolved.data,
+                setupWorkspaceFn: async () => ({ command: '', workspacePath: projectRoot }),
+                teardownWorkspaceFn: async () => '',
+                gitAddCommitFn: async () => success(undefined),
+                gitPushFn: async () => success(undefined),
+            });
+            expect(run.success, run.success ? '' : run.data.message).toBe(true);
+
+            const argv = (await readFile(argvFile, 'utf8'))
+                .split('\n')
+                .filter((line) => line.length > 0)
+                .map((line) => JSON.parse(line) as { prompt: string; sessionId: string; options: object });
+            expect(argv).toEqual([
+                {
+                    prompt: 'via-default',
+                    sessionId: expect.stringMatching(UUID),
+                    options: { permissions: { mode: 'lump' } },
+                },
+                {
+                    prompt: 'session-tier',
+                    sessionId: expect.stringMatching(UUID),
+                    options: { permissions: { mode: 'lump' }, tier: 'session' },
+                },
+                {
+                    prompt: 'call-tier',
+                    sessionId: argv[1]?.sessionId,
+                    options: { permissions: { mode: 'lump' }, tier: 'call' },
+                },
+            ]);
         } finally {
             await removeTempTestDirs(dirs);
         }

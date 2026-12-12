@@ -15,7 +15,6 @@ const presets = [
     {
         name: 'cursor',
         command: cursor,
-        setupKey: 'cursorSetup',
         executable: 'cursor-agent',
         args: [
             '-p',
@@ -37,7 +36,6 @@ const presets = [
     {
         name: 'grok',
         command: grok,
-        setupKey: 'grokSetup',
         executable: 'grok',
         args: [
             '--no-auto-update',
@@ -55,7 +53,6 @@ const presets = [
     {
         name: 'copilot',
         command: copilot,
-        setupKey: 'copilotSetup',
         executable: 'copilot',
         args: [
             '-p',
@@ -75,7 +72,6 @@ const presets = [
     {
         name: 'claude-code',
         command: claudeCode,
-        setupKey: 'claude-codeSetup',
         executable: 'claude',
         args: [
             '-p',
@@ -96,7 +92,6 @@ const presets = [
     {
         name: 'opencode',
         command: opencode,
-        setupKey: 'opencodeSetup',
         executable: 'opencode',
         args: [
             'run',
@@ -111,7 +106,6 @@ const presets = [
     {
         name: 'codex',
         command: codex,
-        setupKey: 'codexSetup',
         executable: 'codex',
         args: [
             'exec',
@@ -135,34 +129,35 @@ function argsWithExtra(name: string, baseline: readonly string[], extra: string[
 
 function callCommand(
     command: (typeof presets)[number]['command'],
-    setupKey: string,
-    variables: { lumpVariables?: object; stepVariables?: object } = {},
+    input: { extraArgs?: unknown; lumpVariables?: object } = {},
 ) {
     return command({
         prompt,
-        stepIndex: 0,
+        sessionId: chatId,
+        ...(input.extraArgs !== undefined ? { extraArgs: input.extraArgs as string[] } : {}),
+        options: {},
+        context: { name: 'ctx', variables: {} },
+        lumpVariables: input.lumpVariables ?? {},
         workspacePath,
         projectRoot: '/project',
-        contextRunState: { [setupKey]: { setupChatId: chatId } },
-        lumpVariables: variables.lumpVariables ?? {},
-        stepVariables: variables.stepVariables ?? {},
     });
 }
 
 describe('preset extraArgs', () => {
     it.each(presets)('$name keeps today\'s argv when extraArgs is unset', async (preset) => {
-        const result = await callCommand(preset.command, preset.setupKey);
+        const result = await callCommand(preset.command);
         expect(result).toEqual({
             executable: preset.executable,
             args: [...preset.args],
         });
     });
+});
 
-    it.each(presets)('$name places lump extraArgs at the documented position', async (preset) => {
+// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
+describe.skip('preset extraArgs from the command input', () => {
+    it.each(presets)('$name places input.extraArgs at the documented position', async (preset) => {
         const extra = ['--flag', 'v'];
-        const result = await callCommand(preset.command, preset.setupKey, {
-            lumpVariables: { extraArgs: extra },
-        });
+        const result = await callCommand(preset.command, { extraArgs: extra });
         const args = argsWithExtra(preset.name, preset.args, extra);
         expect(result).toEqual({
             executable: preset.executable,
@@ -175,14 +170,20 @@ describe('preset extraArgs', () => {
         }
     });
 
-    it.each(presets)('$name uses the step extraArgs list instead of the lump list', async (preset) => {
-        const result = await callCommand(preset.command, preset.setupKey, {
+    it.each(presets)('$name uses input.extraArgs, not lumpVariables.extraArgs', async (preset) => {
+        const result = await callCommand(preset.command, {
             lumpVariables: { extraArgs: ['--lump', 'a'] },
-            stepVariables: { extraArgs: ['--step', 'b'] },
+            extraArgs: ['--call', 'b'],
         });
         expect(result).toEqual({
             executable: preset.executable,
-            args: argsWithExtra(preset.name, preset.args, ['--step', 'b']),
+            args: argsWithExtra(preset.name, preset.args, ['--call', 'b']),
         });
+    });
+
+    it.each(presets)('$name rejects input.extraArgs that is not a string array', async (preset) => {
+        await expect(callCommand(preset.command, { extraArgs: '--flag' })).rejects.toThrow(
+            'extraArgs must be an array of strings',
+        );
     });
 });

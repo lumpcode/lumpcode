@@ -106,6 +106,7 @@ export * from './preflightDiscoveryBranchWithLock';
 export * from './resolveEffectiveDiscoveryBranch';
 export * from './resolveInspectBaseBranch';
 export * from './resolveAuthoringPackage';
+export * from './resolveAgentCallSettings';
 export * from './lumpAuthoringPackages';
 export * from './cliVersion';
 export * from './retainLumpcodeLogs';

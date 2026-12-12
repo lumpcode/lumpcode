@@ -14,6 +14,7 @@
     "dist",
     "**/unit.test.ts",
     "**/*.unit.test.ts",
+    "src/types/AgentCommand.types.test.ts",
     "**/helpers/**/testing/**"
   ]
 }

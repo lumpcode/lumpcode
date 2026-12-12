@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CommandModule } from '../../types/CommandModule';
+import type { AgentCommandModule } from '../../types/AgentCommandModule';
 import { createLiveStepOutput } from './liveStepOutput';
 
-function sink(modules?: Map<string, CommandModule>) {
+function sink(modules?: Map<string, AgentCommandModule>) {
     const lines: string[] = [];
     const warn = vi.fn();
     const live = createLiveStepOutput({
@@ -16,8 +16,8 @@ function sink(modules?: Map<string, CommandModule>) {
 }
 
 function presenterModule(
-    presentOutput: NonNullable<CommandModule['presentOutput']>,
-): Map<string, CommandModule> {
+    presentOutput: NonNullable<AgentCommandModule['presentOutput']>,
+): Map<string, AgentCommandModule> {
     return new Map([[
         'cursor',
         { command: () => null, presentOutput },
@@ -48,64 +48,16 @@ describe('createLiveStepOutput', () => {
         expect(seen).toEqual(['loud', 'loud']);
     });
 
-    it('passes quiet from the lump and loud from a step override', () => {
-        const seen: string[] = [];
-        const { onCommandOutput } = sink(presenterModule((_start) => (input) => {
-            seen.push(input.outputDetail);
-            return input.chunk;
-        }));
-        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
-        onCommandOutput({
-            kind: 'start',
-            ...base,
-            callKind: 'prompt',
-            label: 'L',
-            lumpVariables: { outputDetail: 'quiet' },
-        });
-        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'a' });
-        onCommandOutput({
-            kind: 'start',
-            ...base,
-            callKind: 'prompt',
-            label: 'L',
-            lumpVariables: { outputDetail: 'quiet' },
-            stepVariables: { outputDetail: 'loud' },
-        });
-        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'b' });
-        expect(seen).toEqual(['quiet', 'loud']);
-    });
-
     it('leaves chunks raw when there is no presenter, even if outputDetail is invalid', () => {
         const { lines, onCommandOutput } = sink();
         const event = {
             contextName: 'ctx',
             executable: 'npm',
-            lumpVariables: { outputDetail: 'verbose' },
+            options: { outputDetail: 'verbose' },
         };
         onCommandOutput({ kind: 'start', ...event, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...event, stream: 'stdout', chunk: 'added 1 package\n' });
         expect(lines.join('')).toBe('── ctx · prompt · L (npm, session …) ──\nadded 1 package\n');
-    });
-
-    it('warns and uses loud for invalid outputDetail, then still starts the presenter', () => {
-        const seen: string[] = [];
-        const factory = vi.fn((_start) => (input) => {
-            seen.push(input.outputDetail);
-            return input.chunk;
-        });
-        const { warn, onCommandOutput } = sink(presenterModule(factory));
-        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
-        onCommandOutput({
-            kind: 'start',
-            ...base,
-            callKind: 'prompt',
-            label: 'L',
-            lumpVariables: { outputDetail: 'verbose' },
-        });
-        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'hello' });
-        expect(factory).toHaveBeenCalledOnce();
-        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/outputDetail[\s\S]*verbose/));
-        expect(seen).toEqual(['loud']);
     });
 
     it('warns and writes the raw chunk when the presenter throws', () => {
@@ -218,5 +170,66 @@ describe('workflow transcript headers', () => {
                 '',
             ].join('\n'),
         );
+    });
+});
+
+// Skipped until the impl stage (agent-command-module / module-type). Unskip; do not rewrite.
+describe.skip('createLiveStepOutput options', () => {
+    it('passes options.outputDetail of each start event to the presenter', () => {
+        const seen: string[] = [];
+        const { onCommandOutput } = sink(presenterModule((_start) => (input) => {
+            seen.push(input.outputDetail);
+            return input.chunk;
+        }));
+        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
+        onCommandOutput({
+            kind: 'start',
+            ...base,
+            callKind: 'prompt',
+            label: 'L',
+            lumpVariables: { outputDetail: 'loud' },
+            options: { outputDetail: 'quiet' },
+        });
+        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'a' });
+        onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'L', options: {} });
+        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'b' });
+        expect(seen).toEqual(['quiet', 'loud']);
+    });
+
+    it('gives the presentOutput factory the start event options', () => {
+        const factory = vi.fn((_start) => (input: { chunk: string }) => input.chunk);
+        const { onCommandOutput } = sink(presenterModule(factory));
+        const options = { outputDetail: 'quiet', permissions: { mode: 'plan' } };
+        onCommandOutput({
+            kind: 'start',
+            contextName: 'ctx',
+            executable: 'cursor-agent',
+            commandName: 'cursor',
+            callKind: 'prompt',
+            label: 'L',
+            options,
+        });
+        expect(factory).toHaveBeenCalledWith(expect.objectContaining({ options, contextName: 'ctx' }));
+    });
+
+    it('warns and uses loud for an invalid options.outputDetail, then still starts the presenter', () => {
+        const seen: string[] = [];
+        const factory = vi.fn((_start) => (input) => {
+            seen.push(input.outputDetail);
+            return input.chunk;
+        });
+        const { warn, onCommandOutput } = sink(presenterModule(factory));
+        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
+        onCommandOutput({
+            kind: 'start',
+            ...base,
+            callKind: 'prompt',
+            label: 'L',
+            options: { outputDetail: 'verbose' },
+        });
+        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'hello' });
+        expect(factory).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/outputDetail[\s\S]*verbose/));
+        expect(seen).toEqual(['loud']);
     });
 });

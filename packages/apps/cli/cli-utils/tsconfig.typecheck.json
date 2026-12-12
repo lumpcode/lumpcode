@@ -34,6 +34,9 @@
     "dist",
     "**/unit.test.ts",
     "../src/**/*.unit.test.ts",
-    "../../../core/src/**/*.unit.test.ts"
+    "../../../core/src/**/*.unit.test.ts",
+    "src/defineCommandOptions.types.test.ts",
+    "../src/types/AgentCommandModule.types.test.ts",
+    "../../../core/src/types/AgentCommand.types.test.ts"
   ]
 }
