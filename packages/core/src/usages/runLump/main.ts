@@ -1,4 +1,4 @@
-import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, StepVariables, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
+import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, JsonObject, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
     getToDoContextList,
@@ -9,8 +9,8 @@ import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitPushFn, def
 
 export async function runLump<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
->(input: RunLumpInput<V, SV>): Promise<
+    RV extends JsonObject = JsonObject,
+>(input: RunLumpInput<V, RV>): Promise<
 Success<RunLumpOutput> | 
 Failure<RunLumpFailureData>
 > {
@@ -127,14 +127,14 @@ Failure<RunLumpFailureData>
 
 export interface RunLumpInput<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > {
     projectRoot: string;
     baseBranch: string;
     branchFn: BranchFn<V>;
     getContextListFn: GetContextListFn<V>;
     /** One function per context. */
-    workflow: WorkflowFn<V, SV>;
+    workflow: WorkflowFn<V, RV>;
     /** Host-supplied agent. Omitted: core's default agent. */
     createAgent?: (input: CreateAgentInput<V>) => Agent;
     /**

@@ -3,12 +3,11 @@ import { Context } from './Context';
 import type { JsonObject } from './Json';
 import { ContextRunState } from './ContextRunState';
 import { LumpVariables } from './LumpVariables';
-import { StepVariables } from './StepVariables';
 import { WorkflowResult } from './Workflow';
 
 export type HistoryEntry<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
     commandResult: string;
     commandSucceeded: boolean;
@@ -16,7 +15,7 @@ export type HistoryEntry<
     prompt: string;
     contextRunState: ContextRunState;
     lumpVariables: V;
-    stepVariables?: SV;
+    variables?: RV;
     projectRoot: string;
     kind: 'prompt' | 'shell' | 'workflow';
     label?: string;
@@ -26,5 +25,5 @@ export type HistoryEntry<
     model?: string;
     extraArgs?: string[];
     options?: JsonObject;
-    workflowResult?: WorkflowResult<SV>;
+    workflowResult?: WorkflowResult<RV>;
 };

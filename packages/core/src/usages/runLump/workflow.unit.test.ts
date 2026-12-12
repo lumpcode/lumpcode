@@ -373,7 +373,7 @@ describe('runLump workflow', () => {
         expect(String(shellEntry?.commandResult)).toContain('ok');
         expect(workflowEntry).toMatchObject({
             kind: 'workflow',
-            stepVariables: { marker: 'from-workflow' },
+            variables: { marker: 'from-workflow' },
             workflowResult: {
                 succeeded: true,
                 push: true,

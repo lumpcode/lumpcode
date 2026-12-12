@@ -490,14 +490,12 @@ describe('createWorkflowRuntime', () => {
             commandName: 'host',
             prompt: 'one',
             sessionId: 'a',
-            stepVariables: {},
         });
         const second = call({
             commandFn,
             commandName: 'host',
             prompt: 'two',
             sessionId: 'b',
-            stepVariables: {},
         });
         const pidsA = await waitForReadyFile(readyA);
         const pidsB = await waitForReadyFile(readyB);
@@ -508,7 +506,6 @@ describe('createWorkflowRuntime', () => {
             commandName: 'host',
             prompt: 'three',
             sessionId: 'a',
-            stepVariables: {},
         })).rejects.toThrow('Session a is already running a prompt.');
 
         await writeFile(releaseA, 'go');

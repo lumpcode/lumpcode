@@ -1,5 +1,5 @@
 import type { PresetExtraArgsVariables } from './extraArgs';
-import type { PresetSessionStepVariables } from './session';
+import type { OutputDetail } from '@lumpcode/cli-types';
 
 export type OpenCodeAgentPermissions = {
   auto?: boolean;
@@ -11,5 +11,7 @@ export type OpenCodePresetLumpVariables = {
   agentPermissions?: OpenCodeAgentPermissions;
 } & PresetExtraArgsVariables;
 
-export type OpenCodePresetStepVariables = OpenCodePresetLumpVariables &
-  PresetSessionStepVariables;
+export type OpenCodePresetOptions = {
+  permissions?: OpenCodeAgentPermissions;
+  outputDetail?: OutputDetail;
+};

@@ -18,7 +18,6 @@ export * from './LumpVariables';
 export * from './Json';
 export * from './Maybe';
 export * from './MaybePromise';
-export * from './StepVariables';
 export * from './SetupFn';
 export * from './SetupWorkspaceFn';
 export * from './Success';

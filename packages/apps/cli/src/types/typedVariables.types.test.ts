@@ -11,15 +11,15 @@ import type { PostSetupWorkspaceFn } from './PostSetupWorkspaceFn';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
 type V = { model?: string; myHookFlag: boolean };
-type SV = { model?: string; newChat?: boolean; stepOnly: number };
+type RV = { model?: string; newChat?: boolean; stepOnly: number };
 
-describe('CLI authoring types <V, SV> (A1–A6)', () => {
-  it('A1: LumpJsConfig<V, SV> accepts refined bags and requires workflow', () => {
-    const workflow: WorkflowFn<V, SV> = async ({ lumpVariables }) => {
+describe('CLI authoring types <V, RV> (A1–A6)', () => {
+  it('A1: LumpJsConfig<V, RV> accepts refined bags and requires workflow', () => {
+    const workflow: WorkflowFn<V, RV> = async ({ lumpVariables }) => {
       expectTypeOf(lumpVariables).toEqualTypeOf<V>();
       return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
     };
-    const config: LumpJsConfig<V, SV> = {
+    const config: LumpJsConfig<V, RV> = {
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
       workflow,
@@ -27,7 +27,7 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     expectTypeOf(config.lumpVariables).toEqualTypeOf<V | undefined>();
 
     // @ts-expect-error — workflow is required
-    const noWorkflow: LumpJsConfig<V, SV> = { lumpVariables: { myHookFlag: true } };
+    const noWorkflow: LumpJsConfig<V, RV> = { lumpVariables: { myHookFlag: true } };
     void noWorkflow;
   });
 
@@ -61,14 +61,14 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     const postTeardown: PostTeardownWorkspaceFn<V> = (input) => {
       expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
     };
-    const config: LumpJsConfig<V, SV> = {
+    const config: LumpJsConfig<V, RV> = {
       lumpVariables: { myHookFlag: true },
       postSetupWorkspaceFn: postSetup,
       postTeardownWorkspaceFn: postTeardown,
       workflow: async () => {},
     };
     expectTypeOf(config.postSetupWorkspaceFn).toEqualTypeOf<
-      LumpJsConfig<V, SV>['postSetupWorkspaceFn']
+      LumpJsConfig<V, RV>['postSetupWorkspaceFn']
     >();
   });
 });

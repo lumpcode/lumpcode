@@ -1,6 +1,5 @@
 import {
     type CursorPresetLumpVariables,
-    type CursorPresetStepVariables,
 } from '@lumpcode/cli-utils';
 import { featureBacklog } from '@lumpcode/recipes';
 
@@ -8,8 +7,7 @@ import { learningsPrompts } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';
 
 export default defineLump(featureBacklog<
-    CursorPresetLumpVariables,
-    CursorPresetStepVariables
+    CursorPresetLumpVariables
 >({
     configUrl: import.meta.url,
     maximumNumberOfConcurrentBranches: 2,

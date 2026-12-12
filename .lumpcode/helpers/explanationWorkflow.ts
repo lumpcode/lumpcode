@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { LumpVariables, StepVariables, WorkflowFn } from '@lumpcode/core';
+import type { LumpVariables, JsonObject, WorkflowFn } from '@lumpcode/core';
 import { mustSucceed, requireArtifact, retryUntilGreen } from '@lumpcode/recipes';
 
 export function explanationWorkflow<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 >(input: {
     skill: string;
     path: string;
@@ -14,7 +14,7 @@ export function explanationWorkflow<
     extraReading?: string[];
     check?: string;
     maxAttempts?: number;
-}): WorkflowFn<V, SV> {
+}): WorkflowFn<V, RV> {
     const {
         skill,
         path: notePath,

@@ -3,7 +3,6 @@ import path from 'node:path';
 
 import {
     type CursorPresetLumpVariables,
-    type CursorPresetStepVariables,
 } from '@lumpcode/cli-utils';
 import {
     defaultImplPrompt,
@@ -62,8 +61,7 @@ Read @${expectPath} and try to match that expectation if possible: prefer the li
 }
 
 export default defineLump(featureBacklog<
-    CursorPresetLumpVariables,
-    CursorPresetStepVariables
+    CursorPresetLumpVariables
 >({
     configUrl: import.meta.url,
     maximumNumberOfConcurrentBranches: 3,

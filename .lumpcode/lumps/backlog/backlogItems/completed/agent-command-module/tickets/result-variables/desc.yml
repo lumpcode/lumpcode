@@ -1,0 +1,20 @@
+name: result-variables
+stages:
+  - impl
+task: >-
+  Delete StepVariables. Where SV extends StepVariables typed the workflow
+  result's variables, the parameter becomes RV extends JsonObject
+  (WorkflowResult, WorkflowFn, HistoryEntry, ContextResult, RunLumpInput,
+  LumpJsConfig, defineConfig, Recipe and the recipe factories, kit helpers, this
+  repo's .lumpcode template, helpers and lumps); everywhere else the parameter
+  goes. cli-types / cli-utils stop exporting StepVariables. cli-utils presets:
+  add <Preset>PresetOptions ({ permissions?: <Preset>AgentPermissions;
+  outputDetail?: OutputDetail }), delete *PresetStepVariables and
+  PresetSessionStepVariables; *PresetLumpVariables stay until agent-config.
+  Tests change only where they name StepVariables, an SV argument or a deleted
+  preset type; add a type test that WorkflowResult<RV> types variables. See the
+  agent-command-module requirements.md.
+priority: 23
+dependsOn:
+  - module-type
+completedAt: '2026-12-12T04:03:15.307Z'

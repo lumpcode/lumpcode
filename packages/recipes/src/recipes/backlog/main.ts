@@ -2,7 +2,7 @@ import {
     defineConfig,
     type LumpJsConfig,
     type LumpVariables,
-    type StepVariables,
+    type JsonObject,
 } from '@lumpcode/cli-utils';
 import type { WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
@@ -17,12 +17,12 @@ import {
 
 async function runStageWorkflow<
     V extends LumpVariables,
-    SV extends StepVariables,
-    Stages extends Record<string, BacklogStageDefinition<V, SV>>,
+    RV extends JsonObject,
+    Stages extends Record<string, BacklogStageDefinition<V, RV>>,
 >(input: {
     stages: Stages;
     workflowInput: WorkflowInput<V>;
-}): Promise<Awaited<ReturnType<WorkflowFn<V, SV>>>> {
+}): Promise<Awaited<ReturnType<WorkflowFn<V, RV>>>> {
     const { stages, workflowInput } = input;
     const stageName = workflowInput.context.variables[BACKLOG_STAGE_VAR];
     if (typeof stageName !== 'string') {
@@ -49,12 +49,12 @@ async function runStageWorkflow<
 export const backlog = defineRecipe(function backlog<
     Item extends BaseBacklogItem,
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-    Stages extends Record<string, BacklogStageDefinition<V, SV>> = Record<
+    RV extends JsonObject = JsonObject,
+    Stages extends Record<string, BacklogStageDefinition<V, RV>> = Record<
         string,
-        BacklogStageDefinition<V, SV>
+        BacklogStageDefinition<V, RV>
     >,
->(options: BacklogOptions<Item, V, SV, Stages>): LumpJsConfig<V, SV> {
+>(options: BacklogOptions<Item, V, RV, Stages>): LumpJsConfig<V, RV> {
     const {
         configUrl,
         backlogItemsDir: backlogItemsDirOverride,
@@ -70,7 +70,7 @@ export const backlog = defineRecipe(function backlog<
     });
     const projectRoot = projectRootFromConfigUrl(configUrl);
 
-    return defineConfig<V, SV>({
+    return defineConfig<V, RV>({
         getContextListFn: backlogGetContextListFn<Item, V, Extract<keyof Stages, string>>({
             projectRoot,
             paths,
@@ -78,7 +78,7 @@ export const backlog = defineRecipe(function backlog<
             parseItem,
             resolveItem,
         }),
-        workflow: (workflowInput) => runStageWorkflow<V, SV, Stages>({
+        workflow: (workflowInput) => runStageWorkflow<V, RV, Stages>({
             stages,
             workflowInput,
         }),

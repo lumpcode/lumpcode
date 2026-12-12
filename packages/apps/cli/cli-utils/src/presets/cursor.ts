@@ -1,5 +1,5 @@
 import type { PresetExtraArgsVariables } from './extraArgs';
-import type { PresetSessionStepVariables } from './session';
+import type { OutputDetail } from '@lumpcode/cli-types';
 
 export type CursorAgentPermissions = {
   cursorConfigDir?: string;
@@ -10,5 +10,7 @@ export type CursorPresetLumpVariables = {
   agentPermissions?: CursorAgentPermissions;
 } & PresetExtraArgsVariables;
 
-export type CursorPresetStepVariables = CursorPresetLumpVariables &
-  PresetSessionStepVariables;
+export type CursorPresetOptions = {
+  permissions?: CursorAgentPermissions;
+  outputDetail?: OutputDetail;
+};

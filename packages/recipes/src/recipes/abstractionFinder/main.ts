@@ -2,7 +2,7 @@ import {
     defineConfig,
     type LumpJsConfig,
     type LumpVariables,
-    type StepVariables,
+    type JsonObject,
 } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, MaybePromise, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
@@ -22,7 +22,7 @@ export type AbstractionFinderScanWorkflowCommand<V extends LumpVariables = LumpV
 
 export type AbstractionFinderOptions<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
     /** Lump config module URL — pass `import.meta.url` from `config.ts`. */
     configUrl: string | URL;
@@ -39,9 +39,9 @@ export type AbstractionFinderOptions<
      * Replaces the default prompt workflow.
      * `scanCommand` still runs first when it is set.
      */
-    workflow?: WorkflowFn<V, SV>;
+    workflow?: WorkflowFn<V, RV>;
 } & Omit<
-    LumpJsConfig<V, SV>,
+    LumpJsConfig<V, RV>,
     'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
 >;
 
@@ -64,8 +64,8 @@ async function runScan<V extends LumpVariables>(input: {
 
 export const abstractionFinder = defineRecipe(function abstractionFinder<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
->(options: AbstractionFinderOptions<V, SV>): LumpJsConfig<V, SV> {
+    RV extends JsonObject = JsonObject,
+>(options: AbstractionFinderOptions<V, RV>): LumpJsConfig<V, RV> {
     const {
         configUrl,
         maxPendingAbstractions = 5,
@@ -87,7 +87,7 @@ export const abstractionFinder = defineRecipe(function abstractionFinder<
         customPrompt,
     });
 
-    return defineConfig<V, SV>({
+    return defineConfig<V, RV>({
         ...rest,
         getContextListFn: abstractionFinderContextList<V>({
             projectRoot,

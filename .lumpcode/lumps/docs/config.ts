@@ -1,6 +1,5 @@
 import {
     type CursorPresetLumpVariables,
-    type CursorPresetStepVariables,
 } from '@lumpcode/cli-utils';
 import {
     backlog,
@@ -17,7 +16,7 @@ type DocsContextVariables = {
     BACKLOG_STAGE: 'implementation';
 };
 
-export default defineLump(backlog<BaseBacklogItem, CursorPresetLumpVariables, CursorPresetStepVariables>({
+export default defineLump(backlog<BaseBacklogItem, CursorPresetLumpVariables>({
     configUrl: import.meta.url,
     baseBranch: 'dev',
     discoveryBranch: 'dev',

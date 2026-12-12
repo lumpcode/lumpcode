@@ -1,4 +1,4 @@
-import type { LumpJsConfig, LumpVariables, StepVariables } from '@lumpcode/cli-utils';
+import type { LumpJsConfig, LumpVariables, JsonObject } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
 import { projectRootFromConfigUrl, requireArtifact, resolveBacklogPaths, retryUntilGreen } from '../../kit';
@@ -65,12 +65,12 @@ async function resolveValidateCommand<V extends LumpVariables>(
     return command;
 }
 
-function artifactWorkflow<V extends LumpVariables, SV extends StepVariables>(input: {
+function artifactWorkflow<V extends LumpVariables, RV extends JsonObject>(input: {
     prompt: FeatureBacklogPrompts<V>[FeatureBacklogPromptStage] | undefined;
     fallback: DefaultPrompt;
     fixPrompt: DefaultPrompt;
     pathVariable: string;
-}): WorkflowFn<V, SV> {
+}): WorkflowFn<V, RV> {
     return async (workflowInput) => {
         const session = await workflowInput.agent.session();
         const text = await promptText({
@@ -97,12 +97,12 @@ function artifactWorkflow<V extends LumpVariables, SV extends StepVariables>(inp
     };
 }
 
-function checkWorkflow<V extends LumpVariables, SV extends StepVariables>(input: {
+function checkWorkflow<V extends LumpVariables, RV extends JsonObject>(input: {
     prompt: FeatureBacklogPrompts<V>[FeatureBacklogPromptStage] | undefined;
     fallback: DefaultPrompt;
     implValidateCommand: FeatureBacklogValidateCommand<V> | undefined;
     maxAttempts: number;
-}): WorkflowFn<V, SV> {
+}): WorkflowFn<V, RV> {
     return async (workflowInput) => {
         const session = await workflowInput.agent.session();
         const text = await promptText({
@@ -127,8 +127,8 @@ function checkWorkflow<V extends LumpVariables, SV extends StepVariables>(input:
 
 export const featureBacklog = defineRecipe(function featureBacklog<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
->(options: FeatureBacklogOptions<V, SV>): LumpJsConfig<V, SV> {
+    RV extends JsonObject = JsonObject,
+>(options: FeatureBacklogOptions<V, RV>): LumpJsConfig<V, RV> {
     const {
         configUrl,
         implValidateCommand,
@@ -147,7 +147,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
     const projectRoot = projectRootFromConfigUrl(configUrl);
     const backlogPaths = resolveBacklogPaths(configUrl, { backlogItemsDir });
 
-    return backlog<FeatureBacklogItem, V, SV>({
+    return backlog<FeatureBacklogItem, V, RV>({
         configUrl,
         backlogItemsDir,
         includeUmbrellaParents: true,
@@ -180,7 +180,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
         stages: {
             req: {
                 completion: 'keepPending',
-                workflow: artifactWorkflow<V, SV>({
+                workflow: artifactWorkflow<V, RV>({
                     prompt: prompts?.req,
                     fallback: defaultReqPrompt,
                     fixPrompt: defaultReqFixPrompt(),
@@ -189,7 +189,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             testPlan: {
                 completion: 'keepPending',
-                workflow: artifactWorkflow<V, SV>({
+                workflow: artifactWorkflow<V, RV>({
                     prompt: prompts?.testPlan,
                     fallback: defaultTestPlanPrompt,
                     fixPrompt: defaultTestPlanFixPrompt(),
@@ -198,7 +198,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             testImpl: {
                 completion: 'keepPending',
-                workflow: checkWorkflow<V, SV>({
+                workflow: checkWorkflow<V, RV>({
                     prompt: prompts?.testImpl,
                     fallback: defaultTestImplPrompt,
                     implValidateCommand,
@@ -207,7 +207,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             impl: {
                 completion: 'moveToDone',
-                workflow: checkWorkflow<V, SV>({
+                workflow: checkWorkflow<V, RV>({
                     prompt: prompts?.impl,
                     fallback: defaultImplPrompt,
                     implValidateCommand,
@@ -216,7 +216,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             directImpl: {
                 completion: 'moveToDone',
-                workflow: checkWorkflow<V, SV>({
+                workflow: checkWorkflow<V, RV>({
                     prompt: prompts?.directImpl,
                     fallback: defaultDirectImplPrompt,
                     implValidateCommand,

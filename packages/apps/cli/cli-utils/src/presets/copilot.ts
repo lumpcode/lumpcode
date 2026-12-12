@@ -1,5 +1,5 @@
 import type { PresetExtraArgsVariables } from './extraArgs';
-import type { PresetSessionStepVariables } from './session';
+import type { OutputDetail } from '@lumpcode/cli-types';
 
 export type CopilotAgentPermissions = {
   writablePaths?: readonly string[];
@@ -11,5 +11,7 @@ export type CopilotPresetLumpVariables = {
   agentPermissions?: CopilotAgentPermissions;
 } & PresetExtraArgsVariables;
 
-export type CopilotPresetStepVariables = CopilotPresetLumpVariables &
-  PresetSessionStepVariables;
+export type CopilotPresetOptions = {
+  permissions?: CopilotAgentPermissions;
+  outputDetail?: OutputDetail;
+};

@@ -1,5 +1,6 @@
 /**
- * Closed preset variable contracts (P1–P12 cursor/copilot; T1–T9 claude-code/opencode/codex).
+ * Closed preset contracts (P1–P12 cursor/copilot; T1–T9 claude-code/opencode/codex):
+ * lump variables and per-call options.
  * Source files live under cli-utils/src/presets/ (barrel-exported from package root).
  */
 import { describe, it, expectTypeOf } from 'vitest';
@@ -7,21 +8,21 @@ import {
   defineConfig,
   type ClaudeCodeAgentPermissions,
   type ClaudeCodePresetLumpVariables,
-  type ClaudeCodePresetStepVariables,
+  type ClaudeCodePresetOptions,
   type CodexAgentPermissions,
   type CodexPresetLumpVariables,
-  type CodexPresetStepVariables,
+  type CodexPresetOptions,
   type CopilotAgentPermissions,
   type CopilotPresetLumpVariables,
-  type CopilotPresetStepVariables,
+  type CopilotPresetOptions,
   type CursorAgentPermissions,
   type CursorPresetLumpVariables,
-  type CursorPresetStepVariables,
+  type CursorPresetOptions,
   type OpenCodeAgentPermissions,
   type OpenCodePresetLumpVariables,
-  type OpenCodePresetStepVariables,
+  type OpenCodePresetOptions,
   type PresetExtraArgsVariables,
-  type PresetSessionStepVariables,
+  type OutputDetail,
 } from '@lumpcode/cli-utils';
 
 type Extra = { customKey: string };
@@ -67,10 +68,6 @@ const validCodexLump = {
   },
 } as const;
 
-const validSessionStep = {
-  newChat: true,
-  chatIdIndex: '0',
-} as const;
 
 const excessKeyBag = {
   model: 'auto',
@@ -79,20 +76,16 @@ const excessKeyBag = {
 
 describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
   it('P1: seven preset type names resolve from package root', () => {
-    expectTypeOf<PresetSessionStepVariables>().not.toBeNever();
     expectTypeOf<CursorAgentPermissions>().not.toBeNever();
     expectTypeOf<CopilotAgentPermissions>().not.toBeNever();
     expectTypeOf<CursorPresetLumpVariables>().not.toBeNever();
     expectTypeOf<CopilotPresetLumpVariables>().not.toBeNever();
-    expectTypeOf<CursorPresetStepVariables>().not.toBeNever();
-    expectTypeOf<CopilotPresetStepVariables>().not.toBeNever();
+    expectTypeOf<CursorPresetOptions>().not.toBeNever();
+    expectTypeOf<CopilotPresetOptions>().not.toBeNever();
   });
 
-  it('P2: PresetSessionStepVariables exact optional keys', () => {
-    expectTypeOf<PresetSessionStepVariables>().toEqualTypeOf<{
-      newChat?: boolean;
-      chatIdIndex?: string | null;
-    }>();
+  it('P2: OutputDetail is loud | quiet', () => {
+    expectTypeOf<OutputDetail>().toEqualTypeOf<'loud' | 'quiet'>();
   });
 
   it('P3: CursorAgentPermissions / CopilotAgentPermissions exact fields', () => {
@@ -124,67 +117,68 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
     void copilotOk;
   });
 
-  it('P5: step contracts equal lump & PresetSessionStepVariables', () => {
-    expectTypeOf<CursorPresetStepVariables>().toEqualTypeOf<
-      CursorPresetLumpVariables & PresetSessionStepVariables
-    >();
-    expectTypeOf<CopilotPresetStepVariables>().toEqualTypeOf<
-      CopilotPresetLumpVariables & PresetSessionStepVariables
-    >();
-    const sessionOk: CursorPresetStepVariables = {
-      ...validCursorLump,
-      ...validSessionStep,
+  it('P5: options are the preset permissions and outputDetail', () => {
+    expectTypeOf<CursorPresetOptions>().toEqualTypeOf<{
+      permissions?: CursorAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    expectTypeOf<CopilotPresetOptions>().toEqualTypeOf<{
+      permissions?: CopilotAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    const cursorOk: CursorPresetOptions = {
+      permissions: validCursorLump.agentPermissions,
+      outputDetail: 'quiet',
     };
-    void sessionOk;
+    void cursorOk;
   });
 
-  it('P6: session keys excluded from lump contracts', () => {
-    // @ts-expect-error — newChat is step-only
+  it('P6: session keys are gone from lump contracts', () => {
+    // @ts-expect-error — newChat is no preset variable
     const bad: CursorPresetLumpVariables = { newChat: true };
     void bad;
   });
 
-  it('P7: closed keys reject excess on lump/step contracts', () => {
+  it('P7: closed keys reject excess on lump variables and options', () => {
     // Fresh literals — excess property checking does not apply to widened variables.
     // @ts-expect-error — closed CursorPresetLumpVariables
     const badCursorLump: CursorPresetLumpVariables = { model: 'auto', unknownPresetOption: 1 };
     // @ts-expect-error — closed CopilotPresetLumpVariables
     const badCopilotLump: CopilotPresetLumpVariables = { model: 'auto', unknownPresetOption: 1 };
-    // @ts-expect-error — closed CursorPresetStepVariables
-    const badCursorStep: CursorPresetStepVariables = { model: 'auto', unknownPresetOption: 1 };
-    // @ts-expect-error — closed CopilotPresetStepVariables
-    const badCopilotStep: CopilotPresetStepVariables = { model: 'auto', unknownPresetOption: 1 };
+    // @ts-expect-error — closed CursorPresetOptions: model is no option
+    const badCursorOptions: CursorPresetOptions = { model: 'auto' };
+    // @ts-expect-error — closed CopilotPresetOptions
+    const badCopilotOptions: CopilotPresetOptions = { unknownPresetOption: 1 };
     void excessKeyBag;
     void badCursorLump;
     void badCopilotLump;
-    void badCursorStep;
-    void badCopilotStep;
+    void badCursorOptions;
+    void badCopilotOptions;
   });
 
   it('P8: wrong value types rejected', () => {
     // @ts-expect-error — model must be string
     const bad: CursorPresetLumpVariables = { model: 1 };
+    // @ts-expect-error — outputDetail is loud | quiet
+    const badDetail: CursorPresetOptions = { outputDetail: 'verbose' };
+    // @ts-expect-error — permissions are the preset's own
+    const badPermissions: CopilotPresetOptions = { permissions: { cursorConfigDir: '.cursor' } };
     void bad;
+    void badDetail;
+    void badPermissions;
   });
 
   it('P9: & Extra accepts customKey and preset fields', () => {
     type Lump = CursorPresetLumpVariables & Extra;
-    type StepBag = CursorPresetStepVariables & Extra;
     const lump: Lump = { model: 'auto', customKey: 'x', agentPermissions: { cursorConfigDir: '.cursor' } };
-    const step: StepBag = { newChat: true, customKey: 'x', model: 'auto' };
     void lump;
-    void step;
     expectTypeOf(lump.customKey).toEqualTypeOf<string>();
-    expectTypeOf(step.newChat).toEqualTypeOf<boolean | undefined>();
   });
 
-  it('P10: consumer pattern defineConfig<Preset & Extra, …>', () => {
-    const cfg = defineConfig<
-      CursorPresetLumpVariables & Extra,
-      CursorPresetStepVariables & Extra
-    >({
+  it('P10: consumer pattern defineConfig<Preset & Extra, RV>', () => {
+    const cfg = defineConfig<CursorPresetLumpVariables & Extra, Extra>({
       lumpVariables: { model: 'auto', customKey: 'x' },
-      workflow: async () => ({ variables: { newChat: true, customKey: 'x' } }),
+      workflow: async () => ({ variables: { customKey: 'x' } }),
     });
     void cfg;
   });
@@ -202,14 +196,13 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
   it('T1: nine new preset type names resolve from package root', () => {
     expectTypeOf<ClaudeCodeAgentPermissions>().not.toBeNever();
     expectTypeOf<ClaudeCodePresetLumpVariables>().not.toBeNever();
-    expectTypeOf<ClaudeCodePresetStepVariables>().not.toBeNever();
+    expectTypeOf<ClaudeCodePresetOptions>().not.toBeNever();
     expectTypeOf<OpenCodeAgentPermissions>().not.toBeNever();
     expectTypeOf<OpenCodePresetLumpVariables>().not.toBeNever();
-    expectTypeOf<OpenCodePresetStepVariables>().not.toBeNever();
+    expectTypeOf<OpenCodePresetOptions>().not.toBeNever();
     expectTypeOf<CodexAgentPermissions>().not.toBeNever();
     expectTypeOf<CodexPresetLumpVariables>().not.toBeNever();
-    expectTypeOf<CodexPresetStepVariables>().not.toBeNever();
-    expectTypeOf<PresetSessionStepVariables>().not.toBeNever();
+    expectTypeOf<CodexPresetOptions>().not.toBeNever();
   });
 
   it('T2: each *AgentPermissions equals the closed field set', () => {
@@ -264,36 +257,39 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
     void codexOk;
   });
 
-  it('T4: each *PresetStepVariables equals lump & PresetSessionStepVariables', () => {
-    expectTypeOf<ClaudeCodePresetStepVariables>().toEqualTypeOf<
-      ClaudeCodePresetLumpVariables & PresetSessionStepVariables
-    >();
-    expectTypeOf<OpenCodePresetStepVariables>().toEqualTypeOf<
-      OpenCodePresetLumpVariables & PresetSessionStepVariables
-    >();
-    expectTypeOf<CodexPresetStepVariables>().toEqualTypeOf<
-      CodexPresetLumpVariables & PresetSessionStepVariables
-    >();
-    const sessionOk: ClaudeCodePresetStepVariables = {
-      ...validClaudeCodeLump,
-      ...validSessionStep,
+  it('T4: each *PresetOptions is the preset permissions and outputDetail', () => {
+    expectTypeOf<ClaudeCodePresetOptions>().toEqualTypeOf<{
+      permissions?: ClaudeCodeAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    expectTypeOf<OpenCodePresetOptions>().toEqualTypeOf<{
+      permissions?: OpenCodeAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    expectTypeOf<CodexPresetOptions>().toEqualTypeOf<{
+      permissions?: CodexAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    const claudeOk: ClaudeCodePresetOptions = {
+      permissions: validClaudeCodeLump.agentPermissions,
+      outputDetail: 'loud',
     };
-    void sessionOk;
+    void claudeOk;
   });
 
-  it('T5: session keys excluded from lump contracts', () => {
-    // @ts-expect-error — newChat is step-only
+  it('T5: session keys are gone from lump contracts', () => {
+    // @ts-expect-error — newChat is no preset variable
     const badClaude: ClaudeCodePresetLumpVariables = { newChat: true };
-    // @ts-expect-error — chatIdIndex is step-only
+    // @ts-expect-error — chatIdIndex is no preset variable
     const badOpenCode: OpenCodePresetLumpVariables = { chatIdIndex: '0' };
-    // @ts-expect-error — newChat is step-only
+    // @ts-expect-error — newChat is no preset variable
     const badCodex: CodexPresetLumpVariables = { newChat: true };
     void badClaude;
     void badOpenCode;
     void badCodex;
   });
 
-  it('T6: closed keys reject excess on lump/step contracts', () => {
+  it('T6: closed keys reject excess on lump variables and options', () => {
     // Fresh literals — excess property checking does not apply to widened variables.
     // @ts-expect-error — closed ClaudeCodePresetLumpVariables
     const badClaudeLump: ClaudeCodePresetLumpVariables = { model: 'auto', unknownPresetOption: 1 };
@@ -301,19 +297,19 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
     const badOpenCodeLump: OpenCodePresetLumpVariables = { model: 'auto', unknownPresetOption: 1 };
     // @ts-expect-error — closed CodexPresetLumpVariables
     const badCodexLump: CodexPresetLumpVariables = { model: 'auto', unknownPresetOption: 1 };
-    // @ts-expect-error — closed ClaudeCodePresetStepVariables
-    const badClaudeStep: ClaudeCodePresetStepVariables = { model: 'auto', unknownPresetOption: 1 };
-    // @ts-expect-error — closed OpenCodePresetStepVariables
-    const badOpenCodeStep: OpenCodePresetStepVariables = { model: 'auto', unknownPresetOption: 1 };
-    // @ts-expect-error — closed CodexPresetStepVariables
-    const badCodexStep: CodexPresetStepVariables = { model: 'auto', unknownPresetOption: 1 };
+    // @ts-expect-error — closed ClaudeCodePresetOptions
+    const badClaudeOptions: ClaudeCodePresetOptions = { model: 'auto' };
+    // @ts-expect-error — closed OpenCodePresetOptions
+    const badOpenCodeOptions: OpenCodePresetOptions = { unknownPresetOption: 1 };
+    // @ts-expect-error — closed CodexPresetOptions
+    const badCodexOptions: CodexPresetOptions = { extraArgs: ['--x'] };
     void excessKeyBag;
     void badClaudeLump;
     void badOpenCodeLump;
     void badCodexLump;
-    void badClaudeStep;
-    void badOpenCodeStep;
-    void badCodexStep;
+    void badClaudeOptions;
+    void badOpenCodeOptions;
+    void badCodexOptions;
   });
 
   it('T7: wrong value types rejected', () => {
@@ -325,6 +321,9 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
     const badAuto: OpenCodeAgentPermissions = { auto: 'yes' };
     // @ts-expect-error — sandbox must be the closed union
     const badSandbox: CodexAgentPermissions = { sandbox: 'full' };
+    // @ts-expect-error — permissions are typed per preset
+    const badOptions: CodexPresetOptions = { permissions: { sandbox: 'full' } };
+    void badOptions;
     void badModel;
     void badBare;
     void badAuto;
@@ -333,11 +332,8 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
 
   it('T8: & Extra accepts customKey and preset fields; defineConfig compiles', () => {
     type ClaudeLump = ClaudeCodePresetLumpVariables & Extra;
-    type ClaudeStep = ClaudeCodePresetStepVariables & Extra;
     type OpenCodeLump = OpenCodePresetLumpVariables & Extra;
-    type OpenCodeStep = OpenCodePresetStepVariables & Extra;
     type CodexLump = CodexPresetLumpVariables & Extra;
-    type CodexStep = CodexPresetStepVariables & Extra;
 
     const claudeLump: ClaudeLump = {
       model: 'auto',
@@ -354,25 +350,22 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
       customKey: 'x',
       agentPermissions: { sandbox: 'read-only' },
     };
-    const claudeStep: ClaudeStep = { newChat: true, customKey: 'x', model: 'auto' };
     void claudeLump;
     void openCodeLump;
     void codexLump;
-    void claudeStep;
     expectTypeOf(claudeLump.customKey).toEqualTypeOf<string>();
-    expectTypeOf(claudeStep.newChat).toEqualTypeOf<boolean | undefined>();
 
-    const claudeCfg = defineConfig<ClaudeLump, ClaudeStep>({
+    const claudeCfg = defineConfig<ClaudeLump, Extra>({
       lumpVariables: { model: 'auto', customKey: 'x' },
-      workflow: async () => ({ variables: { newChat: true, customKey: 'x' } }),
+      workflow: async () => ({ variables: { customKey: 'x' } }),
     });
-    const openCodeCfg = defineConfig<OpenCodeLump, OpenCodeStep>({
+    const openCodeCfg = defineConfig<OpenCodeLump, Extra>({
       lumpVariables: { customKey: 'x' },
-      workflow: async () => ({ variables: { chatIdIndex: '0', customKey: 'x' } }),
+      workflow: async () => ({ variables: { customKey: 'x' } }),
     });
-    const codexCfg = defineConfig<CodexLump, CodexStep>({
+    const codexCfg = defineConfig<CodexLump, Extra>({
       lumpVariables: { model: 'auto', customKey: 'x' },
-      workflow: async () => ({ variables: { newChat: true, customKey: 'x' } }),
+      workflow: async () => ({ variables: { customKey: 'x' } }),
     });
     void claudeCfg;
     void openCodeCfg;
@@ -399,59 +392,34 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
 });
 
 describe('extraArgs on shipped preset variables', () => {
-  it('accepts a string list on lump and step variables', () => {
+  it('accepts a string list on lump variables', () => {
     const cursorLump: CursorPresetLumpVariables = { extraArgs: ['--x'] };
-    const cursorStep: CursorPresetStepVariables = { extraArgs: ['--x'] };
     const copilotLump: CopilotPresetLumpVariables = { extraArgs: ['--x'] };
-    const copilotStep: CopilotPresetStepVariables = { extraArgs: ['--x'] };
     const claudeLump: ClaudeCodePresetLumpVariables = { extraArgs: ['--x'] };
-    const claudeStep: ClaudeCodePresetStepVariables = { extraArgs: ['--x'] };
     const openCodeLump: OpenCodePresetLumpVariables = { extraArgs: ['--x'] };
-    const openCodeStep: OpenCodePresetStepVariables = { extraArgs: ['--x'] };
     const codexLump: CodexPresetLumpVariables = { extraArgs: ['--x'] };
-    const codexStep: CodexPresetStepVariables = { extraArgs: ['--x'] };
     void cursorLump;
-    void cursorStep;
     void copilotLump;
-    void copilotStep;
     void claudeLump;
-    void claudeStep;
     void openCodeLump;
-    void openCodeStep;
     void codexLump;
-    void codexStep;
   });
 
   it('rejects a string extraArgs', () => {
     // @ts-expect-error — extraArgs must be an array of strings
     const badCursorLump: CursorPresetLumpVariables = { extraArgs: '--x' };
     // @ts-expect-error — extraArgs must be an array of strings
-    const badCursorStep: CursorPresetStepVariables = { extraArgs: '--x' };
-    // @ts-expect-error — extraArgs must be an array of strings
     const badCopilotLump: CopilotPresetLumpVariables = { extraArgs: '--x' };
-    // @ts-expect-error — extraArgs must be an array of strings
-    const badCopilotStep: CopilotPresetStepVariables = { extraArgs: '--x' };
     // @ts-expect-error — extraArgs must be an array of strings
     const badClaudeLump: ClaudeCodePresetLumpVariables = { extraArgs: '--x' };
     // @ts-expect-error — extraArgs must be an array of strings
-    const badClaudeStep: ClaudeCodePresetStepVariables = { extraArgs: '--x' };
-    // @ts-expect-error — extraArgs must be an array of strings
     const badOpenCodeLump: OpenCodePresetLumpVariables = { extraArgs: '--x' };
     // @ts-expect-error — extraArgs must be an array of strings
-    const badOpenCodeStep: OpenCodePresetStepVariables = { extraArgs: '--x' };
-    // @ts-expect-error — extraArgs must be an array of strings
     const badCodexLump: CodexPresetLumpVariables = { extraArgs: '--x' };
-    // @ts-expect-error — extraArgs must be an array of strings
-    const badCodexStep: CodexPresetStepVariables = { extraArgs: '--x' };
     void badCursorLump;
-    void badCursorStep;
     void badCopilotLump;
-    void badCopilotStep;
     void badClaudeLump;
-    void badClaudeStep;
     void badOpenCodeLump;
-    void badOpenCodeStep;
     void badCodexLump;
-    void badCodexStep;
   });
 });
