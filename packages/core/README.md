@@ -19,11 +19,11 @@ npm install @lumpcode/core
 ## Quick Start Example
 
 ```typescript
-import { runLump, type CommandFn } from "@lumpcode/core";
+import { runLump, type AgentCommandFn } from "@lumpcode/core";
 
-const claude: CommandFn = ({ prompt }) => ({
+const claude: AgentCommandFn = ({ prompt, model = "claude-sonnet-4-6" }) => ({
   executable: "claude",
-  args: ["-p", prompt, "--model", "claude-sonnet-4-6"],
+  args: ["-p", prompt, "--model", model],
 });
 
 const runResult = await runLump({
@@ -92,11 +92,11 @@ interface CodeBasePath {
 
 ### ContextRunState
 
-A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from the workflow, `commandFn`, or `teardownFn`.
+A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from the workflow or `teardownFn`.
 
 ### Workflow
 
-One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, contextRunState, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text)` sends a prompt; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Without a host `createAgent`, pass a `CommandFn` to `agent.session()`; string tags such as `cursor` are resolved by the CLI.
+One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, contextRunState, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `cursor` are resolved by the CLI.
 
 ## Basic Parameters
 
@@ -181,7 +181,7 @@ When aborted, the engine kills the in-flight command process tree, stops the wor
 
 **Type:** `(context: Context) => string | undefined` -- **Default:** `() => undefined`
 
-When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `contextRunState`, `lumpVariables`, optional `stepVariables`, `projectRoot`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
+When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `contextRunState`, `lumpVariables`, `projectRoot`; prompt entries add `command`, `sessionId` and the call's resolved `model`, `extraArgs`, `options` when set; the workflow entry adds `variables`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
 
 The Lumpcode CLI sets this from lump config **`keepHistory: true`**, writing to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`. Library callers can supply a custom function for other paths or naming.
 

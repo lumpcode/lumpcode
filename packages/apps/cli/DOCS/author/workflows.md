@@ -47,19 +47,22 @@ Prompts are plain strings. Read the context's variables from `context.variables`
 
 `agent.prompt(text)` sends a prompt to the lump's `command` (a preset tag such as `cursor`, or a [custom command](agents.md)). Every call to `agent.prompt` goes to the same session, so the agent keeps the conversation.
 
-`agent.session()` opens a new session, and `session.prompt(text)` continues it. Pass a command to use another agent, and options to change the model or permissions for that session:
+`agent.session()` opens a new session, and `session.prompt(text)` continues it. Pass a command to use another agent, and options to change the model or the agent's own options for that session:
 
 ```ts
 async workflow({ agent }) {
   const writer = await agent.session()
   await writer.prompt('Implement the ticket in TICKET.md.')
 
-  const reviewer = await agent.session('claude-code', { model: 'claude-opus-5-5' })
+  const reviewer = await agent.session('claude-code', {
+    model: 'claude-opus-5-5',
+    options: { permissions: { permissionMode: 'acceptEdits' } },
+  })
   await reviewer.prompt('Review the uncommitted diff and fix what is wrong.')
 }
 ```
 
-Options are `model`, `permissions`, `extraArgs`, `timeoutMillis` and `label`. They layer: the lump's `lumpVariables`, then the session, then the call. `label` names the call in the transcript; it defaults to the first line of the prompt.
+Options are `model`, `extraArgs`, `options`, `timeoutMillis` and `label`. `options` holds what the agent itself understands: a preset takes `permissions` and `outputDetail` ([Agents](agents.md#model-and-permissions)), a custom module its own keys. Each one is taken from the call, else the session, else the lump (`lumpVariables`). `options` layers per top-level key: a call that sets only `outputDetail` keeps the session's `permissions`, and a key that is set replaces that key's whole value. `label` names the call in the transcript; it defaults to the first line of the prompt.
 
 Every prompt returns `{ output, succeeded, exitCode, timedOut }`. A failed prompt does not throw; check `succeeded`, or wrap it in `mustSucceed`.
 
