@@ -9,10 +9,13 @@ task: >-
   supervisor (kept alive by systemd or launchd), an orchestrator that scans
   discovery branches and fills a file queue with weighted LumpRuns, a webhook
   server that also produces LumpRuns, and a dispatcher that starts one process
-  per LumpRun within maxParallelRun. A LumpRun discovers every line of its
-  lump on the main worktree (shared/exclusive lock), excludes contexts already
-  reserved, ranks the lines, reserves the best one by creating its execution
-  worktree (git worktree lock --reason holds the contexts and pid), then runs.
+  per LumpRun within maxParallelRun. Each discovery branch has its own
+  discovery worktree (refreshed once per new commit, shared/exclusive lock);
+  the main worktree never switches branch. A LumpRun discovers every line of
+  its lump, excludes contexts already reserved, ranks the lines, reserves the
+  best one by creating its execution worktree (git worktree lock --reason
+  holds the contexts and pid), then runs. worktreeFiles copies worker files
+  (.env, .npmrc) into every worktree Lumpcode creates.
   Supersedes keep/daemon-orchestration (deleted). Followup comes after this
   and depends on it. Decisions and open questions in requirements.md; diagram
   in architecture.excalidraw.

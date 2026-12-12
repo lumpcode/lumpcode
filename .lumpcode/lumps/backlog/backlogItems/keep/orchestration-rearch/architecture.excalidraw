@@ -106,11 +106,11 @@
     },
     {
      "type": "arrow",
-     "id": "ixgy29db8p5qa3e6"
+     "id": "qtia4d5rgn5s7s33"
     },
     {
      "type": "arrow",
-     "id": "qtia4d5rgn5s7s33"
+     "id": "7qxi6rhxo55zbka5"
     }
    ],
    "updated": 1765500000000,
@@ -184,19 +184,19 @@
     },
     {
      "type": "arrow",
-     "id": "ixgy29db8p5qa3e6"
+     "id": "qtia4d5rgn5s7s33"
     },
     {
      "type": "arrow",
-     "id": "7qxi6rhxo55zbka5"
-    },
-    {
-     "type": "arrow",
-     "id": "srrxqqm2plppjsmu"
+     "id": "ezyex1rdrgdsjpr1"
     },
     {
      "type": "arrow",
      "id": "dmmex6l2qagwncxv"
+    },
+    {
+     "type": "arrow",
+     "id": "gz9j8fkzr0st0dtw"
     }
    ],
    "updated": 1765500000000,
@@ -229,8 +229,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "Orchestrator  (long-lived)\ntick every 30 s:\n1. git ls-remote --heads origin  (no lock)\n2. scan cache per branch, key = scanned sha + local config\n   sha changed -> rescan that branch:\n   EXCLUSIVE lock, move the main worktree\n   (fetch, switch, reset --hard, refreshCommand),\n   load configs in a child process -> lumps + groups\n3. cron groups due?  next occurrence after lastFiredAt\n   is past -> fire once (missed fires coalesce)\n4. weighted round of R LumpRuns per due group\n   (smooth weighted round robin, credit kept)\n5. top up: per (group, lump) push target - queued\nstate on disk: lastFiredAt, credits, scan cache",
-   "originalText": "Orchestrator  (long-lived)\ntick every 30 s:\n1. git ls-remote --heads origin  (no lock)\n2. scan cache per branch, key = scanned sha + local config\n   sha changed -> rescan that branch:\n   EXCLUSIVE lock, move the main worktree\n   (fetch, switch, reset --hard, refreshCommand),\n   load configs in a child process -> lumps + groups\n3. cron groups due?  next occurrence after lastFiredAt\n   is past -> fire once (missed fires coalesce)\n4. weighted round of R LumpRuns per due group\n   (smooth weighted round robin, credit kept)\n5. top up: per (group, lump) push target - queued\nstate on disk: lastFiredAt, credits, scan cache",
+   "text": "Orchestrator  (long-lived)\ntick every 30 s:\n1. git ls-remote --heads origin  (no lock)\n2. scan cache per branch, key = scanned sha + local config\n   sha changed -> rescan that branch (branches in parallel):\n   EXCLUSIVE lock, move its discovery worktree\n   (fetch, reset --hard, worktreeFiles, refreshCommand),\n   load configs in a child process -> lumps + groups\n3. cron groups due?  next occurrence after lastFiredAt\n   is past -> fire once (missed fires coalesce)\n4. weighted round of R LumpRuns per due group\n   (smooth weighted round robin, credit kept)\n5. top up: per (group, lump) push target - queued\nstate on disk: lastFiredAt, credits, scan cache",
+   "originalText": "Orchestrator  (long-lived)\ntick every 30 s:\n1. git ls-remote --heads origin  (no lock)\n2. scan cache per branch, key = scanned sha + local config\n   sha changed -> rescan that branch (branches in parallel):\n   EXCLUSIVE lock, move its discovery worktree\n   (fetch, reset --hard, worktreeFiles, refreshCommand),\n   load configs in a child process -> lumps + groups\n3. cron groups due?  next occurrence after lastFiredAt\n   is past -> fire once (missed fires coalesce)\n4. weighted round of R LumpRuns per due group\n   (smooth weighted round robin, credit kept)\n5. top up: per (group, lump) push target - queued\nstate on disk: lastFiredAt, credits, scan cache",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -270,7 +270,7 @@
     },
     {
      "type": "arrow",
-     "id": "ezyex1rdrgdsjpr1"
+     "id": "40vstqqzpt49zhkk"
     }
    ],
    "updated": 1765500000000,
@@ -344,7 +344,7 @@
     },
     {
      "type": "arrow",
-     "id": "40vstqqzpt49zhkk"
+     "id": "pxqmb0y07nyrvd5r"
     }
    ],
    "updated": 1765500000000,
@@ -418,11 +418,11 @@
     },
     {
      "type": "arrow",
-     "id": "srrxqqm2plppjsmu"
+     "id": "dmmex6l2qagwncxv"
     },
     {
      "type": "arrow",
-     "id": "gz9j8fkzr0st0dtw"
+     "id": "zgeiw1xf266ccifu"
     }
    ],
    "updated": 1765500000000,
@@ -496,7 +496,7 @@
     },
     {
      "type": "arrow",
-     "id": "pxqmb0y07nyrvd5r"
+     "id": "ez732pgojj7g3f9c"
     }
    ],
    "updated": 1765500000000,
@@ -570,10 +570,6 @@
     },
     {
      "type": "arrow",
-     "id": "7qxi6rhxo55zbka5"
-    },
-    {
-     "type": "arrow",
      "id": "ezyex1rdrgdsjpr1"
     },
     {
@@ -586,7 +582,11 @@
     },
     {
      "type": "arrow",
-     "id": "67nfrpyz21tbic14"
+     "id": "ez732pgojj7g3f9c"
+    },
+    {
+     "type": "arrow",
+     "id": "octiq71hget7myqo"
     }
    ],
    "updated": 1765500000000,
@@ -660,15 +660,15 @@
     },
     {
      "type": "arrow",
-     "id": "qtia4d5rgn5s7s33"
-    },
-    {
-     "type": "arrow",
-     "id": "67nfrpyz21tbic14"
+     "id": "7qxi6rhxo55zbka5"
     },
     {
      "type": "arrow",
      "id": "octiq71hget7myqo"
+    },
+    {
+     "type": "arrow",
+     "id": "0fqo1xo5cv0xzmas"
     }
    ],
    "updated": 1765500000000,
@@ -742,10 +742,6 @@
     },
     {
      "type": "arrow",
-     "id": "octiq71hget7myqo"
-    },
-    {
-     "type": "arrow",
      "id": "0fqo1xo5cv0xzmas"
     },
     {
@@ -754,7 +750,11 @@
     },
     {
      "type": "arrow",
-     "id": "cyc3edqmevxrvcqu"
+     "id": "wt1fd4mx82mux4b0"
+    },
+    {
+     "type": "arrow",
+     "id": "uu3xf6mzkp0ec498"
     }
    ],
    "updated": 1765500000000,
@@ -787,8 +787,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "LumpRun coordinator  (one process per LumpRun)\nno user code; holds every lock for its children\n1. DISCOVERY, for each discovery branch Bi in turn:\n   main worktree at latest sha of Bi? SHARED lock\n   else EXCLUSIVE lock, move (fetch, switch, reset,\n   refreshCommand), then SHARED\n   fork child(Bi) -> it loads config, contexts, statuses\n   child reports -> release SHARED lock\n2. EXCLUDE contexts reserved by other worktrees\n   (key: lump + context name, never the branch)\n3. RANK lines by their best toDo context\n4. RESERVE under the git lock: re-read, take free\n   contexts of the best line (else next line),\n   git worktree add -b lump/<lump>/<suffix>\n   git worktree lock --reason {pid, contexts}\n5. EXECUTE in the winning child, stop the others\nnothing free -> ends as \"nothing to do\"",
-   "originalText": "LumpRun coordinator  (one process per LumpRun)\nno user code; holds every lock for its children\n1. DISCOVERY, for each discovery branch Bi in turn:\n   main worktree at latest sha of Bi? SHARED lock\n   else EXCLUSIVE lock, move (fetch, switch, reset,\n   refreshCommand), then SHARED\n   fork child(Bi) -> it loads config, contexts, statuses\n   child reports -> release SHARED lock\n2. EXCLUDE contexts reserved by other worktrees\n   (key: lump + context name, never the branch)\n3. RANK lines by their best toDo context\n4. RESERVE under the git lock: re-read, take free\n   contexts of the best line (else next line),\n   git worktree add -b lump/<lump>/<suffix>\n   git worktree lock --reason {pid, contexts}\n5. EXECUTE in the winning child, stop the others\nnothing free -> ends as \"nothing to do\"",
+   "text": "LumpRun coordinator  (one process per LumpRun)\nno user code; holds every lock for its children\n1. DISCOVERY, each discovery branch Bi in parallel:\n   discovery worktree of Bi at latest sha? SHARED lock\n   else EXCLUSIVE lock, move (fetch, reset, worktreeFiles,\n   refreshCommand), then SHARED\n   fork child(Bi) -> it loads config, contexts, statuses\n   child reports -> release SHARED lock\n2. EXCLUDE contexts reserved by other worktrees\n   (key: lump + context name, never the branch)\n3. RANK lines by their best toDo context\n4. RESERVE under the git lock: re-read, take free\n   contexts of the best line (else next line),\n   git worktree add -b lump/<lump>/<suffix>\n   git worktree lock --reason {pid, contexts}\n5. EXECUTE in the winning child, stop the others\nnothing free -> ends as \"nothing to do\"",
+   "originalText": "LumpRun coordinator  (one process per LumpRun)\nno user code; holds every lock for its children\n1. DISCOVERY, each discovery branch Bi in parallel:\n   discovery worktree of Bi at latest sha? SHARED lock\n   else EXCLUSIVE lock, move (fetch, reset, worktreeFiles,\n   refreshCommand), then SHARED\n   fork child(Bi) -> it loads config, contexts, statuses\n   child reports -> release SHARED lock\n2. EXCLUDE contexts reserved by other worktrees\n   (key: lump + context name, never the branch)\n3. RANK lines by their best toDo context\n4. RESERVE under the git lock: re-read, take free\n   contexts of the best line (else next line),\n   git worktree add -b lump/<lump>/<suffix>\n   git worktree lock --reason {pid, contexts}\n5. EXECUTE in the winning child, stop the others\nnothing free -> ends as \"nothing to do\"",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -828,15 +828,15 @@
     },
     {
      "type": "arrow",
-     "id": "0fqo1xo5cv0xzmas"
+     "id": "dnbj0ddlz2uhfkvm"
     },
     {
      "type": "arrow",
-     "id": "ctyxv2kgafrfw0h9"
+     "id": "cyc3edqmevxrvcqu"
     },
     {
      "type": "arrow",
-     "id": "uu3xf6mzkp0ec498"
+     "id": "srrxqqm2plppjsmu"
     }
    ],
    "updated": 1765500000000,
@@ -910,7 +910,7 @@
     },
     {
      "type": "arrow",
-     "id": "dnbj0ddlz2uhfkvm"
+     "id": "wt1fd4mx82mux4b0"
     }
    ],
    "updated": 1765500000000,
@@ -959,7 +959,7 @@
    "x": 760,
    "y": 960,
    "width": 800,
-   "height": 230.0,
+   "height": 210.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#e9ecef",
@@ -984,11 +984,15 @@
     },
     {
      "type": "arrow",
-     "id": "ctyxv2kgafrfw0h9"
+     "id": "cyc3edqmevxrvcqu"
     },
     {
      "type": "arrow",
-     "id": "dmmex6l2qagwncxv"
+     "id": "gz9j8fkzr0st0dtw"
+    },
+    {
+     "type": "arrow",
+     "id": "7kywhjpmc9cuhy39"
     }
    ],
    "updated": 1765500000000,
@@ -1001,7 +1005,7 @@
    "x": 772,
    "y": 975,
    "width": 776,
-   "height": 200.0,
+   "height": 180.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -1021,8 +1025,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "Main worktree  (project checkout)\ncommon .git of every worktree\nworker-local ignored files: local.json, .env (never touched by switch/reset)\nscan + discovery checkout, guarded by its own lock:\n  SHARED    = read (load configs, contexts, statuses), many at one sha\n  EXCLUSIVE = move: fetch, switch, reset --hard (git lock held),\n              then refreshCommand, e.g. npm install (git lock released)\n              waits for readers; new readers queue behind a writer\n  readers only ever see a refreshed tree\nthe orchestrator never runs from here",
-   "originalText": "Main worktree  (project checkout)\ncommon .git of every worktree\nworker-local ignored files: local.json, .env (never touched by switch/reset)\nscan + discovery checkout, guarded by its own lock:\n  SHARED    = read (load configs, contexts, statuses), many at one sha\n  EXCLUSIVE = move: fetch, switch, reset --hard (git lock held),\n              then refreshCommand, e.g. npm install (git lock released)\n              waits for readers; new readers queue behind a writer\n  readers only ever see a refreshed tree\nthe orchestrator never runs from here",
+   "text": "Discovery worktrees  .lumpcode/discovery/<branch>/\none per discovery branch, detached at its latest sha, refreshed\ncreated on demand, removed when the branch is gone or idle N days\none lock per discovery worktree:\n  SHARED    = read (load configs, contexts, statuses), many at one sha\n  EXCLUSIVE = move: fetch, reset --hard (git lock held),\n              copy worktreeFiles, then refreshCommand (git lock released)\n              -> once per new commit of THIS branch, never on alternation\n  readers only ever see a refreshed tree; new readers queue behind a writer",
+   "originalText": "Discovery worktrees  .lumpcode/discovery/<branch>/\none per discovery branch, detached at its latest sha, refreshed\ncreated on demand, removed when the branch is gone or idle N days\none lock per discovery worktree:\n  SHARED    = read (load configs, contexts, statuses), many at one sha\n  EXCLUSIVE = move: fetch, reset --hard (git lock held),\n              copy worktreeFiles, then refreshCommand (git lock released)\n              -> once per new commit of THIS branch, never on alternation\n  readers only ever see a refreshed tree; new readers queue behind a writer",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -1035,12 +1039,12 @@
    "id": "aeq1kdfy6spsc3lk",
    "type": "rectangle",
    "x": 760,
-   "y": 1220,
+   "y": 1400,
    "width": 800,
    "height": 110.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#ffc9c9",
+   "backgroundColor": "#e9ecef",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -1059,6 +1063,14 @@
     {
      "type": "text",
      "id": "aqxv9upctnwlavyf"
+    },
+    {
+     "type": "arrow",
+     "id": "d9jzfx6kjwsk7keg"
+    },
+    {
+     "type": "arrow",
+     "id": "7kywhjpmc9cuhy39"
     }
    ],
    "updated": 1765500000000,
@@ -1069,7 +1081,7 @@
    "id": "aqxv9upctnwlavyf",
    "type": "text",
    "x": 772,
-   "y": 1235,
+   "y": 1415,
    "width": 776,
    "height": 80.0,
    "angle": 0,
@@ -1091,8 +1103,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "Git common-dir lock  (exists today)\nexclusive, held briefly, around every mutation of the shared .git:\nfetch, worktree add / lock / unlock / remove, commit, push, switch / reset\norder: main-worktree lock first, then git lock",
-   "originalText": "Git common-dir lock  (exists today)\nexclusive, held briefly, around every mutation of the shared .git:\nfetch, worktree add / lock / unlock / remove, commit, push, switch / reset\norder: main-worktree lock first, then git lock",
+   "text": "Main worktree  (project checkout, never switches branch)\ncommon .git of every worktree\nworker-local ignored files: local.json, .env, .npmrc = source of worktreeFiles\nWorkflowInput.projectRoot points here (read ignored files only)",
+   "originalText": "Main worktree  (project checkout, never switches branch)\ncommon .git of every worktree\nworker-local ignored files: local.json, .env, .npmrc = source of worktreeFiles\nWorkflowInput.projectRoot points here (read ignored files only)",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -1104,13 +1116,13 @@
   {
    "id": "6mp6afqfjzczbtto",
    "type": "rectangle",
-   "x": 1980,
-   "y": 960,
-   "width": 660,
-   "height": 190.0,
+   "x": 760,
+   "y": 1250,
+   "width": 800,
+   "height": 110.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#e9ecef",
+   "backgroundColor": "#ffc9c9",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -1129,18 +1141,6 @@
     {
      "type": "text",
      "id": "yu5jsjc616i76bof"
-    },
-    {
-     "type": "arrow",
-     "id": "cyc3edqmevxrvcqu"
-    },
-    {
-     "type": "arrow",
-     "id": "uu3xf6mzkp0ec498"
-    },
-    {
-     "type": "arrow",
-     "id": "gz9j8fkzr0st0dtw"
     }
    ],
    "updated": 1765500000000,
@@ -1150,10 +1150,10 @@
   {
    "id": "yu5jsjc616i76bof",
    "type": "text",
-   "x": 1992,
-   "y": 975,
-   "width": 636,
-   "height": 160.0,
+   "x": 772,
+   "y": 1265,
+   "width": 776,
+   "height": 80.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -1173,8 +1173,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "Execution worktrees  .lumpcode/worktrees/<branch>/\none per run that has work, created from baseBranch\n= the reservation: .git/worktrees/<id>/locked holds\n  {\"pid\": 4242, \"contexts\": [\"a\", \"b\"]}\nworkflow reads repo files here (workspacePath);\nprojectRoot only for ignored worker files (.env)\nafter push: unlock + remove (later: followup takes it over)\nstale = dead pid and branch not on the remote",
-   "originalText": "Execution worktrees  .lumpcode/worktrees/<branch>/\none per run that has work, created from baseBranch\n= the reservation: .git/worktrees/<id>/locked holds\n  {\"pid\": 4242, \"contexts\": [\"a\", \"b\"]}\nworkflow reads repo files here (workspacePath);\nprojectRoot only for ignored worker files (.env)\nafter push: unlock + remove (later: followup takes it over)\nstale = dead pid and branch not on the remote",
+   "text": "Git common-dir lock  (exists today)\nexclusive, held briefly, around every mutation of the shared .git:\nfetch, worktree add / lock / unlock / remove, commit, push, reset\norder: discovery-worktree lock first, then git lock",
+   "originalText": "Git common-dir lock  (exists today)\nexclusive, held briefly, around every mutation of the shared .git:\nfetch, worktree add / lock / unlock / remove, commit, push, reset\norder: discovery-worktree lock first, then git lock",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -1185,6 +1185,92 @@
   },
   {
    "id": "ixgy29db8p5qa3e6",
+   "type": "rectangle",
+   "x": 1980,
+   "y": 960,
+   "width": 660,
+   "height": 210.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#e9ecef",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 394887584,
+   "version": 1,
+   "versionNonce": 283684098,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "4qeqpno35ye4scme"
+    },
+    {
+     "type": "arrow",
+     "id": "uu3xf6mzkp0ec498"
+    },
+    {
+     "type": "arrow",
+     "id": "srrxqqm2plppjsmu"
+    },
+    {
+     "type": "arrow",
+     "id": "d9jzfx6kjwsk7keg"
+    },
+    {
+     "type": "arrow",
+     "id": "zgeiw1xf266ccifu"
+    }
+   ],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "4qeqpno35ye4scme",
+   "type": "text",
+   "x": 1992,
+   "y": 975,
+   "width": 636,
+   "height": 180.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 633185882,
+   "version": 1,
+   "versionNonce": 1424953947,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "text": "Execution worktrees  .lumpcode/worktrees/<branch>/\none per run that has work, created from baseBranch,\nworktreeFiles copied at creation\n= the reservation: .git/worktrees/<id>/locked holds\n  {\"pid\": 4242, \"contexts\": [\"a\", \"b\"]}\nworkflow reads repo files here (workspacePath);\nprojectRoot only for ignored worker files (.env)\nafter push: unlock + remove (later: followup takes it over)\nstale = dead pid and branch not on the remote",
+   "originalText": "Execution worktrees  .lumpcode/worktrees/<branch>/\none per run that has work, created from baseBranch,\nworktreeFiles copied at creation\n= the reservation: .git/worktrees/<id>/locked holds\n  {\"pid\": 4242, \"contexts\": [\"a\", \"b\"]}\nworkflow reads repo files here (workspacePath);\nprojectRoot only for ignored worker files (.env)\nafter push: unlock + remove (later: followup takes it over)\nstale = dead pid and branch not on the remote",
+   "fontSize": 16,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": "ixgy29db8p5qa3e6",
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "qtia4d5rgn5s7s33",
    "type": "arrow",
    "x": 760,
    "y": 55.0,
@@ -1203,9 +1289,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 394887584,
+   "seed": 2002911414,
    "version": 1,
-   "versionNonce": 283684098,
+   "versionNonce": 508965897,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1241,7 +1327,7 @@
    "elbowed": false
   },
   {
-   "id": "4qeqpno35ye4scme",
+   "id": "9mtf4bs3e62rynne",
    "type": "text",
    "x": 300.0,
    "y": 150,
@@ -1258,9 +1344,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 633185882,
+   "seed": 387848845,
    "version": 1,
-   "versionNonce": 1424953947,
+   "versionNonce": 608771575,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1277,7 +1363,7 @@
    "autoResize": true
   },
   {
-   "id": "qtia4d5rgn5s7s33",
+   "id": "7qxi6rhxo55zbka5",
    "type": "arrow",
    "x": 1491.0,
    "y": 130.0,
@@ -1296,9 +1382,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 2002911414,
+   "seed": 1936000749,
    "version": 1,
-   "versionNonce": 508965897,
+   "versionNonce": 1741262778,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1338,7 +1424,7 @@
    "elbowed": false
   },
   {
-   "id": "9mtf4bs3e62rynne",
+   "id": "tj0wyuhvauvzhmas",
    "type": "text",
    "x": 1640.0,
    "y": 430,
@@ -1355,9 +1441,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 387848845,
+   "seed": 1087538183,
    "version": 1,
-   "versionNonce": 608771575,
+   "versionNonce": 1598681341,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1374,7 +1460,7 @@
    "autoResize": true
   },
   {
-   "id": "7qxi6rhxo55zbka5",
+   "id": "ezyex1rdrgdsjpr1",
    "type": "arrow",
    "x": 580,
    "y": 523.5,
@@ -1393,9 +1479,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 1936000749,
+   "seed": 1355497595,
    "version": 1,
-   "versionNonce": 1741262778,
+   "versionNonce": 815395442,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1435,7 +1521,7 @@
    "elbowed": false
   },
   {
-   "id": "tj0wyuhvauvzhmas",
+   "id": "x1bz99nfd02is5d9",
    "type": "text",
    "x": 595,
    "y": 483.5,
@@ -1452,9 +1538,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 1087538183,
+   "seed": 546797965,
    "version": 1,
-   "versionNonce": 1598681341,
+   "versionNonce": 733420649,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1471,7 +1557,7 @@
    "autoResize": true
   },
   {
-   "id": "ezyex1rdrgdsjpr1",
+   "id": "40vstqqzpt49zhkk",
    "type": "arrow",
    "x": 580,
    "y": 685.0,
@@ -1490,9 +1576,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 1355497595,
+   "seed": 322855252,
    "version": 1,
-   "versionNonce": 815395442,
+   "versionNonce": 892805686,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1528,7 +1614,7 @@
    "elbowed": false
   },
   {
-   "id": "x1bz99nfd02is5d9",
+   "id": "659o2v21i9mpflv9",
    "type": "text",
    "x": 600,
    "y": 661.0,
@@ -1545,9 +1631,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 546797965,
+   "seed": 391247226,
    "version": 1,
-   "versionNonce": 733420649,
+   "versionNonce": 1371330427,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1564,7 +1650,7 @@
    "autoResize": true
   },
   {
-   "id": "40vstqqzpt49zhkk",
+   "id": "pxqmb0y07nyrvd5r",
    "type": "arrow",
    "x": 580,
    "y": 809.0,
@@ -1583,9 +1669,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 322855252,
+   "seed": 1546812014,
    "version": 1,
-   "versionNonce": 892805686,
+   "versionNonce": 540623863,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1621,7 +1707,7 @@
    "elbowed": false
   },
   {
-   "id": "659o2v21i9mpflv9",
+   "id": "67nfrpyz21tbic14",
    "type": "text",
    "x": 600,
    "y": 785.0,
@@ -1638,9 +1724,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 391247226,
+   "seed": 2103779638,
    "version": 1,
-   "versionNonce": 1371330427,
+   "versionNonce": 767482,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1657,7 +1743,7 @@
    "autoResize": true
   },
   {
-   "id": "pxqmb0y07nyrvd5r",
+   "id": "ez732pgojj7g3f9c",
    "type": "arrow",
    "x": 1020.0,
    "y": 370.0,
@@ -1676,9 +1762,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 1546812014,
+   "seed": 5867099,
    "version": 1,
-   "versionNonce": 540623863,
+   "versionNonce": 539670267,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1710,7 +1796,7 @@
    "elbowed": false
   },
   {
-   "id": "67nfrpyz21tbic14",
+   "id": "octiq71hget7myqo",
    "type": "arrow",
    "x": 1280,
    "y": 545.0,
@@ -1729,9 +1815,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 2103779638,
+   "seed": 4947921,
    "version": 1,
-   "versionNonce": 767482,
+   "versionNonce": 44932396,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1763,7 +1849,7 @@
    "elbowed": false
   },
   {
-   "id": "ez732pgojj7g3f9c",
+   "id": "8t3rup47p9pb0tdb",
    "type": "text",
    "x": 1310,
    "y": 517.0,
@@ -1780,9 +1866,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 5867099,
+   "seed": 833718555,
    "version": 1,
-   "versionNonce": 539670267,
+   "versionNonce": 2140226183,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1799,7 +1885,7 @@
    "autoResize": true
   },
   {
-   "id": "octiq71hget7myqo",
+   "id": "0fqo1xo5cv0xzmas",
    "type": "arrow",
    "x": 1860,
    "y": 555.0,
@@ -1818,9 +1904,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 4947921,
+   "seed": 289620224,
    "version": 1,
-   "versionNonce": 44932396,
+   "versionNonce": 881407129,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1860,7 +1946,7 @@
    "elbowed": false
   },
   {
-   "id": "8t3rup47p9pb0tdb",
+   "id": "5mtmo3oqsg5lo50d",
    "type": "text",
    "x": 1820,
    "y": 648.0,
@@ -1877,9 +1963,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 833718555,
+   "seed": 628710425,
    "version": 1,
-   "versionNonce": 2140226183,
+   "versionNonce": 1689897757,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1896,7 +1982,7 @@
    "autoResize": true
   },
   {
-   "id": "0fqo1xo5cv0xzmas",
+   "id": "dnbj0ddlz2uhfkvm",
    "type": "arrow",
    "x": 2135.1,
    "y": 570.0,
@@ -1915,9 +2001,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 289620224,
+   "seed": 796768777,
    "version": 1,
-   "versionNonce": 881407129,
+   "versionNonce": 2008394700,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1949,7 +2035,7 @@
    "elbowed": false
   },
   {
-   "id": "5mtmo3oqsg5lo50d",
+   "id": "ctyxv2kgafrfw0h9",
    "type": "text",
    "x": 2145.0,
    "y": 576.0,
@@ -1966,9 +2052,9 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 628710425,
+   "seed": 890786679,
    "version": 1,
-   "versionNonce": 1689897757,
+   "versionNonce": 1632644591,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -1985,7 +2071,7 @@
    "autoResize": true
   },
   {
-   "id": "dnbj0ddlz2uhfkvm",
+   "id": "wt1fd4mx82mux4b0",
    "type": "arrow",
    "x": 2484.9,
    "y": 570.0,
@@ -2004,9 +2090,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 796768777,
+   "seed": 1065207916,
    "version": 1,
-   "versionNonce": 2008394700,
+   "versionNonce": 1738485151,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -2038,111 +2124,14 @@
    "elbowed": false
   },
   {
-   "id": "ctyxv2kgafrfw0h9",
+   "id": "cyc3edqmevxrvcqu",
    "type": "arrow",
    "x": 1980,
    "y": 695.0,
    "width": 420,
-   "height": 311.0,
+   "height": 307.0,
    "angle": 0,
    "strokeColor": "#1971c2",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": {
-    "type": 2
-   },
-   "seed": 890786679,
-   "version": 1,
-   "versionNonce": 1632644591,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "points": [
-    [
-     0,
-     0.0
-    ],
-    [
-     -280,
-     0.0
-    ],
-    [
-     -280,
-     311.0
-    ],
-    [
-     -420,
-     311.0
-    ]
-   ],
-   "lastCommittedPoint": null,
-   "startBinding": {
-    "elementId": "k16zv0mwufxbv932",
-    "focus": 0,
-    "gap": 4
-   },
-   "endBinding": {
-    "elementId": "tt7ns26lrwbqcab6",
-    "focus": 0,
-    "gap": 4
-   },
-   "startArrowhead": null,
-   "endArrowhead": "arrow",
-   "elbowed": false
-  },
-  {
-   "id": "wt1fd4mx82mux4b0",
-   "type": "text",
-   "x": 1710,
-   "y": 800,
-   "width": 227.35999999999999,
-   "height": 35.0,
-   "angle": 0,
-   "strokeColor": "#1971c2",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 1065207916,
-   "version": 1,
-   "versionNonce": 1738485151,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "text": "SHARED read\n(config, contexts, statuses)",
-   "originalText": "SHARED read\n(config, contexts, statuses)",
-   "fontSize": 14,
-   "fontFamily": 5,
-   "textAlign": "left",
-   "verticalAlign": "top",
-   "containerId": null,
-   "lineHeight": 1.25,
-   "autoResize": true
-  },
-  {
-   "id": "cyc3edqmevxrvcqu",
-   "type": "arrow",
-   "x": 2640,
-   "y": 477.5,
-   "width": 60,
-   "height": 520.5,
-   "angle": 0,
-   "strokeColor": "#e03131",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2168,26 +2157,26 @@
      0.0
     ],
     [
-     60,
+     -280,
      0.0
     ],
     [
-     60,
-     520.5
+     -280,
+     307.0
     ],
     [
-     0,
-     520.5
+     -420,
+     307.0
     ]
    ],
    "lastCommittedPoint": null,
    "startBinding": {
-    "elementId": "26846p7q9m2i0hz2",
+    "elementId": "k16zv0mwufxbv932",
     "focus": 0,
     "gap": 4
    },
    "endBinding": {
-    "elementId": "6mp6afqfjzczbtto",
+    "elementId": "tt7ns26lrwbqcab6",
     "focus": 0,
     "gap": 4
    },
@@ -2198,12 +2187,12 @@
   {
    "id": "aebog43yq15i5lat",
    "type": "text",
-   "x": 2710,
+   "x": 1710,
    "y": 800,
-   "width": 81.19999999999999,
+   "width": 227.35999999999999,
    "height": 35.0,
    "angle": 0,
-   "strokeColor": "#e03131",
+   "strokeColor": "#1971c2",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2221,6 +2210,103 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
+   "text": "SHARED read of Bi\n(config, contexts, statuses)",
+   "originalText": "SHARED read of Bi\n(config, contexts, statuses)",
+   "fontSize": 14,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "uu3xf6mzkp0ec498",
+   "type": "arrow",
+   "x": 2640,
+   "y": 477.5,
+   "width": 60,
+   "height": 524.5,
+   "angle": 0,
+   "strokeColor": "#e03131",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 2
+   },
+   "seed": 1399121486,
+   "version": 1,
+   "versionNonce": 690168532,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     60,
+     0.0
+    ],
+    [
+     60,
+     524.5
+    ],
+    [
+     0,
+     524.5
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startBinding": {
+    "elementId": "26846p7q9m2i0hz2",
+    "focus": 0,
+    "gap": 4
+   },
+   "endBinding": {
+    "elementId": "ixgy29db8p5qa3e6",
+    "focus": 0,
+    "gap": 4
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false
+  },
+  {
+   "id": "1geqfng052loi03p",
+   "type": "text",
+   "x": 2710,
+   "y": 800,
+   "width": 81.19999999999999,
+   "height": 35.0,
+   "angle": 0,
+   "strokeColor": "#e03131",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 520398592,
+   "version": 1,
+   "versionNonce": 1262391480,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
    "text": "RESERVE\n(git lock)",
    "originalText": "RESERVE\n(git lock)",
    "fontSize": 14,
@@ -2232,7 +2318,7 @@
    "autoResize": true
   },
   {
-   "id": "uu3xf6mzkp0ec498",
+   "id": "srrxqqm2plppjsmu",
    "type": "arrow",
    "x": 2135.0,
    "y": 750.0,
@@ -2251,9 +2337,9 @@
    "roundness": {
     "type": 2
    },
-   "seed": 1399121486,
+   "seed": 278331463,
    "version": 1,
-   "versionNonce": 690168532,
+   "versionNonce": 1701105973,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
@@ -2276,104 +2362,7 @@
     "gap": 4
    },
    "endBinding": {
-    "elementId": "6mp6afqfjzczbtto",
-    "focus": 0,
-    "gap": 4
-   },
-   "startArrowhead": null,
-   "endArrowhead": "arrow",
-   "elbowed": false
-  },
-  {
-   "id": "1geqfng052loi03p",
-   "type": "text",
-   "x": 2145.0,
-   "y": 880,
-   "width": 56.839999999999996,
-   "height": 17.5,
-   "angle": 0,
-   "strokeColor": "#2f9e44",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 520398592,
-   "version": 1,
-   "versionNonce": 1262391480,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "text": "EXECUTE",
-   "originalText": "EXECUTE",
-   "fontSize": 14,
-   "fontFamily": 5,
-   "textAlign": "left",
-   "verticalAlign": "top",
-   "containerId": null,
-   "lineHeight": 1.25,
-   "autoResize": true
-  },
-  {
-   "id": "srrxqqm2plppjsmu",
-   "type": "arrow",
-   "x": 0,
-   "y": 306.5,
-   "width": 70,
-   "height": 780.5,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": {
-    "type": 2
-   },
-   "seed": 278331463,
-   "version": 1,
-   "versionNonce": 1701105973,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "points": [
-    [
-     0,
-     0.0
-    ],
-    [
-     -70,
-     0.0
-    ],
-    [
-     -70,
-     780.5
-    ],
-    [
-     0,
-     780.5
-    ]
-   ],
-   "lastCommittedPoint": null,
-   "startBinding": {
-    "elementId": "0ce9uvw53efr4edt",
-    "focus": 0,
-    "gap": 4
-   },
-   "endBinding": {
-    "elementId": "jgvq4k7bn7xj8b7t",
+    "elementId": "ixgy29db8p5qa3e6",
     "focus": 0,
     "gap": 4
    },
@@ -2384,12 +2373,12 @@
   {
    "id": "qp67og3cga4o2xcs",
    "type": "text",
-   "x": -240,
-   "y": 700,
-   "width": 162.39999999999998,
-   "height": 35.0,
+   "x": 2145.0,
+   "y": 880,
+   "width": 56.839999999999996,
+   "height": 17.5,
    "angle": 0,
-   "strokeColor": "#1e1e1e",
+   "strokeColor": "#2f9e44",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2407,8 +2396,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "ls-remote every 30 s\nfetch on change",
-   "originalText": "ls-remote every 30 s\nfetch on change",
+   "text": "EXECUTE",
+   "originalText": "EXECUTE",
    "fontSize": 14,
    "fontFamily": 5,
    "textAlign": "left",
@@ -2421,11 +2410,11 @@
    "id": "dmmex6l2qagwncxv",
    "type": "arrow",
    "x": 0,
-   "y": 523.5,
-   "width": 795,
-   "height": 505.5,
+   "y": 306.5,
+   "width": 70,
+   "height": 780.5,
    "angle": 0,
-   "strokeColor": "#1971c2",
+   "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2451,24 +2440,16 @@
      0.0
     ],
     [
-     -35,
+     -70,
      0.0
     ],
     [
-     -35,
-     481.5
+     -70,
+     780.5
     ],
     [
-     700,
-     481.5
-    ],
-    [
-     700,
-     505.5
-    ],
-    [
-     760,
-     505.5
+     0,
+     780.5
     ]
    ],
    "lastCommittedPoint": null,
@@ -2478,7 +2459,7 @@
     "gap": 4
    },
    "endBinding": {
-    "elementId": "tt7ns26lrwbqcab6",
+    "elementId": "jgvq4k7bn7xj8b7t",
     "focus": 0,
     "gap": 4
    },
@@ -2489,12 +2470,12 @@
   {
    "id": "nqcnau0xltenc594",
    "type": "text",
-   "x": 260,
-   "y": 975,
+   "x": -240,
+   "y": 700,
    "width": 162.39999999999998,
-   "height": 17.5,
+   "height": 35.0,
    "angle": 0,
-   "strokeColor": "#1971c2",
+   "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2512,8 +2493,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "scan: EXCLUSIVE lock",
-   "originalText": "scan: EXCLUSIVE lock",
+   "text": "ls-remote every 30 s\nfetch on change",
+   "originalText": "ls-remote every 30 s\nfetch on change",
    "fontSize": 14,
    "fontFamily": 5,
    "textAlign": "left",
@@ -2525,12 +2506,12 @@
   {
    "id": "gz9j8fkzr0st0dtw",
    "type": "arrow",
-   "x": 2310.0,
-   "y": 1150.0,
-   "width": 2020.0,
-   "height": 270.0,
+   "x": 0,
+   "y": 523.5,
+   "width": 795,
+   "height": 499.5,
    "angle": 0,
-   "strokeColor": "#2f9e44",
+   "strokeColor": "#1971c2",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2552,30 +2533,38 @@
    "locked": false,
    "points": [
     [
-     0.0,
+     0,
      0.0
     ],
     [
-     0.0,
-     270.0
-    ],
-    [
-     -2020.0,
-     270.0
-    ],
-    [
-     -2020.0,
+     -35,
      0.0
+    ],
+    [
+     -35,
+     481.5
+    ],
+    [
+     700,
+     481.5
+    ],
+    [
+     700,
+     499.5
+    ],
+    [
+     760,
+     499.5
     ]
    ],
    "lastCommittedPoint": null,
    "startBinding": {
-    "elementId": "6mp6afqfjzczbtto",
+    "elementId": "0ce9uvw53efr4edt",
     "focus": 0,
     "gap": 4
    },
    "endBinding": {
-    "elementId": "jgvq4k7bn7xj8b7t",
+    "elementId": "tt7ns26lrwbqcab6",
     "focus": 0,
     "gap": 4
    },
@@ -2586,12 +2575,12 @@
   {
    "id": "bxmzzna1k1hfzx3k",
    "type": "text",
-   "x": 1300,
-   "y": 1394,
-   "width": 32.48,
+   "x": 260,
+   "y": 975,
+   "width": 267.96,
    "height": 17.5,
    "angle": 0,
-   "strokeColor": "#2f9e44",
+   "strokeColor": "#1971c2",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -2609,6 +2598,293 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
+   "text": "scan: EXCLUSIVE lock (per branch)",
+   "originalText": "scan: EXCLUSIVE lock (per branch)",
+   "fontSize": 14,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "d9jzfx6kjwsk7keg",
+   "type": "arrow",
+   "x": 1560,
+   "y": 1455.0,
+   "width": 585.0,
+   "height": 285.0,
+   "angle": 0,
+   "strokeColor": "#9c36b5",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 2
+   },
+   "seed": 1648128207,
+   "version": 1,
+   "versionNonce": 2106722903,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     585.0,
+     0.0
+    ],
+    [
+     585.0,
+     -285.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startBinding": {
+    "elementId": "aeq1kdfy6spsc3lk",
+    "focus": 0,
+    "gap": 4
+   },
+   "endBinding": {
+    "elementId": "ixgy29db8p5qa3e6",
+    "focus": 0,
+    "gap": 4
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false
+  },
+  {
+   "id": "mtic4udyfkozm4ln",
+   "type": "text",
+   "x": 1580,
+   "y": 1429.0,
+   "width": 146.16,
+   "height": 17.5,
+   "angle": 0,
+   "strokeColor": "#9c36b5",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 179154161,
+   "version": 1,
+   "versionNonce": 1716894193,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "text": "copy worktreeFiles",
+   "originalText": "copy worktreeFiles",
+   "fontSize": 14,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "7kywhjpmc9cuhy39",
+   "type": "arrow",
+   "x": 760,
+   "y": 1455.0,
+   "width": 40,
+   "height": 327.0,
+   "angle": 0,
+   "strokeColor": "#9c36b5",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 2
+   },
+   "seed": 1315179733,
+   "version": 1,
+   "versionNonce": 1804194916,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     -40,
+     0.0
+    ],
+    [
+     -40,
+     -327.0
+    ],
+    [
+     0,
+     -327.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startBinding": {
+    "elementId": "aeq1kdfy6spsc3lk",
+    "focus": 0,
+    "gap": 4
+   },
+   "endBinding": {
+    "elementId": "tt7ns26lrwbqcab6",
+    "focus": 0,
+    "gap": 4
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false
+  },
+  {
+   "id": "tp1yx262lba53p23",
+   "type": "text",
+   "x": 585,
+   "y": 1300,
+   "width": 146.16,
+   "height": 17.5,
+   "angle": 0,
+   "strokeColor": "#9c36b5",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 771243111,
+   "version": 1,
+   "versionNonce": 2032459487,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "text": "copy worktreeFiles",
+   "originalText": "copy worktreeFiles",
+   "fontSize": 14,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "zgeiw1xf266ccifu",
+   "type": "arrow",
+   "x": 2310.0,
+   "y": 1170.0,
+   "width": 2020.0,
+   "height": 430.0,
+   "angle": 0,
+   "strokeColor": "#2f9e44",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 2
+   },
+   "seed": 343459770,
+   "version": 1,
+   "versionNonce": 233066086,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     410.0
+    ],
+    [
+     -2020.0,
+     410.0
+    ],
+    [
+     -2020.0,
+     -20.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startBinding": {
+    "elementId": "ixgy29db8p5qa3e6",
+    "focus": 0,
+    "gap": 4
+   },
+   "endBinding": {
+    "elementId": "jgvq4k7bn7xj8b7t",
+    "focus": 0,
+    "gap": 4
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false
+  },
+  {
+   "id": "6yibehmi5skoewqk",
+   "type": "text",
+   "x": 1300,
+   "y": 1554,
+   "width": 32.48,
+   "height": 17.5,
+   "angle": 0,
+   "strokeColor": "#2f9e44",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1390877945,
+   "version": 1,
+   "versionNonce": 1181084186,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
    "text": "push",
    "originalText": "push",
    "fontSize": 14,
@@ -2620,207 +2896,12 @@
    "autoResize": true
   },
   {
-   "id": "d9jzfx6kjwsk7keg",
+   "id": "3jq64nq6puxcmlzk",
    "type": "text",
    "x": 2780,
    "y": -20,
    "width": 76.55999999999999,
    "height": 27.5,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 1648128207,
-   "version": 1,
-   "versionNonce": 2106722903,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "text": "Legend",
-   "originalText": "Legend",
-   "fontSize": 22,
-   "fontFamily": 5,
-   "textAlign": "left",
-   "verticalAlign": "top",
-   "containerId": null,
-   "lineHeight": 1.25,
-   "autoResize": true
-  },
-  {
-   "id": "mtic4udyfkozm4ln",
-   "type": "rectangle",
-   "x": 2780,
-   "y": 25,
-   "width": 40,
-   "height": 30,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "#a5d8ff",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": {
-    "type": 3
-   },
-   "seed": 179154161,
-   "version": 1,
-   "versionNonce": 1716894193,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false
-  },
-  {
-   "id": "7kywhjpmc9cuhy39",
-   "type": "text",
-   "x": 2835,
-   "y": 29,
-   "width": 399.03999999999996,
-   "height": 20.0,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 1315179733,
-   "version": 1,
-   "versionNonce": 1804194916,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "text": "long-lived process (kept by the supervisor)",
-   "originalText": "long-lived process (kept by the supervisor)",
-   "fontSize": 16,
-   "fontFamily": 5,
-   "textAlign": "left",
-   "verticalAlign": "top",
-   "containerId": null,
-   "lineHeight": 1.25,
-   "autoResize": true
-  },
-  {
-   "id": "tp1yx262lba53p23",
-   "type": "rectangle",
-   "x": 2780,
-   "y": 71,
-   "width": 40,
-   "height": 30,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "#b2f2bb",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": {
-    "type": 3
-   },
-   "seed": 771243111,
-   "version": 1,
-   "versionNonce": 2032459487,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false
-  },
-  {
-   "id": "zgeiw1xf266ccifu",
-   "type": "text",
-   "x": 2835,
-   "y": 75,
-   "width": 306.23999999999995,
-   "height": 20.0,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 343459770,
-   "version": 1,
-   "versionNonce": 233066086,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false,
-   "text": "short-lived process (one LumpRun)",
-   "originalText": "short-lived process (one LumpRun)",
-   "fontSize": 16,
-   "fontFamily": 5,
-   "textAlign": "left",
-   "verticalAlign": "top",
-   "containerId": null,
-   "lineHeight": 1.25,
-   "autoResize": true
-  },
-  {
-   "id": "6yibehmi5skoewqk",
-   "type": "rectangle",
-   "x": 2780,
-   "y": 117,
-   "width": 40,
-   "height": 30,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "#ffec99",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": {
-    "type": 3
-   },
-   "seed": 1390877945,
-   "version": 1,
-   "versionNonce": 1181084186,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765500000000,
-   "link": null,
-   "locked": false
-  },
-  {
-   "id": "3jq64nq6puxcmlzk",
-   "type": "text",
-   "x": 2835,
-   "y": 121,
-   "width": 287.68,
-   "height": 20.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -2840,9 +2921,9 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "files on disk under ~/.lumpcode",
-   "originalText": "files on disk under ~/.lumpcode",
-   "fontSize": 16,
+   "text": "Legend",
+   "originalText": "Legend",
+   "fontSize": 22,
    "fontFamily": 5,
    "textAlign": "left",
    "verticalAlign": "top",
@@ -2854,12 +2935,12 @@
    "id": "ykqh7dx297gq8zxq",
    "type": "rectangle",
    "x": 2780,
-   "y": 163,
+   "y": 25,
    "width": 40,
    "height": 30,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#e9ecef",
+   "backgroundColor": "#a5d8ff",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -2883,8 +2964,8 @@
    "id": "jxvf2olds7qtuaco",
    "type": "text",
    "x": 2835,
-   "y": 167,
-   "width": 194.88,
+   "y": 29,
+   "width": 399.03999999999996,
    "height": 20.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
@@ -2905,8 +2986,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "git checkout / remote",
-   "originalText": "git checkout / remote",
+   "text": "long-lived process (kept by the supervisor)",
+   "originalText": "long-lived process (kept by the supervisor)",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -2919,12 +3000,12 @@
    "id": "106xdi5ocbdawtg7",
    "type": "rectangle",
    "x": 2780,
-   "y": 209,
+   "y": 71,
    "width": 40,
    "height": 30,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#ffc9c9",
+   "backgroundColor": "#b2f2bb",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -2948,8 +3029,8 @@
    "id": "0tinx4kiapj2gejr",
    "type": "text",
    "x": 2835,
-   "y": 213,
-   "width": 37.12,
+   "y": 75,
+   "width": 306.23999999999995,
    "height": 20.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
@@ -2970,8 +3051,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "lock",
-   "originalText": "lock",
+   "text": "short-lived process (one LumpRun)",
+   "originalText": "short-lived process (one LumpRun)",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -2984,12 +3065,12 @@
    "id": "ad9w275pkacd8bzl",
    "type": "rectangle",
    "x": 2780,
-   "y": 255,
+   "y": 117,
    "width": 40,
    "height": 30,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#f3f0ff",
+   "backgroundColor": "#ffec99",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -3013,8 +3094,8 @@
    "id": "dga9mj0m760l6tet",
    "type": "text",
    "x": 2835,
-   "y": 259,
-   "width": 92.8,
+   "y": 121,
+   "width": 287.68,
    "height": 20.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
@@ -3035,8 +3116,8 @@
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "data shape",
-   "originalText": "data shape",
+   "text": "files on disk under ~/.lumpcode",
+   "originalText": "files on disk under ~/.lumpcode",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -3047,11 +3128,40 @@
   },
   {
    "id": "8ay13f2logqochvq",
-   "type": "text",
+   "type": "rectangle",
    "x": 2780,
-   "y": 311,
-   "width": 241.27999999999997,
-   "height": 80.0,
+   "y": 163,
+   "width": 40,
+   "height": 30,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#e9ecef",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 225627032,
+   "version": 1,
+   "versionNonce": 1142408497,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "917qsnf6akqpmkum",
+   "type": "text",
+   "x": 2835,
+   "y": 167,
+   "width": 194.88,
+   "height": 20.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -3063,16 +3173,16 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 225627032,
+   "seed": 1669484615,
    "version": 1,
-   "versionNonce": 1142408497,
+   "versionNonce": 1411127510,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "dashed arrow = keeps alive\nblue = main-worktree lock\nred = reservation\ngreen = execution / push",
-   "originalText": "dashed arrow = keeps alive\nblue = main-worktree lock\nred = reservation\ngreen = execution / push",
+   "text": "git checkout / remote",
+   "originalText": "git checkout / remote",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
@@ -3082,12 +3192,178 @@
    "autoResize": true
   },
   {
-   "id": "917qsnf6akqpmkum",
+   "id": "py8447ab1otnzekj",
+   "type": "rectangle",
+   "x": 2780,
+   "y": 209,
+   "width": 40,
+   "height": 30,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 141362905,
+   "version": 1,
+   "versionNonce": 115545572,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "hgkwjbbcicecexm8",
+   "type": "text",
+   "x": 2835,
+   "y": 213,
+   "width": 37.12,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 283246282,
+   "version": 1,
+   "versionNonce": 1648591715,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "text": "lock",
+   "originalText": "lock",
+   "fontSize": 16,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "gpnnhccfs4gignsu",
+   "type": "rectangle",
+   "x": 2780,
+   "y": 255,
+   "width": 40,
+   "height": 30,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#f3f0ff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1445324402,
+   "version": 1,
+   "versionNonce": 1820058495,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "qbwqsdxu64sb0b17",
+   "type": "text",
+   "x": 2835,
+   "y": 259,
+   "width": 92.8,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 422193194,
+   "version": 1,
+   "versionNonce": 1489415915,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "text": "data shape",
+   "originalText": "data shape",
+   "fontSize": 16,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "4d8nfsk1a7msdaw5",
+   "type": "text",
+   "x": 2780,
+   "y": 311,
+   "width": 278.4,
+   "height": 100.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 410981166,
+   "version": 1,
+   "versionNonce": 2110908104,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765500000000,
+   "link": null,
+   "locked": false,
+   "text": "dashed arrow = keeps alive\nblue = discovery-worktree lock\nred = reservation\ngreen = execution / push\npurple = worktreeFiles copy",
+   "originalText": "dashed arrow = keeps alive\nblue = discovery-worktree lock\nred = reservation\ngreen = execution / push\npurple = worktreeFiles copy",
+   "fontSize": 16,
+   "fontFamily": 5,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true
+  },
+  {
+   "id": "l5w6qksno5khf59g",
    "type": "rectangle",
    "x": 2780,
    "y": 420,
    "width": 640,
-   "height": 250.0,
+   "height": 270.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#f3f0ff",
@@ -3101,14 +3377,14 @@
    "roundness": {
     "type": 3
    },
-   "seed": 1669484615,
+   "seed": 1402926237,
    "version": 1,
-   "versionNonce": 1411127510,
+   "versionNonce": 1527363654,
    "isDeleted": false,
    "boundElements": [
     {
      "type": "text",
-     "id": "py8447ab1otnzekj"
+     "id": "gzzf1bxntq186kyo"
     }
    ],
    "updated": 1765500000000,
@@ -3116,12 +3392,12 @@
    "locked": false
   },
   {
-   "id": "py8447ab1otnzekj",
+   "id": "gzzf1bxntq186kyo",
    "type": "text",
    "x": 2792,
    "y": 435,
    "width": 616,
-   "height": 220.0,
+   "height": 240.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -3133,21 +3409,21 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 141362905,
+   "seed": 1979584835,
    "version": 1,
-   "versionNonce": 115545572,
+   "versionNonce": 544947681,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765500000000,
    "link": null,
    "locked": false,
-   "text": "Open (see requirements.md)\n- webhook server: hosting, auth, payload (keep/webhook-trigger)\n- group file shape (.lumpcode/groups/<id>.ts) and\n  start / stop / status on groups\n- followup: worktree hand-over (lock reason -> host pid),\n  host relaunch, idle worktree removal + recreate\n- template worktree (copy-on-write dependencies)\n- minimum git version\n- refreshCommand cost when branches alternate (skip key?)\n- single-line shortcut (no child)\n- workerFiles to deprecate projectRoot later",
-   "originalText": "Open (see requirements.md)\n- webhook server: hosting, auth, payload (keep/webhook-trigger)\n- group file shape (.lumpcode/groups/<id>.ts) and\n  start / stop / status on groups\n- followup: worktree hand-over (lock reason -> host pid),\n  host relaunch, idle worktree removal + recreate\n- template worktree (copy-on-write dependencies)\n- minimum git version\n- refreshCommand cost when branches alternate (skip key?)\n- single-line shortcut (no child)\n- workerFiles to deprecate projectRoot later",
+   "text": "Open (see requirements.md)\n- webhook server: hosting, auth, payload (keep/webhook-trigger)\n- group file shape (.lumpcode/groups/<id>.ts) and\n  start / stop / status on groups\n- followup: worktree hand-over (lock reason -> host pid),\n  host relaunch, idle worktree removal + recreate\n- template worktree (copy-on-write dependencies)\n- minimum git version\n- refreshCommand skip key (hash of package-lock.json?)\n- discovery worktree eviction (N days, cap for glob branches?)\n- single-line shortcut (no child)\n- workerFiles to deprecate projectRoot later",
+   "originalText": "Open (see requirements.md)\n- webhook server: hosting, auth, payload (keep/webhook-trigger)\n- group file shape (.lumpcode/groups/<id>.ts) and\n  start / stop / status on groups\n- followup: worktree hand-over (lock reason -> host pid),\n  host relaunch, idle worktree removal + recreate\n- template worktree (copy-on-write dependencies)\n- minimum git version\n- refreshCommand skip key (hash of package-lock.json?)\n- discovery worktree eviction (N days, cap for glob branches?)\n- single-line shortcut (no child)\n- workerFiles to deprecate projectRoot later",
    "fontSize": 16,
    "fontFamily": 5,
    "textAlign": "left",
    "verticalAlign": "top",
-   "containerId": "917qsnf6akqpmkum",
+   "containerId": "l5w6qksno5khf59g",
    "lineHeight": 1.25,
    "autoResize": true
   }
