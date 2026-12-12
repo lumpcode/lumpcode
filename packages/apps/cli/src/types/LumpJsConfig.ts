@@ -1,5 +1,6 @@
-import type { CommandFn, ContextList, LumpVariables, MaybePromise, RunLumpInput, StepVariables, WorkflowFn } from "@lumpcode/core";
+import type { AgentCommandFn, ContextList, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
 
+import type { AgentCommandModule } from "./AgentCommandModule";
 import type { BaseBranchFn } from "./BaseBranchFn";
 import type { CommandTag } from "./CommandTag";
 import type { ContextMatchFn } from "./ContextMatchFn";
@@ -18,9 +19,9 @@ export type ContextListJsonValue = ContextList | ContextListJsonTemplate;
 
 export type LumpJsConfig<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = MergeObjs<Omit<{
-    [K in keyof RunLumpInput<V, SV>]?: NonNullable<RunLumpInput<V, SV>[K]> extends Function ? (RunLumpInput<V, SV>[K] | FilePath) : RunLumpInput<V, SV>[K];
+    [K in keyof RunLumpInput<V, RV>]?: NonNullable<RunLumpInput<V, RV>[K]> extends Function ? (RunLumpInput<V, RV>[K] | FilePath) : RunLumpInput<V, RV>[K];
 }, 
     | 'gitCommitMessageFn' 
     | 'projectRoot' 
@@ -47,7 +48,8 @@ export type LumpJsConfig<
      * Discovery rules (exact and/or git-glob). Mutually exclusive with `discoveryBranch`.
      */
     discoveryBranches?: string[];
-    command?: CommandTag | FilePath | CommandFn<V, SV>;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    command?: CommandTag | FilePath | AgentCommandModule<any> | AgentCommandFn<any>;
     contextListJson?: FilePath | ContextListJsonValue;
     contextMatchFn?: FilePath | ContextMatchFn<V>;
     contextOptionsFn?: FilePath | ContextOptionsFn;
@@ -56,7 +58,7 @@ export type LumpJsConfig<
     disabled?: boolean | (() => MaybePromise<boolean>) | FilePath;
     maximumNumberOfConcurrentBranches?: number;
     /** The lump's work: one function per context. A module path loads that file's default export. */
-    workflow: FilePath | WorkflowFn<V, SV>;
+    workflow: FilePath | WorkflowFn<V, RV>;
     /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
     timeoutMillis?: number;
     keepHistory?: boolean;

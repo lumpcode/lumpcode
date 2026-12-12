@@ -2,41 +2,26 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { resolveAgentPermissions } from './utils/resolveAgentPermissions.js';
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
-import {
-    initialPresetChatRunState,
-    resolvePresetChatSession,
-} from './utils/resolvePresetChatSession.js';
 import { resolveCopilotToolArgs } from './utils/resolveCopilotToolArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentCopilotEvent } from './utils/presentCopilotLine.js';
 
 export const createSession = async () => randomUUID();
 
-export const command = (async ({ 
+export const command = (async ({
     prompt,
     sessionId,
-    stepVariables = {}, 
-    contextRunState, 
-    stepIndex, 
-    lumpVariables = {}, 
+    model: inputModel,
+    extraArgs,
+    options = {},
 }) => {
-    const model = stepVariables.model ?? lumpVariables.model ?? 'auto';
-
+    const model = inputModel ?? 'auto';
     const trimmedPrompt = (prompt ?? '').trim();
-    const chatId = sessionId ?? await resolvePresetChatSession({
-        prompt: trimmedPrompt,
-        contextRunState,
-        setupStateKey: 'copilotSetup',
-        stepIndex,
-        stepVariables,
-        createChatId: randomUUID,
-    });
-    if (chatId == null) return null;
+    if (!trimmedPrompt) return null;
 
-    const agentPermissions = resolveAgentPermissions({ lumpVariables, stepVariables });
-    const extraArgs = resolvePresetExtraArgs({ lumpVariables, stepVariables });
+    const agentPermissions = options.permissions ?? {};
+    const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
     const permissionArgs = resolveCopilotToolArgs({ agentPermissions });
 
     return {
@@ -51,18 +36,14 @@ export const command = (async ({
             '--model',
             model,
             '--session-id',
-            chatId,
-            ...extraArgs,
+            sessionId,
+            ...presetExtraArgs,
         ],
     };
 });
 
 export const setup = (({}) => {
-    const setupChatIdStr = randomUUID();
-    return {
-        ...initialPresetChatRunState(setupChatIdStr),
-        sessionId: setupChatIdStr,
-    };
+    return { sessionId: randomUUID() };
 });
 
 export const teardown = ((() => {

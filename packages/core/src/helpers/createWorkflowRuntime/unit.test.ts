@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+    AgentCommandFn,
     CommandDescriptor,
-    CommandFn,
     CommandOutputEvent,
     CreateAgentInput,
+    HistoryEntry,
+    JsonObject,
     Logger,
-    StepVariables,
 } from '../../types';
 import {
     probeAlive,
@@ -49,15 +50,25 @@ function hangCommand(ready: string): CommandDescriptor {
     return { executable: process.execPath, args: ['-e', script] };
 }
 
+type SeenCall = {
+    prompt: string;
+    sessionId: string;
+    model?: string;
+    extraArgs?: string[];
+    options?: Partial<JsonObject>;
+};
+
 function makeCommand(
     commandName: string,
-    seen: Array<{ prompt: string; sessionId?: string; stepVariables?: StepVariables }> = [],
-): CommandFn {
-    const commandFn: CommandFn = (input) => {
+    seen: SeenCall[] = [],
+): AgentCommandFn {
+    const commandFn: AgentCommandFn = (input) => {
         seen.push({
             prompt: input.prompt,
             sessionId: input.sessionId,
-            stepVariables: input.stepVariables,
+            model: input.model,
+            extraArgs: input.extraArgs,
+            options: input.options,
         });
         return { executable: 'echo', args: [input.prompt] };
     };
@@ -308,7 +319,7 @@ describe('createWorkflowRuntime', () => {
     });
 
     it('opens sessions from a function argument or from options.command', async () => {
-        const seen: Array<{ sessionId?: string }> = [];
+        const seen: SeenCall[] = [];
         const commandFn = makeCommand('echo-agent', seen);
         const runtime = createWorkflowRuntime(runtimeInput());
         const byArg = await runtime.agent.session(commandFn);
@@ -328,7 +339,7 @@ describe('createWorkflowRuntime', () => {
 
     it('uses the runtime command as the default session', async () => {
         const seen: string[] = [];
-        const commandFn: CommandFn = ({ sessionId }) => {
+        const commandFn: AgentCommandFn = ({ sessionId }) => {
             seen.push(sessionId ?? '');
             return { executable: 'echo', args: ['ok'] };
         };
@@ -352,7 +363,7 @@ describe('createWorkflowRuntime', () => {
     it('rejects a string command tag', async () => {
         const runtime = createWorkflowRuntime(runtimeInput());
         await expect(runtime.agent.session('cursor')).rejects.toThrow(
-            'Command tags like "cursor" need a host that resolves them (the Lumpcode CLI); pass a CommandFn.',
+            'Command tags like "cursor" need a host that resolves them (the Lumpcode CLI); pass a command function or module.',
         );
     });
 
@@ -378,7 +389,7 @@ describe('createWorkflowRuntime', () => {
     });
 
     it('passes an unknown session id through', async () => {
-        const seen: Array<{ sessionId?: string }> = [];
+        const seen: SeenCall[] = [];
         const commandFn = makeCommand('echo-agent', seen);
         const runtime = createWorkflowRuntime(runtimeInput());
         const session = await runtime.agent.session(commandFn, { sessionId: 'from-earlier-run' });
@@ -390,7 +401,7 @@ describe('createWorkflowRuntime', () => {
     it('rejects a second prompt on a session that is already running', async () => {
         const ready = join(projectRoot, 'busy.json');
         const release = join(projectRoot, 'busy-go');
-        const commandFn: CommandFn = () => holdCommand(ready, release, 'BUSY');
+        const commandFn: AgentCommandFn = () => holdCommand(ready, release, 'BUSY');
         commandFn.commandName = 'busy-agent';
         const runtime = createWorkflowRuntime(runtimeInput());
         const session = await runtime.agent.session(commandFn);
@@ -405,30 +416,6 @@ describe('createWorkflowRuntime', () => {
         await writeFile(release, 'go');
         await first;
         await releasePids(pids);
-    });
-
-    it('layers prompt options lump, then session, then call', async () => {
-        const seen: Array<{ stepVariables?: StepVariables }> = [];
-        const commandFn = makeCommand('layered', seen);
-        const runtime = createWorkflowRuntime(runtimeInput({
-            command: commandFn,
-            lumpVariables: {
-                model: 'lump',
-                extraArgs: ['--lump'],
-                agentPermissions: { tier: 'lump' },
-            },
-        }));
-        const session = await runtime.agent.session({
-            model: 'session',
-            extraArgs: ['--session'],
-            permissions: { tier: 'session' },
-        });
-        await session.prompt('hi', { model: 'call' });
-        expect(seen[0]?.stepVariables).toEqual({
-            model: 'call',
-            extraArgs: ['--session'],
-            agentPermissions: { tier: 'session' },
-        });
     });
 
     it('labels a prompt with the first line, capped at 60 characters', async () => {
@@ -491,7 +478,7 @@ describe('createWorkflowRuntime', () => {
         }));
         expect(runAgentCall).toEqual(expect.any(Function));
 
-        const commandFn: CommandFn = ({ sessionId }) => holdCommand(
+        const commandFn: AgentCommandFn = ({ sessionId }) => holdCommand(
             sessionId === 'a' ? readyA : readyB,
             sessionId === 'a' ? releaseA : releaseB,
             sessionId === 'a' ? 'AAA' : 'BBB',
@@ -503,14 +490,12 @@ describe('createWorkflowRuntime', () => {
             commandName: 'host',
             prompt: 'one',
             sessionId: 'a',
-            stepVariables: {},
         });
         const second = call({
             commandFn,
             commandName: 'host',
             prompt: 'two',
             sessionId: 'b',
-            stepVariables: {},
         });
         const pidsA = await waitForReadyFile(readyA);
         const pidsB = await waitForReadyFile(readyB);
@@ -521,7 +506,6 @@ describe('createWorkflowRuntime', () => {
             commandName: 'host',
             prompt: 'three',
             sessionId: 'a',
-            stepVariables: {},
         })).rejects.toThrow('Session a is already running a prompt.');
 
         await writeFile(releaseA, 'go');
@@ -529,5 +513,144 @@ describe('createWorkflowRuntime', () => {
         await first;
         await second;
         await releasePids([...pidsA.pids, ...pidsB.pids]);
+    });
+});
+
+describe('createWorkflowRuntime agent command input', () => {
+    let projectRoot: string;
+    let events: CommandOutputEvent[];
+    let history: HistoryEntry[];
+
+    function runtimeInput(extra: Partial<CreateWorkflowRuntimeInput> = {}): CreateWorkflowRuntimeInput {
+        return {
+            context: { name: 'ctx', variables: {} },
+            lumpVariables: {},
+            contextRunState: {},
+            projectRoot,
+            workspacePath: projectRoot,
+            onCommandOutput: (event) => { events.push(event); },
+            onHistoryEntry: (entry) => { history.push(entry); },
+            ...extra,
+        };
+    }
+
+    beforeEach(async () => {
+        projectRoot = await realpath(await mkdtemp(join(tmpdir(), 'workflow-runtime-input-')));
+        events = [];
+        history = [];
+    });
+
+    afterEach(async () => {
+        await rm(projectRoot, { recursive: true, force: true });
+    });
+
+    it('layers model, extraArgs and options call over session, options per top-level key', async () => {
+        const seen: SeenCall[] = [];
+        const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('layered', seen) }));
+        const session = await runtime.agent.session({
+            model: 'session',
+            extraArgs: ['--session'],
+            options: { permissions: { tier: 'session' }, outputDetail: 'loud' },
+        });
+
+        await session.prompt('one', { model: 'call', options: { outputDetail: 'quiet' } });
+        await session.prompt('two');
+        await session.prompt('three', { options: { permissions: { other: true } } });
+
+        expect(seen[0]).toEqual({
+            prompt: 'one',
+            sessionId: session.sessionId,
+            model: 'call',
+            extraArgs: ['--session'],
+            options: { permissions: { tier: 'session' }, outputDetail: 'quiet' },
+        });
+        expect(seen[1]).toMatchObject({
+            model: 'session',
+            extraArgs: ['--session'],
+            options: { permissions: { tier: 'session' }, outputDetail: 'loud' },
+        });
+        expect(seen[2]?.options).toEqual({ permissions: { other: true }, outputDetail: 'loud' });
+    });
+
+    it('reads no lumpVariables key for agent settings and passes empty options', async () => {
+        const seen: SeenCall[] = [];
+        const runtime = createWorkflowRuntime(runtimeInput({
+            command: makeCommand('plain', seen),
+            lumpVariables: {
+                model: 'lump',
+                extraArgs: ['--lump'],
+                agentPermissions: { tier: 'lump' },
+                outputDetail: 'quiet',
+            },
+        }));
+
+        await runtime.agent.prompt('hi');
+
+        expect(seen).toEqual([{ prompt: 'hi', sessionId: expect.stringMatching(UUID), options: {} }]);
+    });
+
+    it('opens a session from a { command } module object', async () => {
+        const seen: SeenCall[] = [];
+        const module = { command: makeCommand('module-agent', seen), presentOutput: () => () => undefined };
+        const runtime = createWorkflowRuntime(runtimeInput({ command: module }));
+
+        const byArg = await runtime.agent.session(module, { sessionId: 'given' });
+        const byOption = await runtime.agent.session({ command: module });
+        await byArg.prompt('by-arg');
+        await byOption.prompt('by-option');
+        await runtime.agent.prompt('by-default');
+
+        expect(byArg).toMatchObject({ command: 'module-agent', sessionId: 'given' });
+        expect(byOption.command).toBe('module-agent');
+        expect(seen.map((call) => call.sessionId)).toEqual([
+            'given',
+            byOption.sessionId,
+            expect.stringMatching(UUID),
+        ]);
+    });
+
+    it('records the layered model, extraArgs and options on the history entry and the start event', async () => {
+        const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('recorded') }));
+        const session = await runtime.agent.session({ model: 'session', options: { tier: 'session' } });
+
+        await session.prompt('hi', { extraArgs: ['--call'] });
+
+        const recorded = { model: 'session', extraArgs: ['--call'], options: { tier: 'session' } };
+        expect(history[0]).toMatchObject({ kind: 'prompt', sessionId: session.sessionId, ...recorded });
+        const start = events.find((event) => event.kind === 'start');
+        expect(start).toMatchObject({ kind: 'start', callKind: 'prompt', ...recorded });
+    });
+
+    it('gives createAgent a runAgentCall that passes model, extraArgs and options to the command', async () => {
+        const seen: SeenCall[] = [];
+        let runAgentCall: CreateAgentInput['runAgentCall'] | undefined;
+        createWorkflowRuntime(runtimeInput({
+            createAgent: (input) => {
+                runAgentCall = input.runAgentCall;
+                return {
+                    session: async () => { throw new Error('unused'); },
+                    prompt: async () => { throw new Error('unused'); },
+                };
+            },
+        }));
+
+        await runAgentCall!({
+            commandFn: makeCommand('host', seen),
+            commandName: 'host',
+            prompt: 'hi',
+            sessionId: 'host-session',
+            model: 'm1',
+            extraArgs: ['--x'],
+            options: { tier: 'call' },
+        });
+
+        expect(seen).toEqual([{
+            prompt: 'hi',
+            sessionId: 'host-session',
+            model: 'm1',
+            extraArgs: ['--x'],
+            options: { tier: 'call' },
+        }]);
+        expect(history[0]).toMatchObject({ model: 'm1', extraArgs: ['--x'], options: { tier: 'call' } });
     });
 });

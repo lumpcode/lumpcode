@@ -1,30 +1,33 @@
-import type { CommandFn } from './CommandFn';
+import type { AgentCommandFn } from './AgentCommand';
 import type { Context } from './Context';
 import type { ContextRunState } from './ContextRunState';
+import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
-import type { StepVariables } from './StepVariables';
 
-/** A preset tag ('claude-code', 'cursor', a custom preset), or a raw command function. */
-export type AgentCommand = string | CommandFn;
+/** An agent command function, or any object with one as `command` (a command module). */
+export type AgentCommandSource<Options extends JsonObject = JsonObject> =
+    | AgentCommandFn<Options>
+    | { command: AgentCommandFn<Options> };
 
-/** Preset-specific permission bag, as `agentPermissions` today. */
-export type AgentPermissions = Record<string, unknown>;
+/** A preset tag ('claude-code', 'cursor', a custom preset), a command function or a command module. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AgentCommand = string | AgentCommandSource<any>;
 
-export interface PromptOptions {
-    /** Overrides lumpVariables.model. */
+export interface PromptOptions<Options extends JsonObject = JsonObject> {
+    /** Overrides the session's model. */
     model?: string;
-    /** Overrides lumpVariables.agentPermissions. */
-    permissions?: AgentPermissions;
-    /** Overrides lumpVariables.extraArgs. */
+    /** Overrides the session's extraArgs. */
     extraArgs?: string[];
+    /** Overrides the session's options, per top-level key. */
+    options?: Partial<Options>;
     /** This call only. Omitted: the rest of the workflow's time. */
     timeoutMillis?: number;
     /** Logs, history, transcript. Default: first prompt line, 60 chars. */
     label?: string;
 }
 
-export interface SessionOptions extends PromptOptions {
+export interface SessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
     /** The agent's real session id. Omitted: a new session. */
     sessionId?: SessionId;
 }
@@ -36,19 +39,33 @@ export interface AgentResult {
     timedOut: boolean;
 }
 
-export interface AgentSession {
-    /** Preset tag, or the CommandFn's commandName. */
+export interface AgentSession<Options extends JsonObject = JsonObject> {
+    /** Preset tag, or the command function's commandName. */
     readonly command: string;
     readonly sessionId: SessionId;
-    /** Options layer: lump → session → this call. */
-    prompt(text: string, options?: PromptOptions): Promise<AgentResult>;
+    /** Settings layer: (host lump level →) session → this call. */
+    prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
 }
 
 export interface Agent {
-    /** Default command, or options.command. */
-    session(options?: SessionOptions & { command?: AgentCommand }): Promise<AgentSession>;
-    /** Explicit command. A string tag needs a host createAgent. */
-    session(command: AgentCommand, options?: SessionOptions): Promise<AgentSession>;
+    /** Explicit command function or module; its Options type the session. */
+    session<Options extends JsonObject>(
+        command: AgentCommandSource<Options>,
+        options?: SessionOptions<NoInfer<Options>>,
+    ): Promise<AgentSession<Options>>;
+    /** Explicit tag. Needs a host createAgent. */
+    session<Options extends JsonObject = JsonObject>(
+        command: string,
+        options?: SessionOptions<Options>,
+    ): Promise<AgentSession<Options>>;
+    /** options.command as a function or module. */
+    session<Options extends JsonObject>(
+        options: SessionOptions<NoInfer<Options>> & { command: AgentCommandSource<Options> },
+    ): Promise<AgentSession<Options>>;
+    /** Default command, or options.command as a tag. */
+    session<Options extends JsonObject = JsonObject>(
+        options?: SessionOptions<Options> & { command?: string },
+    ): Promise<AgentSession<Options>>;
     /** The default command's default session. */
     prompt(text: string, options?: PromptOptions): Promise<AgentResult>;
 }
@@ -59,14 +76,16 @@ export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
     contextRunState: ContextRunState;
     projectRoot: string;
     workspacePath: string;
-    /** One agent call through the step executor. */
+    /** One agent call through the executor, with settings already layered. */
     runAgentCall(input: {
-        commandFn: CommandFn<V>;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        commandFn: AgentCommandFn<any>;
         commandName: string;
         prompt: string;
         sessionId: SessionId;
-        /** model, agentPermissions, extraArgs mapped from PromptOptions. */
-        stepVariables: StepVariables;
+        model?: string;
+        extraArgs?: string[];
+        options?: JsonObject;
         timeoutMillis?: number;
         label?: string;
     }): Promise<AgentResult>;

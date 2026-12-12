@@ -3,52 +3,30 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveOutputDetail } from './resolveOutputDetail';
 
 describe('resolveOutputDetail', () => {
-    it('defaults to loud when both bags omit the key', () => {
+    it('defaults to loud when nothing is passed', () => {
         expect(resolveOutputDetail({})).toBe('loud');
-        expect(resolveOutputDetail({ lumpVariables: {}, stepVariables: {} })).toBe('loud');
+        expect(resolveOutputDetail()).toBe('loud');
+    });
+});
+
+describe('resolveOutputDetail from options', () => {
+    it('is loud when options omit outputDetail and quiet when they set it', () => {
+        expect(resolveOutputDetail({ options: {} })).toBe('loud');
+        expect(resolveOutputDetail({ options: { outputDetail: 'quiet' } })).toBe('quiet');
+        expect(resolveOutputDetail({ options: { outputDetail: 'loud', permissions: { mode: 'plan' } } })).toBe('loud');
     });
 
-    it('uses the lump value when the step omits the key', () => {
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'quiet' },
-        })).toBe('quiet');
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'loud' },
-            stepVariables: {},
-        })).toBe('loud');
-    });
-
-    it('lets the step override the lump', () => {
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'quiet' },
-            stepVariables: { outputDetail: 'loud' },
-        })).toBe('loud');
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'loud' },
-            stepVariables: { outputDetail: 'quiet' },
-        })).toBe('quiet');
-    });
-
-    it('warns and defaults to loud for invalid values', () => {
+    it('warns and falls back to loud for an invalid value', () => {
         const warn = vi.fn();
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'verbose' },
-            logger: { warn },
-        })).toBe('loud');
+        expect(resolveOutputDetail({ options: { outputDetail: 'verbose' }, logger: { warn } })).toBe('loud');
         expect(warn).toHaveBeenCalledWith(expect.stringMatching(/outputDetail[\s\S]*verbose/));
 
         warn.mockClear();
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'quiet' },
-            stepVariables: { outputDetail: 1 },
-            logger: { warn },
-        })).toBe('loud');
+        expect(resolveOutputDetail({ options: { outputDetail: 1 }, logger: { warn } })).toBe('loud');
         expect(warn).toHaveBeenCalledWith(expect.stringMatching(/outputDetail[\s\S]*1/));
     });
 
-    it('defaults to loud without warning when no logger is passed', () => {
-        expect(resolveOutputDetail({
-            lumpVariables: { outputDetail: 'verbose' },
-        })).toBe('loud');
+    it('falls back to loud without a logger', () => {
+        expect(resolveOutputDetail({ options: { outputDetail: 'verbose' } })).toBe('loud');
     });
 });

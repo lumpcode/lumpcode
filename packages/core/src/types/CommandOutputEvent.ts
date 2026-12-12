@@ -1,7 +1,7 @@
 import type { SessionId } from './SessionId';
 import { ContextResult } from './ContextResult';
 import { LumpVariables } from './LumpVariables';
-import { StepVariables } from './StepVariables';
+import type { JsonObject } from './Json';
 
 export type CommandOutputEvent =
     | {
@@ -10,7 +10,10 @@ export type CommandOutputEvent =
         executable: string;
         commandName?: string;
         lumpVariables?: LumpVariables;
-        stepVariables?: StepVariables;
+        /** Prompt calls: the resolved settings, each only when set. */
+        model?: string;
+        extraArgs?: string[];
+        options?: JsonObject;
         callKind?: 'prompt' | 'shell';
         label?: string;
         sessionId?: SessionId;

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { load as loadYaml } from 'js-yaml';
 
-import type { CommandDescriptor, CommandFn, CommandOutputEvent, ContextResult, WorkflowFn } from '../../types';
+import type { AgentCommandFn, CommandDescriptor, CommandOutputEvent, ContextResult, WorkflowFn } from '../../types';
 import { getContextStatus } from '../../helpers/getContextStatus';
 import { shellSingleQuote } from '../../utils';
 import {
@@ -373,7 +373,7 @@ describe('runLump workflow', () => {
         expect(String(shellEntry?.commandResult)).toContain('ok');
         expect(workflowEntry).toMatchObject({
             kind: 'workflow',
-            stepVariables: { marker: 'from-workflow' },
+            variables: { marker: 'from-workflow' },
             workflowResult: {
                 succeeded: true,
                 push: true,
@@ -407,7 +407,7 @@ describe('runLump workflow', () => {
 
     it('runs a default-agent prompt through the executor', async () => {
         const historyPath = join(projectRoot, 'history.yaml');
-        const commandFn: CommandFn = ({ prompt, sessionId }) => {
+        const commandFn: AgentCommandFn = ({ prompt, sessionId }) => {
             expect(sessionId).toMatch(/^[0-9a-f-]{36}$/i);
             return { executable: 'echo', args: [prompt] };
         };
@@ -435,7 +435,7 @@ describe('runLump workflow', () => {
     it('records a host agent prompt from runAgentCall', async () => {
         const historyPath = join(projectRoot, 'history.yaml');
         const events: CommandOutputEvent[] = [];
-        const commandFn: CommandFn = () => ({ executable: 'echo', args: ['from-host'] });
+        const commandFn: AgentCommandFn = () => ({ executable: 'echo', args: ['from-host'] });
         commandFn.commandName = 'host-agent';
         const result = await runLump({
             ...common({
@@ -452,7 +452,7 @@ describe('runLump workflow', () => {
                             commandName: 'host-agent',
                             prompt: text,
                             sessionId: 'host-session',
-                            stepVariables: { model: 'auto' },
+                            model: 'auto',
                             label: 'host prompt',
                         }),
                     };
@@ -474,7 +474,7 @@ describe('runLump workflow', () => {
             label: 'host prompt',
             command: 'host-agent',
             sessionId: 'host-session',
-            stepVariables: { model: 'auto' },
+            model: 'auto',
         });
         const start = events.find((event) => event.kind === 'start');
         expect(start).toMatchObject({

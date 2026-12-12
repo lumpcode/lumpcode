@@ -1,6 +1,5 @@
 import {
     type CursorPresetLumpVariables,
-    type CursorPresetStepVariables,
 } from '@lumpcode/cli-utils';
 import { mustSucceed, projectRootFromConfigUrl, retryUntilGreen } from '@lumpcode/recipes';
 
@@ -9,7 +8,7 @@ import { defineLump } from '../../templates/main';
 
 const projectRoot = projectRootFromConfigUrl(import.meta.url);
 
-export default defineLump<CursorPresetLumpVariables, CursorPresetStepVariables>({
+export default defineLump<CursorPresetLumpVariables>({
     discoveryBranch: 'dev',
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,

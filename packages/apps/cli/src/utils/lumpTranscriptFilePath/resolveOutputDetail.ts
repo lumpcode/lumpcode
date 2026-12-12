@@ -1,4 +1,4 @@
-import type { Logger, LumpVariables, StepVariables } from '@lumpcode/core';
+import type { Logger } from '@lumpcode/core';
 
 import type { OutputDetail } from '../../types/OutputDetail';
 
@@ -6,18 +6,15 @@ function isOutputDetail(value: unknown): value is OutputDetail {
     return value === 'loud' || value === 'quiet';
 }
 
+/** Reads `options.outputDetail`, already layered call → session → lump level by resolveAgentCallSettings. */
 export function resolveOutputDetail({
-    lumpVariables = {},
-    stepVariables = {},
+    options = {},
     logger,
 }: {
-    lumpVariables?: LumpVariables;
-    stepVariables?: StepVariables;
+    options?: Record<string, unknown>;
     logger?: Pick<Logger, 'warn'>;
 } = {}): OutputDetail {
-    const value = stepVariables.outputDetail !== undefined
-        ? stepVariables.outputDetail
-        : lumpVariables.outputDetail;
+    const value = options.outputDetail;
     if (value === undefined) return 'loud';
     if (!isOutputDetail(value)) {
         logger?.warn(`Invalid outputDetail value: ${JSON.stringify(value)}; using 'loud'.`);

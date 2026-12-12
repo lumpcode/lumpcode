@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import type { CommandDescriptor, CommandFn, ShellResult } from '../../../types';
+import type { AgentCommandFn, CommandDescriptor, ShellResult } from '../../../types';
 import {
     probeAlive,
     waitForPidGone,
@@ -143,7 +143,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
     it('S4: a signal abort kills an in-flight agent prompt; tree is dead', async () => {
         const readyFile = join(projectRoot, 'ready-prompt.json');
         const controller = new AbortController();
-        const hangAgent: CommandFn = () => longLivedCommand(readyFile);
+        const hangAgent: AgentCommandFn = () => longLivedCommand(readyFile);
         hangAgent.commandName = 'hang-agent';
 
         const resultPromise = runContextList(contextListParams(projectRoot, {

@@ -2,7 +2,7 @@ import type {
     Context,
     LumpJsConfig,
     LumpVariables,
-    StepVariables,
+    JsonObject,
 } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, MaybePromise, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
@@ -21,7 +21,7 @@ export type AbstractionBacklogValidateCommand<V extends LumpVariables = LumpVari
 
 export type AbstractionBacklogOptions<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
     implValidateCommand?: AbstractionBacklogValidateCommand<V>;
     /** Lump config module URL — pass `import.meta.url` from `config.ts`. */
@@ -30,9 +30,9 @@ export type AbstractionBacklogOptions<
      * Replaces the default implement workflow.
      * When omitted, the recipe prompts, then runs `implValidateCommand` when it is set.
      */
-    workflow?: WorkflowFn<V, SV>;
+    workflow?: WorkflowFn<V, RV>;
 } & Omit<
-    LumpJsConfig<V, SV>,
+    LumpJsConfig<V, RV>,
     'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
 >;
 
@@ -54,9 +54,9 @@ async function resolveCheck<V extends LumpVariables>(
     return command;
 }
 
-function defaultImplementationWorkflow<V extends LumpVariables, SV extends StepVariables>(
+function defaultImplementationWorkflow<V extends LumpVariables, RV extends JsonObject>(
     implValidateCommand: AbstractionBacklogValidateCommand<V> | undefined,
-): WorkflowFn<V, SV> {
+): WorkflowFn<V, RV> {
     return async (workflowInput) => {
         const session = await workflowInput.agent.session();
         await session.prompt(abstractionImplementationPrompt(workflowInput.context));
@@ -82,8 +82,8 @@ function defaultImplementationWorkflow<V extends LumpVariables, SV extends StepV
 
 export const abstractionBacklog = defineRecipe(function abstractionBacklog<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
->(options: AbstractionBacklogOptions<V, SV>): LumpJsConfig<V, SV> {
+    RV extends JsonObject = JsonObject,
+>(options: AbstractionBacklogOptions<V, RV>): LumpJsConfig<V, RV> {
     const {
         implValidateCommand,
         configUrl,
@@ -91,9 +91,9 @@ export const abstractionBacklog = defineRecipe(function abstractionBacklog<
         ...rest
     } = options;
     const projectRoot = projectRootFromConfigUrl(configUrl);
-    const stageWorkflow = workflowOverride ?? defaultImplementationWorkflow<V, SV>(implValidateCommand);
+    const stageWorkflow = workflowOverride ?? defaultImplementationWorkflow<V, RV>(implValidateCommand);
 
-    return backlog<BaseBacklogItem, V, SV>({
+    return backlog<BaseBacklogItem, V, RV>({
         configUrl,
         resolveItem: ({ item, paths }) => resolveAbstractionBacklogItem({
             item,

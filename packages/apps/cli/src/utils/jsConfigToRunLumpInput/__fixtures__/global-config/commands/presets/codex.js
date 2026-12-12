@@ -1,34 +1,13 @@
 // PRESET COMMAND : DO NOT MODIFY THIS FILE
 
-import { resolveAgentPermissions } from './utils/resolveAgentPermissions.js';
 import { createCodexSession } from './utils/createCodexSession.js';
 import { resolveCodexArgs } from './utils/resolveCodexArgs.js';
-import {
-    initialPresetChatRunState,
-    resolvePresetChatSession,
-} from './utils/resolvePresetChatSession.js';
 
-export const command = (async ({
-    prompt,
-    stepVariables = {},
-    contextRunState,
-    stepIndex,
-    lumpVariables = {},
-}) => {
-    const model = stepVariables.model ?? lumpVariables.model;
-
+export const command = (async ({ prompt, sessionId, model, options = {} }) => {
     const trimmedPrompt = (prompt ?? '').trim();
-    const chatId = await resolvePresetChatSession({
-        prompt: trimmedPrompt,
-        contextRunState,
-        setupStateKey: 'codexSetup',
-        stepIndex,
-        stepVariables,
-        createChatId: () => createCodexSession({ model }),
-    });
-    if (chatId == null) return null;
+    if (!trimmedPrompt) return null;
 
-    const agentPermissions = resolveAgentPermissions({ lumpVariables, stepVariables });
+    const agentPermissions = options.permissions ?? {};
     const optionArgs = resolveCodexArgs({ agentPermissions, model });
 
     return {
@@ -37,7 +16,7 @@ export const command = (async ({
             'exec',
             ...optionArgs,
             'resume',
-            chatId,
+            sessionId,
             trimmedPrompt,
         ],
     };
@@ -48,7 +27,7 @@ export const setup = (async ({ lumpVariables = {} }) => {
         model: lumpVariables.model,
     });
 
-    return initialPresetChatRunState(setupChatIdStr);
+    return { sessionId: setupChatIdStr };
 });
 
 export const teardown = ((() => {

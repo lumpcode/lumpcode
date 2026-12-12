@@ -24,7 +24,7 @@ import { makeGetContextListFnFromTemplate } from "../makeGetContextListFnFromTem
 
 import type {
     BaseBranchFn,
-    CommandModule,
+    AgentCommandModule,
     ContextMatchFn,
     ContextOptionsFn,
     GetContextListFn as AuthorGetContextListFn,
@@ -266,7 +266,7 @@ export async function jsConfigToRunLumpInput({
         ? makeLockedRefreshRemoteTrackingRefsFn({ gitLock })
         : undefined;
 
-    const commandModules = new Map<string, CommandModule>();
+    const commandModules = new Map<string, AgentCommandModule>();
     
     const configPaths: CommandConfigPaths = {
         localConfigFolderPath,
@@ -485,7 +485,7 @@ function composeTeardownFn({
     commandModules,
 }: {
     userTeardownFn: TeardownFn | undefined;
-    commandModules: Map<string, CommandModule>;
+    commandModules: Map<string, AgentCommandModule>;
 }): TeardownFn {
     return async (params) => {
         for (const [, mod] of commandModules) {
@@ -677,7 +677,7 @@ async function loadCommandModule({
     importBasePath,
 }: {
     cacheKey: string;
-    commandModules: Map<string, CommandModule>;
+    commandModules: Map<string, AgentCommandModule>;
     importPath: string;
     importBasePath?: string;
 }): Promise<Success<void> | Failure<string>> {
@@ -688,7 +688,7 @@ async function loadCommandModule({
         }
     }
 
-    const mod = await resolveImportable<CommandModule>(
+    const mod = await resolveImportable<AgentCommandModule>(
         importPath,
         null,
         importBasePath ? { importBasePath } : undefined,
@@ -712,10 +712,10 @@ async function loadWorkflowCommandModule({
     importBasePath,
 }: {
     commandName: string;
-    commandModules: Map<string, CommandModule>;
+    commandModules: Map<string, AgentCommandModule>;
     configPaths: CommandConfigPaths;
     importBasePath: string;
-}): Promise<CommandModule> {
+}): Promise<AgentCommandModule> {
     const cached = commandModules.get(commandName);
     if (cached !== undefined) return cached;
 

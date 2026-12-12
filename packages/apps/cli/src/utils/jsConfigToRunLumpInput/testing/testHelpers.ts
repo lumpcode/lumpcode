@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 
-import type { AgentResult, CommandFn, GetContextListFn, RunLumpInput, WorkflowFn } from '@lumpcode/core';
+import type { AgentCommandFn, AgentResult, GetContextListFn, RunLumpInput, WorkflowFn } from '@lumpcode/core';
 
 import type { LocalConfig, LumpJsConfig } from '../../../types';
 import { jsConfigToRunLumpInput } from '../main';
@@ -18,7 +18,7 @@ export const DEFAULT_TEST_GLOBAL_CONFIG = path.join('/tmp', 'project', '.lumpcod
 export const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 export const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
-export const stubCommandFn: CommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
+export const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 export const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 export const stubWorkflow: WorkflowFn = async () => ({ message: 'done' });
 
@@ -120,8 +120,8 @@ export const commandFnCallArgs = {
 } as const;
 
 /** One `agent.prompt` through the resolved `createAgent`: returns the command the agent loaded. */
-export async function agentCommandOf(input: RunLumpInput): Promise<CommandFn> {
-    let loaded: CommandFn | undefined;
+export async function agentCommandOf(input: RunLumpInput): Promise<AgentCommandFn> {
+    let loaded: AgentCommandFn | undefined;
     const agent = input.createAgent!({
         context: { name: 'ctx', variables: {} },
         lumpVariables: {},

@@ -1,13 +1,13 @@
 import type { SessionId } from './SessionId';
 import { Context } from './Context';
+import type { JsonObject } from './Json';
 import { ContextRunState } from './ContextRunState';
 import { LumpVariables } from './LumpVariables';
-import { StepVariables } from './StepVariables';
 import { WorkflowResult } from './Workflow';
 
 export type HistoryEntry<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
     commandResult: string;
     commandSucceeded: boolean;
@@ -15,11 +15,15 @@ export type HistoryEntry<
     prompt: string;
     contextRunState: ContextRunState;
     lumpVariables: V;
-    stepVariables?: SV;
+    variables?: RV;
     projectRoot: string;
     kind: 'prompt' | 'shell' | 'workflow';
     label?: string;
     command?: string;
     sessionId?: SessionId;
-    workflowResult?: WorkflowResult<SV>;
+    /** Prompt entries: the resolved model, extraArgs, options of the call, each only when set. */
+    model?: string;
+    extraArgs?: string[];
+    options?: JsonObject;
+    workflowResult?: WorkflowResult<RV>;
 };

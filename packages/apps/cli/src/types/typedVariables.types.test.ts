@@ -1,25 +1,25 @@
 /**
- * Type-level contracts for CLI authoring types (A1–A6).
+ * Type-level contracts for CLI authoring types (A1–A6; A4 is in AgentCommandModule.types.test.ts).
  * Source of truth: backlog typed-lump-and-step-variables testPlan §5.3.
  */
 import { describe, it, expectTypeOf } from 'vitest';
-import type { CommandFn, SetupFn, TeardownFn, WorkflowFn } from '@lumpcode/core';
-import type { CommandModule } from './CommandModule';
+import type { WorkflowFn } from '@lumpcode/core';
+import type { AgentCommandModule } from './AgentCommandModule';
 import type { ContextMatchFn } from './ContextMatchFn';
 import type { LumpJsConfig } from './LumpJsConfig';
 import type { PostSetupWorkspaceFn } from './PostSetupWorkspaceFn';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
 type V = { model?: string; myHookFlag: boolean };
-type SV = { model?: string; newChat?: boolean; stepOnly: number };
+type RV = { model?: string; newChat?: boolean; stepOnly: number };
 
-describe('CLI authoring types <V, SV> (A1–A6)', () => {
-  it('A1: LumpJsConfig<V, SV> accepts refined bags and requires workflow', () => {
-    const workflow: WorkflowFn<V, SV> = async ({ lumpVariables }) => {
+describe('CLI authoring types <V, RV> (A1–A6)', () => {
+  it('A1: LumpJsConfig<V, RV> accepts refined bags and requires workflow', () => {
+    const workflow: WorkflowFn<V, RV> = async ({ lumpVariables }) => {
       expectTypeOf(lumpVariables).toEqualTypeOf<V>();
       return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
     };
-    const config: LumpJsConfig<V, SV> = {
+    const config: LumpJsConfig<V, RV> = {
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
       workflow,
@@ -27,27 +27,8 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     expectTypeOf(config.lumpVariables).toEqualTypeOf<V | undefined>();
 
     // @ts-expect-error — workflow is required
-    const noWorkflow: LumpJsConfig<V, SV> = { lumpVariables: { myHookFlag: true } };
+    const noWorkflow: LumpJsConfig<V, RV> = { lumpVariables: { myHookFlag: true } };
     void noWorkflow;
-  });
-
-  it('A4: CommandModule command is dual-generic; setup/teardown lump-only', () => {
-    const command: CommandFn<V, SV> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return { executable: 'echo', args: [] };
-    };
-    const setup: SetupFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return {};
-    };
-    const teardown: TeardownFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-    };
-    const mod: CommandModule<V, SV> = { command, setup, teardown };
-    expectTypeOf(mod.command).toEqualTypeOf<CommandFn<V, SV>>();
-    expectTypeOf(mod.setup).toEqualTypeOf<SetupFn<V> | undefined>();
-    expectTypeOf(mod.teardown).toEqualTypeOf<TeardownFn<V> | undefined>();
   });
 
   it('A5: ContextMatchFn<V> refines lumpVariables', () => {
@@ -64,11 +45,11 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
       lumpVariables: { anything: 1 },
       workflow: async () => ({ variables: { alsoAnything: true } }),
     };
-    const mod: CommandModule = {
+    const mod: AgentCommandModule = {
       command: () => ({ executable: 'echo', args: [] }),
     };
     expectTypeOf(config).toMatchTypeOf<LumpJsConfig>();
-    expectTypeOf(mod).toMatchTypeOf<CommandModule>();
+    expectTypeOf(mod).toMatchTypeOf<AgentCommandModule>();
   });
 
   it('post workspace hooks carry V', () => {
@@ -80,14 +61,14 @@ describe('CLI authoring types <V, SV> (A1–A6)', () => {
     const postTeardown: PostTeardownWorkspaceFn<V> = (input) => {
       expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
     };
-    const config: LumpJsConfig<V, SV> = {
+    const config: LumpJsConfig<V, RV> = {
       lumpVariables: { myHookFlag: true },
       postSetupWorkspaceFn: postSetup,
       postTeardownWorkspaceFn: postTeardown,
       workflow: async () => {},
     };
     expectTypeOf(config.postSetupWorkspaceFn).toEqualTypeOf<
-      LumpJsConfig<V, SV>['postSetupWorkspaceFn']
+      LumpJsConfig<V, RV>['postSetupWorkspaceFn']
     >();
   });
 });

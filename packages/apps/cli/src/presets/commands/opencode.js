@@ -1,12 +1,7 @@
 // PRESET COMMAND : DO NOT MODIFY THIS FILE
 
-import { resolveAgentPermissions } from './utils/resolveAgentPermissions.js';
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { createOpenCodeSession } from './utils/createOpenCodeSession.js';
-import {
-    initialPresetChatRunState,
-    resolvePresetChatSession,
-} from './utils/resolvePresetChatSession.js';
 import { resolveOpenCodeArgs } from './utils/resolveOpenCodeArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentOpenCodeEvent } from './utils/presentOpenCodeLine.js';
@@ -16,26 +11,15 @@ export const createSession = async ({ model } = {}) => createOpenCodeSession({ m
 export const command = (async ({
     prompt,
     sessionId,
-    stepVariables = {},
-    contextRunState,
-    stepIndex,
-    lumpVariables = {},
+    model,
+    extraArgs,
+    options = {},
 }) => {
-    const model = stepVariables.model ?? lumpVariables.model;
-
     const trimmedPrompt = (prompt ?? '').trim();
-    const chatId = sessionId ?? await resolvePresetChatSession({
-        prompt: trimmedPrompt,
-        contextRunState,
-        setupStateKey: 'opencodeSetup',
-        stepIndex,
-        stepVariables,
-        createChatId: () => createOpenCodeSession({ model }),
-    });
-    if (chatId == null) return null;
+    if (!trimmedPrompt) return null;
 
-    const agentPermissions = resolveAgentPermissions({ lumpVariables, stepVariables });
-    const extraArgs = resolvePresetExtraArgs({ lumpVariables, stepVariables });
+    const agentPermissions = options.permissions ?? {};
+    const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
     const optionArgs = resolveOpenCodeArgs({ agentPermissions, model });
 
     return {
@@ -46,22 +30,16 @@ export const command = (async ({
             'json',
             trimmedPrompt,
             '-s',
-            chatId,
+            sessionId,
             ...optionArgs,
-            ...extraArgs,
+            ...presetExtraArgs,
         ],
     };
 });
 
 export const setup = (async ({ lumpVariables = {} }) => {
-    const setupChatIdStr = await createOpenCodeSession({
-        model: lumpVariables.model,
-    });
-
-    return {
-        ...initialPresetChatRunState(setupChatIdStr),
-        sessionId: setupChatIdStr,
-    };
+    const sessionId = await createOpenCodeSession({ model: lumpVariables.model });
+    return { sessionId };
 });
 
 export const teardown = ((() => {

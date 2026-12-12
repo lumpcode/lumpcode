@@ -3,7 +3,7 @@ import type { Context } from './Context';
 import type { ContextRunState } from './ContextRunState';
 import type { LumpVariables } from './LumpVariables';
 import type { Shell } from './Shell';
-import type { StepVariables } from './StepVariables';
+import type { JsonObject } from './Json';
 
 export interface WorkflowInput<V extends LumpVariables = LumpVariables> {
     context: Context;
@@ -19,17 +19,17 @@ export interface WorkflowInput<V extends LumpVariables = LumpVariables> {
     log: (message: string) => void;
 }
 
-export interface WorkflowResult<SV extends StepVariables = StepVariables> {
+export interface WorkflowResult<RV extends JsonObject = JsonObject> {
     /** Default true. */
     succeeded?: boolean;
     /** Default true. false: no commit, no push, context stays toDo. */
     push?: boolean;
     message?: string;
-    /** Stored as the workflow step's stepVariables. */
-    variables?: SV;
+    /** Stored on the context's workflow history entry as variables. */
+    variables?: RV;
 }
 
 export type WorkflowFn<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
-> = (input: WorkflowInput<V>) => Promise<WorkflowResult<SV> | void>;
+    RV extends JsonObject = JsonObject,
+> = (input: WorkflowInput<V>) => Promise<WorkflowResult<RV> | void>;

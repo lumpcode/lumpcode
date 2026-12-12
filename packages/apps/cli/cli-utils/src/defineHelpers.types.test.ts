@@ -1,10 +1,10 @@
 /**
  * define* helpers from @lumpcode/cli-utils (canonical consumer home) — D1–D10.
+ * D4 / D6 (defineCommand / defineCommandModule) are in defineCommandOptions.types.test.ts.
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import type {
   BranchFn,
-  CommandFn,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,
@@ -13,8 +13,6 @@ import type {
 } from '@lumpcode/core';
 import {
   defineBranchFn,
-  defineCommand,
-  defineCommandModule,
   defineCommandSetup,
   defineCommandTeardown,
   defineConfig,
@@ -26,18 +24,17 @@ import {
   defineGitPushFn,
   defineSetupFn,
   defineTeardownFn,
-  type CommandModule,
   type ContextMatchFn,
   type GetContextListFn,
   type LumpJsConfig,
 } from '@lumpcode/cli-utils';
 
 type V = { model?: string; myHookFlag: boolean };
-type SV = { model?: string; newChat?: boolean; stepOnly: number };
+type RV = { model?: string; newChat?: boolean; stepOnly: number };
 
 describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
-  it('D1: defineConfig<V, SV> returns LumpJsConfig<V, SV>; excess keys error', () => {
-    const cfg = defineConfig<V, SV>({
+  it('D1: defineConfig<V, RV> returns LumpJsConfig<V, RV>; excess keys error', () => {
+    const cfg = defineConfig<V, RV>({
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
       workflow: async ({ lumpVariables }) => {
@@ -45,45 +42,17 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
         return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
       },
     });
-    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
+    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, RV>>();
     expectTypeOf(cfg.lumpVariables).toEqualTypeOf<V | undefined>();
 
-    defineConfig<V, SV>({
+    defineConfig<V, RV>({
       // @ts-expect-error — closed V
       lumpVariables: { myHookFlag: true, notALumpKey: 1 },
       workflow: async () => {},
     });
   });
 
-  it('D4: defineCommand preserves CommandFn<V, SV>', () => {
-    const fn = defineCommand<V, SV>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-      return { executable: 'echo', args: [] };
-    });
-    expectTypeOf(fn).toEqualTypeOf<CommandFn<V, SV>>();
-  });
-
-  it('D6: defineCommandModule<V, SV> does not erase to bare CommandModule', () => {
-    const mod = defineCommandModule<V, SV>({
-      command: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-        expectTypeOf(params.stepVariables).toEqualTypeOf<SV | undefined>();
-        return { executable: 'echo', args: [] };
-      },
-      setup: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-        return {};
-      },
-      teardown: (params) => {
-        expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      },
-    });
-    expectTypeOf(mod).toEqualTypeOf<CommandModule<V, SV>>();
-    expectTypeOf(mod.command).toEqualTypeOf<CommandFn<V, SV>>();
-  });
-
-  it('D7: lump-only define* refine V without forcing SV', () => {
+  it('D7: lump-only define* refine V without forcing RV', () => {
     const setup = defineCommandSetup<V>((params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
       return {};
@@ -148,12 +117,12 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     expectTypeOf(cfg).toMatchTypeOf<LumpJsConfig>();
   });
 
-  it('D10: erasure guard — return is LumpJsConfig<V, SV> not bare LumpJsConfig', () => {
-    const cfg = defineConfig<V, SV>({
+  it('D10: erasure guard — return is LumpJsConfig<V, RV> not bare LumpJsConfig', () => {
+    const cfg = defineConfig<V, RV>({
       lumpVariables: { myHookFlag: true },
       workflow: async () => ({ variables: { stepOnly: 1 } }),
     });
-    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, SV>>();
+    expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, RV>>();
     expectTypeOf(cfg).not.toEqualTypeOf<LumpJsConfig>();
   });
 });

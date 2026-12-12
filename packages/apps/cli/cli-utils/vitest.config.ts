@@ -16,6 +16,7 @@ export default defineConfig({
     typecheck: {
       enabled: true,
       include: ['**/*.types.test.ts'],
+      exclude: ['**/node_modules/**', '**/dist/**'],
       tsconfig: './tsconfig.typecheck.json',
       ignoreSourceErrors: true,
     },

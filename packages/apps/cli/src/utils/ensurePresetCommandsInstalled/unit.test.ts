@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { CommandDescriptor, CommandFn, ContextRunState, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
+import type { AgentCommandFn, CommandDescriptor, ContextRunState, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
@@ -21,7 +21,7 @@ const DEFAULT_TEST_GLOBAL_CONFIG = path.join('/tmp', 'project', '.lumpcode-globa
 const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
-const stubCommandFn: CommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
+const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 
 function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
@@ -84,9 +84,10 @@ async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
     const descriptor = await call.commandFn({
         context,
         prompt: call.prompt,
-        contextRunState,
         lumpVariables,
-        stepVariables: call.stepVariables,
+        model: call.model,
+        extraArgs: call.extraArgs,
+        options: call.options ?? {},
         projectRoot: '/tmp',
         workspacePath: '/tmp',
         sessionId: call.sessionId,
@@ -147,8 +148,8 @@ describe('installPresetCommands', () => {
                 expect(installed).toBe(source);
             }
 
-            const utilsDest = path.join(globalConfigFolderPath, 'commands', 'presets', 'utils', 'resolveAgentPermissions.js');
-            const utilsSource = path.join(bundlePresetsDir, 'utils', 'resolveAgentPermissions.js');
+            const utilsDest = path.join(globalConfigFolderPath, 'commands', 'presets', 'utils', 'resolvePresetExtraArgs.js');
+            const utilsSource = path.join(bundlePresetsDir, 'utils', 'resolvePresetExtraArgs.js');
             expect(await fs.readFile(utilsDest, 'utf-8')).toBe(await fs.readFile(utilsSource, 'utf-8'));
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
@@ -157,7 +158,7 @@ describe('installPresetCommands', () => {
 
     it('does not list preset utils helpers as invokable command names', async () => {
         const names = await listBundledPresetCommandNames(bundlePresetsDir);
-        expect(names).not.toContain('resolveAgentPermissions.js');
+        expect(names).not.toContain('resolvePresetExtraArgs.js');
         expect(names).not.toContain('utils');
     });
 
@@ -175,7 +176,7 @@ describe('installPresetCommands', () => {
         expect(names).toContain('claude-code.js');
         expect(names).toContain('opencode.js');
         expect(names).toContain('codex.js');
-        expect(names).not.toContain('resolveAgentPermissions.js');
+        expect(names).not.toContain('resolvePresetExtraArgs.js');
         expect(names).not.toContain('utils');
         expect(names.every((name) => !name.startsWith('utils/'))).toBe(true);
     });
@@ -278,11 +279,10 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             ));
-            const { call, contextRunState, descriptor } = await promptThroughAgent(data, 'hello');
+            const { call, descriptor } = await promptThroughAgent(data, 'hello');
             expect(call.commandName).toBe('cursor');
             expect(call.commandFn.commandName).toBe('cursor');
             expect(call.sessionId).toBe('test-chat-id');
-            expect(contextRunState.cursorSetup).toMatchObject({ setupChatId: 'test-chat-id' });
             expect(descriptor).toEqual({
                 executable: 'cursor-agent',
                 args: [
@@ -344,7 +344,7 @@ describe('installed preset command resolution', () => {
         }));
     });
 
-    it('should resolve the copilot preset with session resume from setup state', async () => {
+    it('should resolve the copilot preset with the session from setup', async () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const data = assertSuccess(await resolveJsConf(
                 { command: 'copilot' },
@@ -353,10 +353,9 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             ));
-            const { call, contextRunState, descriptor } = await promptThroughAgent(data, 'hello');
+            const { call, descriptor } = await promptThroughAgent(data, 'hello');
             expect(call.commandName).toBe('copilot');
             expect(call.commandFn.commandName).toBe('copilot');
-            expect(contextRunState.copilotSetup).toMatchObject({ setupChatId: call.sessionId });
             expect(descriptor).toEqual({
                 executable: 'copilot',
                 args: [
@@ -394,8 +393,7 @@ describe('installed preset command resolution', () => {
                     globalConfigFolderPath,
                 },
             ));
-            const { call, contextRunState, descriptor } = await promptThroughAgent(data, 'hello');
-            expect(contextRunState.copilotSetup).toMatchObject({ setupChatId: call.sessionId });
+            const { call, descriptor } = await promptThroughAgent(data, 'hello');
             expect(descriptor).toEqual({
                 executable: 'copilot',
                 args: [

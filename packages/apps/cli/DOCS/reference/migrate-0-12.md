@@ -104,6 +104,67 @@ export default defineConfig({
 
 Then delete `config.json`. A `config.json` left beside a `config.ts` or `config.js` is ignored. `lumpcode lump-create --config` accepts `ts` (the default) or `js`. `https://lumpcode.com/schemas/lumpConfig.schema.json` is no longer published; drop the `$schema` line with the file. The project, local and daemon JSON files are unchanged.
 
+## Command modules become `AgentCommandModule`
+
+A custom command module (`.lumpcode/commands/<name>.ts`, a lump-relative file, or an inline `command`) is typed `AgentCommandModule<Options>`, and its `command` `AgentCommandFn<Options>`. `CommandFn` and `CommandModule` are removed, with no alias. The input changes:
+
+| 0.11 input | 0.12 input |
+| --- | --- |
+| `sessionId?` | `sessionId`, always given. Drop any fallback that built a chat id. |
+| `stepVariables.model ?? lumpVariables.model` | `model`, already layered (call, session, lump) |
+| `stepVariables.extraArgs ?? lumpVariables.extraArgs` | `extraArgs`, layered the same way |
+| `stepVariables.permissions`, `lumpVariables.agentPermissions` | `options.permissions`, or any key of your `Options` |
+| `contextRunState` | Removed. Pass what the agent needs through `options`. |
+| `context`, `prompt`, `lumpVariables`, `projectRoot`, `workspacePath` | Unchanged |
+
+```ts .lumpcode/commands/my-agent.ts (0.11)
+import { defineCommand } from 'lumpcode'
+
+export const command = defineCommand(({ prompt, sessionId, stepVariables, lumpVariables }) => ({
+  executable: 'my-agent',
+  args: ['--chat', sessionId ?? 'new', '--model', String(stepVariables?.model ?? lumpVariables.model), '--message', prompt],
+}))
+```
+
+```ts .lumpcode/commands/my-agent.ts (0.12)
+import { defineCommand } from 'lumpcode'
+
+export const command = defineCommand<{ approval?: 'ask' | 'never' }>(({ prompt, sessionId, model = 'default', options }) => ({
+  executable: 'my-agent',
+  args: ['--chat', sessionId, '--model', model, ...(options.approval ? ['--approval', options.approval] : []), '--message', prompt],
+}))
+```
+
+`defineCommand<Options>` and `defineCommandModule<Options>` take the module's options type instead of `<V, SV>`. A preset's `setup` returns `{ sessionId }` only. See [Custom command module](../author/agents.md#custom-command-module).
+
+## `permissions` becomes `options.permissions`
+
+`permissions` is no longer a session or call option. Settings the agent understands go in `options`, and a preset reads its permissions from `options.permissions`:
+
+```ts config.ts (0.11)
+const session = await agent.session({ permissions: { permissionMode: 'plan' } })
+await session.prompt('Plan the change.', { permissions: { permissionMode: 'plan' } })
+```
+
+```ts config.ts (0.12)
+const session = await agent.session({ options: { permissions: { permissionMode: 'plan' } } })
+await session.prompt('Plan the change.', { options: { permissions: { permissionMode: 'plan' } } })
+```
+
+`options` layers per top-level key: a call that sets only `outputDetail` keeps the session's `permissions`. `lumpVariables.agentPermissions` and `lumpVariables.outputDetail` stay the lump level. To type a preset's `options`, write `agent.session<ClaudeCodePresetOptions>(…)`. See [Talk to the agent](../author/workflows.md#talk-to-the-agent).
+
+## `StepVariables` type arguments are removed
+
+`StepVariables` is gone from every type. The second type argument of `defineConfig`, `WorkflowFn`, `WorkflowResult`, `ContextResult`, `HistoryEntry`, `RunLumpInput` and the recipes now types the workflow result's `variables`, and must be a JSON object:
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `defineConfig<V, SV>` | `defineConfig<V, RV>`, `RV extends JsonObject`: the type of the returned `variables` |
+| `CursorPresetStepVariables` (any `*PresetStepVariables`) | `CursorPresetOptions` on the session: `agent.session<CursorPresetOptions>(…)` |
+| `PresetSessionStepVariables` (`newChat`, `chatIdIndex`) | Removed. `agent.session()` opens a chat, `agent.session({ sessionId })` returns to one |
+
+Most configs passed only `V`; they need no change. Drop a second argument that was a `*PresetStepVariables`.
+
 ## `lump-plan`
 
 - `--prompts` is removed. A workflow builds its prompts while it runs. Use `--contexts` or `--plan`.
@@ -111,7 +172,7 @@ Then delete `config.json`. A `config.json` left beside a `config.ts` or `config.
 
 ## Events, history and transcripts
 
-- `stepIndex` is gone from command output events, `keepHistory` entries, the `CommandFn` input and `PresentOutputFn`. A history entry always has `kind` (`prompt`, `shell` or `workflow`) and a `label`. History files written by 0.11 keep their entries.
+- `stepIndex` is gone from command output events, `keepHistory` entries, the command module's input and `PresentOutputFn`. `stepVariables` on a prompt entry and on the `start` event is replaced by the call's resolved `model`, `extraArgs` and `options`, each only when set. A history entry always has `kind` (`prompt`, `shell` or `workflow`) and a `label`. History files written by 0.11 keep their entries.
 - Transcript headers drop the call number: `── UserCard · prompt · <label> (cursor, session 3f9c2a1b…) ──`.
 
 ## `@lumpcode/core`

@@ -1,15 +1,11 @@
-export function resolvePresetExtraArgs({ lumpVariables = {}, stepVariables = {} }) {
-    const chosen = stepVariables.extraArgs !== undefined
-        ? stepVariables.extraArgs
-        : lumpVariables.extraArgs;
-
-    if (chosen === undefined) {
+export function resolvePresetExtraArgs({ extraArgs } = {}) {
+    if (extraArgs === undefined) {
         return [];
     }
 
-    if (!Array.isArray(chosen) || !chosen.every((entry) => typeof entry === 'string')) {
+    if (!Array.isArray(extraArgs) || !extraArgs.every((entry) => typeof entry === 'string')) {
         throw new Error('extraArgs must be an array of strings');
     }
 
-    return chosen;
+    return extraArgs;
 }

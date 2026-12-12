@@ -2,7 +2,7 @@ import type {
     Context,
     LumpJsConfig,
     LumpVariables,
-    StepVariables,
+    JsonObject,
 } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, MaybePromise } from '@lumpcode/core';
 
@@ -94,7 +94,7 @@ export type FeatureBacklogValidateCommand<V extends LumpVariables = LumpVariable
 
 export type FeatureBacklogOptions<
     V extends LumpVariables = LumpVariables,
-    SV extends StepVariables = StepVariables,
+    RV extends JsonObject = JsonObject,
 > = {
     configUrl: string | URL;
     implValidateCommand?: FeatureBacklogValidateCommand<V>;
@@ -105,7 +105,7 @@ export type FeatureBacklogOptions<
     itemDiscoveryBranchPrefix?: string;
     prompts?: FeatureBacklogPrompts<V>;
 } & Omit<
-    LumpJsConfig<V, SV>,
+    LumpJsConfig<V, RV>,
     | 'contextListJson'
     | 'contextMatchFn'
     | 'getContextListFn'

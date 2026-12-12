@@ -31,16 +31,18 @@ export default defineConfig({
 });
 ```
 
-With refined bags: `defineConfig<V, SV>({ … })` — `V` / `SV` default to unbound `LumpVariables` / `StepVariables` so untyped configs keep working.
+With refined bags: `defineConfig<V, RV>({ … })`. `V` types `lumpVariables` and `RV` the workflow result's `variables`; they default to `LumpVariables` / `JsonObject` so untyped configs keep working.
 
 Command module (`.lumpcode/commands/my-agent.ts` or `.js`):
 
 ```ts
 import { defineCommand, defineCommandSetup } from '@lumpcode/cli-types';
 
-export const command = defineCommand(({ prompt }) => ({
+type Options = { approval?: 'ask' | 'never' };
+
+export const command = defineCommand<Options>(({ prompt, sessionId, options }) => ({
   executable: 'my-agent',
-  args: ['--message', prompt],
+  args: ['--chat', sessionId, ...(options.approval ? ['--approval', options.approval] : []), '--message', prompt],
 }));
 
 export const setup = defineCommandSetup(async () => ({}));
@@ -51,7 +53,7 @@ Lumpcode transpiles project **`.ts`** config, hooks, and command modules at load
 ## What's exported
 
 - **Config helpers** — `defineConfig`, hook `define*` helpers for lump `config.ts` / `config.js`.
-- **Command-module helpers** — `defineCommandModule`, `defineCommand`, `defineCommandSetup`, `defineCommandTeardown`.
+- **Command-module helpers** — `defineCommandModule<Options>` (an `AgentCommandModule`), `defineCommand<Options>` (its `command`), `defineCommandSetup`, `defineCommandTeardown`.
 - **Types** — lump config and command-module shapes, plus engine types re-exported from [@lumpcode/core](https://www.npmjs.com/package/@lumpcode/core).
 
 Full list: [Types](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/types.md).
