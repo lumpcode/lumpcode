@@ -1,0 +1,37 @@
+# Requirements: Migration and docs
+
+| Field | Value |
+| --- | --- |
+| **Backlog** | `migration-and-docs` · priority **21** · sub-ticket of `orchestration-rearch` |
+| **Status** | Pending implementation |
+| **Depends on** | `worker-commands` |
+| **Packages** | `@lumpcode/cli` (`setup`, warnings), `packages/apps/cli/DOCS/`, `packages/apps/website`, `packages/apps/dashboard`, `.agents/skills/lumpcode/`, this repo's `.lumpcode/`, `scripts/hetzner-daemon-vm` |
+| **Contract** | [`orchestration-rearch/requirements.md`](../../requirements.md) and [`types.md`](../../types.md) stay canonical; this file scopes the ticket and summarizes the decisions it implements. On a conflict, the parent wins. |
+
+## Problem statement and motivation
+
+Users have daemons today. They need a clear path to groups, and every doc, schema and example must describe the worker as built.
+
+## Goals
+
+1. **Warning**: when `.lumpcode/daemons/` is non-empty and no group exists, any worker command warns once with the link to that section.
+2. **Migration section** "Daemons become groups" in `DOCS/reference/migrate-0-12.md` (0.12.0 is one breaking release), with a prompt an agent can follow to convert daemon configs to groups; it says that `workspaceStrategy` is removed (a warning, ignored), that repos without linked worktrees cannot run a worker, that legacy unlocked worktrees under `.lumpcode/worktrees/` are removed at the first `start`, and that the main worktree is dedicated on a worker (changes in it are discarded). It says what must move from templates to `project.json` (5c): `.env` copies to `envFiles`, dependency installs to `refreshCommand` (`npm install`, not `npm ci`), since slots and execution worktrees start fresh and load the config before any workflow code.
+3. **`setup`** adds a `global` group (every lump, every 5 minutes).
+4. **Docs**: commands, config (`envFiles`, groups, removed fields), concepts (worker, groups, pool, LumpRun), operations; README and `llms.txt`. Follow `.agents/memory/writing/`.
+5. **Website**: publish `groupConfig.schema.json`, retire `daemonConfig.schema.json`, update `install-prompt.md`.
+6. **Skill** `.agents/skills/lumpcode/SKILL.md` and this repo's `.lumpcode/daemons/main.json` converted to a group; `scripts/hetzner-daemon-vm` updated.
+7. **This repo**: `project.json` gets `envFiles` (`.env`, `.env.*`, `**/.env`) and a `refreshCommand` that installs dependencies (`npm install && npm run build && npm cache verify`); `.lumpcode/templates/main.ts` drops `copyEnvFiles` and its `npm ci`. Required, not optional: today's `refreshCommand` fails in a fresh worktree.
+
+## Non-goals
+
+- Any behavior change: docs describe what the previous tickets built.
+
+## Testing strategy
+
+A migration E2E: a repo with daemons and no group shows the warning; `setup` writes the global group and `start` fires it; the scaffolded `.lumpcode/.gitignore` has `/discovery/`; a fresh execution worktree of this repo loads and runs its lumps with only `envFiles` and `refreshCommand` (goal 7). Docs link checks as the website build runs them.
+
+## Acceptance criteria
+
+- No doc, schema, skill or example mentions daemons except the migration section.
+- The migration prompt converts this repo's daemon config into a group that `start` runs.
+- This repo's lumps run on a worker with no template preparation (`copyEnvFiles`, `npm ci` gone).

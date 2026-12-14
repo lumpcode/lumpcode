@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: queue-and-locks
+task: >-
+  FileQueue (types.md) as a CLI util with its crash-safe enqueue, claim,
+  enqueueClaimed, requeue, complete, cancelQueued, list, watch and
+  recoverOrphans (concurrent recoverers tolerate ENOENT and existing done/
+  files). Add the discovery-slot locks (exclusive, one per slot),
+  the process locks (locks/<process>/, fail-mode re-checks before a second
+  copy exits) and the planner lock. Unit tests for every crash window. See
+  the orchestration-rearch requirements.md, decisions 1a, 2, 5a, 6.
+priority: 20

@@ -1,0 +1,298 @@
+desc: "One orchestrator process per project (tick, planner, dispatcher, OrchestratorStatus) on committed groups, with branch discovery on the discovery pool; start, restart and setup launch it instead of a per-daemon foreground tick, and the daemon tick, daemon config reconciliation, dedicated-lump scoring and preflight code go. Utils still imported by stop / status / log commands (worker-commands) or needed to detect legacy daemons (decision 17) stay: daemonSchedulerFiles, daemonsDirPath, daemonFileBaseName, listRunningProjectDaemons, resolveDaemonCommandScope, startDaemonDesired. Tests are in expect-test.yml."
+files:
+  # --- groups -----------------------------------------------------------------------
+  packages/apps/cli/src/types/GroupConfig.ts:
+    desc: "New: GroupConfig ($schema?, discoveryBranch, include?, exclude?, weights?, cron?, timezone?, disabled?) as in types.md."
+    "-": 0
+    "+": 15
+    symbols:
+      GroupConfig: create
+  packages/apps/cli/src/types/index.ts:
+    desc: "Export GroupConfig."
+    "-": 0
+    "+": 1
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Export GroupConfig for authors (group types, parent Packages)."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/schemas/groupConfig.schema.json:
+    desc: "New editor schema for .lumpcode/groups/<id>.{json,yml,yaml}: discoveryBranch required (exact, no glob), include / exclude globs, weights (integers 1 to 10, exact names), cron, timezone, disabled; additionalProperties false. daemonConfig.schema.json stays until migration-and-docs retires it from the website."
+    "-": 0
+    "+": 70
+  packages/apps/cli/src/utils/groupConfig/main.ts:
+    desc: "New: Zod groupConfigSchema (strict, discoveryBranch without * or ?, weights 1 to 10; maxRunsPerTrigger accepted and ignored with a warning), GROUP_ID_CHARSET and parseGroupConfigFile({ path, text }) for .json / .yml / .yaml (js-yaml as daemon files today)."
+    "-": 0
+    "+": 75
+    symbols:
+      groupConfigSchema: create
+      GROUP_ID_CHARSET: create
+      parseGroupConfigFile: create
+  packages/apps/cli/src/utils/groupConfig/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/readGroupConfigs/main.ts:
+    desc: "New: readBranchGroups({ projectRoot, branch, sha }) lists .lumpcode/groups with git ls-tree at the sha and reads each file with git show <sha>:<path> (no worktree, cached by sha); keeps a file only when its discoveryBranch equals the branch (copies elsewhere are inert, one debug line); an invalid file is reported, not thrown. resolveWatchedGroups merges every watched branch: the same id on two branches marks both duplicateId and neither runs; a branch whose fetch failed keeps its last read groups."
+    "-": 0
+    "+": 130
+    symbols:
+      readBranchGroups: create
+      resolveWatchedGroups: create
+      WatchedGroup: create
+  packages/apps/cli/src/utils/readGroupConfigs/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/groupCronState/main.ts:
+    desc: "New: read / write groups/<id>.cron.json (GroupCronState, version 1, temp file then rename); dueCronOccurrence({ cron, timezone, lastFiredAt, now }) with a paused croner Cron: the next occurrence after lastFiredAt if past (missed occurrences fire once), a new group starts at now, a future lastFiredAt is clamped to now; cronRequestId(group, firedAt) = cron-<group>-<20261213T100000Z>."
+    "-": 0
+    "+": 90
+    symbols:
+      readGroupCronState: create
+      writeGroupCronState: create
+      dueCronOccurrence: create
+      cronRequestId: create
+  packages/apps/cli/src/utils/groupCronState/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  # --- orchestrator: status, tick, planner, dispatcher, process ----------------------
+  packages/apps/cli/src/utils/workerPaths/main.ts:
+    desc: "Created by queue-and-locks: add groupCronStatePath (groups/<id>.cron.json) and orchestratorStatusPath (status/orchestrator.json)."
+    "-": 0
+    "+": 15
+    symbols:
+      groupCronStatePath: create
+      orchestratorStatusPath: create
+  packages/apps/cli/src/utils/orchestratorStatus/main.ts:
+    desc: "New: OrchestratorStatus (types.md) and createOrchestratorStatus({ filePath }): one in-memory state; setBranches / setSlot / setGroups patch their part and one write function rewrites the whole file (temp file, rename) on every change (branch discovery child start and end, end of a tick, end of a batch)."
+    "-": 0
+    "+": 80
+    symbols:
+      OrchestratorStatus: create
+      createOrchestratorStatus: create
+  packages/apps/cli/src/utils/orchestratorStatus/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/orchestratorTick/main.ts:
+    desc: "New: runOrchestratorTick, every 30 s: one git ls-remote --heads origin without a lock (on failure keep the last shas); for primaryBranches (expandPrimaryBranches) whose sha changed, refreshRemoteTrackingRefs, then readBranchGroups and lump names by git ls-tree origin/<b> .lumpcode/lumps; no worktree, no move, no user code. For each due group (dueCronOccurrence) enqueue a cron DiscoveryRequest with the derived id unless that id exists in any queue folder, then write lastFiredAt. Logs orchestrator:tick."
+    "-": 0
+    "+": 170
+    symbols:
+      runOrchestratorTick: create
+      TickState: create
+  packages/apps/cli/src/utils/orchestratorTick/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
+    desc: "New: runPlannerLoop / planBatch: every pending discovery request as one batch (fs.watch wake or after the previous batch); targeting per branch (groups and lumps targeted, include / exclude through filterLumpNames); branch discovery per branch in the independent-run branch discovery child, at most one per slot, each with the 4b delay (a line not ready is skipped and named in skippedBranches; the child is not stopped); then under acquirePlannerLock only: recoverOrphans of both queues (re-queued requests skip lumps that already have a LumpRun for their requestId; dead LumpRuns through killRunLeftovers, then orphaned), merge lines ranked by priority (decision 12), exclusion of reserved contexts, weighted cycle top-up, maximumNumberOfConcurrentBranches count, branchSuffix and enqueue with requestId and groupId; each request completes with its LumpRun ids or nothingToDo. Uses the reservation helpers independent-run built for run. Logs orchestrator:planner."
+    "-": 0
+    "+": 260
+    symbols:
+      runPlannerLoop: create
+      planBatch: create
+  packages/apps/cli/src/utils/orchestratorPlanner/weightedCycle.ts:
+    desc: "New, pure: buildWeightedCycle(weights) reduces by the gcd and interleaves (3 and 1: a, b, a, a); topUpCycle subtracts the (group, lump) LumpRuns already queued and caps each lump at its free contexts."
+    "-": 0
+    "+": 60
+    symbols:
+      buildWeightedCycle: create
+      topUpCycle: create
+  packages/apps/cli/src/utils/orchestratorPlanner/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 2
+  packages/apps/cli/src/utils/orchestratorDispatcher/main.ts:
+    desc: "New: runDispatcherLoop: watches execution/queued/ (FileQueue.watch) and executor exits; recovers execution orphans (killRunLeftovers, then orphaned); counts the worker's running/ files (requestId and a live owner; run LumpRuns excluded) plus started-not-claimed executors in memory; FIFO, starts a detached executor with the LumpRun id while below maxParallelRun (local.json; the state.json override and the drain come with the supervisor ticket). Logs orchestrator:dispatcher (claimed, pid, exit code)."
+    "-": 0
+    "+": 130
+    symbols:
+      runDispatcherLoop: create
+      countWorkerRunningLumpRuns: create
+  packages/apps/cli/src/utils/orchestratorDispatcher/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/runOrchestrator/main.ts:
+    desc: "New process body: acquireWorkerProcessLock('orchestrator') (a second copy exits), project.json read at origin/<primary>, frozen local config, the three loops sharing one createOrchestratorStatus, SIGTERM / SIGINT shutdown that stops the loops and releases the lock; never runs user code itself."
+    "-": 0
+    "+": 110
+    symbols:
+      runOrchestrator: create
+  packages/apps/cli/src/utils/runOrchestrator/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/launchOrchestrator/main.ts:
+    desc: "New: launchOrchestrator calls spawnInternalEntry('orchestrator', { projectRoot }) detached (output to worker.log), or runs runOrchestrator in-process with foreground; already-live process lock holder: no-op with its pid. Reused by the supervisor ticket."
+    "-": 0
+    "+": 60
+    symbols:
+      launchOrchestrator: create
+  packages/apps/cli/src/utils/internalEntry/main.ts:
+    desc: "Add the 'orchestrator' entry: validates the project root and calls runOrchestrator."
+    "-": 0
+    "+": 15
+    symbols:
+      runInternalEntry: update
+  packages/apps/cli/src/utils/launchOrchestrator/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/consts.ts:
+    desc: "Add ORCHESTRATOR_TICK_INTERVAL_MS (30 s) and PASS_TWO_READY_DELAY_MS (4b); drop SUPERVISE_DAEMON_CONFIG_RECONCILE_INTERVAL_MS and DAEMON_CONFIG_RECONCILE_LOCK_HOLDER."
+    "-": 4
+    "+": 6
+  # --- launch cutover (commands are rewritten in worker-commands) --------------------
+  packages/apps/cli/src/commands/start/main.ts:
+    desc: "Launch the orchestrator (launchOrchestrator, --foreground in the terminal) instead of launchStartDaemon; drop resolveDaemonId and the daemon id / filter resolution on that path. Per-daemon options themselves go in worker-commands."
+    "-": 60
+    "+": 20
+    symbols:
+      handlerMaker: update
+  packages/apps/cli/src/commands/restart/main.ts:
+    desc: "Relaunch through launchOrchestrator instead of launchStartDaemon (the old recipe / desired cron no longer drives the relaunch)."
+    "-": 40
+    "+": 15
+    symbols:
+      handlerMaker: update
+  packages/apps/cli/src/commands/stop/main.ts:
+    desc: "Also stop the orchestrator: SIGTERM the live holder of locks/orchestrator/ and wait for it (interim until the supervisor ticket)."
+    "-": 0
+    "+": 20
+    symbols:
+      handlerMaker: update
+  packages/apps/cli/src/commands/setup/main.ts:
+    desc: "The final start step calls launchOrchestrator instead of launchStartDaemon with RESERVED_DAEMON_ID and DEFAULT_DAEMON_CRON_SETUP."
+    "-": 20
+    "+": 10
+  packages/apps/cli/src/commands/supervise/main.ts:
+    desc: "Drop the reconcileDaemonConfigFiles loop (daemon configs are no longer read); the local pass stays until the supervisor ticket."
+    "-": 35
+    "+": 0
+  packages/apps/cli/src/commands/daemon-status/main.ts:
+    desc: "Drop the daemonConfigFile field and the DaemonConfigFileMeta import."
+    "-": 8
+    "+": 0
+  packages/apps/cli/src/utils/readDaemonMeta/main.ts:
+    desc: "Drop the daemonConfigFile field and the DaemonConfigFileMeta import."
+    "-": 4
+    "+": 0
+    symbols:
+      DaemonMeta: update
+  packages/apps/cli/src/utils/startDaemonDesired/main.ts:
+    desc: "Drop the daemonConfigFile field and the DaemonConfigFileMeta import."
+    "-": 4
+    "+": 0
+    symbols:
+      StartDaemonDesired: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/main.ts:
+    desc: "Shared mode only: use the current checkout and the resolved primary branch directly instead of runProjectPreflight."
+    "-": 25
+    "+": 10
+    symbols:
+      runLumpFromJsConfig: update
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export the new utils; drop the deleted ones."
+    "-": 16
+    "+": 9
+  # --- removed: daemon tick and launch ----------------------------------------------
+  packages/apps/cli/src/utils/daemonTickScheduler/main.ts:
+    desc: "Deleted with its folder (croner use moves to groupCronState)."
+    "-": 452
+    "+": 0
+    symbols:
+      createDaemonTickScheduler: delete
+  packages/apps/cli/src/utils/launchStartDaemon/main.ts:
+    desc: "Deleted with its folder."
+    "-": 228
+    "+": 0
+    symbols:
+      launchStartDaemon: delete
+  packages/apps/cli/src/utils/launchStartDaemon/runForeground.ts:
+    desc: "Deleted: the per-daemon foreground tick loop."
+    "-": 659
+    "+": 0
+    symbols:
+      runForegroundStartDaemon: delete
+  packages/apps/cli/src/utils/runLumpLinesWithConcurrency/main.ts:
+    desc: "Deleted with its folder: its only caller was runForeground."
+    "-": 95
+    "+": 0
+  packages/apps/cli/src/utils/validateDaemonLaunch/main.ts:
+    desc: "Deleted with its folder."
+    "-": 180
+    "+": 0
+    symbols:
+      validateDaemonLaunch: delete
+  packages/apps/cli/src/utils/assertDaemonStartAllowed/main.ts:
+    desc: "Deleted with its folder."
+    "-": 47
+    "+": 0
+    symbols:
+      assertDaemonStartAllowed: delete
+  packages/apps/cli/src/utils/resolveDaemonId/main.ts:
+    desc: "Deleted with its folder."
+    "-": 90
+    "+": 0
+    symbols:
+      resolveDaemonId: delete
+  # --- removed: daemon config files -------------------------------------------------
+  packages/apps/cli/src/utils/daemonConfigFile/main.ts:
+    desc: "Deleted with its folder."
+    "-": 84
+    "+": 0
+    symbols:
+      daemonConfigFileSchema: delete
+      DaemonConfigFileMeta: delete
+  packages/apps/cli/src/utils/discoverDaemonConfigFiles/main.ts:
+    desc: "Deleted with its folder (git show parsing moves to readGroupConfigs)."
+    "-": 253
+    "+": 0
+    symbols:
+      discoverDaemonConfigFiles: delete
+  packages/apps/cli/src/utils/reconcileDaemonConfigFiles/main.ts:
+    desc: "Deleted with its folder."
+    "-": 444
+    "+": 0
+    symbols:
+      reconcileDaemonConfigFiles: delete
+  # --- removed: dedicated discovery and preflight -----------------------------------
+  packages/apps/cli/src/utils/discoverDedicatedLumpsForScanBranch/main.ts:
+    desc: "Deleted with its folder."
+    "-": 121
+    "+": 0
+    symbols:
+      discoverDedicatedLumpsForScanBranch: delete
+  packages/apps/cli/src/utils/scoreDedicatedLumpLine/main.ts:
+    desc: "Deleted with its folder."
+    "-": 306
+    "+": 0
+    symbols:
+      scoreDedicatedLumpLine: delete
+  packages/apps/cli/src/utils/reorderDedicatedLumpLines/main.ts:
+    desc: "Deleted with its folder."
+    "-": 142
+    "+": 0
+    symbols:
+      reorderDedicatedLumpLines: delete
+  packages/apps/cli/src/utils/preflightDiscoveryBranchWithLock/main.ts:
+    desc: "Deleted with its folder (its run caller, runLumpFromLumpName's dedicated path, went with independent-run)."
+    "-": 122
+    "+": 0
+    symbols:
+      preflightDiscoveryBranchWithLock: delete
+  packages/apps/cli/src/utils/runPreflight/main.ts:
+    desc: "Deleted with its folder (setup's own runPreflight function is unrelated and stays)."
+    "-": 110
+    "+": 0
+    symbols:
+      runPreflight: delete
+  packages/apps/cli/src/utils/runProjectPreflight/main.ts:
+    desc: "Deleted with its folder."
+    "-": 68
+    "+": 0
+    symbols:
+      runProjectPreflight: delete

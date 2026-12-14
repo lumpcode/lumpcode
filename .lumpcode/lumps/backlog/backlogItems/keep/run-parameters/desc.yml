@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: run-parameters
+stages: [manualReq, impl]
+task: >-
+  New lumpcode run options on top of orchestration-rearch, which keeps only
+  today's --contextName and --discoveryBranch: --lumpVariables for one run,
+  several contexts in one run, and --group to fire a group by hand. Each
+  option is a flag of run, which plans and executes alone (no discovery
+  request). See memo.md for what
+  is decided and the open questions.
+priority: 60
+dependsOn:
+  - orchestration-rearch

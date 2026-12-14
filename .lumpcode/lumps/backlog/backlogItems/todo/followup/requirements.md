@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `followup` · priority **28** · umbrella |
-| **Order** | `remove-steps` → `agent-command-module` → `lean-api` → `lump-sessions` → **`followup`** |
+| **Backlog** | `followup` · priority **32** · umbrella |
+| **Order** | `remove-steps` → `agent-command-module` → `orchestration-rearch` → `lean-api` → `lump-sessions` → **`followup`**. Followup's host, its relaunch by the supervisor and its workspace hand-over build on that re-architecture (decided 2026-12-12) |
 | **Decided** | 2026-12-05/07, grilled. The first idea and its open questions: `memo-2026-11-28.md` (superseded by this file) |
 | **Packages** | `@lumpcode/core` (followup types), `@lumpcode/cli` (followup registry and host, supervisor, workspace and session hand-over), `cli-types` / `cli-utils` (types), `@lumpcode/recipes` (kit `openPr`, PR comment listener), this repo's template |
 
@@ -62,8 +62,8 @@ export default defineConfig({
 | # | Decision |
 | --- | --- |
 | 1 | **One followup per branch** (per run of a lump that pushed), not per context. Its input carries every context of the branch. Several contexts per branch stay supported. |
-| 2 | **Hosted in a detached process per branch**, spawned right after the push by whoever pushed (`lumpcode run` or the daemon). Not a worker thread: it must outlive `run`. A crash in one followup does not touch the others. |
-| 3 | **Registered on the worker** (a record under `~/.lumpcode/`: lump, branch, contexts and their JSON results, `once` values, host pid). **The project supervisor relaunches dead hosts** (as it respawns dead daemons); any `lumpcode` command may too. Leftover processes and locks of a dead host are killed and freed like a dead daemon's (`killDaemonLeftovers` pattern). |
+| 2 | **Hosted in a detached process per branch**, spawned right after the push by whoever pushed (the executor, a worker's or a `lumpcode run`'s). Not a worker thread: it must outlive `run`. A crash in one followup does not touch the others. |
+| 3 | **Registered on the worker** (a record under `~/.lumpcode/`: lump, branch, contexts and their JSON results, `once` values, host pid). **The project supervisor relaunches dead hosts** (as it keeps the worker's long-lived processes alive, `orchestration-rearch` decision 1a); any `lumpcode` command may too. Leftover processes and locks of a dead host are killed and freed like those of any dead worker process. |
 | 4 | **`followup` returns `Promise<void>`**, no cleanup function. When the host dies, the OS frees in-process resources and Lumpcode kills the host's process group; external registrations (webhooks) must survive a restart anyway. `followup` may therefore be called several times for one branch and must be safe to call again. |
 | 5 | **`followup` is always called**, even when the relaunch finds the branch already closed; Lumpcode then fires the close event right after. |
 | 6 | **`onBranchClosed(handler)`** is registered inside `followup`, as any listener. Handlers get `{ merged }` and run in registration order, after `followup` has resolved, **at least once** (a host that dies during a handler is relaunched and fires again). Then: delete the branch's sessions, run the workspace teardown hook and remove the workspace, remove the record, kill the process group. |
@@ -72,7 +72,7 @@ export default defineConfig({
 | 9 | **`lock(fn)`**: an exclusive section on the branch workspace, reentrant (calls made inside do not wait on it; `AsyncLocalStorage`). Outside `lock`, `prompt`, `shell` and `git` run directly. |
 | 10 | **`git.commit({ message, context? })` and `git.push()`** are the only git mutations: under the git lock, `add -A`, no empty commit (`{ committed: false }`), push without force. Reads (`git log`, `git diff`) stay free in `shell`. Raw git mutations through `shell` are unsupported. |
 | 11 | **A commit for a context ends its first line with `- LUMP followup: <lump> - <context>`** (`Address review 123 - LUMP followup: backlog - add-user-endpoint`). It never contains `LUMP: `, so status and the open-branch count ignore it; a test locks that. It is read anywhere in the message, like the marker, so it survives rebase and squash as the marker does. |
-| 12 | **`contexts.ofCommit(sha)`** (async): the context whose `LUMP:` marker the commit carries, else the one its `LUMP followup:` suffix names, else `undefined` (a branch-level or human commit; the author decides). An unknown sha fetches the branch first, under the git lock. After a rebase, comments may point to shas that are gone: `undefined`. |
+| 12 | **`contexts.ofCommit(sha)`** (async): the context whose `LUMP:` marker the commit carries, else the one its `LUMP followup:` suffix names, else `undefined` (a branch-level or human commit; the author decides). An unknown sha fetches the branch first, with `orchestration-rearch`'s `refreshRemoteTrackingRefs` for that branch (5e, 5f: outside the git lock). After a rebase, comments may point to shas that are gone: `undefined`. |
 | 13 | **Sessions come from `lump-sessions`.** In the followup, `contexts[i].agent.session({ name })` resumes the session the workflow recorded for `(lump, context, name)` or creates one (`resumed: boolean`). Resume works because the handed-over workspace keeps the same path (registry decision 7). |
 | 14 | **A followup keeps its branch's sessions.** When the lump has a `followup` and the branch was pushed, the sessions are not deleted at the end of each workflow (the registry's default) but when the branch closes (decision 6). When the branch is not pushed, the registry's default applies. |
 | 15 | **The workspace is handed over.** With a `followup`, the run does not remove the branch workspace: the host takes it, already prepared. It lives until the branch closes. A host that finds it missing (reboot, crash) recreates it at the same path; preparing it again is the author's code, written so it checks what is already done. Without a `followup`, the workspace is removed at the end of the run, as today. |
@@ -148,9 +148,9 @@ export type FollowupFn<CV, LV, RV> = (input: FollowupInput<CV, LV, RV>) => Promi
 
 ## Open questions
 
-1. **Checkout strategy.** There the branch workspace is the execution checkout, which the daemon needs for the next run, so it cannot be handed over. Either a `followup` requires the worktree strategy, or its host creates its own worktree. Decide in `workspace-handover`.
-2. **Closed-detection cost.** One host per branch polling the remote makes N fetches competing for the git lock. Proposed: the supervisor checks all registered branches in one pass and signals the hosts. Interval to decide in `followup-host`.
+1. **Checkout strategy.** Settled by `orchestration-rearch`: on a worker every LumpRun has its own execution worktree (the main worktree is a discovery slot), so the hand-over is always a worktree. Left for a shared-mode `run` only, which still uses the current checkout.
+2. **Closed-detection cost.** One host per branch polling the remote makes N `ls-remote` calls and N ref refreshes (fetches run outside the git lock, each transaction takes it briefly). Proposed: the supervisor checks all registered branches in one pass and signals the hosts. Interval to decide in `followup-host`.
 3. **Lumps that do not push** (shared mode, `--no-push`): proposed, no followup is started (there is no branch to close). Confirm in `followup-api`.
 4. **Hook name.** Keep `postTeardownWorkspaceFn` / `Command` or rename to `teardownWorkspace` now that it runs once, right before removal. Decide in `workspace-handover`.
 5. **Where followup activity shows**: transcript per branch, dashboard, `lumpcode status`. Decide in `followup-api`.
-6. **Host survival on a systemd worker.** A detached child stays in the service cgroup and dies on each daemon restart (then relaunched). Whether to spawn it with `systemd-run --user` instead: measure on the worker in `followup-host`.
+6. **Host survival on a systemd worker.** A detached child stays in the service cgroup and dies when the service stops, unless `KillMode=process` keeps it (the systemd follow-up of `orchestration-rearch`; no unit in that umbrella). Whether to spawn it with `systemd-run --user` instead: measure on the worker in `followup-host`.

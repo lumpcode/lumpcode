@@ -1,0 +1,143 @@
+desc: "Tests for executor, written first (testImpl) on real repos with a bare remote in os.tmpdir() and a mock agent: a full run to push, validation dropping a finished context, worktree claim (free, busy, dead owner taken over), killRunLeftovers never removing another LumpRun's worktree, kill -9 of an executor leaving agent groups killRunLeftovers kills, worktree and local lump/ branch gone before complete, envFiles copy rules; plus the updates to tests of the code it changes or removes."
+files:
+  # --- core ---------------------------------------------------------------------------------
+  packages/core/src/usages/runLump/unit.test.ts:
+    desc: "New cases: contextNames runs exactly the reserved contexts still toDo, in reserved order, with current variables; a finished, missing or blocked one lands in droppedContexts with a reason; all dropped -> empty result; numberOfContextsPerBranch ignored; trigger reaches getContextListFn (default 'run')."
+    "-": 0
+    "+": 110
+  packages/core/src/helpers/getToDoContextList/unit.test.ts:
+    desc: "trigger is passed to getContextListFn."
+    "-": 0
+    "+": 15
+  packages/core/src/types/typedVariables.types.test.ts:
+    desc: "GetContextListFnInput carries trigger: 'cron' | 'run'; still no discoveryBranch."
+    "-": 0
+    "+": 8
+  # --- CLI: new utils -----------------------------------------------------------------------
+  packages/apps/cli/src/utils/runExecutor/integration.test.ts:
+    desc: "New, real repos and a mock agent: a full run pushes lump/<lump>/<branchSuffix> and completes pushed; a context finished on the remote after planning is dropped (droppedContexts) and the others run; all dropped -> nothingToDo; a failed ref refresh -> failed ('cannot read the remote state') with contexts still toDo; a live owner at the path -> failed ('worktree busy'); worktree created locked with the executor's { pid, startId, lumpRunId } at .lumpcode/worktrees/lump/<lump>/<suffix>/; worktree and local lump/ branch gone when the done/ file appears (success, failure, abort); abort before push -> cancelled; postTeardownWorkspaceFn sees the worktree; config loaded before the switch (discovery branch tree); refreshCommand runs twice; operational lines in worker.log prefixed executor <lumpRunId>; transcript at transcripts/<discoveryBranch>/<lumpRunId>.log unless writeTranscripts false; a failed claim returns without touching git."
+    "-": 0
+    "+": 380
+  packages/apps/cli/src/utils/claimExecutionWorktreePath/integration.test.ts:
+    desc: "New: no worktree -> free; lock reason naming a live process -> busy; a dead owner's leftover (running/ file with leftovers, and one already in done/) is cleaned and the path returned free; an unlocked worktree at the path is removed."
+    "-": 0
+    "+": 140
+  packages/apps/cli/src/utils/killRunLeftovers/integration.test.ts:
+    desc: "New: kills a listed process group whose start id matches, skips one whose start id differs (reused pid); removes the worktree when its lock reason names the dead LumpRun, never when it names another LumpRun; tolerates a worktree already removed and calls already dead; leaves every queue file unchanged; second caller on the same run is a no-op."
+    "-": 0
+    "+": 150
+  packages/apps/cli/src/utils/executionWorktree/integration.test.ts:
+    desc: "New: addLockedExecutionWorktree creates the worktree locked in one call (git worktree list shows it locked from the start), parent folders created; listExecutionWorktrees parses a C-quoted JSON reason; removeExecutionWorktree with a mismatching lumpRunId keeps it; removal deletes the local lump/ branch."
+    "-": 0
+    "+": 110
+  packages/apps/cli/src/utils/copyEnvFiles/integration.test.ts:
+    desc: "New: **/.env copied from the main worktree, none from node_modules/, .lumpcode/worktrees/ or .lumpcode/discovery/; a full path inside an ignored directory is copied; a file tracked in the target is not overwritten (warning); copies, not symlinks; empty patterns copy nothing."
+    "-": 0
+    "+": 120
+  packages/apps/cli/src/utils/trackExecutorLeftovers/unit.test.ts:
+    desc: "New: process groups and scopes in the running/ file follow onLiveStepIsolationChange; concurrent changes are written in order (last write = last state); dispose stops writes."
+    "-": 0
+    "+": 70
+  packages/apps/cli/src/utils/workerLog/unit.test.ts:
+    desc: "New: each line written whole with its [executor <id>] prefix; concurrent writers never interleave inside a line; verbose lines only with verbose."
+    "-": 0
+    "+": 50
+  packages/apps/cli/src/utils/runRefreshCommand/unit.test.ts:
+    desc: "New: LUMPCODE_PROJECT_ROOT in the environment, failure on non-zero exit, timeout kills the command."
+    "-": 0
+    "+": 50
+  packages/apps/cli/src/utils/executionQueue/unit.test.ts:
+    desc: "New: queue folder under workers/<project>/queues/execution; newLumpRunId format (lr-, [A-Za-z0-9_-])."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/utils/internalEntry/unit.test.ts:
+    desc: "New: spawnInternalEntry re-runs the bundle with LUMPCODE_INTERNAL_ENTRY and the JSON input; the executor entry exits non-zero at once for a LumpRun id with no queued/ file (taken or cancelled); SIGTERM aborts the run as cancelled; an unknown entry name fails clearly."
+    "-": 0
+    "+": 80
+  # --- CLI: E2E (CLI bundle) --------------------------------------------------------------------
+  packages/apps/cli/src/e2e/executor-scenarios.test.ts:
+    desc: "New: lumpcode execute <id> on a queued LumpRun pushes and leaves no worktree or local lump/ branch; kill -9 of the executor mid-agent leaves its agent process group alive until killRunLeftovers (from the running/ file) kills it and removes the worktree; no process can push for that LumpRun afterwards."
+    "-": 0
+    "+": 160
+  # --- CLI: updated tests -----------------------------------------------------------------------
+  packages/apps/cli/src/utils/lumpBranchName/unit.test.ts:
+    desc: "No hash cases; one context -> its name; several -> lumpRunId.slice(3, 11); lumpBranchName takes branchSuffix."
+    "-": 30
+    "+": 20
+  packages/apps/cli/src/utils/makeLumpWorkspaceFns/unit.test.ts:
+    desc: "Drop the checkout-strategy cases; add: execution worktree setup runs git switch -C <branch> origin/<base> in place under the git lock; teardown leaves the worktree."
+    "-": 120
+    "+": 60
+  packages/apps/cli/src/utils/composeLumpWorkspaceFns/unit.test.ts:
+    desc: "Hook input always has workspaceStrategy 'worktree'; no strategy input."
+    "-": 10
+    "+": 6
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/general.unit.test.ts:
+    desc: "No workspaceStrategy; branchFn returns lump/<lump>/<branchSuffix> whatever the context list."
+    "-": 15
+    "+": 20
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/contextList.unit.test.ts:
+    desc: "getContextListFn and contextMatchFn receive trigger."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/postWorkspaceHooks.unit.test.ts:
+    desc: "Hooks see workspaceStrategy 'worktree'; no strategy input."
+    "-": 8
+    "+": 4
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/testHelpers.ts:
+    desc: "Drop workspaceStrategy from the helper input."
+    "-": 3
+    "+": 0
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/tsHooks.unit.test.ts:
+    desc: "Drop workspaceStrategy."
+    "-": 3
+    "+": 1
+  packages/apps/cli/src/utils/runLumpFromJsConfig/unit.test.ts:
+    desc: "Drop checkout-strategy cases; dedicated runs use the worktree flavor."
+    "-": 60
+    "+": 15
+  packages/apps/cli/src/utils/runLumpFromJsConfig/withWorkspaceLockHooks.unit.test.ts:
+    desc: "Drop workspaceStrategy from the hook context and its checkout cases."
+    "-": 30
+    "+": 5
+  packages/apps/cli/src/utils/runLumpFromLumpName/workflow.integration.test.ts:
+    desc: "lumpBranchName({ lumpName, branchSuffix })."
+    "-": 4
+    "+": 4
+  packages/apps/cli/src/testing/createLumpWorkBranch.ts:
+    desc: "lumpBranchName({ lumpName, branchSuffix: contextName })."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/planLumpFromJsConfig/unit.test.ts:
+    desc: "No workspaceStrategy in the output; a multi-context plan shows the placeholder branch lump/<lump>/<8 characters>; refresh through refreshRemoteTrackingRefs."
+    "-": 20
+    "+": 20
+  packages/apps/cli/src/utils/scoreDedicatedLumpLine/unit.test.ts:
+    desc: "Mock refreshRemoteTrackingRefs instead of makeLockedRefreshRemoteTrackingRefsFn."
+    "-": 8
+    "+": 8
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/unit.test.ts:
+    desc: "Transcript path ends in <lumpRunId>.log under the discovery branch segments."
+    "-": 0
+    "+": 20
+  packages/apps/cli/src/utils/readProjectLocalConfig/unit.test.ts:
+    desc: "envFiles from project.json, overridden by local.json; invalid entries rejected."
+    "-": 0
+    "+": 30
+  # --- recipes (typecheck: trigger is required) ---------------------------------------------------
+  packages/recipes/src/kit/folderBacklogContexts/unit.test.ts:
+    desc: "Inputs built for getContextListFn carry trigger: 'run'."
+    "-": 0
+    "+": 4
+  packages/recipes/src/recipes/backlog/main.unit.test.ts:
+    desc: "trigger: 'run' in the getContextListFn input."
+    "-": 0
+    "+": 1
+  packages/recipes/src/recipes/abstractionFinder/main.unit.test.ts:
+    desc: "trigger: 'run' in the getContextListFn input."
+    "-": 0
+    "+": 1
+  packages/recipes/src/recipes/abstractionBacklog/main.unit.test.ts:
+    desc: "trigger: 'run' in the getContextListFn input."
+    "-": 0
+    "+": 1

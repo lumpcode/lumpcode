@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: ref-refresh
+task: >-
+  One function, refreshRemoteTrackingRefs(branches?), for every caller
+  (5e, 5f): fetch outside the git lock into mirror refs (--refmap=), per-ref skip of refs changed
+  since the read, one conditional update-ref --stdin transaction, origin/HEAD
+  excluded; a failure ends the caller's run failed, never "all toDo").
+  It replaces makeLockedRefreshRemoteTrackingRefsFn, whose callers the
+  executor ticket switches. Integration tests with real
+  repos. See the orchestration-rearch requirements.md, decisions 5e, 5f.
+priority: 20

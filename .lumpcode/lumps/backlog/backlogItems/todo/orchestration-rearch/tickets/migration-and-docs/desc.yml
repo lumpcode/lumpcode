@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: migration-and-docs
+task: >-
+  The migration: a warning when .lumpcode/daemons/ is non-empty and no group
+  exists, a "Migrate to 0.12" section with a prompt, setup adding a global group (every
+  lump every 5 minutes), workspaceStrategy removed with a warning, what moves from templates to
+  project.json (envFiles, a refreshCommand that installs dependencies) and
+  this repo's project.json and template updated (required). Docs
+  (DOCS/, README, llms.txt), the website (groupConfig schema published,
+  daemonConfig schema retired, install-prompt.md), the dashboard, the
+  .agents lumpcode skill, this repo's .lumpcode/daemons/main.json converted
+  to a group, scripts/hetzner-daemon-vm. See the orchestration-rearch
+  requirements.md, decisions 14, 17 and "What is removed".
+priority: 21
+dependsOn:
+  - worker-commands

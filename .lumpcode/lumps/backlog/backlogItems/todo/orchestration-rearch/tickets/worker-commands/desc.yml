@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: worker-commands
+task: >-
+  start, stop (drain, --force), restart, worker-status (--json),
+  worker-log (--process, --run), transcript (--run, --list), cancel, and the
+  dashboard reading worker-status. Rewrite start, stop and restart for the worker;
+  remove daemon-status, daemon-log, supervisor-log and supervise, the
+  per-daemon options (--daemonId, --include,
+  --exclude, --cronSetup, --superviseOnly) and tests. Rewrite the daemon
+  E2E files (daemon-scenarios, git-driven-daemon-configs, harness
+  daemonHelpers) as worker scenarios covering the acceptance criteria. See
+  the orchestration-rearch requirements.md, decisions 14 to 16.
+priority: 21
+dependsOn:
+  - supervisor

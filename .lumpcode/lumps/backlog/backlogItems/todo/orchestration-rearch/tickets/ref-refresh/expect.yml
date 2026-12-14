@@ -1,0 +1,18 @@
+desc: "New CLI util refreshRemoteTrackingRefs(branches?): ls-remote vs local tracking refs, fetch outside the git lock into refs/lumpcode/mirror/<pid>-<startId>/*, then one conditional update-ref --stdin transaction under gitCommonDirLock that skips refs changed since the first read; plus the supervisor's dead-owner mirror-ref cleanup. No caller changes (the executor ticket switches makeLockedRefreshRemoteTrackingRefsFn's callers and deletes it). Tests are in expect-test.yml."
+files:
+  packages/apps/cli/src/utils/refreshRemoteTrackingRefs/main.ts:
+    desc: "New: refreshRemoteTrackingRefs({ projectRoot, branches?, gitLock }) -> Success<void> | Failure<string>: git ls-remote --heads origin [refs/heads/<b> ...] and for-each-ref refs/remotes/origin (origin/HEAD excluded); nothing differs: done; else, lock not held, git fetch --no-write-fetch-head --no-auto-gc --refmap= origin +refs/heads/<b>:refs/lumpcode/mirror/<pid>-<startId>/<b> ...; then withGitCommonDirLock: re-read, skip every ref whose value changed since the first read, and apply update / create / delete (gone branches, among the filtered ones only with a filter) with old values plus deleting its mirror refs in one git update-ref --stdin transaction. Any failure (ls-remote, fetch, lock, transaction) is a Failure, never a fallback. removeMirrorRefsOfDeadOwners({ projectRoot, gitLock }) deletes, under the git lock, refs/lumpcode/mirror/<pid>-<startId>/* whose owner is dead or has another start id."
+    "-": 0
+    "+": 200
+    symbols:
+      refreshRemoteTrackingRefs: create
+      removeMirrorRefsOfDeadOwners: create
+      mirrorRefPrefix: create
+  packages/apps/cli/src/utils/refreshRemoteTrackingRefs/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export refreshRemoteTrackingRefs (makeLockedRefreshRemoteTrackingRefsFn stays until the executor ticket)."
+    "-": 0
+    "+": 1

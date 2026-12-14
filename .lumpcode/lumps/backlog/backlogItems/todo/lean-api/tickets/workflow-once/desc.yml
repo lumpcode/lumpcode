@@ -7,8 +7,9 @@ task: >-
   running fn; a different callback (different source text) on a key already
   seen logs a warning naming the key. Remove postSetupWorkspaceFn and
   postSetupWorkspaceCommand with no library replacement: preparing a
-  workspace is usage. Move this repo's template (copyEnvFiles, npm ci) and
-  the setup / lump-create scaffolds to once in the workflow wrapper. See the
+  workspace is usage. Move the setup / lump-create scaffolds to once in the workflow
+  wrapper (this repo's copyEnvFiles and npm ci already moved to envFiles and
+  refreshCommand with orchestration-rearch). See the
   lean-api requirements.md, decisions 9 and 10.
 priority: 26
 dependsOn:
