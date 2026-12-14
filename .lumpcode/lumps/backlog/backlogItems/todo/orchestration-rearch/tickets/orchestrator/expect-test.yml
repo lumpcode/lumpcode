@@ -1,0 +1,186 @@
+desc: "Tests for orchestrator, written first (testImpl), skipped until impl: groups read by git show (inert copies, duplicate ids), cron catch-up and crash safety, weighted cycles and top-up, branch discovery on the pool (slot reuse, maxDiscoveryWorktrees 1, force-push, discarded changes, 4b skip), project.json at origin/<primary>, dispatcher capacity without run LumpRuns, restart without loss; unit tests of the removed daemon code deleted."
+files:
+  # --- groups and cron ---------------------------------------------------------------
+  packages/apps/cli/src/utils/groupConfig/unit.test.ts:
+    desc: "New: json and yml parse; discoveryBranch glob rejected; weights outside 1 to 10 rejected; unknown key rejected; maxRunsPerTrigger ignored with a warning; id charset."
+    "-": 0
+    "+": 80
+  packages/apps/cli/src/utils/readGroupConfigs/integration.test.ts:
+    desc: "New, bare remote in os.tmpdir(): a group read at origin/<b> with git show; a copy whose discoveryBranch names another branch is inert; the same id on two watched branches gives duplicateId and neither runs; an invalid file is reported and skipped; a failed branch keeps its last groups."
+    "-": 0
+    "+": 140
+  packages/apps/cli/src/utils/groupCronState/unit.test.ts:
+    desc: "New: several missed occurrences fire once (the latest); a new group starts at now and fires nothing; a future lastFiredAt is clamped; timezone respected; cronRequestId format has no . or :; atomic write."
+    "-": 0
+    "+": 90
+  # --- orchestrator ------------------------------------------------------------------
+  packages/apps/cli/src/utils/orchestratorTick/integration.test.ts:
+    desc: "New: a due group writes cron-<group>-<firedAt> then lastFiredAt; a crash between the two (request present, lastFiredAt old) does not enqueue twice; unchanged ls-remote does nothing; the tick creates no worktree, moves no slot and loads no lump config (a config that throws at load is never touched); a force-push on a watched branch updates origin/<b> and its groups."
+    "-": 0
+    "+": 180
+  packages/apps/cli/src/utils/orchestratorPlanner/weightedCycle.unit.test.ts:
+    desc: "New: weights 3 and 1 give a, b, a, a; gcd reduction (6 and 2 = 3 and 1); a lump with fewer free contexts than its weight gets fewer; a fire while a cycle is queued only tops it up."
+    "-": 0
+    "+": 70
+  packages/apps/cli/src/utils/orchestratorPlanner/integration.test.ts:
+    desc: "New, real repos and the branch discovery child: a cycle enqueues each lump with work as often as its weight; more discovery branches than slots reuse slots and keep at most maxDiscoveryWorktrees worktrees (main included); maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary> while slot 0 holds another branch; each slot has its branch checked out at the remote's latest sha and a change left in it is gone after its next move; a line not ready after the 4b delay is skipped, named in the request result and planned at the next fire; the same lump plans the same contexts from slot 0 and slot 1; a re-queued request skips lumps that already have a LumpRun for its requestId; maximumNumberOfConcurrentBranches reached plans nothing more for that lump."
+    "-": 0
+    "+": 320
+  packages/apps/cli/src/utils/orchestratorDispatcher/integration.test.ts:
+    desc: "New: FIFO start up to maxParallelRun; a run LumpRun (no requestId) in running/ is not counted; a started executor not yet claimed is counted; a dead owner's running/ file is recovered as orphaned after killRunLeftovers."
+    "-": 0
+    "+": 150
+  packages/apps/cli/src/utils/orchestratorStatus/unit.test.ts:
+    desc: "New: each patch rewrites the whole file atomically with version 1 and updatedAt; slot held flag and lastMoveError round trip."
+    "-": 0
+    "+": 50
+  packages/apps/cli/src/utils/runOrchestrator/integration.test.ts:
+    desc: "New: a second orchestrator exits on the process lock; kill -9 mid-batch then restart: the discovery request is re-queued and replanned, no request is lost and no context gets two LumpRuns."
+    "-": 0
+    "+": 120
+  # --- commands touched by the launch cutover ---------------------------------------
+  packages/apps/cli/src/commands/start/testing/general.unit.test.ts:
+    desc: "start launches the orchestrator (launchOrchestrator spied) instead of a daemon; shared mode still refused; daemon-tick assertions dropped."
+    "-": 250
+    "+": 60
+  packages/apps/cli/src/commands/start/testing/testHelpers.ts:
+    desc: "Drop the daemon foreground helpers no remaining test uses."
+    "-": 60
+    "+": 5
+  packages/apps/cli/src/commands/start/testing/multiDiscoveryBranches.unit.test.ts:
+    desc: "Deleted: dedicated discovery scoring (covered by orchestratorPlanner)."
+    "-": 857
+    "+": 0
+  packages/apps/cli/src/commands/start/testing/sparseCronCatchUp.unit.test.ts:
+    desc: "Deleted: daemon tick catch-up (covered by groupCronState)."
+    "-": 216
+    "+": 0
+  packages/apps/cli/src/commands/start/testing/parallelGlobalDaemon.unit.test.ts:
+    desc: "Deleted: per-daemon foreground runs."
+    "-": 628
+    "+": 0
+  packages/apps/cli/src/commands/start/testing/daemonInFlightMeta.unit.test.ts:
+    desc: "Deleted: in-flight daemon meta of the foreground tick."
+    "-": 661
+    "+": 0
+  packages/apps/cli/src/commands/start/testing/runForegroundStart.unit.test.ts:
+    desc: "Deleted with runForeground."
+    "-": 92
+    "+": 0
+  packages/apps/cli/src/commands/restart/unit.test.ts:
+    desc: "The relaunch asserts launchOrchestrator; drop the desired.json cron preservation cases."
+    "-": 80
+    "+": 25
+  packages/apps/cli/src/commands/setup/testing/general.unit.test.ts:
+    desc: "Spy launchOrchestrator instead of launchStartDaemon."
+    "-": 10
+    "+": 10
+  packages/apps/cli/src/commands/setup/testing/jsTsStubs.unit.test.ts:
+    desc: "Spy launchOrchestrator instead of launchStartDaemon."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/commands/setup/testing/resume.unit.test.ts:
+    desc: "Spy launchOrchestrator instead of launchStartDaemon."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/commands/clean/unit.test.ts:
+    desc: "Drop the runProjectPreflight spy case."
+    "-": 10
+    "+": 0
+  packages/apps/cli/src/commands/run/unit.test.ts:
+    desc: "Drop the runProjectPreflight spies (shared mode reads the current checkout)."
+    "-": 30
+    "+": 5
+  packages/apps/cli/src/commands/lump-plan/unit.test.ts:
+    desc: "Drop the runProjectPreflight spies."
+    "-": 25
+    "+": 5
+  packages/apps/cli/src/commands/lump-status/unit.test.ts:
+    desc: "Drop the runProjectPreflight spies."
+    "-": 25
+    "+": 5
+  packages/apps/cli/src/utils/runLumpFromJsConfig/unit.test.ts:
+    desc: "Shared-mode cases without runProjectPreflight."
+    "-": 30
+    "+": 10
+  packages/apps/cli/src/utils/readDaemonMeta/unit.test.ts:
+    desc: "Drop the daemonConfigFile meta cases."
+    "-": 25
+    "+": 0
+  packages/apps/cli/src/utils/startDaemonDesired/unit.test.ts:
+    desc: "Drop the daemonConfigFile cases."
+    "-": 20
+    "+": 0
+  packages/apps/cli/src/utils/writeJsonFile/unit.test.ts:
+    desc: "Use a plain object instead of a daemon config file."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/testing/daemonConfigFileJson.ts:
+    desc: "Deleted."
+    "-": 9
+    "+": 0
+  packages/apps/cli/src/testing/index.ts:
+    desc: "Drop the daemonConfigFileJson export."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/e2e/git-driven-daemon-configs.test.ts:
+    desc: "Deleted: daemon config files are no longer read (worker E2E scenarios come with worker-commands)."
+    "-": 84
+    "+": 0
+  # --- removed utils' unit tests -----------------------------------------------------
+  packages/apps/cli/src/utils/daemonTickScheduler/unit.test.ts:
+    desc: "Deleted."
+    "-": 364
+    "+": 0
+  packages/apps/cli/src/utils/runLumpLinesWithConcurrency/unit.test.ts:
+    desc: "Deleted."
+    "-": 332
+    "+": 0
+  packages/apps/cli/src/utils/validateDaemonLaunch/unit.test.ts:
+    desc: "Deleted."
+    "-": 231
+    "+": 0
+  packages/apps/cli/src/utils/assertDaemonStartAllowed/unit.test.ts:
+    desc: "Deleted."
+    "-": 97
+    "+": 0
+  packages/apps/cli/src/utils/resolveDaemonId/unit.test.ts:
+    desc: "Deleted."
+    "-": 75
+    "+": 0
+  packages/apps/cli/src/utils/daemonConfigFile/unit.test.ts:
+    desc: "Deleted."
+    "-": 212
+    "+": 0
+  packages/apps/cli/src/utils/discoverDaemonConfigFiles/unit.test.ts:
+    desc: "Deleted."
+    "-": 257
+    "+": 0
+  packages/apps/cli/src/utils/reconcileDaemonConfigFiles/unit.test.ts:
+    desc: "Deleted."
+    "-": 539
+    "+": 0
+  packages/apps/cli/src/utils/discoverDedicatedLumpsForScanBranch/unit.test.ts:
+    desc: "Deleted."
+    "-": 467
+    "+": 0
+  packages/apps/cli/src/utils/scoreDedicatedLumpLine/unit.test.ts:
+    desc: "Deleted."
+    "-": 395
+    "+": 0
+  packages/apps/cli/src/utils/reorderDedicatedLumpLines/unit.test.ts:
+    desc: "Deleted."
+    "-": 200
+    "+": 0
+  packages/apps/cli/src/utils/preflightDiscoveryBranchWithLock/unit.test.ts:
+    desc: "Deleted."
+    "-": 121
+    "+": 0
+  packages/apps/cli/src/utils/runPreflight/unit.test.ts:
+    desc: "Deleted."
+    "-": 121
+    "+": 0
+  packages/apps/cli/src/utils/runProjectPreflight/unit.test.ts:
+    desc: "Deleted."
+    "-": 184
+    "+": 0

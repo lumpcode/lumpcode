@@ -18,3 +18,4 @@ priority: 24
 dependsOn:
   - remove-steps
   - agent-command-module
+  - orchestration-rearch

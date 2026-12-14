@@ -7,6 +7,7 @@ task: >-
   contextRunStateList (contextResults carries result.variables), history
   entries store variables instead of contextRunState, command-module session
   state (createCliAgent's <command>Setup keys) moves to the command module,
-  daemon telemetry (withDaemonContextTelemetry) uses an internal CLI hook. See
+  worker telemetry (withDaemonContextTelemetry today, as orchestration-rearch
+  left it) uses an internal CLI hook. See
   the lean-api requirements.md, decision 8.
 priority: 25

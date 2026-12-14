@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: webhook-trigger
+stages: [manualReq, impl]
+task: >-
+  A group (formerly daemon) can be triggered by a webhook, beside cron and
+  lumpcode run. The trigger is group configuration, never a lump field. A
+  small shared server listens for POST requests targeting a group or a lump,
+  with optionally contexts and lumpVariables, and writes webhook discovery
+  requests into the orchestration-rearch discovery queue. The trigger input, already
+  'cron' | 'run' (orchestration-rearch, ContextsInput with lean-api), gains
+  'webhook' plus a payload so the lump's
+  contexts function decides which contexts to return for this trigger. The
+  field keeps the name contexts: it always returns a list of contexts. Not
+  for 0.12.0. See memo.md for the decisions taken and the open questions.
+priority: 70
+dependsOn:
+  - lean-api
+  - orchestration-rearch

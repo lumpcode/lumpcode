@@ -1,0 +1,10 @@
+desc: "Tests for queue-and-locks, written first (testImpl): every FileQueue crash window resolved by recoverOrphans, concurrent claims and recoverers, and the worker-folder process, planner and discovery-slot locks on real temp folders."
+files:
+  packages/apps/cli/src/utils/fileQueue/unit.test.ts:
+    desc: "New, real temp folders: enqueue / claim / complete / list round trip; two concurrent claim calls, exactly one wins; claim after cancelQueued returns false; enqueueClaimed lands in running/ with its owner in the name; update by the owner rewrites the whole file; crash windows built on disk (requeue: queued/ and running/ both present -> queued wins; complete: done/ and running/ both present -> done wins; cancel: done/ without result) each resolved by recoverOrphans with no lost or doubled job; orphan of a dead pid and of a live pid with another start id passed to the policy (requeue and result branches); two recoverers on the same orphan (one moves it, the other tolerates ENOENT and the existing done/ file); a live owner's running/ file untouched; invalid ids rejected; watch fires on a new file."
+    "-": 0
+    "+": 330
+  packages/apps/cli/src/utils/workerLocks/unit.test.ts:
+    desc: "New: process lock file named <pid>.<startId>.<token>.lock under locks/<process>/ with LockFileContent; a second copy in fail mode is busy only while the first holds; two contenders started together never both hold; a dead holder's file is deleted by the next contender; planner lock waits for release; discovery-slot locks on two slots are independent and one slot is exclusive; removeWorkerLocksHeldByDeadPid removes only dead files."
+    "-": 0
+    "+": 170

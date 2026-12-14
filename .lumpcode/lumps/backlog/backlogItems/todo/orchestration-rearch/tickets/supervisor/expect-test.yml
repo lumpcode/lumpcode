@@ -1,0 +1,77 @@
+desc: "Tests for supervisor, written first (testImpl), skipped until impl: orchestrator kept alive after kill -9, one supervisor out of two concurrent relaunches, relaunch only while desired is running, cleanup order (agent group killed before its worktree goes), live-owner worktrees untouched, branch pruning rules, drain; unit tests of the removed per-daemon supervisor deleted."
+files:
+  # --- new -----------------------------------------------------------------------------
+  packages/apps/cli/src/utils/workerState/unit.test.ts:
+    desc: "New: write then read round trip with version 1; missing file is undefined; invalid file is a Failure; the write is atomic (temp file, rename)."
+    "-": 0
+    "+": 50
+  packages/apps/cli/src/utils/ensureWorkerSupervisor/integration.test.ts:
+    desc: "New: desired running and no live supervisor: one is spawned; desired stopped or no state.json: nothing is spawned; two callers relaunching a dead supervisor at once leave exactly one live supervisor lock holder."
+    "-": 0
+    "+": 110
+  packages/apps/cli/src/utils/runWorkerSupervisor/integration.test.ts:
+    desc: "New, real temp repo: kill -9 of the orchestrator, it comes back within a pass; a crash-looping orchestrator is restarted with growing delays; at start, a live orchestrator left by an earlier supervisor is stopped and awaited before the new one starts, and a running executor is not touched; desired stopped with a live worker executor keeps the orchestrator, then stops it and exits once the executor ends; a git below the minimum version refuses to start (stubbed git --version)."
+    "-": 0
+    "+": 220
+  packages/apps/cli/src/utils/cleanupWorkerLeftovers/integration.test.ts:
+    desc: "New: a dead executor's running/ file with a live agent process group (testing/groupWithOrphan): the group is killed before its worktree is removed (order recorded); a run executor's leftovers are cleaned the same way; dead owners' mirror refs are deleted and a live owner's kept; queue files are left for orphan recovery."
+    "-": 0
+    "+": 160
+  packages/apps/cli/src/utils/removeStaleExecutionWorktrees/integration.test.ts:
+    desc: "New: a worktree whose lock reason names a live LumpRun owner is never touched; a dead owner's locked worktree and an unlocked one under .lumpcode/worktrees/ are removed; a lock reason with quotes and spaces (C-quoted by git) is unquoted; discovery slots and the main worktree are ignored."
+    "-": 0
+    "+": 130
+  packages/apps/cli/src/utils/pruneLocalBranches/integration.test.ts:
+    desc: "New, bare remote: a lump/* branch left by a killed executor is deleted; a discovery branch deleted on the remote (after a ref refresh) loses its local branch; a local branch without upstream is kept; a branch checked out in a slot or an execution worktree is kept."
+    "-": 0
+    "+": 120
+  packages/apps/cli/src/utils/orchestratorDispatcher/integration.test.ts:
+    desc: "Created by orchestrator: add the state.json cases (maxParallelRun override wins over local.json; desired stopped starts no executor)."
+    "-": 0
+    "+": 40
+  # --- commands --------------------------------------------------------------------------
+  packages/apps/cli/src/commands/supervise/unit.test.ts:
+    desc: "Deleted with the command."
+    "-": 53
+    "+": 0
+  packages/apps/cli/src/utils/internalEntry/unit.test.ts:
+    desc: "The 'supervisor' entry runs runWorkerSupervisor (spied) and exits at once with desired stopped."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/commands/start/testing/general.unit.test.ts:
+    desc: "start writes state.json and calls ensureWorkerSupervisor instead of launchOrchestrator."
+    "-": 20
+    "+": 30
+  packages/apps/cli/src/commands/start/testing/superviseOnly.unit.test.ts:
+    desc: "--superviseOnly goes through ensureWorkerSupervisor; drop the per-daemon pid file assertions."
+    "-": 80
+    "+": 30
+  packages/apps/cli/src/commands/restart/unit.test.ts:
+    desc: "restart waits for the old supervisor and orchestrator to exit before ensureWorkerSupervisor; a running executor's running/ file is untouched."
+    "-": 25
+    "+": 40
+  packages/apps/cli/src/commands/stop/unit.test.ts:
+    desc: "stop writes desired stopped and waits for the supervisor lock to be released."
+    "-": 10
+    "+": 30
+  # --- removed -----------------------------------------------------------------------------
+  packages/apps/cli/src/utils/runSuperviseLocalPass/unit.test.ts:
+    desc: "Deleted."
+    "-": 403
+    "+": 0
+  packages/apps/cli/src/utils/daemonLiveMeta/unit.test.ts:
+    desc: "Deleted."
+    "-": 170
+    "+": 0
+  packages/apps/cli/src/utils/installDaemonProcessGuards/unit.test.ts:
+    desc: "Deleted."
+    "-": 69
+    "+": 0
+  packages/apps/cli/src/utils/spawnDetachedLumpcodeWithPidFile/unit.test.ts:
+    desc: "Deleted."
+    "-": 61
+    "+": 0
+  packages/apps/cli/src/utils/claimPidAndWriteMeta/unit.test.ts:
+    desc: "Deleted."
+    "-": 129
+    "+": 0

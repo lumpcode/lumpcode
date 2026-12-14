@@ -16,7 +16,8 @@ task: >-
   followup (sessions come from lump-sessions; the followup keeps
   them), and the branch's sessions and workspace are freed when it closes. The contract is requirements.md (grilled 2026-12-05/07; the first
   idea is memo-2026-11-28.md); tickets under tickets/.
-priority: 28
+priority: 32
 dependsOn:
   - lean-api
   - lump-sessions
+  - orchestration-rearch

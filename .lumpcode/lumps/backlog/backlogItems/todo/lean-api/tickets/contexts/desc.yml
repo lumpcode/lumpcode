@@ -3,7 +3,7 @@ name: contexts
 task: >-
   Replace getContextListFn, contextMatchFn, contextListJson and
   contextOptionsFn with one field, contexts: a literal Context[] or a function
-  ({ projectRoot, discoveryBranch, lumpVariables, files }) returning one.
+  ({ projectRoot, discoveryBranch, lumpVariables, files, trigger }) returning one.
   files() walks the repo lazily (today getToDoContextList walks it before
   every call). Context.variables accepts any JSON-serializable value,
   validated when contexts returns; the name keeps [A-Za-z0-9_-]+. The file
