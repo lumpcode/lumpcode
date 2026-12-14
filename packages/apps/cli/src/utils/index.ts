@@ -89,6 +89,7 @@ export * from './readLocalConfig';
 export * from './readProjectJson';
 export * from './readProjectLocalConfig';
 export * from './readJsonFile';
+export * from './refreshRemoteTrackingRefs';
 export * from './readYamlList';
 export * from './reconcileDaemonConfigFiles';
 export * from './reorderDedicatedLumpLines';
