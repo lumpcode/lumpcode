@@ -157,7 +157,7 @@ files:
     "-": 40
     "+": 40
   packages/apps/cli/src/commands/cancel/unit.test.ts:
-    desc: "New: a queued LumpRun goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued and running LumpRun of the lump; a running discovery request is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
+    desc: "New: a queued LumpRun goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued and running LumpRun of the lump; a running due item is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
     "-": 0
     "+": 220
   # --- Unit: dashboard and shared gate ------------------------------------------------------

@@ -9,7 +9,7 @@ files:
       command: update
       defaultCronPattern: delete
   packages/apps/cli/src/commands/stop/main.ts:
-    desc: "Rewritten: writes desired stopped (drain: the dispatcher starts nothing new, running executors push, the queue stays on disk) and waits for the long-lived processes to exit; --force sends SIGTERM to each worker executor (running/ files with a requestId and a live owner), SIGKILL after EXECUTOR_FORCE_STOP_WAIT_MS. Never touches a lumpcode run LumpRun. No --daemonId, --lumpName, --all."
+    desc: "Rewritten: writes desired stopped (drain: the dispatcher starts nothing new, running executors push, the queue stays on disk) and waits for the long-lived processes to exit; --force sends SIGTERM to each worker executor (running/ files with a dueItemId and a live owner), SIGKILL after EXECUTOR_FORCE_STOP_WAIT_MS. Never touches a lumpcode run LumpRun. No --daemonId, --lumpName, --all."
     "-": 130
     "+": 95
     symbols:
@@ -50,7 +50,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/commands/worker-status/main.ts:
-    desc: "New command worker-status (--json): prints readWorkerStatus as sections (processes, capacity, groups, branches, pool slots, discovery queue, execution queue); works with the worker stopped."
+    desc: "New command worker-status (--json): prints readWorkerStatus as sections (processes, capacity, groups, branches, pool slots, due queue, execution queue); works with the worker stopped."
     "-": 0
     "+": 130
     symbols:
@@ -90,7 +90,7 @@ files:
       resolveLumpTranscriptFile: update
   # --- CLI: cancel (decision 16) ------------------------------------------------
   packages/apps/cli/src/commands/cancel/main.ts:
-    desc: "New command cancel <id> (unique prefix) or --lumpName <name>: a queued LumpRun or discovery request goes to done/ as cancelled (cancelQueued); a running LumpRun gets SIGTERM (its executor cancels, or finishes a push in progress); a running discovery request is refused; --force sends SIGKILL to an executor that does not stop. The output says how to stop for good (disable the lump, context-status --setToFinished)."
+    desc: "New command cancel <id> (unique prefix) or --lumpName <name>: a queued LumpRun or due item goes to done/ as cancelled (cancelQueued); a running LumpRun gets SIGTERM (its executor cancels, or finishes a push in progress); a running due item is refused; --force sends SIGKILL to an executor that does not stop. The output says how to stop for good (disable the lump, context-status --setToFinished)."
     "-": 0
     "+": 150
     symbols:

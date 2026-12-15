@@ -49,7 +49,7 @@ groups/<id>.cron.json      GroupCronState      tick only
 locks/planner/             (lock files)        planner code: orchestrator or `lumpcode run` (released before `run` executes)
 status/orchestrator.json   OrchestratorStatus  the orchestrator alone (one writer); read by worker-status and dashboard
 locks/discovery/<slot>/    (lock files)        branch discovery children (the orchestrator's or `lumpcode run`'s): move, then read
-queues/discovery/          DiscoveryRequestFile
+queues/due/                DueItemFile
 queues/execution/          LumpRunFile
 worker.log                 (text)              long-lived processes and executors' operational lines, `[<process>]` prefix
 ```
@@ -215,37 +215,35 @@ interface FileQueue<T extends { id: string }, R> {
 
 Ids and start ids use `[A-Za-z0-9_-]` only; `firedAt` in a cron id is written `20261213T100000Z` (no `.` or `:`), so a `running/` name splits on its last two dots.
 
-### Discovery queue: `queues/discovery/`
+### Due queue: `queues/due/`
 
 ```ts
-interface DiscoveryRequestBase {
+// One lump occurrence of a group's cycle (decisions 3, 4a). Only the orchestrator's tick writes due items;
+// `lumpcode run` plans alone (decision 7). The planner serves them oldest first, in batches the size of the free capacity (4).
+interface DueItem {
   version: 1;
-  id: string;
+  id: string;                         // cron-<group>-<firedAt as 20261213T100000Z>-<position>
   createdAt: string;
+  trigger: 'cron';                    // 'webhook': keep/webhook-trigger
+  dueAt: string;                      // the scheduled occurrence; batch order: dueAt, groupId, position
+  groupId: string;
+  lumpName: string;
+  position: number;                   // place in the group's interleaved cycle
 }
 
-// Only the orchestrator writes discovery requests; `lumpcode run` plans alone (decision 7).
-type DiscoveryRequest = DiscoveryRequestBase & {
-  trigger: 'cron';                    // 'webhook': keep/webhook-trigger
-  info: { group: string; firedAt: string };   // firedAt = the scheduled occurrence
-};
-
-interface DiscoveryRequestResult {
+interface DueItemResult {
   status: 'planned' | 'nothingToDo' | 'cancelled' | 'orphaned';
   finishedAt: string;
-  lumpRunIds: string[];
-  skippedBranches?: { branch: string; reason: string }[];  // failed or timed-out moves (4b)
-  message?: string;
+  lumpRunId?: string;                 // set when planned
+  message?: string;                   // nothingToDo: no free context, branch cap reached, or no ready line (4b)
 }
 
-type DiscoveryRequestFile = DiscoveryRequest & {
-  result?: DiscoveryRequestResult;    // set when the file moves to done/
+type DueItemFile = DueItem & {
+  result?: DueItemResult;             // set when the file moves to done/
 };
 ```
 
-Ids:
-
-- `cron`: `cron-<group>-<firedAt as 20261213T100000Z>`, derived, so the tick skips an occurrence whose id already exists in any folder (a crash between writing the request and `lastFiredAt` does not fire twice).
+Ids: derived from the occurrence, so the tick skips an occurrence whose ids already exist in any folder (a crash between writing the items and `lastFiredAt` does not fire twice). A group with items in `queued/` or `running/` does not fire (decision 3).
 
 ### Execution queue: `queues/execution/`
 
@@ -254,7 +252,7 @@ interface LumpRun {
   version: 1;
   id: string;                         // `lr-<random>`
   createdAt: string;
-  requestId?: string;                 // the discovery request it came from; absent for `lumpcode run`
+  dueItemId?: string;                 // the due item it fills; absent for `lumpcode run`
   trigger: 'cron' | 'run';            // the executor calls contexts with it (5b)
   groupId?: string;
   lumpName: string;

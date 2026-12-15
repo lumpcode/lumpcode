@@ -130,7 +130,7 @@ files:
     symbols:
       countOpenLumpBranches: update
   packages/apps/cli/src/utils/runIndependentLumpRun/main.ts:
-    desc: "New, the dedicated flow shared by run and setup: killRunLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpRun, release the planner lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a discovery request, never imports user code."
+    desc: "New, the dedicated flow shared by run and setup: killRunLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpRun, release the planner lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a due item, never imports user code."
     "-": 0
     "+": 150
     symbols:

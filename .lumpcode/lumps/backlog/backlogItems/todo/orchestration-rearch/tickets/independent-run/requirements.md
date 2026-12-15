@@ -41,7 +41,7 @@ E2E: `run` on a repo with no worker pushes one branch; two `run` of the same lum
 
 ## Acceptance criteria
 
-- `run` never writes a discovery request.
+- `run` never writes a due item.
 - Two concurrent `run`s, or a `run` and a later worker, never run the same context twice.
 - The planner lock is never held during a fetch, a move or branch discovery.
 - The `run` process never loads user code.

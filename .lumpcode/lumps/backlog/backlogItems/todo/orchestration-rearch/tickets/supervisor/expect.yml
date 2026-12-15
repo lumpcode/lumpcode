@@ -37,7 +37,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/runWorkerSupervisor/main.ts:
-    desc: "New process body, no user code and no network: git --version below the minimum refuses; acquireWorkerProcessLock('supervisor') (a second copy exits); reads state.json and exits at once when desired is stopped; SIGTERMs live supervisor / orchestrator lock holders that are not its child and waits for them to exit (never executors); then each pass: keep the orchestrator alive through its process lock (launchOrchestrator as a child, restart with an exponential backoff when it crash-loops), cleanupWorkerLeftovers, and drain: once desired is stopped and no worker executor (running/ file with requestId and a live owner) is alive, stop the orchestrator and exit. Logs [supervisor]."
+    desc: "New process body, no user code and no network: git --version below the minimum refuses; acquireWorkerProcessLock('supervisor') (a second copy exits); reads state.json and exits at once when desired is stopped; SIGTERMs live supervisor / orchestrator lock holders that are not its child and waits for them to exit (never executors); then each pass: keep the orchestrator alive through its process lock (launchOrchestrator as a child, restart with an exponential backoff when it crash-loops), cleanupWorkerLeftovers, and drain: once desired is stopped and no worker executor (running/ file with dueItemId and a live owner) is alive, stop the orchestrator and exit. Logs [supervisor]."
     "-": 0
     "+": 170
     symbols:
