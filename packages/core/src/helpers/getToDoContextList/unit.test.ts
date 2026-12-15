@@ -103,7 +103,7 @@ describe('getToDoContextList', () => {
         expect(result.success).toBe(false);
         if (result.success) return;
         expect(result.data.message).toContain('Failed to get code base paths');
-        expect(result.data.message).toContain(`Cannot read directory ${missingRoot}`);
+        expect(result.data.message).toContain(`Failed to list files with git in ${missingRoot}`);
     });
 
     it('soft-falls to all toDo when refreshRemoteTrackingRefsFn fails', async () => {

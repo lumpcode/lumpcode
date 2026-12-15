@@ -7,8 +7,8 @@ import { CLI_VERSION } from '../cliVersion';
 import { readProcessStartId } from '../processStartId';
 import { workerDirPath, workerLocksDirPath, workerQueueDirPath } from '../workerPaths';
 import {
-    acquireDiscoverySlotLock,
-    acquirePlannerLock,
+    acquireDiscoveryWorktreeSlotLock,
+    acquireContextReservationLock,
     acquireWorkerProcessLock,
     removeWorkerLocksHeldByDeadPid,
 } from './main';
@@ -35,7 +35,7 @@ describe('workerLocks', () => {
     it('places worker paths under workers/<project>/', () => {
         const dir = path.join(globalConfigFolderPath, 'workers', projectName);
         expect(workerDirPath(base())).toBe(dir);
-        expect(workerLocksDirPath({ ...base(), name: 'discovery/2' })).toBe(path.join(dir, 'locks', 'discovery', '2'));
+        expect(workerLocksDirPath({ ...base(), name: 'discoveryWorktreeSlots/2' })).toBe(path.join(dir, 'locks', 'discoveryWorktreeSlots', '2'));
         expect(workerQueueDirPath({ ...base(), queue: 'execution' })).toBe(path.join(dir, 'queues', 'execution'));
     });
 
@@ -90,27 +90,27 @@ describe('workerLocks', () => {
     });
 
     it("deletes a dead holder's file on the next contender", async () => {
-        const dir = workerLocksDirPath({ ...base(), name: 'planner' });
+        const dir = workerLocksDirPath({ ...base(), name: 'contextReservation' });
         await fs.mkdir(dir, { recursive: true });
         const dead = path.join(dir, `${DEAD_PID}.1.dead-token.lock`);
         await fs.writeFile(dead, '{}');
 
-        const result = await acquirePlannerLock({ ...base(), mode: 'fail', lumpRunId: 'lr-abc' });
+        const result = await acquireContextReservationLock({ ...base(), mode: 'fail' });
         expect(result.success).toBe(true);
         await expect(fs.access(dead)).rejects.toMatchObject({ code: 'ENOENT' });
         if (!result.success) return;
-        const [file] = await lockFiles('planner');
-        expect(JSON.parse(await fs.readFile(path.join(dir, file!), 'utf8'))).toMatchObject({ lumpRunId: 'lr-abc' });
+        const [file] = await lockFiles('contextReservation');
+        expect(JSON.parse(await fs.readFile(path.join(dir, file!), 'utf8'))).toMatchObject({ version: 1, cliVersion: CLI_VERSION });
         await result.data();
     });
 
-    it('the planner lock waits for release', async () => {
-        const first = await acquirePlannerLock(base());
+    it('the context reservation lock waits for release', async () => {
+        const first = await acquireContextReservationLock(base());
         expect(first.success).toBe(true);
         if (!first.success) return;
 
         let acquired = false;
-        const waiting = acquirePlannerLock({ ...base(), waitTimeoutMs: 10_000 }).then((r) => {
+        const waiting = acquireContextReservationLock({ ...base(), waitTimeoutMs: 10_000 }).then((r) => {
             acquired = true;
             return r;
         });
@@ -123,50 +123,50 @@ describe('workerLocks', () => {
         if (second.success) await second.data();
     });
 
-    it('the planner lock gives up after its wait timeout', async () => {
-        const first = await acquirePlannerLock(base());
+    it('the context reservation lock gives up after its wait timeout', async () => {
+        const first = await acquireContextReservationLock(base());
         if (!first.success) throw new Error('expected the first acquire to succeed');
-        const second = await acquirePlannerLock({ ...base(), waitTimeoutMs: 50 });
+        const second = await acquireContextReservationLock({ ...base(), waitTimeoutMs: 50 });
         expect(second.success).toBe(false);
-        if (!second.success) expect(second.data).toMatchObject({ code: 'plannerBusy', reason: 'waitTimedOut' });
+        if (!second.success) expect(second.data).toMatchObject({ code: 'contextReservationBusy', reason: 'waitTimedOut' });
         await first.data();
     });
 
-    it('discovery-slot locks are exclusive per slot and independent across slots', async () => {
-        const slot0 = await acquireDiscoverySlotLock({ ...base(), slot: 0, mode: 'fail' });
-        const slot1 = await acquireDiscoverySlotLock({ ...base(), slot: 1, mode: 'fail' });
+    it('discovery worktree slot locks are exclusive per slot and independent across slots', async () => {
+        const slot0 = await acquireDiscoveryWorktreeSlotLock({ ...base(), index: 0, mode: 'fail' });
+        const slot1 = await acquireDiscoveryWorktreeSlotLock({ ...base(), index: 1, mode: 'fail' });
         expect(slot0.success && slot1.success).toBe(true);
 
-        const slot0Again = await acquireDiscoverySlotLock({ ...base(), slot: 0, mode: 'fail' });
+        const slot0Again = await acquireDiscoveryWorktreeSlotLock({ ...base(), index: 0, mode: 'fail' });
         expect(slot0Again.success).toBe(false);
-        if (!slot0Again.success) expect(slot0Again.data.code).toBe('discoverySlotBusy');
+        if (!slot0Again.success) expect(slot0Again.data.code).toBe('discoveryWorktreeSlotBusy');
 
         if (slot0.success) await slot0.data();
         if (slot1.success) await slot1.data();
-        await expect(acquireDiscoverySlotLock({ ...base(), slot: -1 })).rejects.toThrow(/invalid slot/);
+        await expect(acquireDiscoveryWorktreeSlotLock({ ...base(), index: -1 })).rejects.toThrow(/invalid index/);
     });
 
     it('removeWorkerLocksHeldByDeadPid removes only dead files', async () => {
-        const live = await acquireDiscoverySlotLock({ ...base(), slot: 3, mode: 'fail' });
+        const live = await acquireDiscoveryWorktreeSlotLock({ ...base(), index: 3, mode: 'fail' });
         if (!live.success) throw new Error('expected the slot lock');
-        const deadFiles = ['supervisor', 'planner', 'discovery/3'].map((name) =>
+        const deadFiles = ['supervisor', 'contextReservation', 'discoveryWorktreeSlots/3'].map((name) =>
             path.join(workerLocksDirPath({ ...base(), name }), `${DEAD_PID}.1.t-${name.replace('/', '-')}.lock`),
         );
         for (const file of deadFiles) {
             await fs.mkdir(path.dirname(file), { recursive: true });
             await fs.writeFile(file, '{}');
         }
-        const otherDead = path.join(workerLocksDirPath({ ...base(), name: 'planner' }), `${DEAD_PID - 1}.1.other.lock`);
+        const otherDead = path.join(workerLocksDirPath({ ...base(), name: 'contextReservation' }), `${DEAD_PID - 1}.1.other.lock`);
         await fs.writeFile(otherDead, '{}');
 
         await removeWorkerLocksHeldByDeadPid({ ...base(), pid: DEAD_PID });
         for (const file of deadFiles) await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(fs.access(otherDead)).resolves.toBeUndefined();
-        expect(await lockFiles('discovery/3')).toHaveLength(1);
+        expect(await lockFiles('discoveryWorktreeSlots/3')).toHaveLength(1);
 
         // The live holder's pid is alive: nothing of it is removed.
         await removeWorkerLocksHeldByDeadPid({ ...base(), pid: process.pid });
-        expect(await lockFiles('discovery/3')).toHaveLength(1);
+        expect(await lockFiles('discoveryWorktreeSlots/3')).toHaveLength(1);
         await live.data();
     });
 });

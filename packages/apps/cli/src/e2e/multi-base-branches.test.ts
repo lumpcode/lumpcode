@@ -186,12 +186,15 @@ describe('E2E multi discovery branches', () => {
             },
             lumps: [],
         });
-        await pushIntegrationBranch(project, 'ver/0.0.9', async () => {});
-        await writeE2eLumpFixture({
-            projectRoot: project.projectRoot,
-            lumpName: 'releaseLine',
-            configOverrides: releaseLineConfig,
+        // The lump is committed on its discovery branch only: run reads it there, never from the main worktree's tree.
+        await pushIntegrationBranch(project, 'ver/0.0.9', async (root) => {
+            await writeE2eLumpFixture({
+                projectRoot: root,
+                lumpName: 'releaseLine',
+                configOverrides: releaseLineConfig,
+            });
         });
+        expect(git('rev-parse --abbrev-ref HEAD', project.projectRoot)).toBe('main');
 
         expectCliOk(
             await runE2eCli({ project, args: ['run', 'releaseLine', '--json'] }),

@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+
 import { failure, type Failure, success, type Success } from '@lumpcode/core';
 
 import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
@@ -8,7 +10,9 @@ import {
     resolvedProjectLocalConfigSchema,
 } from '../projectLocalConfigSchema';
 import { readLocalConfig } from '../readLocalConfig';
+import { readCommittedProjectJson } from '../readCommittedProjectJson';
 import { readProjectJson } from '../readProjectJson';
+import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 
 export { resolvedProjectLocalConfigSchema } from '../projectLocalConfigSchema';
 
@@ -42,6 +46,7 @@ export function mergeProjectAndLocalConfig(input: {
 
     if (local.disabled !== undefined) merged.disabled = local.disabled;
     if (local.maxParallelRun !== undefined) merged.maxParallelRun = local.maxParallelRun;
+    if (local.maxDiscoveryWorktrees !== undefined) merged.maxDiscoveryWorktrees = local.maxDiscoveryWorktrees;
     if (local.verbose !== undefined) merged.verbose = local.verbose;
     if (local.logRetention !== undefined) merged.logRetention = local.logRetention;
 
@@ -64,9 +69,15 @@ export function mergeProjectAndLocalConfig(input: {
 /**
  * Merge project.json + local.json (local wins), default workspaceStrategy,
  * validate resolved primary.
+ *
+ * `projectJsonSource`: `'disk'` (default: shared mode, setup) reads the main worktree's file;
+ * `'originPrimary'` (worker processes and dedicated `run`) reads it with
+ * `git show origin/<primary>:.lumpcode/project.json`, `<primary>` from the disk copy merged with
+ * `local.json`, so the branch the main worktree holds never changes the committed config.
  */
 export async function readProjectLocalConfig(input: {
     localConfigFolderPath: string;
+    projectJsonSource?: 'disk' | 'originPrimary';
 }): Promise<Success<ResolvedProjectLocalConfig> | Failure<string>> {
     const projectResult = await readProjectJson({
         localConfigFolderPath: input.localConfigFolderPath,
@@ -82,8 +93,22 @@ export async function readProjectLocalConfig(input: {
         return localResult;
     }
 
-    return mergeProjectAndLocalConfig({
+    const fromDisk = mergeProjectAndLocalConfig({
         project: projectResult.data,
         local: localResult.data,
     });
+    if (!fromDisk.success || input.projectJsonSource !== 'originPrimary') return fromDisk;
+
+    let primaryBranch: string;
+    try {
+        primaryBranch = resolvePrimaryBranch(fromDisk.data);
+    } catch (error) {
+        return failure(error instanceof Error ? error.message : String(error));
+    }
+    const committed = await readCommittedProjectJson({
+        projectRoot: path.dirname(input.localConfigFolderPath),
+        primaryBranch,
+    });
+    if (!committed.success) return committed;
+    return mergeProjectAndLocalConfig({ project: committed.data, local: localResult.data });
 }

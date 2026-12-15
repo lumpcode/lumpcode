@@ -14,6 +14,13 @@ import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { resolveInspectBaseBranch } from '../../utils/resolveInspectBaseBranch';
 import { updateContextStatusRecord } from '../../utils/updateContextStatusRecord';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { createCliLogger } from '../../utils/createCliLogger';
+import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
+import { resolvePrimaryBranch } from '../../utils/resolvePrimaryBranches';
+import { inspectLumpOnDiscoveryBranch, type BranchInspectionRunner } from '../../utils/spawnBranchDiscovery';
+import { writeJsonFile } from '../../utils/writeJsonFile';
+import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants';
+import { execFile } from 'node:child_process';
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
@@ -44,6 +51,77 @@ export type Output = {
 export interface Injections {
     projectRoot: string;
     localConfigFolderPath: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
+    /** Dedicated mode's branch discovery inspection (unit tests inject a fake). */
+    runBranchInspection?: BranchInspectionRunner;
+}
+
+/** Lump names with a `config.ts` or `config.js` committed on `origin/<primary>` (dedicated mode). */
+function committedLumpNames(input: { projectRoot: string; primaryBranch: string }): Promise<string[]> {
+    return new Promise((resolve) => {
+        execFile(
+            'git',
+            ['ls-tree', '-r', '--name-only', `refs/remotes/origin/${input.primaryBranch}`, '--', '.lumpcode/lumps'],
+            { cwd: input.projectRoot, maxBuffer: 64 * 1024 * 1024 },
+            (error, stdout) => {
+                if (error) return resolve([]);
+                const names = new Set<string>();
+                for (const line of String(stdout).split('\n')) {
+                    const match = /^\.lumpcode\/lumps\/([^/]+)\/config\.(ts|js)$/.exec(line.trim());
+                    if (match) names.add(match[1]!);
+                }
+                resolve([...names].sort());
+            },
+        );
+    });
+}
+
+/**
+ * Dedicated mode (decision 7): each lump's record is computed in the branch discovery child on a
+ * discovery worktree slot at the lump's discovery branch, then written in the main worktree.
+ */
+async function dedicatedStatusByLump(input: {
+    injections: Injections;
+    localConfig: Parameters<typeof resolvePrimaryBranch>[0];
+    lumpNameOpt?: string;
+    discoveryBranchOpt?: string;
+    json: boolean;
+}): Promise<{ ok: true; lumpNames: string[]; statusByLump: Record<string, ContextStatusRecord> } | { ok: false; message: string }> {
+    const { projectRoot } = input.injections;
+    const globalConfigFolderPath = input.injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
+    let primaryBranch: string;
+    try {
+        primaryBranch = resolvePrimaryBranch(input.localConfig);
+    } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+    const logger = createCliLogger({ json: input.json });
+    const refreshed = await refreshRemoteTrackingRefs({
+        projectRoot,
+        gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'lump-status', lockMode: 'wait', logger },
+    });
+    if (!refreshed.success) return { ok: false, message: `Cannot read the remote state: ${refreshed.data}` };
+    const lumpNames = input.lumpNameOpt ? [input.lumpNameOpt] : await committedLumpNames({ projectRoot, primaryBranch });
+    const statusByLump: Record<string, ContextStatusRecord> = {};
+    for (const lumpName of lumpNames) {
+        const inspected = await inspectLumpOnDiscoveryBranch({
+            ...(input.injections.runBranchInspection ? { runner: input.injections.runBranchInspection } : {}),
+            projectRoot,
+            globalConfigFolderPath,
+            logger,
+            primaryBranch,
+            ...(input.discoveryBranchOpt !== undefined ? { discoveryBranchOpt: input.discoveryBranchOpt } : {}),
+            lumpName,
+            read: { kind: 'status' },
+        });
+        if (!inspected.success) return { ok: false, message: `Lump "${lumpName}": ${inspected.data}` };
+        const record = inspected.data.record ?? {};
+        const written = await writeJsonFile({ filePath: contextStatusRecordPath({ projectRoot, lumpName }), data: record, pretty: 2 });
+        if (!written.success) return { ok: false, message: `Failed to update context status record file: ${written.data}` };
+        statusByLump[lumpName] = record;
+    }
+    return { ok: true, lumpNames, statusByLump };
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
@@ -60,6 +138,21 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const discoveryBranchOpt = input.options.discoveryBranch?.trim() || undefined;
 
     const lumpNameOpt = rawLumpName?.trim() ? rawLumpName.trim() : undefined;
+
+    if (localConfig.mode === 'dedicated') {
+        const dedicated = await dedicatedStatusByLump({
+            injections,
+            localConfig,
+            ...(lumpNameOpt !== undefined ? { lumpNameOpt } : {}),
+            ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
+            json: !!jsonOutput,
+        });
+        if (!dedicated.ok) return failure({ messages: [dedicated.message] });
+        if (dedicated.lumpNames.length === 0) {
+            return failure({ messages: ['No lumps with a loadable config (config.ts or config.js) were found under .lumpcode/lumps.'] });
+        }
+        return success(statusOutput({ projectRoot, lumpNames: dedicated.lumpNames, statusByLump: dedicated.statusByLump, show, jsonOutput: !!jsonOutput }));
+    }
 
     const lumpNames = lumpNameOpt
         ? [lumpNameOpt]
@@ -114,6 +207,17 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         statusByLump[lumpName] = updateResult.data;
     }
 
+    return success(statusOutput({ projectRoot, lumpNames, statusByLump, show, jsonOutput: !!jsonOutput }));
+};
+
+function statusOutput(input: {
+    projectRoot: string;
+    lumpNames: string[];
+    statusByLump: Record<string, ContextStatusRecord>;
+    show: boolean;
+    jsonOutput: boolean;
+}): Output {
+    const { projectRoot, lumpNames, statusByLump, show, jsonOutput } = input;
     const writtenPaths = lumpNames
         .map((name) => contextStatusRecordPath({ projectRoot, lumpName: name }))
         .join(', ');
@@ -135,11 +239,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         messages.push(`Wrote: ${writtenPaths}`);
     }
 
-    return success({
-        messages,
-        data: { statusByLump },
-    });
-};
+    return { messages, data: { statusByLump } };
+}
 
 export const command = {
     handlerMaker,

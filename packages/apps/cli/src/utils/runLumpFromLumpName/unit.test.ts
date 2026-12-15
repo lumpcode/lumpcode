@@ -87,27 +87,6 @@ describe('runLumpFromLumpName', () => {
         expect(core.runLump).not.toHaveBeenCalled();
     });
 
-    it('returns workspacePathBusy without adopting a lock when execution path is held', async () => {
-        await writeMinimalLump(projectRoot, 'my-lump');
-        const held = await acquireWorkspacePathLock({
-            globalConfigFolderPath,
-            workspacePath: projectRoot,
-            lumpName: 'holder',
-            mode: 'fail',
-        });
-        expect(held.success).toBe(true);
-        if (!held.success) throw new Error('unreachable');
-
-        const result = await callRunLumpFromLumpName({ lockMode: 'fail' });
-
-        expect(result.success).toBe(false);
-        expect(await countLockFiles()).toBe(1);
-
-        await held.data();
-        expect(await countLockFiles()).toBe(0);
-        expect(core.runLump).not.toHaveBeenCalled();
-    });
-
     /**
      * Target abort wiring for kill-spawned-command-on-timeout-abort.
      * Skipped until runLumpFromLumpName forwards AbortSignal into core.runLump.

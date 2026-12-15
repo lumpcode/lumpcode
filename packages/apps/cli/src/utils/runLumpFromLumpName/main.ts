@@ -19,7 +19,6 @@ import {
     type RunLumpFromJsConfigSuccess,
 } from '../runLumpFromJsConfig';
 import { isWorkspacePathBusyError } from '../workspacePathLock';
-import type { WorkspaceLockMode } from '../workspaceFileLock';
 
 export type RunLumpFromLumpNameSuccess =
     | RunLumpFromJsConfigSuccess
@@ -39,7 +38,6 @@ export async function runLumpFromLumpName(input: {
     localConfigFolderPath: string;
     globalConfigFolderPath: string;
     sourceProjectRoot: string;
-    lockMode?: WorkspaceLockMode;
     projectName?: string;
     logger: Logger;
     localConfig?: LocalConfig | ResolvedProjectLocalConfig;
@@ -61,7 +59,6 @@ export async function runLumpFromLumpName(input: {
         localConfigFolderPath,
         globalConfigFolderPath,
         sourceProjectRoot,
-        lockMode = 'fail',
         projectName,
         logger,
         localConfig: providedLocalConfig,
@@ -121,7 +118,6 @@ export async function runLumpFromLumpName(input: {
             localConfigFolderPath,
             globalConfigFolderPath,
             sourceProjectRoot,
-            lockMode,
             projectName,
             logger,
             localConfig,
@@ -156,7 +152,7 @@ export async function runLumpFromLumpName(input: {
         localConfig,
         discoveryBranch: effectiveDiscoveryBranch,
         lumpName,
-        lockMode,
+        lockMode: 'wait',
         projectName,
         logger,
         holdForRun: true,
@@ -216,7 +212,6 @@ export async function runLumpFromLumpName(input: {
         localConfigFolderPath,
         globalConfigFolderPath,
         sourceProjectRoot,
-        lockMode,
         projectName,
         logger,
         localConfig,

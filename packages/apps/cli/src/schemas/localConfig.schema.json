@@ -50,6 +50,12 @@
       "description": "Maximum concurrent lump runs in a single global-daemon tick when workspaceStrategy is \"worktree\". Omit or set to 1 for sequential ticks (default).",
       "examples": [1, 2, 3]
     },
+    "maxDiscoveryWorktrees": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Dedicated mode: size of the discovery worktree pool, the main worktree included (slot 0; slots 1 and up live in .lumpcode/discovery/<n>/). Lumpcode moves a slot to a discovery branch when it needs to read lumps there. Default: maxParallelRun. Local only.",
+      "examples": [1, 2, 3]
+    },
     "command": {
       "type": "string",
       "description": "Default lump `command` tag when a lump omits top-level command. Registered-tag shape only (not a .ts/.js file path). Local wins over project; lump config wins over both."

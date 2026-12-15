@@ -9,6 +9,7 @@ export type ResolvedProjectLocalConfig = {
     workspaceStrategy: 'checkout' | 'worktree';
     disabled?: boolean | undefined;
     maxParallelRun?: number | undefined;
+    maxDiscoveryWorktrees?: number | undefined;
     primaryBranch?: string | undefined;
     projectBaseBranch?: string | undefined;
     primaryBranches?: string[] | undefined;

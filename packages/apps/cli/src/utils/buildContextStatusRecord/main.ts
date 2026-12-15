@@ -20,12 +20,15 @@ export async function buildContextStatusRecord(input: {
     projectRoot: string;
     lumpName: string;
     baseBranch: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
 }): Promise<Success<ContextStatusRecord> | Failure<string>> {
     const { projectRoot, lumpName, baseBranch } = input;
+    const globalConfigFolderPath = input.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
 
     const fetchResult = await refreshRemoteTrackingRefs({
         projectRoot,
-        gitLock: { globalConfigFolderPath: defaultGlobalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' },
+        gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' },
     });
     if (!fetchResult.success) {
         return failure(`Failed to fetch from remote: ${fetchResult.data}`);

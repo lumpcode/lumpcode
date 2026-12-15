@@ -99,6 +99,12 @@ export const localJsonConfigSchema = ignoredJsonSchemaKey(
                 .int({ error: 'maxParallelRun must be a positive integer' })
                 .positive({ error: 'maxParallelRun must be a positive integer' })
                 .optional(),
+            /** Discovery worktree pool size, main worktree included (local only). */
+            maxDiscoveryWorktrees: z
+                .number({ error: 'maxDiscoveryWorktrees must be a positive integer' })
+                .int({ error: 'maxDiscoveryWorktrees must be a positive integer' })
+                .positive({ error: 'maxDiscoveryWorktrees must be a positive integer' })
+                .optional(),
             ...sharedPrimaryFields,
             ...sharedLumpDefaultFields,
             ...sharedRefreshCommandField,
@@ -138,6 +144,7 @@ export const resolvedProjectLocalConfigSchema = z
             .int()
             .positive()
             .optional(),
+        maxDiscoveryWorktrees: z.number().int().positive().optional(),
         ...sharedPrimaryFields,
         ...sharedLumpDefaultFields,
         ...sharedRefreshCommandField,

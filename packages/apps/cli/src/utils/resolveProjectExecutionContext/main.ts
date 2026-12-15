@@ -1,6 +1,7 @@
 import { failure, type Failure, success, type Success } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { getExecutionWorkspacePath } from '../getExecutionWorkspacePath';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
@@ -10,6 +11,8 @@ export interface ResolveProjectExecutionContextInput {
     sourceProjectRoot: string;
     localConfigFolderPath: string;
     globalConfigFolderPath: string;
+    /** Already resolved (a discovery worktree slot has no `local.json`). Default: read. */
+    localConfig?: ResolvedProjectLocalConfig;
 }
 
 export interface ResolveProjectExecutionContextOutput {
@@ -28,7 +31,9 @@ export async function resolveProjectExecutionContext(
 ): Promise<Success<ResolveProjectExecutionContextOutput> | Failure<string>> {
     const { sourceProjectRoot, localConfigFolderPath, globalConfigFolderPath } = input;
 
-    const resolvedResult = await readProjectLocalConfig({ localConfigFolderPath });
+    const resolvedResult = input.localConfig
+        ? success(input.localConfig)
+        : await readProjectLocalConfig({ localConfigFolderPath });
     if (!resolvedResult.success) return resolvedResult;
     const { mode, workspaceStrategy, projectName } = resolvedResult.data;
     const projectBaseBranch = resolvePrimaryBranch(resolvedResult.data);

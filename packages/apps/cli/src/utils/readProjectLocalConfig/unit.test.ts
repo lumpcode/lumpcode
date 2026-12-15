@@ -327,3 +327,61 @@ describe('ResolvedProjectLocalConfig types (clean-local-project-json-config T*)'
         expectTypeOf<ProjectConfig>().toMatchTypeOf<Partial<ProjectJsonConfig>>();
     });
 });
+
+describe('readProjectLocalConfig — maxDiscoveryWorktrees and projectJsonSource', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+        dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-local-pool-'));
+    });
+
+    afterEach(async () => {
+        await fs.rm(dir, { recursive: true, force: true });
+    });
+
+    it('accepts maxDiscoveryWorktrees in local.json and copies it to the resolved config', async () => {
+        await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main' } });
+        await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', maxDiscoveryWorktrees: 2 } });
+        const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(result.success).toBe(true);
+        if (result.success) expect(result.data.maxDiscoveryWorktrees).toBe(2);
+    });
+
+    it('rejects maxDiscoveryWorktrees below 1', async () => {
+        await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main' } });
+        await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', maxDiscoveryWorktrees: 0 } });
+        const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.data).toMatch(/maxDiscoveryWorktrees/);
+    });
+
+    it("rejects maxDiscoveryWorktrees in project.json (local only)", async () => {
+        await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main', maxDiscoveryWorktrees: 2 } });
+        await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated' } });
+        const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(result.success).toBe(false);
+    });
+
+    it("projectJsonSource 'originPrimary' reads the file committed on origin/<primary>", async () => {
+        const { createExecutorProject } = await import('../../testing/executorProject');
+        const { execGit } = await import('../execGit');
+        const project = await createExecutorProject({ prefix: 'lump-project-local-origin-', projectJson: { refreshCommand: 'echo committed' } });
+        try {
+            execGit('switch -c feature', project.projectRoot);
+            await writeJsonFile({
+                filePath: path.join(project.localConfigFolderPath, PROJECT_JSON_FILE_NAME),
+                data: { projectName: 'executor-test', refreshCommand: 'echo on-disk' },
+            });
+            const fromDisk = await readProjectLocalConfig({ localConfigFolderPath: project.localConfigFolderPath });
+            const fromOrigin = await readProjectLocalConfig({
+                localConfigFolderPath: project.localConfigFolderPath,
+                projectJsonSource: 'originPrimary',
+            });
+            expect(fromDisk.success && fromDisk.data.refreshCommand).toBe('echo on-disk');
+            expect(fromOrigin.success && fromOrigin.data.refreshCommand).toBe('echo committed');
+            expect(fromOrigin.success && fromOrigin.data.mode).toBe('dedicated');
+        } finally {
+            await project.cleanup();
+        }
+    });
+});

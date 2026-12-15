@@ -14,7 +14,6 @@ import {
     releaseWorkspaceLockSessionSync,
     withWorkspaceLockHooks,
 } from './withWorkspaceLockHooks';
-import { isRunLumpWorkspacePathBusyFailure } from './failures';
 
 describe('withWorkspaceLockHooks', () => {
     let globalConfigFolderPath: string;
@@ -49,7 +48,6 @@ describe('withWorkspaceLockHooks', () => {
             executionWorkspacePath,
             globalConfigFolderPath,
             lumpName: 'my-lump',
-            lockMode: 'fail' as const,
             logger: noopLogger,
             preflight: async () => success(undefined),
             ...overrides,
@@ -157,43 +155,6 @@ describe('withWorkspaceLockHooks', () => {
         await releaseWorkspaceLockSession(session);
     });
 
-    it('records workspacePathBusy on session when worktree branch path lock is held', async () => {
-        const branchWorkspacePath = path.join(
-            executionWorkspacePath,
-            '.lumpcode',
-            'worktrees',
-            'lump',
-            'my-lump',
-            'ctx1',
-        );
-        const held = await acquireWorkspacePathLock({
-            globalConfigFolderPath,
-            workspacePath: branchWorkspacePath,
-            lumpName: 'holder',
-            mode: 'fail',
-        });
-        expect(held.success).toBe(true);
-        if (!held.success) throw new Error('unreachable');
-
-        const innerSetup = vi.fn(makeInnerSetup());
-        const session = createWorkspaceLockSession();
-        const wrapped = withWorkspaceLockHooks({
-            setupWorkspaceFn: innerSetup,
-            session,
-            ctx: makeCtx(),
-        });
-
-        const setup = await wrapped(setupInput);
-        expect(session.pendingFailure).toBeDefined();
-        expect(isRunLumpWorkspacePathBusyFailure(session.pendingFailure!)).toBe(true);
-        expect(innerSetup).not.toHaveBeenCalled();
-        expect(setup.command).toContain('process.exit(1)');
-        expect(session.releaseBranchPathLock).toBeUndefined();
-
-        await held.data();
-        await releaseWorkspaceLockSession(session);
-    });
-
     it('releases execution path lock after setup returns for dedicated worktree', async () => {
         const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
         const branchWorkspacePath = path.join(
@@ -249,32 +210,6 @@ describe('withWorkspaceLockHooks', () => {
         expect(session.releaseExecutionPathLock).toBeTypeOf('function');
 
         await releaseWorkspaceLockSession(session);
-    });
-
-    it('records workspacePathBusy before preflight when execution path lock is held', async () => {
-        const held = await acquireWorkspacePathLock({
-            globalConfigFolderPath,
-            workspacePath: executionWorkspacePath,
-            lumpName: 'holder',
-            mode: 'fail',
-        });
-        expect(held.success).toBe(true);
-        if (!held.success) throw new Error('unreachable');
-
-        const preflightSpy = vi.fn(async () => success(undefined));
-        const session = createWorkspaceLockSession();
-        const wrapped = withWorkspaceLockHooks({
-            setupWorkspaceFn: makeInnerSetup(),
-            session,
-            ctx: makeCtx({ preflight: preflightSpy }),
-        });
-
-        await wrapped(setupInput);
-        expect(session.pendingFailure).toBeDefined();
-        expect(isRunLumpWorkspacePathBusyFailure(session.pendingFailure!)).toBe(true);
-        expect(preflightSpy).not.toHaveBeenCalled();
-
-        await held.data();
     });
 
     it('releaseWorkspaceLockSessionSync clears held path locks', async () => {

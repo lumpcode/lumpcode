@@ -33,28 +33,41 @@ import { listRemoteHeadRefs } from '../listRemoteHeadBranches';
  * check still counts as open. Local-only branches are ignored. The check
  * reads remote-tracking refs already in the clone and does not fetch.
  *
- * If `git ls-remote` fails (e.g. no `origin`, network error), returns 0.
+ * If `git ls-remote` fails (e.g. no `origin`, network error), only `extraBranchNames` count.
  */
 export async function countOpenLumpBranches(input: {
     /** Execution workspace (git repo root): project copy in shared mode, checkout in dedicated. */
     executionWorkspacePath: string;
     lumpName: string;
+    /**
+     * Branches of LumpExecutions queued, running or pushed since the `ls-remote` (decision 4):
+     * they join the count by name, once, whether or not the remote already has them.
+     */
+    extraBranchNames?: string[];
 }): Promise<number> {
+    return (await listOpenLumpBranches(input)).length;
+}
+
+/** The open branch names `countOpenLumpBranches` counts, remote ones first, sorted within each source. */
+export async function listOpenLumpBranches(input: {
+    executionWorkspacePath: string;
+    lumpName: string;
+    extraBranchNames?: string[];
+}): Promise<string[]> {
     const { executionWorkspacePath, lumpName } = input;
     const branchGlob = lumpBranchGlob({ lumpName });
     const shortNamePrefix = branchGlob.slice(0, -1);
+    const open = new Set<string>();
     const listed = await listRemoteHeadRefs({
         cwd: executionWorkspacePath,
         branchGlob,
         postFilterBranchShortName: (shortName) => shortName.startsWith(shortNamePrefix),
     });
-    if (!listed.success) return 0;
 
     const lumpPrefix = getLumpCommitPrefixForLump({ lumpName });
     let landedNames: Set<string> | null | undefined;
 
-    let openBranchCount = 0;
-    for (const ref of listed.data) {
+    for (const ref of listed.success ? listed.data : []) {
         const tipLanded = await isReachableFromNonLumpRemoteHead({
             cwd: executionWorkspacePath,
             commitHash: ref.commitHash,
@@ -67,7 +80,7 @@ export async function countOpenLumpBranches(input: {
             revs: [ref.commitHash],
         });
         if (carried === null || carried.size === 0) {
-            openBranchCount += 1;
+            open.add(ref.branchName);
             continue;
         }
 
@@ -78,10 +91,12 @@ export async function countOpenLumpBranches(input: {
             });
         }
         if (landedNames === null || !everyNameLanded(carried, landedNames)) {
-            openBranchCount += 1;
+            open.add(ref.branchName);
         }
     }
-    return openBranchCount;
+    const remoteNames = [...open].sort();
+    const extra = [...new Set(input.extraBranchNames ?? [])].filter((name) => !open.has(name)).sort();
+    return [...remoteNames, ...extra];
 }
 
 function everyNameLanded(carried: Set<string>, landed: Set<string>): boolean {

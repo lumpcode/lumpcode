@@ -3,13 +3,30 @@ import { mkdirSync, openSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import type { Logger } from '@lumpcode/core';
+
+import type { BranchDiscoveryInput, BranchInspectInput } from '../../types/BranchDiscovery';
+import { discoverBranch, inspectBranch } from '../discoverBranch';
 import { runExecutor } from '../runExecutor';
 
 /** Set on a child process to run an internal entry instead of a command. */
 export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
 
-/** Later tickets add `branch-discovery`, `orchestrator` and `supervisor`. */
-export type InternalEntryName = 'executor';
+/** Later tickets add `orchestrator` and `supervisor`. */
+export type InternalEntryName = 'executor' | 'branch-discovery';
+
+/** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
+export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
+
+/** Input of the `branch-discovery` entry: a branch discovery, or a dedicated-mode inspection read. */
+export type BranchDiscoveryEntryInput = {
+    /** The main worktree. */
+    projectRoot: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
+    slotWaitTimeoutMs?: number;
+    verbose?: boolean;
+} & ({ kind: 'discover'; discovery: BranchDiscoveryInput } | { kind: 'inspect'; inspect: BranchInspectInput });
 
 export type ExecutorEntryInput = {
     lumpExecutionId: string;
@@ -72,8 +89,54 @@ async function executorEntry(input: ExecutorEntryInput, io: Required<EntryIo>): 
     }
 }
 
+/** Log lines on stderr, one per line, with a level the parent relays (`spawnBranchDiscovery`). */
+function stderrLogger(input: { writeError: (text: string) => void; verbose: boolean }): Logger {
+    const write = (level: string) => (message: string) => input.writeError(`[${level}] ${String(message).replace(/\n/g, ' ')}\n`);
+    const logger: Logger = {
+        error: write('error'),
+        warn: write('warn'),
+        info: write('info'),
+        verbose: input.verbose ? write('verbose') : () => undefined,
+        child: () => logger,
+    };
+    return logger;
+}
+
+/**
+ * The branch discovery child (decisions 4, 5a, 7): loads user code (lump configs, context
+ * sourcing, `refreshCommand`) so its parent never does. The result is one stdout line with
+ * `BRANCH_DISCOVERY_RESULT_PREFIX`; user code that prints to stdout is moved to stderr.
+ */
+async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Required<EntryIo>): Promise<number> {
+    if (typeof input?.projectRoot !== 'string' || (input.kind !== 'discover' && input.kind !== 'inspect')) {
+        io.writeError('branch-discovery: input needs projectRoot and kind (discover or inspect)\n');
+        return 2;
+    }
+    const writeResult = process.stdout.write.bind(process.stdout);
+    const toStderr = (...args: unknown[]) => io.writeError(`${args.map(String).join(' ')}\n`);
+    console.log = toStderr;
+    console.info = toStderr;
+    console.debug = toStderr;
+    const ctx = {
+        projectRoot: input.projectRoot,
+        globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
+        logger: stderrLogger({ writeError: io.writeError, verbose: input.verbose ?? false }),
+        ...(input.slotWaitTimeoutMs !== undefined ? { slotWaitTimeoutMs: input.slotWaitTimeoutMs } : {}),
+    };
+    const result = input.kind === 'discover'
+        ? await discoverBranch({ ...ctx, discovery: input.discovery })
+        : await inspectBranch({ ...ctx, inspect: input.inspect });
+    if (!result.success) {
+        io.writeError(`${result.data}\n`);
+        return 1;
+    }
+    await new Promise<void>((resolve) => writeResult(`${BRANCH_DISCOVERY_RESULT_PREFIX}${JSON.stringify(result.data)}\n`, () => resolve()));
+    return 0;
+}
+
 const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) => Promise<number>> = {
     executor: executorEntry,
+    'branch-discovery': branchDiscoveryEntry,
 };
 
 /**
@@ -135,10 +198,12 @@ export function spawnInternalEntry(input: {
     /** The CLI bundle to re-run. Default: this process's script. */
     entryScript?: string;
     env?: NodeJS.ProcessEnv;
+    /** Pipe stdout and stderr to the parent (branch discovery reads its result there). */
+    pipeOutput?: boolean;
 }): ChildProcess {
     const entryScript = input.entryScript ?? process.argv[1];
     if (!entryScript) throw new Error('spawnInternalEntry: no CLI bundle to re-run');
-    let output: 'ignore' | 'inherit' | number = input.detached ? 'ignore' : 'inherit';
+    let output: 'ignore' | 'inherit' | 'pipe' | number = input.pipeOutput ? 'pipe' : input.detached ? 'ignore' : 'inherit';
     if (input.logPath) {
         mkdirSync(path.dirname(input.logPath), { recursive: true });
         output = openSync(input.logPath, 'a');

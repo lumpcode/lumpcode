@@ -8,7 +8,6 @@ import {
     acquireWorkspacePathLock,
     type ReleaseWorkspacePathLockFn,
 } from '../workspacePathLock';
-import type { WorkspaceLockMode } from '../workspaceFileLock';
 import {
     toRunLumpMessageFailure,
     workspacePathBusyFailure,
@@ -30,7 +29,6 @@ export type WorkspaceLockHooksContext = {
     globalConfigFolderPath: string;
     lumpName: string;
     projectName?: string;
-    lockMode: WorkspaceLockMode;
     logger: Logger;
     preflight: () => Promise<Success<void> | Failure<string>>;
 };
@@ -50,7 +48,6 @@ async function acquirePathLockOrBusy(input: {
     globalConfigFolderPath: string;
     workspacePath: string;
     lumpName: string;
-    lockMode: WorkspaceLockMode;
     projectName?: string;
     logger: Logger;
     session: WorkspaceLockSession;
@@ -60,7 +57,7 @@ async function acquirePathLockOrBusy(input: {
         globalConfigFolderPath: input.globalConfigFolderPath,
         workspacePath: input.workspacePath,
         lumpName: input.lumpName,
-        mode: input.lockMode,
+        mode: 'wait',
         projectName: input.projectName,
         logger: input.logger,
     });
@@ -101,7 +98,6 @@ export function withWorkspaceLockHooks(input: {
                         globalConfigFolderPath: ctx.globalConfigFolderPath,
                         workspacePath: resolvedExecutionPath,
                         lumpName: ctx.lumpName,
-                        lockMode: ctx.lockMode,
                         projectName: ctx.projectName,
                         logger: ctx.logger,
                         session,
@@ -123,7 +119,6 @@ export function withWorkspaceLockHooks(input: {
                     globalConfigFolderPath: ctx.globalConfigFolderPath,
                     workspacePath: resolvedBranchPath,
                     lumpName: ctx.lumpName,
-                    lockMode: ctx.lockMode,
                     projectName: ctx.projectName,
                     logger: ctx.logger,
                     session,
@@ -152,7 +147,6 @@ export function withWorkspaceLockHooks(input: {
                 globalConfigFolderPath: ctx.globalConfigFolderPath,
                 workspacePath: resolvedBranchPath,
                 lumpName: ctx.lumpName,
-                lockMode: ctx.lockMode,
                 projectName: ctx.projectName,
                 logger: ctx.logger,
                 session,

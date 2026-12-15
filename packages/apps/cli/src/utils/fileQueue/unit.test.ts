@@ -4,18 +4,18 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readProcessStartId } from '../processStartId';
-import { createFileQueue, parseRunningFileName, type FileQueue, type QueueOwner } from './main';
+import { createFileQueue, parseRunningFileName, type FileQueue, type ProcessOwner } from './main';
 
 type Job = { id: string; payload: string };
 type JobResult = { status: 'done' | 'cancelled' | 'orphaned' };
 
-const DEAD: QueueOwner = { pid: 999_999_999, startId: '42' };
+const DEAD: ProcessOwner = { pid: 999_999_999, startId: '42' };
 const startIdSupported = process.platform === 'linux' || process.platform === 'darwin';
 
 describe('createFileQueue', () => {
     let queueDir: string;
     let queue: FileQueue<Job, JobResult>;
-    let self: QueueOwner;
+    let self: ProcessOwner;
 
     beforeEach(async () => {
         queueDir = await fs.mkdtemp(path.join(os.tmpdir(), 'file-queue-'));
@@ -178,7 +178,7 @@ describe('createFileQueue', () => {
         });
 
         it.runIf(startIdSupported)('treats a live pid with another start id as an orphan', async () => {
-            const reused: QueueOwner = { pid: process.ppid, startId: '1' };
+            const reused: ProcessOwner = { pid: process.ppid, startId: '1' };
             await queue.enqueueClaimed(job('a'), reused);
             const policy = vi.fn(async () => ({ result: { status: 'orphaned' } as JobResult }));
             await queue.recoverOrphans(policy);
