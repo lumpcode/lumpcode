@@ -14,6 +14,7 @@ import {
 } from '../../testing';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 describe('lump-status command', () => {
     let projectRoot: string;
@@ -51,8 +52,8 @@ describe('lump-status command', () => {
         });
     }
 
-    function makeHandler() {
-        return command.handlerMaker({ projectRoot, localConfigFolderPath });
+    function makeHandler(runner = inProcessBranchInspection({ projectRoot })) {
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, runBranchInspection: runner });
     }
 
     it(
@@ -155,6 +156,9 @@ describe('lump-status command', () => {
                 command: 'claude',
             },
         });
+        execGit('add -A', projectRoot);
+        execGit('commit -m "unlisted lump"', projectRoot);
+        execGit('push origin main', projectRoot);
 
         const result = await makeHandler()({
             options: {},
@@ -216,8 +220,8 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
         await removeTempTestDirs({ projectRoot, remoteDir: bareDir });
     }, 60_000);
 
-    function makeHandler() {
-        return command.handlerMaker({ projectRoot, localConfigFolderPath });
+    function makeHandler(runner = inProcessBranchInspection({ projectRoot })) {
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, runBranchInspection: runner });
     }
 
     async function setupMultiRuleDedicated() {
@@ -323,4 +327,34 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
             }
         }, 60_000);
     });
+
+    it('dedicated mode lists lumps committed on origin/<primary> and reads each through the branch discovery inspection', async () => {
+        await setupMultiRuleDedicated();
+        // On disk only, not committed: not listed in dedicated mode.
+        await writeMinimalLump(projectRoot, 'localOnly');
+        const runner = inProcessBranchInspection({ projectRoot });
+
+        const result = await makeHandler(runner)({ options: {}, arguments: {} });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(Object.keys(result.data.data!.statusByLump)).toEqual(['multi']);
+        expect(runner.calls).toEqual([
+            { branch: 'main', explicitBranch: false, lumpName: 'multi', read: { kind: 'status' } },
+        ]);
+        await expect(fs.access(contextStatusRecordPath({ projectRoot, lumpName: 'multi' }))).resolves.toBeUndefined();
+    }, 60_000);
+
+    it('shared mode does not use the branch discovery inspection', async () => {
+        await writeJsonFile({
+            filePath: path.join(localConfigFolderPath, 'local.json'),
+            data: { mode: 'shared', primaryBranch: 'main' },
+        });
+        await writeMinimalLump(projectRoot, 'alpha');
+        const runner = inProcessBranchInspection({ projectRoot });
+        const result = await makeHandler(runner)({ options: {}, arguments: {} });
+        expect(result.success).toBe(true);
+        expect(runner.calls).toHaveLength(0);
+    }, 60_000);
 });
+

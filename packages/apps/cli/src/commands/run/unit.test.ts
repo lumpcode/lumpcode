@@ -5,23 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as core from '@lumpcode/core';
 
 import {
-    assertCheckoutBranch,
     createIntegrationBranch,
     gitCurrentBranch,
     initBareRemoteAndCheckout,
     writeLocalJson,
     writeMinimalLump,
 } from '../../testing';
-import { gitCommitAllAndPush } from '../../utils/gitCommitAllAndPush';
 import * as commitSharedRunReviewModule from '../../utils/commitSharedRunReview';
 import * as installRunAbortHandlersModule from '../../utils/installRunAbortHandlers';
 import * as promptSharedRunReviewModule from '../../utils/promptSharedRunReview';
-import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
+import * as getJsConfigFromLumpNameModule from '../../utils/getJsConfigFromLumpName';
 import * as retainLumpcodeLogsModule from '../../utils/retainLumpcodeLogs';
 import * as runLumpFromLumpNameModule from '../../utils/runLumpFromLumpName';
 import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
 import { command } from './main';
-import { createTempTestDirs, removeTempTestDirs } from '../../utils';
+import { createTempTestDirs, execGit, removeTempTestDirs, type RunIndependentLumpExecutionFn } from '../../utils';
+import type { LumpExecutionResult } from '../../types/LumpExecution';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 
@@ -33,7 +32,7 @@ vi.mock('@lumpcode/core', async () => {
     };
 });
 
-describe('run command — multi discovery branches', () => {
+describe('run command — dedicated mode (independent-run)', () => {
     let projectRoot: string;
     let remoteDir: string;
     let globalConfigFolderPath: string;
@@ -41,7 +40,151 @@ describe('run command — multi discovery branches', () => {
 
     beforeEach(async () => {
         ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-cmd-' }));
+        initBareRemoteAndCheckout(projectRoot, remoteDir);
+        await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-cmd-test' } });
+        await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main', primaryBranches: ['main', 'ver/0.0.9'] });
+        await writeMinimalLump(projectRoot, 'releaseLine', { discoveryBranch: 'ver/0.0.9', baseBranch: 'ver/0.0.9' });
+    });
 
+    afterEach(async () => {
+        await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
+        vi.restoreAllMocks();
+    });
+
+    const lumpExecution = {
+        version: 1 as const,
+        id: 'le-abcdefgh12345678',
+        createdAt: '2026-12-15T00:00:00.000Z',
+        trigger: 'run' as const,
+        lumpName: 'releaseLine',
+        discoveryBranch: 'ver/0.0.9',
+        plannedSha: 'abc',
+        baseBranch: 'ver/0.0.9',
+        contextNames: ['README'],
+        branchSuffix: 'README',
+    };
+
+    function executed(status: LumpExecutionResult['status'], message?: string): Awaited<ReturnType<RunIndependentLumpExecutionFn>> {
+        return core.success({
+            kind: 'executed' as const,
+            lumpExecution,
+            result: { status, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/releaseLine/README', ranContexts: ['README'], ...(message ? { message } : {}) },
+            notes: [],
+        });
+    }
+
+    function makeHandler(runner: RunIndependentLumpExecutionFn) {
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runIndependentLumpExecution: runner });
+    }
+
+    it('calls runIndependentLumpExecution and never loads the lump config or runLumpFromLumpName in this process', async () => {
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('pushed'));
+        const configSpy = vi.spyOn(getJsConfigFromLumpNameModule, 'getJsConfigFromLumpName');
+        const legacySpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
+
+        const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.messages).toContain('SUCCESS: Lump run successfully');
+        expect(runner).toHaveBeenCalledWith(expect.objectContaining({
+            lumpName: 'releaseLine',
+            projectRoot,
+            globalConfigFolderPath,
+            liveStepWrite: expect.any(Function),
+        }));
+        expect(configSpy).not.toHaveBeenCalled();
+        expect(legacySpy).not.toHaveBeenCalled();
+    });
+
+    it('passes --contextName and --discoveryBranch through, trimmed', async () => {
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('pushed'));
+        await makeHandler(runner)({ options: { contextName: ' README ', discoveryBranch: ' ver/0.0.9 ' }, arguments: { lumpName: 'releaseLine' } });
+        expect(runner).toHaveBeenCalledWith(expect.objectContaining({ contextName: 'README', discoveryBranch: 'ver/0.0.9' }));
+    });
+
+    it('wires a live abort signal (Ctrl-C, SIGTERM, SIGHUP cancel the LumpExecution)', async () => {
+        const installSpy = vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers');
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('pushed'));
+        await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+        const signal = runner.mock.calls[0]?.[0].signal;
+        expect(signal).toBeInstanceOf(AbortSignal);
+        expect(signal?.aborted).toBe(false);
+        expect(installSpy).toHaveBeenCalledTimes(1);
+        expect(installSpy.mock.calls[0]?.[0].abortController.signal).toBe(signal);
+    });
+
+    it('does not switch the main worktree back after the run', async () => {
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockImplementation(async () => {
+            execGit('switch -q -c moved-by-discovery', projectRoot);
+            return executed('pushed');
+        });
+        await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+        expect(gitCurrentBranch(projectRoot)).toBe('moved-by-discovery');
+    });
+
+    it('calls retainLumpcodeLogs once before the run, and still runs when it fails', async () => {
+        const retainSpy = vi.spyOn(retainLumpcodeLogsModule, 'retainLumpcodeLogs').mockResolvedValue(core.failure('disk full'));
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('pushed'));
+
+        const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+
+        expect(result.success).toBe(true);
+        expect(retainSpy).toHaveBeenCalledTimes(1);
+        expect(retainSpy.mock.invocationCallOrder[0]).toBeLessThan(runner.mock.invocationCallOrder[0]!);
+        expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('log retention failed'))).toBe(true);
+    });
+
+    it('fails with the runner error (branch cap reached, config error in the branch discovery child)', async () => {
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
+            core.failure('Lump "releaseLine" has 1 open branch(es) (lump/releaseLine/a), which meets or exceeds maximumNumberOfConcurrentBranches (1).'),
+        );
+        const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+        expect(result.success).toBe(false);
+        if (result.success) throw new Error('unreachable');
+        expect(result.data.messages.join(' ')).toMatch(/maximumNumberOfConcurrentBranches \(1\)/);
+    });
+
+    it('fails when the LumpExecution ends failed or cancelled', async () => {
+        for (const status of ['failed', 'cancelled'] as const) {
+            const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed(status, 'stopped'));
+            const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data.messages.join(' ')).toContain(`le-abcdefgh12345678 ${status}`);
+        }
+    });
+
+    it('succeeds without running when there is nothing to do or the lump is disabled, with the notes', async () => {
+        const nothing = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(core.success({
+            kind: 'nothingToDo' as const,
+            message: 'No toDo context to run for lump "releaseLine".',
+            notes: ['Context "a" of lump "releaseLine" is reserved by queued LumpExecution le-x; run `lumpcode cancel le-x` to release it.'],
+        }));
+        const result = await makeHandler(nothing)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.messages.join('\n')).toMatch(/lumpcode cancel le-x/);
+
+        const disabled = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(core.success({
+            kind: 'disabled' as const,
+            message: 'Lump "releaseLine" is disabled; skipping run.',
+        }));
+        const skipped = await makeHandler(disabled)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+        expect(skipped.success && skipped.data.messages).toEqual(['Lump "releaseLine" is disabled; skipping run.']);
+    });
+});
+
+describe('run command — shared mode', () => {
+    let projectRoot: string;
+    let remoteDir: string;
+    let globalConfigFolderPath: string;
+    let localConfigFolderPath: string;
+
+    beforeEach(async () => {
+        ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-shared-' }));
         initBareRemoteAndCheckout(projectRoot, remoteDir);
         await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
         await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-cmd-test' } });
@@ -62,411 +205,72 @@ describe('run command — multi discovery branches', () => {
     });
 
     function makeHandler() {
-        return command.handlerMaker({
-            projectRoot,
-            localConfigFolderPath,
-            globalConfigFolderPath,
-        });
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath });
     }
 
-    async function setupMultiBranchLocal() {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'ver/0.0.9'],
-        });
-        await writeMinimalLump(projectRoot, 'releaseLine', {
-            discoveryBranch: 'ver/0.0.9',
-            baseBranch: 'ver/0.0.9',
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'main lump' });
-        await createIntegrationBranch({
-            projectRoot,
-            remoteDir,
-            branchName: 'ver/0.0.9',
-            extraFiles: { 'RELEASE_ONLY.txt': 'release\n' },
-        });
-    }
-
-    it('fails before pre-flight when lump config is missing on current checkout', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'ver/0.0.9'],
-        });
-        await createIntegrationBranch({
-            projectRoot,
-            remoteDir,
-            branchName: 'ver/0.0.9',
-            lumpSpecs: [{
-                name: 'releaseLine',
-                configOverrides: { discoveryBranch: 'ver/0.0.9', baseBranch: 'ver/0.0.9' },
-            }],
-        });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-
-        const result = await makeHandler()({
+    it('never calls runIndependentLumpExecution', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+        await writeMinimalLump(projectRoot, 'legacyLine');
+        const runner = vi.fn<RunIndependentLumpExecutionFn>();
+        const result = await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runIndependentLumpExecution: runner })({
             options: {},
-            arguments: { lumpName: 'releaseLine' },
+            arguments: { lumpName: 'legacyLine' },
         });
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages.join(' ')).toMatch(/not found|releaseLine/i);
-        expect(preflightSpy).not.toHaveBeenCalled();
+        expect(result.success).toBe(true);
+        expect(runner).not.toHaveBeenCalled();
     });
 
-    it('fails a JSON-only lump with the removal message before pre-flight', async () => {
-        await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
+    it('fails a JSON-only lump with the removal message', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
         const lumpDir = path.join(localConfigFolderPath, 'lumps', 'legacy');
         await fs.mkdir(lumpDir, { recursive: true });
         await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: { contextListJson: { NAME: '{NAME}.md' } } });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({ options: { json: true }, arguments: { lumpName: 'legacy' } });
 
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages).toContain(JSON_LUMP_CONFIG_REMOVED);
-        expect(preflightSpy).not.toHaveBeenCalled();
     });
 
-    it('fails before pre-flight when discoveryBranch is unlisted in dedicated mode', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main'],
-        });
+    it('proceeds when discoveryBranch is unlisted (no allowlist)', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main', primaryBranches: ['main'] });
         await writeMinimalLump(projectRoot, 'legacyLine', { discoveryBranch: 'ver/0.0.7' });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'legacyLine' },
-        });
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages.join(' ')).toMatch(/discoveryBranch|primaryBranches|ver\/0\.0\.7/i);
-        expect(preflightSpy).not.toHaveBeenCalled();
-    });
-
-    it('pre-flights to lump resolvedBaseBranch and succeeds when lump declares ver/0.0.9', async () => {
-        await setupMultiBranchLocal();
-        assertCheckoutBranch(projectRoot, 'main');
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'releaseLine' },
-        });
+        const result = await makeHandler()({ options: {}, arguments: { lumpName: 'legacyLine' } });
 
         expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(gitCurrentBranch(projectRoot)).toBe('main');
-    });
-
-    it('calls retainLumpcodeLogs once before the lump starts', async () => {
-        await setupMultiBranchLocal();
-        const retainSpy = vi.spyOn(retainLumpcodeLogsModule, 'retainLumpcodeLogs');
-        const runSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'releaseLine' },
-        });
-
-        expect(result.success).toBe(true);
-        expect(retainSpy).toHaveBeenCalledTimes(1);
-        expect(retainSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                projectRoot,
-                projectName: 'run-cmd-test',
-                globalConfigFolderPath,
-            }),
-        );
-        expect(retainSpy.mock.invocationCallOrder[0]).toBeLessThan(runSpy.mock.invocationCallOrder[0]!);
-    });
-
-    it('warns when log retention fails and still runs the lump', async () => {
-        await setupMultiBranchLocal();
-        vi.spyOn(retainLumpcodeLogsModule, 'retainLumpcodeLogs').mockResolvedValue(
-            core.failure('disk full'),
-        );
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const runSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'releaseLine' },
-        });
-
-        expect(result.success).toBe(true);
-        expect(runSpy).toHaveBeenCalled();
-        expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('log retention failed'))).toBe(
-            true,
-        );
-    });
-
-    it('loads config in phase 1 before calling runLumpFromJsConfig', async () => {
-        await setupMultiBranchLocal();
-        const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-
-        await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'releaseLine' },
-        });
-
-        expect(runLumpSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                sourceProjectRoot: projectRoot,
-                lumpName: 'releaseLine',
-                effectiveDiscoveryBranch: 'ver/0.0.9',
-                liveStepWrite: expect.any(Function),
-            }),
-        );
     });
 
     it('passes --contextName through to the lump run', async () => {
-        await setupMultiBranchLocal();
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+        await writeMinimalLump(projectRoot, 'legacyLine');
         const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
 
-        await makeHandler()({
-            options: { contextName: ' README ' },
-            arguments: { lumpName: 'releaseLine' },
-        });
+        await makeHandler()({ options: { contextName: ' README ' }, arguments: { lumpName: 'legacyLine' } });
 
-        expect(runLumpSpy).toHaveBeenCalledWith(
-            expect.objectContaining({ contextName: 'README' }),
-        );
-        expect(vi.mocked(core.runLump)).toHaveBeenCalledWith(
-            expect.objectContaining({ contextName: 'README' }),
-        );
+        expect(runLumpSpy).toHaveBeenCalledWith(expect.objectContaining({ contextName: 'README', signal: expect.any(AbortSignal) }));
     });
 
-    it('streams step output to stdout and does not create a transcript file', async () => {
-        await setupMultiBranchLocal();
-        const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-        await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'releaseLine' },
-        });
-        expect(runLumpSpy).toHaveBeenCalledWith(
-            expect.objectContaining({ liveStepWrite: expect.any(Function) }),
-        );
-        await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'releaseLine', 'transcripts'))).rejects.toThrow();
-    });
-
-    it('pre-flights to resolvedBaseBranch for LUMP-SPLIT (discovery on main, execution on ver/0.0.9)', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'ver/0.0.9'],
-        });
-        await writeMinimalLump(projectRoot, 'splitLine', {
-            discoveryBranch: 'main',
-            baseBranch: 'ver/0.0.9',
-        });
+    it('leaves the source checkout on main after run', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main', primaryBranches: ['main', 'ver/0.0.9'] });
         await createIntegrationBranch({ projectRoot, remoteDir, branchName: 'ver/0.0.9' });
+        await writeMinimalLump(projectRoot, 'releaseLine', { discoveryBranch: 'ver/0.0.9', baseBranch: 'ver/0.0.9' });
 
-        const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'splitLine' },
-        });
-
-        expect(result.success).toBe(true);
-        expect(runLumpSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                lumpName: 'splitLine',
-                sourceProjectRoot: projectRoot,
-            }),
-        );
-    });
-
-    it('shared mode proceeds when discoveryBranch is unlisted (no allowlist)', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-            primaryBranches: ['main'],
-        });
-        await writeMinimalLump(projectRoot, 'legacyLine', { discoveryBranch: 'ver/0.0.7' });
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'legacyLine' },
-        });
-
-        expect(result.success).toBe(true);
-    });
-
-    it('shared mode leaves source checkout on main after run', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'ver/0.0.9'],
-        });
-        await createIntegrationBranch({
-            projectRoot,
-            remoteDir,
-            branchName: 'ver/0.0.9',
-        });
-        await writeMinimalLump(projectRoot, 'releaseLine', {
-            discoveryBranch: 'ver/0.0.9',
-            baseBranch: 'ver/0.0.9',
-        });
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'releaseLine' },
-        });
+        const result = await makeHandler()({ options: {}, arguments: { lumpName: 'releaseLine' } });
 
         expect(result.success).toBe(true);
         expect(gitCurrentBranch(projectRoot)).toBe('main');
     });
-});
 
-/**
- * dynamic-discovery-branch C1–C5.
- * Skipped until glob discovery rules and concrete flag binding land.
- * Fixture default branch is `main`.
- */
-describe('run command — dynamic-discovery-branch (C*)', () => {
-    let projectRoot: string;
-    let remoteDir: string;
-    let globalConfigFolderPath: string;
-    let localConfigFolderPath: string;
-
-    beforeEach(async () => {
-        ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-ddb-' }));
-
-        initBareRemoteAndCheckout(projectRoot, remoteDir);
-        await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-        await writeJsonFile({
-            filePath: path.join(localConfigFolderPath, 'project.json'),
-            data: { projectName: 'run-ddb-test' },
-        });
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: {
-                    branchName: 'lump/run-ddb-test/README',
-                    contextNames: ['README'],
-                    contextRunStateList: [],
-                },
-            } as unknown as core.RunLumpOutput),
-        );
-    });
-
-    afterEach(async () => {
-        await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
-        vi.restoreAllMocks();
-    });
-
-    function makeHandler() {
-        return command.handlerMaker({
-            projectRoot,
-            localConfigFolderPath,
-            globalConfigFolderPath,
-        });
-    }
-
-    async function setupMultiRuleDedicated() {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
-    }
-
-    it('C1: flagless multi-rule lump uses first exact discovery (main)', async () => {
-        await setupMultiRuleDedicated();
-        const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'multi' },
-        });
-
-        expect(result.success).toBe(true);
-        expect(runLumpSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                lumpName: 'multi',
-                effectiveDiscoveryBranch: 'main',
-            }),
-        );
-    });
-
-    it('C2: pattern-only lump without flag fails before preflight', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'patternOnly', { discoveryBranch: 'feature/*' });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-
-        const result = await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'patternOnly' },
-        });
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
-        expect(preflightSpy).not.toHaveBeenCalled();
-    });
-
-    it('C3: --discoveryBranch feature/a reaches runLumpFromLumpName with concrete discovery', async () => {
-        await setupMultiRuleDedicated();
-        await createIntegrationBranch({ projectRoot, remoteDir, branchName: 'feature/a' });
-        const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
-
-        const result = await makeHandler()({
-            options: { discoveryBranch: 'feature/a' },
-            arguments: { lumpName: 'multi' },
-        });
-
-        expect(result.success).toBe(true);
-        expect(runLumpSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                lumpName: 'multi',
-                effectiveDiscoveryBranch: 'feature/a',
-            }),
-        );
-    });
-
-    it('C4: --discoveryBranch feature/* fails (concrete-only flag)', async () => {
-        await setupMultiRuleDedicated();
-
-        const result = await makeHandler()({
-            options: { discoveryBranch: 'feature/*' },
-            arguments: { lumpName: 'multi' },
-        });
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages.join(' ')).toMatch(/concrete|pattern|discoveryBranch/i);
-    });
-
-    it('C5: shared mode warn-and-ignores flag; does not fail for unlisted discovery', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-            primaryBranches: ['main'],
-        });
+    it('warn-and-ignores --discoveryBranch', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main', primaryBranches: ['main'] });
         await writeMinimalLump(projectRoot, 'legacyLine', { discoveryBranch: 'ver/0.0.7' });
         const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         try {
-            const result = await makeHandler()({
-                options: { discoveryBranch: 'feature/a' },
-                arguments: { lumpName: 'legacyLine' },
-            });
-
+            const result = await makeHandler()({ options: { discoveryBranch: 'feature/a' }, arguments: { lumpName: 'legacyLine' } });
             expect(result.success).toBe(true);
             const logged = [...logSpy.mock.calls, ...warnSpy.mock.calls].map((c) => String(c[0])).join('\n');
             expect(logged).toMatch(/discoveryBranch|ignored|shared/i);
@@ -474,66 +278,6 @@ describe('run command — dynamic-discovery-branch (C*)', () => {
             logSpy.mockRestore();
             warnSpy.mockRestore();
         }
-    });
-});
-
-describe('run command abort signal wiring (W2)', () => {
-    let projectRoot: string;
-    let remoteDir: string;
-    let globalConfigFolderPath: string;
-    let localConfigFolderPath: string;
-
-    beforeEach(async () => {
-        ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-signal-' }));
-
-        initBareRemoteAndCheckout(projectRoot, remoteDir);
-        await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-        await writeJsonFile({
-            filePath: path.join(localConfigFolderPath, 'project.json'),
-            data: { projectName: 'run-signal-test' },
-        });
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-        });
-        await writeMinimalLump(projectRoot, 'signalLump');
-    });
-
-    afterEach(async () => {
-        await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
-        vi.restoreAllMocks();
-    });
-
-    it('W2: run handler passes a live AbortSignal into runLumpFromLumpName', async () => {
-        const spy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(
-            core.success({
-                skipped: false,
-                result: {
-                    branchName: 'lump/signalLump/ctx',
-                    contextNames: ['ctx'],
-                    contextRunStateList: [],
-                },
-            }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
-        );
-
-        const handle = command.handlerMaker({
-            projectRoot,
-            localConfigFolderPath,
-            globalConfigFolderPath,
-        });
-        const result = await handle({
-            options: {},
-            arguments: { lumpName: 'signalLump' },
-        });
-
-        expect(result.success).toBe(true);
-        expect(spy).toHaveBeenCalled();
-        const callArg = spy.mock.calls[0]?.[0] as { signal?: AbortSignal };
-        expect(callArg.signal).toBeInstanceOf(AbortSignal);
-        expect(callArg.signal?.aborted).toBe(false);
-        expect(
-            (callArg as { daemonRunTelemetry?: unknown }).daemonRunTelemetry,
-        ).toBeUndefined();
     });
 });
 
@@ -685,12 +429,6 @@ describe('run command — authoring types (cli-bundled-authoring-packages)', () 
         await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-types-test' } });
         await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
         await writeMinimalLump(projectRoot, 'typed');
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'lump' });
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: { branchName: 'lump/typed/README', contextNames: ['README'], contextRunStateList: [] },
-            } as unknown as core.RunLumpOutput),
-        );
     });
 
     afterEach(async () => {
@@ -710,7 +448,10 @@ describe('run command — authoring types (cli-bundled-authoring-packages)', () 
         await fs.writeFile(path.join(typesDir, '.version'), '0.0.0-older-cli\n', 'utf-8');
 
         await withLumpcodeLibraryDir(libraryDir, async () => {
-            await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath })({
+            const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
+                core.success({ kind: 'nothingToDo' as const, message: 'nothing', notes: [] }),
+            );
+            await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runIndependentLumpExecution: runner })({
                 options: {},
                 arguments: { lumpName: 'typed' },
             });

@@ -15,6 +15,7 @@ import {
 } from '../../testing';
 import { execGit, initLocalGitRepo, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 const LUMP_CONFIG_JS = `export default {
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
@@ -54,6 +55,7 @@ describe('lump-plan command', () => {
     function makeHandler() {
         return command.handlerMaker({
             projectRoot,
+            runBranchInspection: inProcessBranchInspection({ projectRoot }),
             localConfigFolderPath,
             globalConfigFolderPath,
         });
@@ -254,6 +256,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
     function makeHandler() {
         return command.handlerMaker({
             projectRoot,
+            runBranchInspection: inProcessBranchInspection({ projectRoot }),
             localConfigFolderPath,
             globalConfigFolderPath,
         });
@@ -334,4 +337,55 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages.join(' ')).toMatch(/concrete|pattern|discoveryBranch/i);
     });
+
+    it('dedicated mode reads through the branch discovery inspection, redirected to the lump discovery branch', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main', primaryBranches: ['main', 'ver/0.0.9'] });
+        await writeMinimalLump(projectRoot, 'releaseLine', { discoveryBranch: 'ver/0.0.9', baseBranch: 'ver/0.0.9' });
+        const runner = inProcessBranchInspection({ projectRoot });
+
+        const result = await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runBranchInspection: runner })({
+            options: { json: true },
+            arguments: { lumpName: 'releaseLine' },
+        });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.data?.discoveryBranch).toBe('ver/0.0.9');
+        expect(runner.calls.map((call) => [call.branch, call.explicitBranch])).toEqual([
+            ['main', false],
+            ['ver/0.0.9', true],
+        ]);
+        expect(runner.calls[0]?.read).toEqual({ kind: 'plan', depth: 'validate' });
+    });
+
+    it('dedicated mode passes --discoveryBranch as an explicit branch', async () => {
+        await setupMultiRuleDedicated();
+        const runner = inProcessBranchInspection({ projectRoot });
+
+        await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runBranchInspection: runner })({
+            options: { discoveryBranch: 'feature/a', contexts: true, todoOnly: true, contextName: 'README' } as Record<string, unknown>,
+            arguments: { lumpName: 'multi' },
+        });
+
+        expect(runner.calls[0]).toMatchObject({
+            branch: 'feature/a',
+            explicitBranch: true,
+            read: { kind: 'plan', depth: 'contexts', todoOnly: true, contextName: 'README' },
+        });
+    });
+
+    it('shared mode plans the current tree, without the branch discovery inspection', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+        await writeMinimalLump(projectRoot, 'sharedLump');
+        const runner = inProcessBranchInspection({ projectRoot });
+
+        const result = await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runBranchInspection: runner })({
+            options: {},
+            arguments: { lumpName: 'sharedLump' },
+        });
+
+        expect(result.success).toBe(true);
+        expect(runner.calls).toHaveLength(0);
+    });
 });
+

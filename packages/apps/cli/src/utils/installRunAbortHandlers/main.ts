@@ -63,7 +63,7 @@ function stopWatchdog(watchdog: ChildProcess | undefined): void {
 }
 
 /**
- * First SIGINT/SIGTERM aborts the in-flight run. A second signal, or the grace
+ * First SIGINT/SIGTERM/SIGHUP aborts the in-flight run. A second signal, or the grace
  * timeout after the first, force-exits so a stuck hook cannot hold workspace
  * locks forever (stale PID recovery / exit sync unlock can clear them).
  *
@@ -102,7 +102,7 @@ export function installRunAbortHandlers(input: InstallRunAbortHandlersInput): ()
     };
 
     const onSignal = (signal: NodeJS.Signals) => {
-        const exitCode = signal === 'SIGINT' ? 130 : 143;
+        const exitCode = signal === 'SIGINT' ? 130 : signal === 'SIGHUP' ? 129 : 143;
         if (abortController.signal.aborted) {
             forceExit(exitCode);
             return;
@@ -123,12 +123,15 @@ export function installRunAbortHandlers(input: InstallRunAbortHandlersInput): ()
 
     const onSigint = () => onSignal('SIGINT');
     const onSigterm = () => onSignal('SIGTERM');
+    const onSighup = () => onSignal('SIGHUP');
     process.on('SIGINT', onSigint);
     process.on('SIGTERM', onSigterm);
+    process.on('SIGHUP', onSighup);
 
     return () => {
         process.off('SIGINT', onSigint);
         process.off('SIGTERM', onSigterm);
+        process.off('SIGHUP', onSighup);
         if (forceExitTimer !== undefined) {
             clearTimeout(forceExitTimer);
             forceExitTimer = undefined;

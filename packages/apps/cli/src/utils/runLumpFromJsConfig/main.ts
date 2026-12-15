@@ -15,7 +15,6 @@ import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { runProjectPreflight } from '../runProjectPreflight';
 import { updateContextStatusRecord } from '../updateContextStatusRecord';
 import type { ReleaseWorkspacePathLockFn } from '../workspacePathLock';
-import type { WorkspaceLockMode } from '../workspaceFileLock';
 import { evaluateTooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 import type { RunLumpFromJsConfigFailure } from './failures';
 import {
@@ -32,7 +31,6 @@ export type { WorkspacePathBusyError } from '../workspacePathLock';
 export type { RunLumpFromJsConfigFailure } from './failures';
 export {
     isRunLumpLockWaitTimeoutFailure,
-    isRunLumpWorkspacePathBusyFailure,
     runLumpFromJsConfigFailureMessage,
     toRunLumpMessageFailure,
     workspacePathBusyFailure,
@@ -57,7 +55,6 @@ export async function runLumpFromJsConfig(input: {
     globalConfigFolderPath: string;
     /** Project workspace: directory containing `.lumpcode/` and `.git/`. */
     sourceProjectRoot: string;
-    lockMode?: WorkspaceLockMode;
     projectName?: string;
     logger: Logger;
     /** When set, skips re-reading local.json (e.g. daemon frozen merged config). */
@@ -81,7 +78,6 @@ export async function runLumpFromJsConfig(input: {
         localConfigFolderPath,
         globalConfigFolderPath,
         sourceProjectRoot,
-        lockMode = 'fail',
         projectName: projectNameInput,
         logger,
         localConfig: providedLocalConfig,
@@ -135,7 +131,8 @@ export async function runLumpFromJsConfig(input: {
             globalConfigFolderPath,
             gitCwd: tentativeExecutionWorkspacePath,
             lumpName,
-            lockMode,
+            // Locks always wait: queue files, not a lock failure, keep two runs off one context.
+            lockMode: 'wait',
             projectName,
             logger,
         };
@@ -198,7 +195,6 @@ export async function runLumpFromJsConfig(input: {
                     globalConfigFolderPath,
                     lumpName,
                     projectName,
-                    lockMode,
                     logger,
                     preflight: () =>
                         runProjectPreflight({
@@ -210,7 +206,7 @@ export async function runLumpFromJsConfig(input: {
                             gitLock: {
                                 globalConfigFolderPath,
                                 lumpName,
-                                lockMode,
+                                lockMode: 'wait',
                                 projectName,
                                 logger,
                             },

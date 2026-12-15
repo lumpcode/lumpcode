@@ -201,11 +201,21 @@ files:
     symbols:
       StartDaemonDesired: update
   packages/apps/cli/src/utils/runLumpFromJsConfig/main.ts:
-    desc: "Shared mode only: use the current checkout and the resolved primary branch directly instead of runProjectPreflight."
-    "-": 25
+    desc: "Shared mode only (its dedicated caller, runForeground, is deleted): use the current checkout and the resolved primary branch directly instead of runProjectPreflight; drop the dedicated execution workspace path and its held lock handoff."
+    "-": 40
     "+": 10
     symbols:
       runLumpFromJsConfig: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/withWorkspaceLockHooks.ts:
+    desc: "Shared mode only: drop the mode === 'dedicated' branch (execution path lock, preflight, phase 1 handoff); the shared path lock stays."
+    "-": 70
+    "+": 5
+  packages/apps/cli/src/utils/runLumpFromLumpName/main.ts:
+    desc: "Shared mode only: drop the dedicated path (preflightDiscoveryBranchWithLock, phase 1 and 2). Its callers since independent-run are run and setup in shared mode; runForeground, its dedicated caller, is deleted. A dedicated call returns a failure that names lumpcode run."
+    "-": 110
+    "+": 10
+    symbols:
+      runLumpFromLumpName: update
   packages/apps/cli/src/utils/index.ts:
     desc: "Export the new utils; drop the deleted ones."
     "-": 16
@@ -291,7 +301,7 @@ files:
     symbols:
       reorderDedicatedLumpLines: delete
   packages/apps/cli/src/utils/preflightDiscoveryBranchWithLock/main.ts:
-    desc: "Deleted with its folder (its run caller, runLumpFromLumpName's dedicated path, went with independent-run)."
+    desc: "Deleted with its folder (its last caller, runLumpFromLumpName's dedicated path, goes in this ticket)."
     "-": 122
     "+": 0
     symbols:

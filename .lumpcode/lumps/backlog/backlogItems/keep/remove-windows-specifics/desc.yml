@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-windows-specifics
+stages: [manualReq, impl]
+task: >-
+  Native Windows is not supported from 0.12.0 (orchestration-rearch
+  non-goals; WSL 2 runs as Linux), and CI no longer runs on Windows. Remove
+  the code that only exists for native Windows (win32 branches, cmd.exe and
+  taskkill paths, .cmd resolution, Windows-only test skips and harness code),
+  so the codebase stops carrying an untested platform. Parked: how to really
+  support Windows is decided later, together with windows-step-job-object.
+  Starting points: memo.md.
+priority: 70

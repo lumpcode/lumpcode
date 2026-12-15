@@ -2,7 +2,7 @@ import { listLiveStepIsolation, onLiveStepIsolationChange, type LiveStepIsolatio
 
 import type { ExecutorLeftovers, LumpExecution, LumpExecutionFile } from '../../types/LumpExecution';
 import type { ExecutionQueue } from '../executionQueue';
-import type { QueueOwner } from '../fileQueue';
+import type { ProcessOwner } from '../fileQueue';
 import { readProcessStartId } from '../processStartId';
 
 export type ExecutorLeftoversTracker = {
@@ -22,7 +22,7 @@ export type ExecutorLeftoversTracker = {
 export function trackExecutorLeftovers(input: {
     queue: Pick<ExecutionQueue, 'update'>;
     lumpExecution: LumpExecution;
-    owner: QueueOwner;
+    owner: ProcessOwner;
     worktreePath: string;
     logger?: Logger;
 }): ExecutorLeftoversTracker {

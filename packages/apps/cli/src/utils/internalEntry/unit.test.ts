@@ -65,7 +65,7 @@ process.stdin.on('end', () => {
         const run = entryIo({});
         await runInternalEntry({ name: 'nope', ...run.io });
         expect(await run.exited).toBe(2);
-        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor\)/);
+        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery\)/);
     });
 
     it('the executor entry exits non-zero at once for a LumpExecution id with no queued/ file, and clears the variable for its children', async () => {

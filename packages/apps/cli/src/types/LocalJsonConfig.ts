@@ -10,6 +10,7 @@ export type LocalJsonConfig = Pick<
     | 'workspaceStrategy'
     | 'disabled'
     | 'maxParallelRun'
+    | 'maxDiscoveryWorktrees'
     | 'primaryBranch'
     | 'primaryBranches'
     | 'projectBaseBranch'

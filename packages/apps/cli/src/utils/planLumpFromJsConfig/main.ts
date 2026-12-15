@@ -21,6 +21,7 @@ import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import { resolveProjectExecutionContext } from '../resolveProjectExecutionContext';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 
 export type LumpPlanDepth = 'validate' | 'contexts' | 'plan';
 
@@ -66,6 +67,12 @@ export async function planLumpFromJsConfig(input: {
     todoOnly?: boolean;
     contextName?: string;
     discoveryBranchOpt?: string;
+    /**
+     * The resolved project and local config, when the caller read it (the branch discovery
+     * child on a discovery worktree slot, which has no `local.json`). Default: read from
+     * `localConfigFolderPath`.
+     */
+    localConfig?: ResolvedProjectLocalConfig;
 }): Promise<Success<PlanLumpOutput> | Failure<string>> {
     const {
         lumpName,
@@ -78,7 +85,9 @@ export async function planLumpFromJsConfig(input: {
         discoveryBranchOpt,
     } = input;
 
-    const resolvedResult = await readProjectLocalConfig({ localConfigFolderPath });
+    const resolvedResult = input.localConfig
+        ? success(input.localConfig)
+        : await readProjectLocalConfig({ localConfigFolderPath });
     if (!resolvedResult.success) return resolvedResult;
     const localConfig = resolvedResult.data;
 
@@ -110,6 +119,7 @@ export async function planLumpFromJsConfig(input: {
         sourceProjectRoot: projectRoot,
         localConfigFolderPath,
         globalConfigFolderPath,
+        ...(input.localConfig ? { localConfig: input.localConfig } : {}),
     });
     if (!execContextResult.success) return execContextResult;
     const {

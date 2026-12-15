@@ -6,6 +6,7 @@ import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 describe('context-status command', () => {
     let projectRoot: string;
@@ -56,8 +57,8 @@ describe('context-status command', () => {
         });
     }
 
-    function makeHandler() {
-        return command.handlerMaker({ projectRoot, localConfigFolderPath });
+    function makeHandler(runner = inProcessBranchInspection({ projectRoot })) {
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, runBranchInspection: runner });
     }
 
     it('prints a toDo record when the context has no matching remote commits', async () => {
@@ -175,4 +176,38 @@ describe('context-status command', () => {
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages.join(' ')).toMatch(/must be a concrete branch string/);
     }, 60_000);
+
+    it('dedicated mode reads the status through the branch discovery inspection at the lump discovery branch', async () => {
+        await writeDedicatedLocal();
+        await writeLump('alpha', 'c1');
+        const runner = inProcessBranchInspection({ projectRoot });
+        const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'alpha', contextName: 'c1' } });
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.data!.item.status).toBe('toDo');
+        expect(runner.calls).toEqual([
+            { branch: 'main', explicitBranch: false, lumpName: 'alpha', read: { kind: 'contextStatus', contextName: 'c1', setToFinished: false } },
+        ]);
+    }, 60_000);
+
+    it('dedicated mode --setToFinished pushes the marker from the branch discovery inspection', async () => {
+        await writeDedicatedLocal();
+        await writeLump('alpha', 'c1');
+        const runner = inProcessBranchInspection({ projectRoot });
+        const result = await makeHandler(runner)({ options: { setToFinished: true }, arguments: { lumpName: 'alpha', contextName: 'c1' } });
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.data!.item.status).toBe('finished');
+        expect(runner.calls[0]?.read).toEqual({ kind: 'contextStatus', contextName: 'c1', setToFinished: true });
+        expect(execGit('log origin/main -1 --format=%s', projectRoot)).toBe(getGitCommitMessage({ contextName: 'c1', lumpName: 'alpha' }));
+    }, 60_000);
+
+    it('shared mode does not use the branch discovery inspection', async () => {
+        await writeLump('alpha', 'c1');
+        const runner = inProcessBranchInspection({ projectRoot });
+        const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'alpha', contextName: 'c1' } });
+        expect(result.success).toBe(true);
+        expect(runner.calls).toHaveLength(0);
+    }, 60_000);
 });
+

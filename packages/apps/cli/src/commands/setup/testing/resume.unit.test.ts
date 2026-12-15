@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest';
 
 import * as core from '@lumpcode/core';
 
@@ -15,6 +15,7 @@ import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHa
 import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
+import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
 import { command, type Injections, type SetupPrompter } from '../main';
 
 const ORIGINAL_PATH = process.env.PATH;
@@ -44,6 +45,7 @@ describe('setup resume and dedicated worker', () => {
     let projectRoot: string;
     let remoteDir: string;
     let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
+    let independentRunner: Mock<RunIndependentLumpExecutionFn>;
     let startSpy: MockInstance<typeof launchStartDaemonModule.launchStartDaemon>;
     let pauses = 0;
     const selects: string[] = [];
@@ -92,6 +94,25 @@ describe('setup resume and dedicated worker', () => {
                 skipped: false,
                 result: { branchName: 'lump/myFirstLump/KEEP', contextNames: ['KEEP'], contextRunStateList: [] },
             }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
+        );
+        independentRunner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
+            core.success({
+                kind: 'executed' as const,
+                lumpExecution: {
+                    version: 1 as const,
+                    id: 'le-keepkeep00000000',
+                    createdAt: '2026-12-15T00:00:00.000Z',
+                    trigger: 'run' as const,
+                    lumpName: 'myFirstLump',
+                    discoveryBranch: 'main',
+                    plannedSha: 'abc',
+                    baseBranch: 'main',
+                    contextNames: ['KEEP'],
+                    branchSuffix: 'KEEP',
+                },
+                result: { status: 'pushed' as const, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/myFirstLump/KEEP' },
+                notes: [],
+            }),
         );
         startSpy = vi.spyOn(launchStartDaemonModule, 'launchStartDaemon').mockResolvedValue(
             core.success({
@@ -162,7 +183,7 @@ describe('setup resume and dedicated worker', () => {
     }
 
     async function runSetup(prompter: SetupPrompter) {
-        return command.handlerMaker({ isInteractive: () => true, prompter } satisfies Injections)({
+        return command.handlerMaker({ isInteractive: () => true, prompter, runIndependentLumpExecution: independentRunner } satisfies Injections)({
             options: { projectPath: projectRoot },
             arguments: {},
         });
@@ -261,13 +282,11 @@ describe('setup resume and dedicated worker', () => {
 
     it('does not call launchStartDaemon when dedicated run fails', async () => {
         await seedExisting({ mode: 'dedicated', lump: false });
-        runSpy.mockResolvedValue(
-            core.failure({ kind: 'message', message: 'agent failed' }) as Awaited<
-                ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>
-            >,
-        );
+        independentRunner.mockResolvedValue(core.failure('agent failed'));
         const result = await runSetup(trackingPrompter());
         expect(result.success).toBe(false);
+        expect(independentRunner).toHaveBeenCalledTimes(1);
+        expect(runSpy).not.toHaveBeenCalled();
         expect(startSpy).not.toHaveBeenCalled();
     });
 });

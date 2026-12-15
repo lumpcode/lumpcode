@@ -302,7 +302,6 @@ async function runLumpLine(
             localConfigFolderPath: session.localConfigFolderPath,
             globalConfigFolderPath: session.globalConfigFolderPath,
             sourceProjectRoot: session.recipe.projectRoot,
-            lockMode: 'wait',
             projectName: session.projectName,
             localConfig: session.frozenLocalConfig,
             logger: lumpLogger,
