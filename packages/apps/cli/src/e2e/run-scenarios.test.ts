@@ -225,7 +225,8 @@ describe('E2E run scenarios', () => {
         await expectNoExecutionLeftovers(project.projectRoot, lumpName);
     });
 
-    it('RUN-S11 Ctrl-C cancels the LumpExecution, removes its worktree and leaves its context toDo', async () => {
+    // A signal to a whole process group (kill(-pid)) does not exist on Windows.
+    it.skipIf(process.platform === 'win32')('RUN-S11 Ctrl-C cancels the LumpExecution, removes its worktree and leaves its context toDo', async () => {
         const lumpName = 'slowLump';
         const ctx = 'README';
         const project = await createProject({

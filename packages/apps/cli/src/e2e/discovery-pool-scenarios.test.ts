@@ -38,7 +38,10 @@ describe('E2E discovery worktree pool scenarios', () => {
         const refreshLog = 'refresh.log';
         const project = await createProject({
             localJson: { primaryBranch: 'main', primaryBranches: ['main', 'feature/*'], maxDiscoveryWorktrees: 2 } as never,
-            projectJson: { refreshCommand: `echo "$PWD" >> "$HOME/${refreshLog}"` },
+            // Node, not sh: the same command runs under cmd.exe on Windows.
+            projectJson: {
+                refreshCommand: `node -e "require('fs').appendFileSync(require('path').join(process.env.HOME || require('os').homedir(), '${refreshLog}'), process.cwd() + '\\n')"`,
+            },
             lumps: [{ name: lumpName, discoveryBranch: 'feature/*' }],
             extraFiles: { 'A.md': '# a\n', 'B.md': '# b\n' },
         });
