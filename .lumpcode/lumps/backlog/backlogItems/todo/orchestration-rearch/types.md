@@ -161,7 +161,7 @@ interface DueItem {
   dueAt: string;                      // the scheduled occurrence; batch order: dueAt, groupId, cyclePosition
   groupId: string;
   lumpName: string;
-  cyclePosition: number;              // place in the group's interleaved cycle (weights 3 and 1: a0, b1, a2, a3)
+  cyclePosition: number;              // place in the group's interleaved cycle (weights 3 and 1: a0, a1, b2, a3)
 }
 
 interface DueItemResult {

@@ -106,7 +106,7 @@ files:
       runPlannerLoop: create
       planBatch: create
   packages/apps/cli/src/utils/orchestratorPlanner/weightedCycle.ts:
-    desc: "New, pure: buildWeightedCycle(weights) reduces by the gcd and interleaves (3 and 1: a, b, a, a); buildPlanningQueues(lines, reserved, caps) gives per lump its next LumpExecutions in order, each one line and up to numberOfContextsPerBranch contexts, taking each time the best free contexts across lines (the same line can repeat), dependsOnContexts finished only, maximumNumberOfConcurrentBranches counted."
+    desc: "New, pure: buildWeightedCycle(weights) reduces by the gcd and interleaves by smooth weighted round-robin, ties by lump name, counters local to the call (3 and 1: a, a, b, a); buildPlanningQueues(lines, reserved, caps) gives per lump its next LumpExecutions in order, each one line and up to numberOfContextsPerBranch contexts, taking each time the best free contexts across lines (the same line can repeat), dependsOnContexts finished only, maximumNumberOfConcurrentBranches counted."
     "-": 0
     "+": 60
     symbols:

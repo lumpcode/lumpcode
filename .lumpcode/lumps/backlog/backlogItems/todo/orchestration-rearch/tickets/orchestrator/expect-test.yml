@@ -15,11 +15,11 @@ files:
     "+": 90
   # --- orchestrator ------------------------------------------------------------------
   packages/apps/cli/src/utils/orchestratorTick/integration.test.ts:
-    desc: "New: a due group writes its cycle as due items cron-<group>-<firedAt>-<cyclePosition> (weights 3 and 1: a, b, a, a) then lastFiredAt; a crash between the two (items present, lastFiredAt old) does not enqueue twice; a fire while the group still has due items queued or running is coalesced; a lump that exists only on another watched branch is in the cycle; unchanged ls-remote does nothing; the tick creates no worktree, moves no slot and loads no lump config (a config that throws at load is never touched); a force-push on a watched branch updates origin/<b> and its groups."
+    desc: "New: a due group writes its cycle as due items cron-<group>-<firedAt>-<cyclePosition> (weights 3 and 1: a, a, b, a) then lastFiredAt; a crash between the two (items present, lastFiredAt old) does not enqueue twice; a fire while the group still has due items queued or running is coalesced; a lump that exists only on another watched branch is in the cycle; unchanged ls-remote does nothing; the tick creates no worktree, moves no slot and loads no lump config (a config that throws at load is never touched); a force-push on a watched branch updates origin/<b> and its groups."
     "-": 0
     "+": 180
   packages/apps/cli/src/utils/orchestratorPlanner/weightedCycle.unit.test.ts:
-    desc: "New: weights 3 and 1 give a, b, a, a; gcd reduction (6 and 2 = 3 and 1); buildPlanningQueues: best free contexts across lines, the same line twice in a row when its contexts are better, numberOfContextsPerBranch, a dependent context never shares a LumpExecution with its dependency, the branch cap stops the queue."
+    desc: "New: weights 3 and 1 give a, a, b, a; weights 3 and 2 give a, b, a, b, a; three lumps 2, 1, 1 give a, b, c, a (ties by name); two calls with the same weights give the same cycle (no state); gcd reduction (6 and 2 = 3 and 1); buildPlanningQueues: best free contexts across lines, the same line twice in a row when its contexts are better, numberOfContextsPerBranch, a dependent context never shares a LumpExecution with its dependency, the branch cap stops the queue."
     "-": 0
     "+": 70
   packages/apps/cli/src/utils/orchestratorPlanner/integration.test.ts:
