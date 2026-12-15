@@ -62,8 +62,8 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 | --- | --- | --- | --- |
 | `state.json` | `WorkerState` | `start`, `stop`, `restart` | every command (relaunch), the supervisor |
 | `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time (1a) | `worker-status`, the supervisor |
-| `locks/planner/` | lock files | planner code: the orchestrator or `lumpcode run` (released before `run` executes) | the other planner |
-| `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read (5a) | other branch discovery children, `worker-status` |
+| `locks/planner/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions 4, 7) |
+| `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read (5a) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
 | `groups/<id>.cron.json` | `GroupCronState` | the tick only | the tick, `worker-status` |
 | `queues/due/` | `DueItemFile` | the tick | the planner, `worker-status`, `cancel` |
 | `queues/execution/` | `LumpExecutionFile` | the planner or `lumpcode run`; the executor updates its own `running/` file | the dispatcher, executors, the supervisor (leftovers), `worker-status`, `cancel` |
@@ -182,7 +182,7 @@ interface LumpExecution {
   plannedSha: string;                 // trace: the discovery branch sha the planner read
   baseBranch: string;
   contextNames: string[];             // reserved, in planned run order
-  branchSuffix: string;               // the one context name, else id.slice(3, 11); work branch lump/<lump>/<branchSuffix>,
+  branchSuffix: string;               // the name of its only context when contextNames has one, else id.slice(3, 11); work branch lump/<lump>/<branchSuffix>,
                                       // execution worktree .lumpcode/worktrees/<work branch>/ (decision 4)
 }
 
