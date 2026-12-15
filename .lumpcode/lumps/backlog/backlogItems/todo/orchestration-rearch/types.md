@@ -58,17 +58,17 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 
 ## Worker folder: `~/.lumpcode/workers/<project>/`
 
-```
-state.json                                WorkerState         start / stop / restart
-locks/<process>/                          (lock files)        each long-lived process (workspaceFileLock protocol, 1a)
-locks/planner/                            (lock files)        planner code: orchestrator or `lumpcode run` (released before `run` executes)
-locks/discoveryWorktreeSlots/<index>/     (lock files)        branch discovery children (the orchestrator's or `lumpcode run`'s): move, then read
-groups/<id>.cron.json                     GroupCronState      tick only
-queues/due/                               DueItemFile         tick writes; planner consumes
-queues/execution/                         LumpExecutionFile   planner or `lumpcode run` writes; executors consume
-status/orchestrator.json                  OrchestratorStatus  the orchestrator alone (one writer); read by worker-status and dashboard
-worker.log                                (text)              long-lived processes and executors' operational lines, `[<process>]` prefix
-```
+| Path | Content | Written by | Read by |
+| --- | --- | --- | --- |
+| `state.json` | `WorkerState` | `start`, `stop`, `restart` | every command (relaunch), the supervisor |
+| `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time (1a) | `worker-status`, the supervisor |
+| `locks/planner/` | lock files | planner code: the orchestrator or `lumpcode run` (released before `run` executes) | the other planner |
+| `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read (5a) | other branch discovery children, `worker-status` |
+| `groups/<id>.cron.json` | `GroupCronState` | the tick only | the tick, `worker-status` |
+| `queues/due/` | `DueItemFile` | the tick | the planner, `worker-status`, `cancel` |
+| `queues/execution/` | `LumpExecutionFile` | the planner or `lumpcode run`; the executor updates its own `running/` file | the dispatcher, executors, the supervisor (leftovers), `worker-status`, `cancel` |
+| `status/orchestrator.json` | `OrchestratorStatus` | the orchestrator alone | `worker-status`, the dashboard |
+| `worker.log` | text, `[<process>]` prefix | long-lived processes and executors (operational lines) | `worker-log` |
 
 ```ts
 interface WorkerState {
@@ -111,11 +111,11 @@ interface GroupCronState {            // groups/<id>.cron.json
 
 Both queues use `FileQueue<T, R>` (decision 2) and the same three folders:
 
-```
-queued/<id>.json                       waiting; an execution file always reserves its contexts
-running/<id>.<pid>.<startId>.json      claimed; the owner is in the name (one atomic rename)
-done/<id>.json                         finished, with its result; trimmed by logRetention
-```
+| Folder | File name | Meaning |
+| --- | --- | --- |
+| `queued/` | `<id>.json` | waiting; an execution file always reserves its contexts |
+| `running/` | `<id>.<pid>.<startId>.json` | claimed; the owner is in the name (one atomic rename) |
+| `done/` | `<id>.json` | finished, with its result; trimmed by `logRetention` |
 
 A `running/` file whose owner is not alive is an **orphan** (decision 10); the planner recovers orphans under its lock before it excludes, so every file it then sees reserves (decision 6).
 
