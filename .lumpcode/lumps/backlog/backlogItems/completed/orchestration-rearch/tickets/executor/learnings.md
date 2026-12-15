@@ -32,7 +32,7 @@ Working-tree change (marker commit not created yet).
 - **Daemon trigger.** The legacy daemon path passes `trigger: 'cron'` (`scoreDedicatedLumpLine`, and `runLumpFromJsConfig` when `daemonRunTelemetry` is set). Every other caller passes `'run'`.
 - **`WorkflowInput.projectRoot` is the execution worktree in the executor, not the main worktree as decision 5d says.** Core uses one `projectRoot` both for `codeBasePaths`/status and for the workflow input, so splitting them needs a core change. `keepHistory` and transcripts do write to the main worktree.
 - **The executor reads `project.json` and `local.json` from the main worktree's disk, not with `git show origin/<primary>`.** That reading belongs to `independent-run` / `orchestrator`.
-- **`copyEnvFiles` does not use picomatch.** It uses a small built-in glob matcher (`**`, `*`, `?`), so no dependency is added.
+- **`copyEnvFiles` does not use picomatch.** It uses a small built-in glob matcher (`**`, `*`, `?`, `[...]`, non-nested `{a,b}`), so no dependency is added.
 - **Extra pieces not in `expect.yml`:**
   - `findExecutionWorktree` and `cUnquote` exported from `executionWorktree`.
   - A `label` option on `runRefreshCommand`, so the discovery log lines stay unchanged.

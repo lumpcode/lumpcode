@@ -81,6 +81,16 @@ describe('executionWorktree', () => {
         expect(existsSync(worktreePath)).toBe(true);
     });
 
+    it('removeExecutionWorktree with onlyIfUnowned keeps a worktree locked by the time it holds the git lock', async () => {
+        const worktreePath = executionWorktreePath({ projectRoot: dirs.projectRoot, branch: 'lump/l/a' });
+        await addLockedExecutionWorktree({ projectRoot: dirs.projectRoot, worktreePath, sha: 'HEAD', reason: reason('le-live'), gitLock });
+
+        const removed = await removeExecutionWorktree({ projectRoot: dirs.projectRoot, worktreePath, gitLock, onlyIfUnowned: true });
+
+        expect(removed.success && removed.data).toBe('otherOwner');
+        expect(existsSync(worktreePath)).toBe(true);
+    });
+
     it('removal unlocks and removes the worktree and deletes its local lump/ branch', async () => {
         const worktreePath = executionWorktreePath({ projectRoot: dirs.projectRoot, branch: 'lump/l/a' });
         await addLockedExecutionWorktree({ projectRoot: dirs.projectRoot, worktreePath, sha: 'HEAD', reason: reason('le-a'), gitLock });

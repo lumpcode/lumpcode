@@ -17,9 +17,14 @@ function runGit(input: { cwd: string; args: string[]; stdin?: string }): Promise
 
 const GLOB_CHARS = /[*?[\]{}]/;
 
-/** Glob to regex: `**` crosses folders, `*` and `?` stay inside one, the rest is literal. */
+/**
+ * Glob to regex: `**` crosses folders, `*` and `?` stay inside one, `[...]` (`[!...]` negated)
+ * matches one character of a set, `{a,b}` one of its comma-separated alternatives (not nested);
+ * the rest is literal.
+ */
 function globToRegExp(pattern: string): RegExp {
     let source = '';
+    let braceDepth = 0;
     for (let i = 0; i < pattern.length; i++) {
         const char = pattern[i]!;
         if (char === '*' && pattern[i + 1] === '*') {
@@ -30,6 +35,21 @@ function globToRegExp(pattern: string): RegExp {
             source += '[^/]*';
         } else if (char === '?') {
             source += '[^/]';
+        } else if (char === '[' && pattern.indexOf(']', i + 2) !== -1) {
+            const end = pattern.indexOf(']', i + 2);
+            const body = pattern.slice(i + 1, end);
+            const negated = body.startsWith('!') || body.startsWith('^');
+            const set = (negated ? body.slice(1) : body).replace(/[\\\]^]/g, '\\$&');
+            source += negated ? `[^/${set}]` : `[${set}]`;
+            i = end;
+        } else if (char === '{' && braceDepth === 0 && pattern.indexOf('}', i) !== -1) {
+            source += '(?:';
+            braceDepth = 1;
+        } else if (char === ',' && braceDepth === 1) {
+            source += '|';
+        } else if (char === '}' && braceDepth === 1) {
+            source += ')';
+            braceDepth = 0;
         } else {
             source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
         }

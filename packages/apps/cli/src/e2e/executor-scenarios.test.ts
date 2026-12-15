@@ -72,7 +72,8 @@ describe('E2E executor scenarios', () => {
         expect(project.localBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
     });
 
-    it('EXEC-S2 kill -9 of the executor mid-agent leaves its call alive until killExecutionLeftovers kills it and removes the worktree; nothing pushes afterwards', async () => {
+    // POSIX process groups and kill -9: Windows has neither, so the leftovers cannot be tracked there.
+    it.skipIf(process.platform === 'win32')('EXEC-S2 kill -9 of the executor mid-agent leaves its call alive until killExecutionLeftovers kills it and removes the worktree; nothing pushes afterwards', async () => {
         project = await createExecutorProject({ prefix: 'e2e-executor-kill-' });
         await project.writeLump('slowLump', `export default {
   getContextListFn: () => [{ name: 'slow', variables: {} }],

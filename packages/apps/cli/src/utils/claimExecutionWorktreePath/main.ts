@@ -39,8 +39,12 @@ export async function claimExecutionWorktreePath(input: {
 
     if (worktree === undefined || !worktree.locked) {
         // A folder git does not list, or an unlocked leftover: nobody owns it.
-        const removed = await removeExecutionWorktree({ projectRoot, worktreePath, gitLock });
+        // Re-checked under the git lock: a worktree locked meanwhile belongs to someone.
+        const removed = await removeExecutionWorktree({ projectRoot, worktreePath, gitLock, onlyIfUnowned: true });
         if (!removed.success) return failure(`cannot clean ${worktreePath}: ${removed.data}`);
+        if (removed.data === 'otherOwner') {
+            return success<ClaimExecutionWorktreePathResult>({ status: 'busy', message: `worktree busy: ${worktreePath} was locked by another process` });
+        }
         if (worktree !== undefined) logger?.info(`removed unlocked worktree ${worktreePath}`);
         return success<ClaimExecutionWorktreePathResult>({ status: 'free' });
     }

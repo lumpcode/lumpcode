@@ -174,6 +174,11 @@ export async function removeExecutionWorktree(input: {
     worktreePath: string;
     gitLock: GitCommonDirLockContext;
     expectedLumpExecutionId?: string;
+    /**
+     * Remove only an unlocked worktree (or a folder git does not list): a worktree locked by the
+     * time the git lock is held belongs to someone and gives `otherOwner`.
+     */
+    onlyIfUnowned?: boolean;
     /** Also deleted when no worktree has it checked out (a branch left by a failed switch). */
     branch?: string;
 }): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> {
@@ -189,6 +194,9 @@ export async function removeExecutionWorktree(input: {
                 await runGit(projectRoot, ['worktree', 'prune']);
                 if (input.branch?.startsWith(LUMP_BRANCH_PREFIX)) await deleteBranchIfFree(projectRoot, input.branch);
                 return success<RemoveExecutionWorktreeOutcome>('absent');
+            }
+            if (input.onlyIfUnowned && worktree.locked) {
+                return success<RemoveExecutionWorktreeOutcome>('otherOwner');
             }
             if (expectedLumpExecutionId !== undefined && worktree.owner?.lumpExecutionId !== expectedLumpExecutionId) {
                 return success<RemoveExecutionWorktreeOutcome>('otherOwner');

@@ -58,6 +58,17 @@ describe('copyEnvFiles', () => {
         expect(readFileSync(path.join(target, 'node_modules/pkg/.env'), 'utf8')).toBe('dep');
     });
 
+    it('matches brace alternatives and character sets', async () => {
+        await write(dirs.projectRoot, '.env.dev', 'dev');
+        await write(dirs.projectRoot, '.env.1', 'one');
+
+        const braces = await copyEnvFiles({ sourceRoot: dirs.projectRoot, targetRoot: target, patterns: ['.env.{local,dev}'] });
+        expect(braces.success && braces.data).toEqual(['.env.dev', '.env.local']);
+
+        const set = await copyEnvFiles({ sourceRoot: dirs.projectRoot, targetRoot: target, patterns: ['.env.[0-9]'] });
+        expect(set.success && set.data).toEqual(['.env.1']);
+    });
+
     it('never overwrites a file tracked in the target (warning)', async () => {
         // Ignored and untracked in the main worktree, committed on the target's commit.
         await write(dirs.projectRoot, '.env.shared', 'main copy');

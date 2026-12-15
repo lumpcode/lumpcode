@@ -98,8 +98,6 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
         process: `executor ${lumpExecutionId}`,
         verbose: input.verbose ?? resolved.verbose ?? false,
     });
-    const branch = lumpBranchName({ lumpName: lumpExecution.lumpName, branchSuffix: lumpExecution.branchSuffix });
-    const worktreePath = executionWorktreePath({ projectRoot, branch });
     const gitLock: GitCommonDirLockContext = {
         globalConfigFolderPath,
         gitCwd: projectRoot,
@@ -108,13 +106,17 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
         projectName,
         logger,
     };
-    logger.info(`started: lump ${lumpExecution.lumpName}, contexts ${lumpExecution.contextNames.join(', ')}, branch ${branch}`);
-
     const state: { tracker?: ExecutorLeftoversTracker; worktreeAdded: boolean; executedSha?: string; pushedAt?: string } = {
         worktreeAdded: false,
     };
     let result: LumpExecutionResult;
+    // Computed inside the try: a bad branch suffix must still complete the running/ file.
+    let branch: string | undefined;
+    let worktreePath: string | undefined;
     try {
+        branch = lumpBranchName({ lumpName: lumpExecution.lumpName, branchSuffix: lumpExecution.branchSuffix });
+        worktreePath = executionWorktreePath({ projectRoot, branch });
+        logger.info(`started: lump ${lumpExecution.lumpName}, contexts ${lumpExecution.contextNames.join(', ')}, branch ${branch}`);
         result = await execute({ input, lumpExecution, resolved, queue, owner, logger, branch, worktreePath, gitLock, signal, state });
     } catch (error) {
         const status = error instanceof StepFailure ? error.status : 'failed';
@@ -122,7 +124,7 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
         result = {
             status: signal.aborted && status === 'failed' ? (state.pushedAt ? 'cancelledAfterPush' : 'cancelled') : status,
             finishedAt: nowIso(),
-            branch,
+            ...(branch ? { branch } : {}),
             message,
             ...(state.executedSha ? { executedSha: state.executedSha } : {}),
             ...(state.pushedAt ? { pushedAt: state.pushedAt } : {}),
@@ -130,17 +132,22 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     }
 
     // Cleanup before complete, on every path: a replanned context never finds the path held.
-    await state.tracker?.flush();
-    state.tracker?.dispose();
-    if (state.worktreeAdded) {
-        const removed = await removeExecutionWorktree({
-            projectRoot,
-            worktreePath,
-            gitLock,
-            expectedLumpExecutionId: lumpExecutionId,
-            branch,
-        });
-        if (!removed.success) logger.error(`worktree ${worktreePath} not removed: ${removed.data}`);
+    // A cleanup error is logged, never thrown, so the running/ file is always completed.
+    try {
+        await state.tracker?.flush();
+        state.tracker?.dispose();
+        if (state.worktreeAdded && worktreePath !== undefined) {
+            const removed = await removeExecutionWorktree({
+                projectRoot,
+                worktreePath,
+                gitLock,
+                expectedLumpExecutionId: lumpExecutionId,
+                ...(branch ? { branch } : {}),
+            });
+            if (!removed.success) logger.error(`worktree ${worktreePath} not removed: ${removed.data}`);
+        }
+    } catch (error) {
+        logger.error(`cleanup of ${worktreePath ?? lumpExecutionId} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
     await queue.complete(lumpExecutionId, result);
     logger.info(`finished: ${result.status}${result.message ? ` (${result.message})` : ''}`);
@@ -180,6 +187,8 @@ async function execute(ctx: {
     if (claimed.data.status === 'busy') throw new StepFailure('failed', claimed.data.message);
 
     state.tracker = trackExecutorLeftovers({ queue, lumpExecution, owner, worktreePath, logger });
+    // The running/ file names the worktree before it exists, so a kill -9 right after add leaves it findable.
+    await state.tracker.flush();
     const added = await addLockedExecutionWorktree({
         projectRoot,
         worktreePath,
