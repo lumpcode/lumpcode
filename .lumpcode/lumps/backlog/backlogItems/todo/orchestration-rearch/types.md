@@ -176,7 +176,7 @@ type DueItemFile = DueItem & {
 };
 ```
 
-Ids are derived from the occurrence, so the tick skips an occurrence whose ids already exist in any folder (a crash between writing the items and `lastFiredAt` does not fire twice). A group with items in `queued/` or `running/` does not fire (decision [3](requirements.md#d3)).
+Ids are derived from the occurrence, so the tick skips an occurrence whose ids already exist in any folder (a crash between writing the items and `lastFiredAt` does not fire twice). A group with cron items in `queued/` or `running/` does not fire (decision [3](requirements.md#d3)).
 
 ### Execution queue: `queues/execution/`
 

@@ -5,10 +5,20 @@ Notes from a discussion on 2026-12-11, while preparing `lean-api`. Not a require
 ## Decided
 
 - **The trigger belongs to the group (formerly daemon), not the lump.** A group may have a webhook trigger beside cron. `lumpcode run` stays available to every lump. A lump never declares its trigger.
-- **One shared server.** A small server listens for POST requests and writes `webhook` discovery requests into the `orchestration-rearch` discovery queue targeting a group or a lump, with optionally contexts, `lumpVariables`, and other data. "Daemon" became "group" in `orchestration-rearch`.
+- **One shared server.** A small server listens for POST requests and writes `webhook` due items into the `orchestration-rearch` due queue (`queues/due/`) for a group or a lump, with optionally contexts, `lumpVariables`, and other data. "Daemon" became "group" in `orchestration-rearch`.
 - **`contexts` keeps its name.** It always returns a list of contexts. The trigger is one more input: `ContextsInput` gains `trigger: 'cron' | 'run' | 'webhook'` and, for a webhook, `payload`, and the author returns the contexts for this trigger (for example, a context built from the payload). `entry` was considered and rejected: it mixes "which units of work" with "when".
-- **Moved out of `orchestration-rearch` (2026-12-13).** The rearch builds the discovery queue and passes `trigger: 'cron' | 'run'` to `contexts`, nothing more. This item adds: (1) a `webhook` variant of `DiscoveryRequest` (`{ version; id; createdAt; trigger: 'webhook'; info }`, `info` shaped here; today the union holds `cron` only, since `lumpcode run` writes no request); (2) the server as a long-lived process kept by the supervisor (its lock folder `~/.lumpcode/workers/<project>/locks/webhook/`, its lines in `worker-log` as `webhook`); (3) a `webhook` field on group files beside `cron`; (4) `trigger: 'webhook'` and `payload` in `ContextsInput`. Overlap with `keep/run-parameters`: `--lumpVariables` and several contexts mean the same thing for a POST.
+- **Moved out of `orchestration-rearch` (2026-12-13).** The rearch builds the due queue and passes `trigger: 'cron' | 'run'` to `contexts`, nothing more. This item adds: (1) a `webhook` variant of `DueItem` (`trigger: 'webhook'` and its payload, shaped here; today `DueItem.trigger` is `'cron'` only, since `lumpcode run` writes no due item); (2) the server as a long-lived process kept by the supervisor (its lock folder `~/.lumpcode/workers/<project>/locks/webhook/`, its lines in `worker-log` as `webhook`); (3) a `webhook` field on group files beside `cron`; (4) `trigger: 'webhook'` and `payload` in `ContextsInput`. Overlap with `keep/run-parameters`: `--lumpVariables` and several contexts mean the same thing for a POST.
 - **Nothing to change in `lean-api`.** `trigger` already exists (`'cron' | 'run'`, from `orchestration-rearch`, in `ContextsInput` with `lean-api`), so `'webhook'` and `payload` are added later without breaking anything.
+
+## On top of the due queue (checked 2026-12-15)
+
+Everything below is additive: no type, file or behavior of `orchestration-rearch` has to break.
+
+- **Priority over cron.** The planner's batch order is `dueAt`, `groupId`, `cyclePosition`, so a webhook item (`dueAt` = now) would wait behind overdue cron items. This item adds a first sort key: the trigger (`webhook` before `cron`) or a `priority` field on `DueItem`.
+- **Lump filter and `lumpVariables`.** The server writes due items only for the lumps the POST names. The payload (`lumpVariables`, contexts) travels on the `DueItem`, then the `LumpExecution` (both gain an optional field), then to the executor and `contexts`.
+- **One `contexts` evaluation per payload.** `orchestration-rearch` decision 4 calls `contexts` once per lump × branch × trigger in a batch. Two webhooks with different payloads need one evaluation each, so each due item is filled from the planning queue of its own payload.
+- **Coalescing stays cron-only.** A group's cron does not fire while its cron due items are queued or running (decision 3); webhook items are written whatever the cron cycle, and never hold the cron back.
+- **Unchanged and reused:** `LumpTrigger` gains `'webhook'`; ids like `webhook-<group>-<random>` fit the id charset; files keep `version: 1` (new optional fields only).
 
 ## Open questions
 
