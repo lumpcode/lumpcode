@@ -52,13 +52,17 @@ async function findLumpcodeRoot(sourceAbsolutePath: string): Promise<string | nu
     return null;
 }
 
+/** Roots whose cache folder was already made ignored by this process (one git check each). */
+const cacheIgnoredRoots = new Set<string>();
+
 async function resolveCacheRoot(sourceAbsolutePath: string): Promise<string> {
     const lumpcodeRoot = await findLumpcodeRoot(sourceAbsolutePath);
     if (lumpcodeRoot) {
-        void appendMissingGitignoreLines({
-            projectRoot: path.dirname(lumpcodeRoot),
-            lines: [CACHE_GITIGNORE_LINE],
-        });
+        const projectRoot = path.dirname(lumpcodeRoot);
+        if (!cacheIgnoredRoots.has(projectRoot)) {
+            cacheIgnoredRoots.add(projectRoot);
+            await appendMissingGitignoreLines({ projectRoot, lines: [CACHE_GITIGNORE_LINE] });
+        }
         return path.join(lumpcodeRoot, '.cache', 'transpile');
     }
     return path.join(os.tmpdir(), 'lumpcode-transpile');
