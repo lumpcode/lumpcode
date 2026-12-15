@@ -23,9 +23,13 @@ interface GroupConfig {
   include?: string[];                 // lump-name globs; omitted = every lump
   exclude?: string[];                 // lump-name globs
   weights?: Record<string, number>;   // exact lump names, integers 1 to 10; a missing lump weighs 1 (4a: its due items per cycle)
-  cron?: string;                      // one cron expression; omitted = the group never fires
-  timezone?: string;                  // IANA name for `cron`; omitted = UTC
-  disabled?: boolean;
+  cron?: string | GroupCron;          // a string is { expression } in UTC; omitted = every 5 minutes (*/5 * * * *)
+  disabled?: boolean;                 // the way to stop a group from firing
+}
+
+interface GroupCron {
+  expression: string;                 // one cron expression (two schedules = two groups)
+  timezone?: string;                  // IANA name; omitted = UTC
 }
 ```
 
@@ -305,7 +309,7 @@ interface OrchestratorStatus {         // status/orchestrator.json
   groups: Array<{
     id: string;
     discoveryBranch: string;
-    cron?: string;
+    cron: GroupCron;                   // normalized: default */5 * * * *, UTC
     nextFireAt?: string;
     lastFiredAt?: string;
     state: 'ok' | 'disabled' | 'invalidFile' | 'duplicateId';

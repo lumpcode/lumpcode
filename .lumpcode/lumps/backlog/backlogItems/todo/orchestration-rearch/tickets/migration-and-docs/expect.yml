@@ -132,7 +132,7 @@ files:
     "-": 0
     "+": 110
   packages/apps/cli/DOCS/config/groups.md:
-    desc: "New page 'Groups': file shape (.lumpcode/groups/<id>.{json,yml,yaml}, discoveryBranch, include, exclude, weights, cron, timezone, disabled, $schema groupConfig), where groups are read, weights as a share of LumpExecutions, the scaffolded global group, pausing a group."
+    desc: "New page 'Groups': file shape (.lumpcode/groups/<id>.{json,yml,yaml}, discoveryBranch, include, exclude, weights, cron (a string or { expression, timezone }; omitted = every 5 minutes), disabled, $schema groupConfig), where groups are read, weights as a share of LumpExecutions, the scaffolded global group, pausing a group."
     "-": 0
     "+": 70
   packages/apps/cli/DOCS/config/daemons.md:
@@ -192,7 +192,7 @@ files:
     "-": 3
     "+": 3
   packages/apps/cli/DOCS/reference/troubleshooting.md:
-    desc: "lump-status versus worker-status; config changes need restart; 'A group never fires' replaces 'Committed daemon file never starts' (invalid file, duplicate id, discoveryBranch mismatch, no cron); worker-log greps by LumpExecution id."
+    desc: "lump-status versus worker-status; config changes need restart; 'A group never fires' replaces 'Committed daemon file never starts' (invalid file, duplicate id, discoveryBranch mismatch, disabled); worker-log greps by LumpExecution id."
     "-": 20
     "+": 22
   packages/apps/cli/DOCS/README.md:

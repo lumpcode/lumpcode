@@ -2,7 +2,7 @@ desc: "Tests for orchestrator, written first (testImpl), skipped until impl: gro
 files:
   # --- groups and cron ---------------------------------------------------------------
   packages/apps/cli/src/utils/groupConfig/unit.test.ts:
-    desc: "New: json and yml parse; discoveryBranch glob rejected; weights outside 1 to 10 rejected; unknown key rejected; maxRunsPerTrigger ignored with a warning; id charset."
+    desc: "New: json and yml parse; discoveryBranch glob rejected; weights outside 1 to 10 rejected; cron as a string and as { expression, timezone } normalize the same, an omitted cron becomes */5 * * * * in UTC, an invalid expression or timezone is rejected; unknown key rejected; maxRunsPerTrigger ignored with a warning; id charset."
     "-": 0
     "+": 80
   packages/apps/cli/src/utils/readGroupConfigs/integration.test.ts:

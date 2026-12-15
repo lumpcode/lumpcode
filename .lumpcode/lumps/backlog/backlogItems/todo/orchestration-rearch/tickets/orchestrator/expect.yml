@@ -2,11 +2,12 @@ desc: "One orchestrator process per project (tick, planner, dispatcher, Orchestr
 files:
   # --- groups -----------------------------------------------------------------------
   packages/apps/cli/src/types/GroupConfig.ts:
-    desc: "New: GroupConfig ($schema?, discoveryBranch, include?, exclude?, weights?, cron?, timezone?, disabled?) as in types.md."
+    desc: "New: GroupConfig ($schema?, discoveryBranch, include?, exclude?, weights?, cron?: string | GroupCron, disabled?) and GroupCron ({ expression, timezone? }) as in types.md."
     "-": 0
     "+": 15
     symbols:
       GroupConfig: create
+      GroupCron: create
   packages/apps/cli/src/types/index.ts:
     desc: "Export GroupConfig."
     "-": 0
@@ -16,11 +17,11 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/schemas/groupConfig.schema.json:
-    desc: "New editor schema for .lumpcode/groups/<id>.{json,yml,yaml}: discoveryBranch required (exact, no glob), include / exclude globs, weights (integers 1 to 10, exact names), cron, timezone, disabled; additionalProperties false. daemonConfig.schema.json stays until migration-and-docs retires it from the website."
+    desc: "New editor schema for .lumpcode/groups/<id>.{json,yml,yaml}: discoveryBranch required (exact, no glob), include / exclude globs, weights (integers 1 to 10, exact names), cron (a string, or { expression, timezone? }; omitted = every 5 minutes), disabled; additionalProperties false. daemonConfig.schema.json stays until migration-and-docs retires it from the website."
     "-": 0
     "+": 70
   packages/apps/cli/src/utils/groupConfig/main.ts:
-    desc: "New: Zod groupConfigSchema (strict, discoveryBranch without * or ?, weights 1 to 10; maxRunsPerTrigger accepted and ignored with a warning), GROUP_ID_CHARSET and parseGroupConfigFile({ path, text }) for .json / .yml / .yaml (js-yaml as daemon files today)."
+    desc: "New: Zod groupConfigSchema (strict, discoveryBranch without * or ?, weights 1 to 10; cron a string or { expression, timezone? }, normalized to { expression, timezone } with the default */5 * * * * and UTC; maxRunsPerTrigger accepted and ignored with a warning), GROUP_ID_CHARSET and parseGroupConfigFile({ path, text }) for .json / .yml / .yaml (js-yaml as daemon files today)."
     "-": 0
     "+": 75
     symbols:
@@ -44,7 +45,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/groupCronState/main.ts:
-    desc: "New: read / write groups/<id>.cron.json (GroupCronState, version 1, temp file then rename); dueCronOccurrence({ cron, timezone, lastFiredAt, now }) with a paused croner Cron: the next occurrence after lastFiredAt if past (missed occurrences fire once), a new group starts at now, a future lastFiredAt is clamped to now; dueItemId(group, firedAt, cyclePosition) = cron-<group>-<20261213T100000Z>-<position>."
+    desc: "New: read / write groups/<id>.cron.json (GroupCronState, version 1, temp file then rename); dueCronOccurrence({ cron: { expression, timezone }, lastFiredAt, now }) with a paused croner Cron: the next occurrence after lastFiredAt if past (missed occurrences fire once), a new group starts at now, a future lastFiredAt is clamped to now; dueItemId(group, firedAt, cyclePosition) = cron-<group>-<20261213T100000Z>-<position>."
     "-": 0
     "+": 90
     symbols:
