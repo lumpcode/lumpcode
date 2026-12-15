@@ -22,12 +22,13 @@ function runGit(input: { cwd: string; args: string[]; stdin?: string }): Promise
         const child = spawn('git', input.args, {
             cwd: input.cwd,
             env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-            stdio: ['pipe', 'pipe', 'pipe'],
+            // stdin is opened only for commands that read it (`update-ref --stdin`).
+            stdio: [input.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         });
         let stdout = '';
         let stderr = '';
-        child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-        child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+        child.stdout?.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+        child.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
         child.on('error', (error) => resolve(failure(`git ${input.args[0]} failed: ${error.message}`)));
         child.on('close', (code) =>
             resolve(
@@ -36,7 +37,11 @@ function runGit(input: { cwd: string; args: string[]; stdin?: string }): Promise
                     : failure(`git ${input.args.join(' ')} failed (exit ${code}): ${stderr.trim()}`),
             ),
         );
-        child.stdin.end(input.stdin ?? '');
+        if (child.stdin) {
+            // git may exit before reading all of stdin (EPIPE); its exit code already reports the failure.
+            child.stdin.on('error', () => undefined);
+            child.stdin.end(input.stdin);
+        }
     });
 }
 

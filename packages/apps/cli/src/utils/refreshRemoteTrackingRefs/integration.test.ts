@@ -97,6 +97,8 @@ describe('refreshRemoteTrackingRefs', () => {
         const newA = pushFromOther('a');
         pushFromOther('b');
         const mainBefore = rev('origin/main');
+        // The bare remote's HEAD may be main (init.defaultBranch): allow deleting it.
+        execGit('config receive.denyDeleteCurrent ignore', remoteDir);
         execGit('push -q origin --delete main c', otherClone);
 
         const result = await refreshRemoteTrackingRefs({ projectRoot, gitLock, branches: ['a', 'c'] });
