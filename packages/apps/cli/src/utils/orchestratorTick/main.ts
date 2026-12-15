@@ -50,16 +50,29 @@ export function createTickState(): TickState {
     return { remoteShas: new Map(), watchedBranches: [], branchReads: new Map(), groups: [], readComplete: false };
 }
 
-function git(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
+/** The tick's `ls-remote` fails after this, so a hung remote never stops the crons (decision 3). */
+export const TICK_LS_REMOTE_TIMEOUT_MS = 60_000;
+
+function git(cwd: string, args: string[], timeoutMs?: number): Promise<Success<string> | Failure<string>> {
     return new Promise((resolve) => {
-        execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
-            resolve(error ? failure(`git ${args[0]} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-        });
+        execFile(
+            'git',
+            args,
+            { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...(timeoutMs !== undefined ? { timeout: timeoutMs, killSignal: 'SIGKILL' as const } : {}) },
+            (error, stdout, stderr) => {
+                const timedOut = error && (error as { killed?: boolean }).killed && timeoutMs !== undefined;
+                resolve(
+                    error
+                        ? failure(timedOut ? `git ${args[0]} timed out after ${timeoutMs} ms` : `git ${args[0]} failed: ${String(stderr).trim() || error.message}`)
+                        : success(String(stdout)),
+                );
+            },
+        );
     });
 }
 
-async function lsRemoteHeads(projectRoot: string): Promise<Success<Map<string, string>> | Failure<string>> {
-    const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin']);
+async function lsRemoteHeads(projectRoot: string, timeoutMs: number): Promise<Success<Map<string, string>> | Failure<string>> {
+    const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin'], timeoutMs);
     if (!listed.success) return listed;
     const heads = new Map<string, string>();
     for (const line of listed.data.split('\n')) {
@@ -120,6 +133,7 @@ async function readChangedBranches(input: {
     projectName: string;
     state: TickState;
     logger: Logger;
+    networkTimeoutMs?: number;
 }): Promise<void> {
     const { projectRoot, state, logger } = input;
     const changed = state.watchedBranches.filter((branch) => {
@@ -134,6 +148,7 @@ async function readChangedBranches(input: {
         projectRoot,
         branches: changed,
         gitLock: { globalConfigFolderPath: input.globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait', projectName: input.projectName, logger },
+        ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
     });
     let toRead = changed;
     if (!refreshed.success) {
@@ -184,16 +199,25 @@ export async function runOrchestratorTick(input: {
     logger: Logger;
     now?: Date;
     status?: OrchestratorStatusHandle;
+    /** Timeout of the tick's `ls-remote` and of its ref refresh (tests shorten it). */
+    networkTimeoutMs?: number;
 }): Promise<{ written: number }> {
     const { projectRoot, globalConfigFolderPath, projectName, state, dueQueue, logger } = input;
     const now = input.now ?? new Date();
 
-    const heads = await lsRemoteHeads(projectRoot);
+    const heads = await lsRemoteHeads(projectRoot, input.networkTimeoutMs ?? TICK_LS_REMOTE_TIMEOUT_MS);
     if (heads.success) {
         state.remoteShas = heads.data;
         state.lsRemoteAt = now.getTime();
         state.watchedBranches = expandWatchedBranches(input.localConfig, heads.data);
-        await readChangedBranches({ projectRoot, globalConfigFolderPath, projectName, state, logger });
+        await readChangedBranches({
+            projectRoot,
+            globalConfigFolderPath,
+            projectName,
+            state,
+            logger,
+            ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
+        });
     } else {
         logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
     }

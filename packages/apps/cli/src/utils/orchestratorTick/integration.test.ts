@@ -28,8 +28,9 @@ describe('runOrchestratorTick', () => {
         await project.cleanup();
     });
 
-    async function tick(now: string) {
+    async function tick(now: string, networkTimeoutMs?: number) {
         return runOrchestratorTick({
+            ...(networkTimeoutMs !== undefined ? { networkTimeoutMs } : {}),
             projectRoot: project.projectRoot,
             globalConfigFolderPath: project.globalConfigFolderPath,
             projectName: EXECUTOR_TEST_PROJECT,
@@ -148,6 +149,24 @@ describe('runOrchestratorTick', () => {
         expect(state.groups.map((group) => [group.id, group.state])).toEqual([['g', 'ok']]);
         expect(state.branchReads.get('feature/x')?.lumpNames).toEqual(['a', 'c']);
         expect(state.readComplete).toBe(true);
+    });
+
+    it('a hung remote fails the tick after the network timeout and keeps the last shas and groups', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        const shas = new Map(state.remoteShas);
+
+        const script = path.join(project.projectRoot, '..', `hung-upload-pack-${process.pid}.sh`);
+        await fs.writeFile(script, '#!/bin/sh\nsleep 30\n', { mode: 0o755 });
+        execGit(`config remote.origin.uploadpack ${script}`, project.projectRoot);
+        const startedAt = Date.now();
+        await tick('2026-12-13T10:03:00Z', 500);
+
+        expect(Date.now() - startedAt).toBeLessThan(5_000);
+        expect(state.remoteShas).toEqual(shas);
+        expect(state.groups.map((group) => [group.id, group.state])).toEqual([['g', 'ok']]);
+        await fs.rm(script, { force: true });
     });
 
     it('an unchanged ls-remote reads nothing again', async () => {
