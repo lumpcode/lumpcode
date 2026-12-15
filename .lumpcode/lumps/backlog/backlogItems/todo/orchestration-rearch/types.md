@@ -14,7 +14,7 @@ Conventions:
 
 ### Group file
 
-`.lumpcode/groups/<id>.{json,yml,yaml}`. The id is the file stem, `[a-zA-Z0-9_-]+`. Written by people, read by the tick with `git show <sha>:<path>` (decision 13). Editors use `$schema` `https://lumpcode.com/schemas/groupConfig.schema.json`; the CLI validates with Zod and skips an invalid file (reported by `worker-status`).
+`.lumpcode/groups/<id>.{json,yml,yaml}`. The id is the file stem, `[a-zA-Z0-9_-]+`. Written by people, read by the tick with `git show <sha>:<path>` (decision [13](requirements.md#d13)). Editors use `$schema` `https://lumpcode.com/schemas/groupConfig.schema.json`; the CLI validates with Zod and skips an invalid file (reported by `worker-status`).
 
 ```ts
 interface GroupConfig {
@@ -61,9 +61,9 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 | Path | Content | Written by | Read by |
 | --- | --- | --- | --- |
 | `state.json` | `WorkerState` | `start`, `stop`, `restart` | every command (relaunch), the supervisor |
-| `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time (1a) | `worker-status`, the supervisor |
-| `locks/contextReservation/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions 4, 7) |
-| `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read (5a) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
+| `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time ([1a](requirements.md#d1a)) | `worker-status`, the supervisor |
+| `locks/contextReservation/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions [4](requirements.md#d4), [7](requirements.md#d7)) |
+| `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read ([5a](requirements.md#d5a)) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
 | `groups/<id>.cron.json` | `GroupCronState` | the tick only | the tick, `worker-status` |
 | `queues/due/` | `DueItemFile` | the tick | the planner, `worker-status`, `cancel` |
 | `queues/execution/` | `LumpExecutionFile` | the planner or `lumpcode run`; the executor updates its own `running/` file | the dispatcher, executors, the supervisor (leftovers), `worker-status`, `cancel` |
@@ -109,7 +109,7 @@ interface GroupCronState {            // groups/<id>.cron.json
 
 ## Locks and the races they prevent
 
-Every lock below exists because two processes can do the same step at the same time. Each entry says what it protects and the race it prevents. **Lock order** (decision 5a): context reservation lock, then discovery worktree slot lock, then git common-dir lock. A process takes them in that order and releases them in reverse, so no two processes wait on each other.
+Every lock below exists because two processes can do the same step at the same time. Each entry says what it protects and the race it prevents. **Lock order** (decision [5a](requirements.md#d5a)): context reservation lock, then discovery worktree slot lock, then git common-dir lock. A process takes them in that order and releases them in reverse, so no two processes wait on each other.
 
 | Lock | Protects | Race without it |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ Every lock below exists because two processes can do the same step at the same t
 
 ## Queues
 
-Both queues use `FileQueue<T, R>` (decision 2) and the same three folders:
+Both queues use `FileQueue<T, R>` (decision [2](requirements.md#d2)) and the same three folders:
 
 | Folder | File name | Meaning |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ Both queues use `FileQueue<T, R>` (decision 2) and the same three folders:
 | `running/` | `<id>.<pid>.<startId>.json` | claimed; the owner is in the name (one atomic rename) |
 | `done/` | `<id>.json` | finished, with its result; trimmed by `logRetention` |
 
-A `running/` file whose owner is not alive is an **orphan** (decision 10); the planner recovers orphans under its lock before it excludes, so every file it then sees reserves (decision 6).
+A `running/` file whose owner is not alive is an **orphan** (decision [10](requirements.md#d10)); the planner recovers orphans under its lock before it excludes, so every file it then sees reserves (decision [6](requirements.md#d6)).
 
 ```ts
 interface FileQueue<T extends { id: string }, R> {
@@ -177,7 +177,7 @@ type DueItemFile = DueItem & {
 };
 ```
 
-Ids are derived from the occurrence, so the tick skips an occurrence whose ids already exist in any folder (a crash between writing the items and `lastFiredAt` does not fire twice). A group with items in `queued/` or `running/` does not fire (decision 3).
+Ids are derived from the occurrence, so the tick skips an occurrence whose ids already exist in any folder (a crash between writing the items and `lastFiredAt` does not fire twice). A group with items in `queued/` or `running/` does not fire (decision [3](requirements.md#d3)).
 
 ### Execution queue: `queues/execution/`
 
@@ -342,9 +342,9 @@ interface WorktreeLockReason extends ProcessOwner {
 
 | What | Name | Written by |
 | --- | --- | --- |
-| Discovery worktree (one per discovery worktree slot) | slot 0 = the main worktree; slots 1 to `maxDiscoveryWorktrees` − 1 at `.lumpcode/discovery/<index>/`, with `lumpcode-refreshed` (`{ branch, sha }` of the last finished refresh) and `lumpcode-last-read` (time of the last read, for the least-recently-used choice) in its private git dir; never removed: a slot whose branch is gone is reused | `ensureDiscoveryWorktreeLatest`, called by every branch discovery child (5a) |
-| Execution worktree | `.lumpcode/worktrees/<work branch>/` (`git worktree add --detach --lock --reason <json>` in one call, final from step 1) | Executor (5b) |
-| Mirror ref (private fetch) | `refs/lumpcode/mirror/<pid>-<startId>/<branch>` | `refreshRemoteTrackingRefs`: tick, `run`, executor, slot move (5e, 5f); deleted by its transaction |
+| Discovery worktree (one per discovery worktree slot) | slot 0 = the main worktree; slots 1 to `maxDiscoveryWorktrees` − 1 at `.lumpcode/discovery/<index>/`, with `lumpcode-refreshed` (`{ branch, sha }` of the last finished refresh) and `lumpcode-last-read` (time of the last read, for the least-recently-used choice) in its private git dir; never removed: a slot whose branch is gone is reused | `ensureDiscoveryWorktreeLatest`, called by every branch discovery child ([5a](requirements.md#d5a)) |
+| Execution worktree | `.lumpcode/worktrees/<work branch>/` (`git worktree add --detach --lock --reason <json>` in one call, final from step 1) | Executor ([5b](requirements.md#d5b)) |
+| Mirror ref (private fetch) | `refs/lumpcode/mirror/<pid>-<startId>/<branch>` | `refreshRemoteTrackingRefs`: tick, `run`, executor, slot move ([5e](requirements.md#d5e), [5f](requirements.md#d5f)); deleted by its transaction |
 | Work branch | `lump/<lump>/<branchSuffix>` (fixed by the planner; one context: its name, else 8 characters of the LumpExecution id) | Executor |
 
-The supervisor deletes mirror refs and worktrees whose owner is dead (5e, 6a).
+The supervisor deletes mirror refs and worktrees whose owner is dead ([5e](requirements.md#d5e), [6a](requirements.md#d6a)).

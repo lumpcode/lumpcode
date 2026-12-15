@@ -14,16 +14,16 @@ Every later ticket needs two primitives that do not exist yet: a crash-safe job 
 
 ## Goals
 
-1. `FileQueue<T, R>` (parent decision 2, `types.md` "Queues"): `enqueue`, `enqueueClaimed`, `claim`, `requeue`, `update` (owner only, whole-file rewrite), `complete`, `cancelQueued`, `list`, `watch`, `recoverOrphans`, with the crash-safe write orders in `types.md` (requeue writes `queued/` before unlinking `running/`; complete writes `done/` first; cancel renames `queued/` → `done/` first).
+1. `FileQueue<T, R>` (parent decision [2](../../requirements.md#d2), `types.md` "Queues"): `enqueue`, `enqueueClaimed`, `claim`, `requeue`, `update` (owner only, whole-file rewrite), `complete`, `cancelQueued`, `list`, `watch`, `recoverOrphans`, with the crash-safe write orders in `types.md` (requeue writes `queued/` before unlinking `running/`; complete writes `done/` first; cancel renames `queued/` → `done/` first).
 2. File names: `queued/<id>.json`, `running/<id>.<pid>.<startId>.json` (owner in the name, one atomic rename), `done/<id>.json`; ids and start ids in `[A-Za-z0-9_-]`; names split on their last two dots.
-3. `recoverOrphans(policy)` passes each orphan and its owner to `policy`; concurrent recoverers (orchestrator, `lumpcode run`, `start`) tolerate ENOENT and a `done/` file that already exists (parent decision 10).
-4. Discovery-slot locks `locks/discovery/<slot>/` (parent 5a, `types.md` "Discovery-worktree lock"): one more spec of today's exclusive `workspaceFileLock`, one per pool slot, no new mode.
-5. Process locks `locks/<process>/` (`supervisor`, `orchestrator`) and the planner lock `locks/planner/`, as specs of the same module. A second copy of a process exits only after the module's fail-mode re-checks still show another live file (parent 1a).
+3. `recoverOrphans(policy)` passes each orphan and its owner to `policy`; concurrent recoverers (orchestrator, `lumpcode run`, `start`) tolerate ENOENT and a `done/` file that already exists (parent decision [10](../../requirements.md#d10)).
+4. Discovery-slot locks `locks/discovery/<slot>/` (parent [5a](../../requirements.md#d5a), `types.md` "Discovery-worktree lock"): one more spec of today's exclusive `workspaceFileLock`, one per pool slot, no new mode.
+5. Process locks `locks/<process>/` (`supervisor`, `orchestrator`) and the planner lock `locks/planner/`, as specs of the same module. A second copy of a process exits only after the module's fail-mode re-checks still show another live file (parent [1a](../../requirements.md#d1a)).
 
 ## Non-goals
 
 - Any consumer of the queues (orchestrator, executor, `run`): later tickets.
-- Timeout-based recovery: there is none (parent decision 2).
+- Timeout-based recovery: there is none (parent decision [2](../../requirements.md#d2)).
 
 ## Technical approach
 
