@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { existsSync, readFileSync } from 'node:fs';
+
+import { workerLogFilePath } from '../utils';
 import {
     daemonPathsForProject,
+    expectCliOk,
+    pushE2eGroup,
+    runE2eCli,
+    waitForRemoteMarker,
     expectMarkerOnRemote,
     lumpBranchName,
     remoteHasBranch,
@@ -70,4 +77,33 @@ describe('E2E daemon scenarios', () => {
             }),
         ).toBe(false);
     });
+
+    it('DAEMON-S6 detached start runs the groups, stop ends the orchestrator', async () => {
+        const lumpName = 'detached';
+        const project = await createProject({ lumps: [{ name: lumpName }] });
+        pushE2eGroup({ project });
+
+        const started = await runE2eCli({ project, args: ['start', '--json'] });
+        expectCliOk(started, 'start');
+        const pid = started.json.data?.pid as number;
+        expect(started.json.data).toMatchObject({ status: 'started', pid: expect.any(Number) });
+
+        await waitForRemoteMarker({ remoteDir: project.remoteDir, lumpName, contextName: 'README', timeoutMs: 120_000 });
+        const logPath = workerLogFilePath({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: project.projectName });
+        expect(existsSync(logPath)).toBe(true);
+        expect(readFileSync(logPath, 'utf8')).toContain('tick');
+
+        const stopped = await runE2eCli({ project, args: ['stop', '--json'] });
+        expectCliOk(stopped, 'stop');
+        await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 15_000, interval: 200 });
+    });
 });
+
+function isAlive(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+}
