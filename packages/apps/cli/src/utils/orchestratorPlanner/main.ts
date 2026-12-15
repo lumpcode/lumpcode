@@ -298,6 +298,9 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
     const batch: DueItemFile[] = [];
     for (const item of queued) {
         if (batch.length >= n) break;
+        // Until every watched branch is read, an item whose group or lump is not seen waits:
+        // it may only be unread, never cancel it for that.
+        if (!tickState.readComplete && groupCancellation(tickState, item) !== undefined) continue;
         if (await dueQueue.claim(item.id, ctx.owner)) batch.push(item);
     }
     result.claimed = batch.length;

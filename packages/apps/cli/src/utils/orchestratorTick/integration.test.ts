@@ -131,6 +131,25 @@ describe('runOrchestratorTick', () => {
         expect(state.watchedBranches).toEqual(['main', 'feature/x']);
     });
 
+    it('after a restart during a fetch outage, reads each branch at its local tracking ref and keeps its groups', async () => {
+        await project.lump('a', LUMP);
+        await project.lump('c', LUMP, 'feature/x');
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        expect(state.readComplete).toBe(true);
+
+        // The restart: a fresh state; ls-remote works, but every fetch fails (its private refs cannot be written).
+        state = createTickState();
+        const privateRefs = path.join(project.projectRoot, '.git', 'refs', 'lumpcode');
+        await fs.rm(privateRefs, { recursive: true, force: true });
+        await fs.writeFile(privateRefs, 'not a folder');
+        await tick('2026-12-13T10:03:00Z');
+
+        expect(state.groups.map((group) => [group.id, group.state])).toEqual([['g', 'ok']]);
+        expect(state.branchReads.get('feature/x')?.lumpNames).toEqual(['a', 'c']);
+        expect(state.readComplete).toBe(true);
+    });
+
     it('an unchanged ls-remote reads nothing again', async () => {
         await project.group('g', { discoveryBranch: 'main' });
         await tick('2026-12-13T10:02:00Z');

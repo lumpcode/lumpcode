@@ -39,10 +39,15 @@ export type TickState = {
     /** Per watched branch, its last successful read: a failed read keeps it. */
     branchReads: Map<string, { sha: string; groups: BranchGroupsRead; lumpNames: string[] }>;
     groups: WatchedGroup[];
+    /**
+     * Every watched branch has been read at least once. Until then a group or lump missing from
+     * `groups` may only be unread (a restart during a fetch outage), so nothing is cancelled for it.
+     */
+    readComplete: boolean;
 };
 
 export function createTickState(): TickState {
-    return { remoteShas: new Map(), watchedBranches: [], branchReads: new Map(), groups: [] };
+    return { remoteShas: new Map(), watchedBranches: [], branchReads: new Map(), groups: [], readComplete: false };
 }
 
 function git(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
@@ -130,11 +135,17 @@ async function readChangedBranches(input: {
         branches: changed,
         gitLock: { globalConfigFolderPath: input.globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait', projectName: input.projectName, logger },
     });
+    let toRead = changed;
     if (!refreshed.success) {
-        logger.warn(`ref refresh of ${changed.join(', ')} failed, keeping their last groups: ${refreshed.data}`);
-        return;
+        // A branch never read (a restart) is read at its local tracking ref, the last one fetched,
+        // rather than not at all; a branch read before keeps that read.
+        toRead = changed.filter((branch) => !state.branchReads.has(branch));
+        logger.warn(
+            `ref refresh of ${changed.join(', ')} failed, keeping their last groups` +
+                `${toRead.length > 0 ? ` (${toRead.join(', ')} read at their local tracking refs)` : ''}: ${refreshed.data}`,
+        );
     }
-    for (const branch of changed) {
+    for (const branch of toRead) {
         const sha = await git(projectRoot, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`]);
         if (!sha.success) {
             logger.warn(`origin/${branch} cannot be read, keeping its last groups: ${sha.data}`);
@@ -187,6 +198,11 @@ export async function runOrchestratorTick(input: {
         logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
     }
     state.groups = resolveWatchedGroups([...state.branchReads.values()].map((read) => read.groups));
+    state.readComplete = state.lsRemoteAt !== undefined && state.watchedBranches.every((branch) => state.branchReads.has(branch));
+    if (!state.readComplete) {
+        const unread = state.watchedBranches.filter((branch) => !state.branchReads.has(branch));
+        logger.warn(`not every watched branch is read yet (${unread.join(', ') || 'no ls-remote'}): no due item is cancelled for a group or lump not seen`);
+    }
 
     const queueDir = workerQueueDirPath({ globalConfigFolderPath, projectName, queue: 'due' });
     let written = 0;

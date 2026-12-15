@@ -352,6 +352,25 @@ describe('planBatch', () => {
         expect(done[items[3]!.id]).toMatchObject({ status: 'planned' });
     });
 
+    it('until every watched branch is read, an item whose lump is not seen waits instead of being cancelled', async () => {
+        await setup({ localJson: { maxParallelRun: 5 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+        await project.lump('c', contextsLumpConfig({ contexts: [['y', 1]] }), 'feature/x');
+        await project.group('g', { discoveryBranch: 'main' });
+        // A restart where feature/x could not be read yet: lump c is not seen.
+        const tickState = await readTick();
+        tickState.branchReads.delete('feature/x');
+        tickState.readComplete = false;
+        const onlyOnFeature = project.dueItem({ lumpName: 'c', groupId: 'g' });
+        const seen = project.dueItem({ lumpName: 'a', groupId: 'g', cyclePosition: 1 });
+        await enqueue(onlyOnFeature, seen);
+
+        const result = await planBatch(await context({ tickState }));
+
+        expect(result).toMatchObject({ claimed: 1, cancelled: 0, planned: [expect.any(String)] });
+        expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([onlyOnFeature.id]);
+    });
+
     it('maximumNumberOfConcurrentBranches reached plans nothing more for that lump', async () => {
         await setup({ localJson: { maxParallelRun: 3 } });
         await project.lump('capped', contextsLumpConfig({ contexts: [['x', 1], ['y', 2]], extra: `  maximumNumberOfConcurrentBranches: 1,` }));
