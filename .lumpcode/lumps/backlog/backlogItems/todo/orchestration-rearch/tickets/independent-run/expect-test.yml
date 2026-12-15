@@ -7,7 +7,7 @@ files:
     "+": 110
   # --- E2E ----------------------------------------------------------------------------------------
   packages/apps/cli/src/e2e/run-scenarios.test.ts:
-    desc: "RUN-S1 and RUN-S3 assert a dedicated run leaves no execution worktree or local lump/ branch and does not move the main worktree off its branch unless branch discovery needs it; RUN-S5 becomes an error naming the cap and the open branches (non-zero exit); new: two concurrent run of the same lump never run the same context; Ctrl-C (SIGINT to the run process) ends the LumpRun cancelled, worktree removed, contexts toDo; a lump config that throws at load fails with the child's error; run writes nothing under queues/discovery/."
+    desc: "RUN-S1 and RUN-S3 assert a dedicated run leaves no execution worktree or local lump/ branch and does not move the main worktree off its branch unless branch discovery needs it; RUN-S5 becomes an error naming the cap and the open branches (non-zero exit); new: two concurrent run of the same lump never run the same context; Ctrl-C (SIGINT to the run process) ends the LumpExecution cancelled, worktree removed, contexts toDo; a lump config that throws at load fails with the child's error; run writes nothing under queues/discovery/."
     "-": 25
     "+": 170
   packages/apps/cli/src/e2e/discovery-pool-scenarios.test.ts:
@@ -27,8 +27,8 @@ files:
     desc: "New: lines carry toDo contexts with priority and dependsOnContexts finished, baseBranch and sha; the trigger reaches getContextListFn; a disabled lump gives no line; a config that throws gives the line an error, others still read; the slot lock is released on every path."
     "-": 0
     "+": 150
-  packages/apps/cli/src/utils/planIndependentLumpRun/integration.test.ts:
-    desc: "New: contexts in queued/ and running/ files are excluded; an orphaned running/ file is completed orphaned (killRunLeftovers called) before exclusion; cap counted as the union of ls-remote lump/<lump>/*, queued and running branches and recently pushed done ones -> Failure naming them; --discoveryBranch line used, else the best line by priority with ties in discoveryBranches order; --contextName; branchSuffix rule; the file lands in running/ under the caller's pid; a context held by a queued LumpRun is named with lumpcode cancel; two planners in parallel never reserve the same context."
+  packages/apps/cli/src/utils/planIndependentLumpExecution/integration.test.ts:
+    desc: "New: contexts in queued/ and running/ files are excluded; an orphaned running/ file is completed orphaned (killExecutionLeftovers called) before exclusion; cap counted as the union of ls-remote lump/<lump>/*, queued and running branches and recently pushed done ones -> Failure naming them; --discoveryBranch line used, else the best line by priority with ties in discoveryBranches order; --contextName; branchSuffix rule; the file lands in running/ under the caller's pid; a context held by a queued LumpExecution is named with lumpcode cancel; two planners in parallel never reserve the same context."
     "-": 0
     "+": 220
   packages/apps/cli/src/utils/readCommittedProjectJson/integration.test.ts:
@@ -49,7 +49,7 @@ files:
     "+": 5
   # --- commands -------------------------------------------------------------------------------------
   packages/apps/cli/src/commands/run/unit.test.ts:
-    desc: "Dedicated cases call runIndependentLumpRun (injected) instead of runLumpFromLumpName: no config preload ('loads config in phase 1' and the phase-1 failure cases move to the child), no switch-back, contextName and discoveryBranch passed through, abort signal wired; shared-mode and shared-run-review cases unchanged."
+    desc: "Dedicated cases call runIndependentLumpExecution (injected) instead of runLumpFromLumpName: no config preload ('loads config in phase 1' and the phase-1 failure cases move to the child), no switch-back, contextName and discoveryBranch passed through, abort signal wired; shared-mode and shared-run-review cases unchanged."
     "-": 200
     "+": 110
   packages/apps/cli/src/commands/lump-plan/unit.test.ts:
@@ -65,7 +65,7 @@ files:
     "-": 5
     "+": 30
   packages/apps/cli/src/commands/setup/testing/general.unit.test.ts:
-    desc: "The dedicated first run calls runIndependentLumpRun."
+    desc: "The dedicated first run calls runIndependentLumpExecution."
     "-": 5
     "+": 10
   # --- removed: lock fail / wait split --------------------------------------------------------------

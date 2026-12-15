@@ -14,15 +14,15 @@ Operators drive the worker with commands that today speak in daemons. They becom
 
 ## Goals
 
-Implement parent decisions 14 to 16:
+Implement parent decisions [14](../../requirements.md#d14) to [16](../../requirements.md#d16):
 
-1. `start`: starts the supervisor; already running: no-op, said; no check of the main worktree (a dedicated discovery slot, parent 5); refused in shared mode; keeps `--maxParallelRun` and `--foreground`; `--verbose` stored in `state.json`.
+1. `start`: starts the supervisor; already running: no-op, said; no check of the main worktree (a dedicated discovery worktree slot, parent [5](../../requirements.md#d5)); refused in shared mode; keeps `--maxParallelRun` and `--foreground`; `--verbose` stored in `state.json`.
 2. `stop`: drains by default (no new executor; running ones push; queue kept); `--force` stops executors cleanly (cancelled), killing those that do not exit in time; never touches a `lumpcode run`.
 3. `restart`: restarts supervisor and orchestrator, waits for old processes to exit, leaves executors running.
-4. `worker-status` (`--json`): processes, capacity (worker LumpRuns / `maxParallelRun`, `run` LumpRuns apart), groups, watched branches, pool slots, queues; reads `OrchestratorStatus` and the queues.
-5. `worker-log`: `--process`, `--run <lumpRunId>`, follow by default, `--noFollow`, `--lines`, `--json`.
-6. `transcript`: `--run <id>` (default the latest of `--lumpName`), `--list`; says when `writeTranscripts: false` left none.
-7. `cancel` (decision 16).
+4. `worker-status` (`--json`): processes, capacity (worker LumpExecutions / `maxParallelRun`, `run` LumpExecutions apart), groups, watched branches, discovery worktree slots, queues; reads `OrchestratorStatus` and the queues.
+5. `worker-log`: `--process`, `--execution <lumpExecutionId>`, follow by default, `--noFollow`, `--lines`, `--json`.
+6. `transcript`: `--execution <id>` (default the latest of `--lumpName`), `--list`; says when `writeTranscripts: false` left none.
+7. `cancel` (decision [16](../../requirements.md#d16)).
 8. The dashboard reads the `worker-status` shape.
 
 ## What it removes
