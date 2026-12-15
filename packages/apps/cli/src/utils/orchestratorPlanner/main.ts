@@ -253,21 +253,39 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
     return { lines, notReady };
 }
 
+/** A due item whose planning stopped midway: `planned` when its LumpExecution exists, else back to `queued/`. */
+async function settleDueItem(ctx: PlannerContext, item: DueItemFile): Promise<{ requeue: true } | { result: DueItemResult }> {
+    const executions = [
+        ...(await ctx.executionQueue.list('queued')),
+        ...(await ctx.executionQueue.list('running')),
+        ...(await ctx.executionQueue.list('done')),
+    ];
+    const filled = executions.find(({ item: execution }) => execution.dueItemId === item.id);
+    if (filled) {
+        ctx.logger.info(`due item ${item.id} recovered: already planned as ${filled.item.id}`);
+        return { result: { status: 'planned', finishedAt: nowIso(), lumpExecutionId: filled.item.id } };
+    }
+    ctx.logger.info(`due item ${item.id} recovered: re-queued`);
+    return { requeue: true };
+}
+
 async function recoverDueOrphans(ctx: PlannerContext): Promise<void> {
-    await ctx.dueQueue.recoverOrphans(async (item) => {
-        const executions = [
-            ...(await ctx.executionQueue.list('queued')),
-            ...(await ctx.executionQueue.list('running')),
-            ...(await ctx.executionQueue.list('done')),
-        ];
-        const filled = executions.find(({ item: execution }) => execution.dueItemId === item.id);
-        if (filled) {
-            ctx.logger.info(`due item ${item.id} recovered: already planned as ${filled.item.id}`);
-            return { result: { status: 'planned', finishedAt: nowIso(), lumpExecutionId: filled.item.id } };
-        }
-        ctx.logger.info(`due item ${item.id} recovered: re-queued`);
-        return { requeue: true };
-    });
+    await ctx.dueQueue.recoverOrphans((item) => settleDueItem(ctx, item));
+}
+
+/**
+ * After a batch failed: its due items this process still holds in `running/` are settled like
+ * orphans. Orphan recovery never takes them (their owner, this process, is alive), and the tick
+ * would coalesce their group's fires for as long as they stay there.
+ */
+async function releaseHeldDueItems(ctx: PlannerContext, batch: DueItemFile[]): Promise<void> {
+    const ids = new Set(batch.map((item) => item.id));
+    for (const { item, owner } of await ctx.dueQueue.list('running')) {
+        if (!ids.has(item.id) || owner?.pid !== ctx.owner.pid || owner.startId !== ctx.owner.startId) continue;
+        const settled = await settleDueItem(ctx, item);
+        if ('requeue' in settled) await ctx.dueQueue.requeue(item.id, item);
+        else await ctx.dueQueue.complete(item.id, settled.result);
+    }
 }
 
 /** The worker's LumpExecutions queued or running (a `dueItemId`; `lumpcode run` ones are not the worker's). */
@@ -306,7 +324,18 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
     result.claimed = batch.length;
     if (batch.length === 0) return result;
     logger.info(`batch of ${batch.length} due item(s) (capacity ${n}): ${batch.map((item) => item.id).join(', ')}`);
+    try {
+        return await planClaimedBatch(ctx, batch, result);
+    } catch (error) {
+        await releaseHeldDueItems(ctx, batch).catch((releaseError: unknown) =>
+            logger.error(`batch failed and its due items could not be released: ${String(releaseError)}`),
+        );
+        throw error;
+    }
+}
 
+async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], result: PlanBatchResult): Promise<PlanBatchResult> {
+    const { dueQueue, executionQueue, tickState, logger } = ctx;
     const complete = (item: DueItemFile, done: Omit<DueItemResult, 'finishedAt'>) => dueQueue.complete(item.id, { ...done, finishedAt: nowIso() });
 
     const live: DueItemFile[] = [];
@@ -371,7 +400,7 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
                 projectRoot: ctx.projectRoot,
                 lumpName,
                 remoteHeads: tickState.remoteShas,
-                listedAt: tickState.lsRemoteAt,
+                listedAt: tickState.lsRemoteAt ?? 0,
                 reservations,
                 done,
             });

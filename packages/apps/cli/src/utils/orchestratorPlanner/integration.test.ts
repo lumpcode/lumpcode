@@ -371,6 +371,27 @@ describe('planBatch', () => {
         expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([onlyOnFeature.id]);
     });
 
+    it('a batch that fails midway puts its due items back in queued/, so the group keeps firing', async () => {
+        await setup({ localJson: { maxParallelRun: 2 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1], ['y', 2]] }));
+        await project.group('g', { discoveryBranch: 'main' });
+        const items = [project.dueItem({ lumpName: 'a' }), project.dueItem({ lumpName: 'a', cyclePosition: 1 })];
+        await enqueue(...items);
+        // The disk fills up after the first LumpExecution is written.
+        let writes = 0;
+        const failing = Object.create(project.queue) as typeof project.queue;
+        failing.enqueue = async (item) => {
+            if (++writes > 1) throw new Error('ENOSPC: no space left on device');
+            return project.queue.enqueue(item);
+        };
+
+        await expect(planBatch(await context({ executionQueue: failing }))).rejects.toThrow('ENOSPC');
+
+        expect(await project.dueQueue.list('running')).toEqual([]);
+        expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([items[1]!.id]);
+        expect(await doneDue()).toEqual({ [items[0]!.id]: expect.objectContaining({ status: 'planned' }) });
+    });
+
     it('maximumNumberOfConcurrentBranches reached plans nothing more for that lump', async () => {
         await setup({ localJson: { maxParallelRun: 3 } });
         await project.lump('capped', contextsLumpConfig({ contexts: [['x', 1], ['y', 2]], extra: `  maximumNumberOfConcurrentBranches: 1,` }));
