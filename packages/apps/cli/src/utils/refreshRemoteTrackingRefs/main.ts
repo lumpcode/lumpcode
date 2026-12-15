@@ -1,0 +1,226 @@
+import { spawn } from 'node:child_process';
+
+import { failure, isProcessAlive, success, type Failure, type Success } from '@lumpcode/core';
+
+import { REFS_HEADS_PREFIX } from '../../consts';
+import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import { readProcessStartId } from '../processStartId';
+
+/** Private refs a refresh fetches into: `<mirrorRefPrefix><pid>-<startId>/<seq>/<branch>`. */
+export const mirrorRefPrefix = 'refs/lumpcode/mirror/';
+
+const TRACKING_PREFIX = 'refs/remotes/origin/';
+const UNKNOWN_START_ID = 'x';
+
+/** Distinguishes overlapping refreshes of one process (daemon lines share a pid). */
+let refreshSequence = 0;
+
+type RefValues = Map<string, string>;
+
+function runGit(input: { cwd: string; args: string[]; stdin?: string }): Promise<Success<string> | Failure<string>> {
+    return new Promise((resolve) => {
+        const child = spawn('git', input.args, {
+            cwd: input.cwd,
+            env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+            // stdin is opened only for commands that read it (`update-ref --stdin`).
+            stdio: [input.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout?.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+        child.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+        child.on('error', (error) => resolve(failure(`git ${input.args[0]} failed: ${error.message}`)));
+        child.on('close', (code) =>
+            resolve(
+                code === 0
+                    ? success(stdout)
+                    : failure(`git ${input.args.join(' ')} failed (exit ${code}): ${stderr.trim()}`),
+            ),
+        );
+        if (child.stdin) {
+            // git may exit before reading all of stdin (EPIPE); its exit code already reports the failure.
+            child.stdin.on('error', () => undefined);
+            child.stdin.end(input.stdin);
+        }
+    });
+}
+
+/** Branch -> hash from lines of `<hash><ws><ref>`, keeping refs under `prefix` (and the filter). */
+function parseRefLines(input: { stdout: string; prefix: string; branches?: Set<string> }): RefValues {
+    const values: RefValues = new Map();
+    for (const line of input.stdout.split('\n')) {
+        const [hash, ref] = line.trim().split(/\s+/);
+        if (!hash || !ref?.startsWith(input.prefix)) continue;
+        const branch = ref.slice(input.prefix.length);
+        if (branch === 'HEAD' || (input.branches && !input.branches.has(branch))) continue;
+        if (!values.has(branch)) values.set(branch, hash);
+    }
+    return values;
+}
+
+async function readRefs(input: { cwd: string; prefix: string; branches?: Set<string> }) {
+    const listed = await runGit({
+        cwd: input.cwd,
+        args: ['for-each-ref', '--format=%(objectname) %(refname)', input.prefix],
+    });
+    return listed.success ? success(parseRefLines({ ...input, stdout: listed.data })) : listed;
+}
+
+/**
+ * Runs `commands` (`update` / `create` / `delete` lines with old values) in one
+ * `git update-ref --stdin` transaction: all applied, or none when any old value is wrong.
+ */
+export async function updateRefsTransaction(input: {
+    cwd: string;
+    commands: string[];
+}): Promise<Success<void> | Failure<string>> {
+    if (input.commands.length === 0) return success(undefined);
+    const stdin = ['start', ...input.commands, 'prepare', 'commit', ''].join('\n');
+    const result = await runGit({ cwd: input.cwd, args: ['update-ref', '--stdin'], stdin });
+    return result.success ? success(undefined) : result;
+}
+
+function lockFailureMessage(data: string | { message: string }): string {
+    return typeof data === 'string' ? data : data.message;
+}
+
+/**
+ * Refreshes `refs/remotes/origin/*` (only `branches` when given; `origin/HEAD` never) from
+ * `ls-remote`. Changed branches are fetched outside the git lock into private mirror refs;
+ * under the git lock, every tracking ref changed since the first read is skipped (a push or
+ * another refresh moved it) and the rest is applied in one conditional transaction. Any
+ * failure is returned; the caller must not treat it as "nothing finished".
+ */
+export async function refreshRemoteTrackingRefs(input: {
+    projectRoot: string;
+    branches?: string[];
+    gitLock: GitCommonDirLockContext;
+}): Promise<Success<void> | Failure<string>> {
+    const { projectRoot } = input;
+    const filter = input.branches ? new Set(input.branches) : undefined;
+    if (filter?.size === 0) return success(undefined);
+
+    const lsRemote = await runGit({
+        cwd: projectRoot,
+        args: ['ls-remote', '--heads', 'origin', ...[...(filter ?? [])].map((b) => `${REFS_HEADS_PREFIX}${b}`)],
+    });
+    if (!lsRemote.success) return lsRemote;
+    const remote = parseRefLines({ stdout: lsRemote.data, prefix: REFS_HEADS_PREFIX, branches: filter });
+    const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
+    if (!firstRead.success) return firstRead;
+    const local = firstRead.data;
+
+    const changed = [...remote.keys()].filter((b) => remote.get(b) !== local.get(b));
+    const gone = [...local.keys()].filter((b) => !remote.has(b));
+    if (changed.length === 0 && gone.length === 0) return success(undefined);
+
+    const startId = (await readProcessStartId(process.pid)) ?? UNKNOWN_START_ID;
+    const mirrorPrefix = `${mirrorRefPrefix}${process.pid}-${startId}/${++refreshSequence}/`;
+    const gitLock = { ...input.gitLock, gitCwd: projectRoot };
+    let mirror: RefValues = new Map();
+    let committed = false;
+    try {
+        if (changed.length > 0) {
+            const fetched = await runGit({
+                cwd: projectRoot,
+                args: [
+                    'fetch',
+                    '--no-write-fetch-head',
+                    '--no-auto-gc',
+                    '--refmap=',
+                    'origin',
+                    ...changed.map((b) => `+${REFS_HEADS_PREFIX}${b}:${mirrorPrefix}${b}`),
+                ],
+            });
+            if (!fetched.success) return fetched;
+            const mirrorRead = await readRefs({ cwd: projectRoot, prefix: mirrorPrefix });
+            if (!mirrorRead.success) return mirrorRead;
+            mirror = mirrorRead.data;
+        }
+
+        const locked = await withGitCommonDirLock({
+            lock: gitLock,
+            fn: async (): Promise<Success<void> | Failure<string>> => {
+                const reRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
+                if (!reRead.success) return reRead;
+                const unchanged = (b: string) => reRead.data.get(b) === local.get(b);
+                const commands: string[] = [];
+                for (const b of changed) {
+                    const target = mirror.get(b);
+                    if (target === undefined || !unchanged(b)) continue;
+                    const old = local.get(b);
+                    commands.push(
+                        old === undefined
+                            ? `create ${TRACKING_PREFIX}${b} ${target}`
+                            : `update ${TRACKING_PREFIX}${b} ${target} ${old}`,
+                    );
+                }
+                for (const b of gone) {
+                    if (unchanged(b)) commands.push(`delete ${TRACKING_PREFIX}${b} ${local.get(b)}`);
+                }
+                for (const [b, hash] of mirror) commands.push(`delete ${mirrorPrefix}${b} ${hash}`);
+                const applied = await updateRefsTransaction({ cwd: projectRoot, commands });
+                committed = applied.success;
+                return applied;
+            },
+        });
+        return locked.success ? locked.data : failure(lockFailureMessage(locked.data));
+    } finally {
+        if (!committed && changed.length > 0) {
+            await removeMirrorRefs({ projectRoot, gitLock, prefix: mirrorPrefix }).catch(() => undefined);
+        }
+    }
+}
+
+async function removeMirrorRefs(input: {
+    projectRoot: string;
+    gitLock: GitCommonDirLockContext;
+    prefix: string;
+    keepOwner?: (owner: string) => Promise<boolean>;
+}): Promise<Success<void> | Failure<string>> {
+    const locked = await withGitCommonDirLock({
+        lock: input.gitLock,
+        fn: async (): Promise<Success<void> | Failure<string>> => {
+            const listed = await runGit({
+                cwd: input.projectRoot,
+                args: ['for-each-ref', '--format=%(objectname) %(refname)', input.prefix],
+            });
+            if (!listed.success) return listed;
+            const commands: string[] = [];
+            for (const line of listed.data.split('\n').filter(Boolean)) {
+                const [hash, ref] = line.split(' ') as [string, string];
+                const owner = ref.slice(mirrorRefPrefix.length).split('/')[0]!;
+                if (input.keepOwner && (await input.keepOwner(owner))) continue;
+                commands.push(`delete ${ref} ${hash}`);
+            }
+            return updateRefsTransaction({ cwd: input.projectRoot, commands });
+        },
+    });
+    return locked.success ? locked.data : failure(lockFailureMessage(locked.data));
+}
+
+async function isMirrorOwnerLive(owner: string): Promise<boolean> {
+    const match = /^(\d+)-(.+)$/.exec(owner);
+    if (!match) return false;
+    const pid = Number(match[1]);
+    if (!isProcessAlive(pid, { onProbeError: 'alive' })) return false;
+    if (match[2] === UNKNOWN_START_ID) return true;
+    const currentStartId = await readProcessStartId(pid);
+    return currentStartId === undefined || currentStartId === match[2];
+}
+
+/**
+ * Supervisor cleanup: deletes, under the git lock, the mirror refs of refreshes whose owner
+ * process is dead or whose pid now belongs to another process (another start id).
+ */
+export async function removeMirrorRefsOfDeadOwners(input: {
+    projectRoot: string;
+    gitLock: GitCommonDirLockContext;
+}): Promise<Success<void> | Failure<string>> {
+    return removeMirrorRefs({
+        projectRoot: input.projectRoot,
+        gitLock: { ...input.gitLock, gitCwd: input.projectRoot },
+        prefix: mirrorRefPrefix,
+        keepOwner: isMirrorOwnerLive,
+    });
+}
