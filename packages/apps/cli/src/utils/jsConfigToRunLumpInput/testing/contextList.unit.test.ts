@@ -19,6 +19,7 @@ describe('jsConfigToRunLumpInput getContextListFn resolution', () => {
         const contexts = await data.getContextListFn({
             codeBasePaths: [],
             lumpVariables: {},
+            trigger: 'run',
         });
         expect(contexts).toEqual([{ name: 'ctx1', variables: { FILE: 'a.ts' } }]);
     });
@@ -257,5 +258,45 @@ describe('jsConfigToRunLumpInput getContextListFn resolution', () => {
                 INPUT: '/src/Input.ts',
             },
         });
+    });
+});
+
+describe('jsConfigToRunLumpInput trigger', () => {
+    it('passes the trigger of the core call to the author getContextListFn', async () => {
+        const seen: unknown[] = [];
+        const data = assertSuccess(await resolveJsConf(
+            {
+                getContextListFn: (input) => {
+                    seen.push({ trigger: input.trigger, discoveryBranch: input.discoveryBranch });
+                    return [];
+                },
+            },
+            { effectiveDiscoveryBranch: 'dev', trigger: 'cron' },
+        ));
+        await data.getContextListFn({ codeBasePaths: [], lumpVariables: {}, trigger: 'cron' });
+        expect(seen).toEqual([{ trigger: 'cron', discoveryBranch: 'dev' }]);
+    });
+
+    it('passes the trigger to contextMatchFn', async () => {
+        const triggers: string[] = [];
+        const contextMatchFn: ContextMatchFn = ({ codeBasePath, trigger }) => {
+            triggers.push(trigger);
+            return { contextName: codeBasePath.path, filePathVariableName: 'FILE' };
+        };
+        const data = assertSuccess(await resolveJsConf(
+            { getContextListFn: undefined, contextMatchFn },
+            { trigger: 'cron' },
+        ));
+        await data.getContextListFn({
+            codeBasePaths: [{ path: 'a.ts', isDir: false }, { path: 'b.ts', isDir: false }],
+            lumpVariables: {},
+            trigger: 'cron',
+        });
+        expect(triggers).toEqual(['cron', 'cron']);
+    });
+
+    it('sets the RunLumpInput trigger (default run) so runLump forwards it', async () => {
+        expect(assertSuccess(await resolveJsConf({})).trigger).toBe('run');
+        expect(assertSuccess(await resolveJsConf({}, { trigger: 'cron' })).trigger).toBe('cron');
     });
 });

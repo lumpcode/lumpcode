@@ -17,6 +17,7 @@ export type ResolvedProjectLocalConfig = {
     keepHistory?: boolean | undefined;
     writeTranscripts?: boolean | undefined;
     refreshCommand?: string | undefined;
+    envFiles?: string[] | undefined;
     verbose?: boolean | undefined;
     logRetention?:
         | {

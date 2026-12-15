@@ -52,6 +52,12 @@
       "type": "boolean",
       "description": "Default for lump `writeTranscripts` when the lump omits it. Omit means on. Overridden by local.json or the lump."
     },
+    "envFiles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Globs, relative to the main worktree, of ignored files (for example .env files, .npmrc) copied into every worktree Lumpcode creates for a run. A directory ignored as a whole (node_modules/, .lumpcode/worktrees/) is never entered: name a file inside one by its full path. Tracked files are never overwritten. Local wins over project.",
+      "examples": [[".env", ".env.*", "**/.env", ".npmrc"]]
+    },
     "refreshCommand": {
       "type": "string",
       "minLength": 1,

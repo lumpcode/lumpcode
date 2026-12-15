@@ -54,7 +54,9 @@ export function resolveJsConf(
         globalConfigFolderPath?: string;
         projectBaseBranch?: string;
         executionWorkspacePath?: string;
-        workspaceStrategy?: 'checkout' | 'worktree';
+        trigger?: 'cron' | 'run';
+        branchSuffix?: string;
+        executionWorktreePath?: string;
         /** Post-impl: concrete discovery branch bound before author context source + baseBranch resolve. */
         effectiveDiscoveryBranch?: string;
         /** Post-impl: plan path skips composing post workspace hooks. */
@@ -78,7 +80,9 @@ export function resolveJsConf(
         globalConfigFolderPath: restOpts.globalConfigFolderPath ?? DEFAULT_TEST_GLOBAL_CONFIG,
         projectBaseBranch: restOpts.projectBaseBranch ?? DEFAULT_TEST_PROJECT_BASE_BRANCH,
         executionWorkspacePath: restOpts.executionWorkspacePath ?? DEFAULT_TEST_WORKSPACE,
-        workspaceStrategy: restOpts.workspaceStrategy ?? 'checkout',
+        ...(restOpts.trigger !== undefined ? { trigger: restOpts.trigger } : {}),
+        ...(restOpts.branchSuffix !== undefined ? { branchSuffix: restOpts.branchSuffix } : {}),
+        ...(restOpts.executionWorktreePath !== undefined ? { executionWorktreePath: restOpts.executionWorktreePath } : {}),
         ...(effectiveDiscoveryBranch !== undefined ? { effectiveDiscoveryBranch } : {}),
         ...(skipPostWorkspaceHooks !== undefined ? { skipPostWorkspaceHooks } : {}),
         ...(localConfig !== undefined ? { localConfig } : {}),

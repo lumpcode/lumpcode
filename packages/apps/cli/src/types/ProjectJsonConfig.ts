@@ -15,4 +15,5 @@ export type ProjectJsonConfig = Pick<
     | 'keepHistory'
     | 'writeTranscripts'
     | 'refreshCommand'
+    | 'envFiles'
 >;

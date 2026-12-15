@@ -19,7 +19,7 @@ export function remoteHasBranch(input: { remoteDir: string; branch: string }): b
 
 /** Default lump work-branch name for a single context (`lump/<lumpName>/<contextName>`). */
 export function lumpBranchName(lumpName: string, contextName: string): string {
-    return lumpBranchNameUtil({ lumpName, contextList: [{ name: contextName }] });
+    return lumpBranchNameUtil({ lumpName, branchSuffix: contextName });
 }
 
 /** Asserts the lump context tracking commit message appears on the branch in the bare remote. */

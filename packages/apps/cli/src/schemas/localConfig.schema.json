@@ -71,6 +71,12 @@
       "type": "boolean",
       "description": "Default for lump `verbose` when the lump omits it. Local-only (not allowed on project.json)."
     },
+    "envFiles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Overrides envFiles from project.json on this machine: globs, relative to the main worktree, of ignored files copied into every worktree Lumpcode creates for a run.",
+      "examples": [[".env", ".env.*", "**/.env", ".npmrc"]]
+    },
     "refreshCommand": {
       "type": "string",
       "minLength": 1,

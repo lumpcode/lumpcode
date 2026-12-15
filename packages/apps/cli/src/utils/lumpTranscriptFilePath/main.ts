@@ -9,24 +9,22 @@ import { assertValidLumpName, isValidLumpName } from '../isValidLumpName';
 
 export const TRANSCRIPTS_GITIGNORE_LINE = '.lumpcode/**/transcripts/';
 
-export function lumpTranscriptFilePath({
-    projectRoot,
-    lumpName,
-    discoveryBranch,
-    tickStartedAt,
-}: {
+/** A transcript is named by its LumpExecution (`<lumpExecutionId>.log`), or by the daemon's tick stamp. */
+type TranscriptName = { lumpExecutionId: string; tickStartedAt?: never } | { tickStartedAt: string; lumpExecutionId?: never };
+
+export function lumpTranscriptFilePath(input: {
     projectRoot: string;
     lumpName: string;
     discoveryBranch: string;
-    tickStartedAt: string;
-}): Success<string> | Failure<string> {
+} & TranscriptName): Success<string> | Failure<string> {
+    const { projectRoot, lumpName, discoveryBranch } = input;
     const segments = discoveryBranch.split('/');
     for (const segment of segments) {
         if (segment.length === 0 || segment === '.' || segment === '..') {
             return failure(`Invalid transcript branch segment in "${discoveryBranch}"`);
         }
     }
-    const stamp = tickStartedAt.replace(/:/g, '-');
+    const stamp = input.lumpExecutionId ?? input.tickStartedAt.replace(/:/g, '-');
     return success(join(
         projectRoot,
         '.lumpcode',
@@ -38,23 +36,13 @@ export function lumpTranscriptFilePath({
     ));
 }
 
-export async function prepareLumpTranscriptFile({
-    projectRoot,
-    lumpName,
-    discoveryBranch,
-    tickStartedAt,
-}: {
+export async function prepareLumpTranscriptFile(input: {
     projectRoot: string;
     lumpName: string;
     discoveryBranch: string;
-    tickStartedAt: string;
-}): Promise<Success<{ filePath: string; write: (text: string) => void }> | Failure<string>> {
-    const pathResult = lumpTranscriptFilePath({
-        projectRoot,
-        lumpName,
-        discoveryBranch,
-        tickStartedAt,
-    });
+} & TranscriptName): Promise<Success<{ filePath: string; write: (text: string) => void }> | Failure<string>> {
+    const { projectRoot } = input;
+    const pathResult = lumpTranscriptFilePath(input);
     if (!pathResult.success) return pathResult;
 
     const gitignoreResult = await appendMissingGitignoreLines({

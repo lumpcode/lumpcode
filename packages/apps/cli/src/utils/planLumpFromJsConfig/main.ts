@@ -15,7 +15,7 @@ import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
 import { evaluateTooManyOpenBranchesSkip } from '../runLumpFromJsConfig/evaluateTooManyOpenBranchesSkip';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
-import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { lumpImportBasePath } from '../lumpDirPath';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
@@ -40,7 +40,6 @@ export type PlanLumpOutput = {
     baseBranch: string;
     executionWorkspacePath: string;
     mode: string;
-    workspaceStrategy: string;
     contexts?: PlanLumpContextEntry[];
     todoContextNames?: string[];
     plan?: {
@@ -117,7 +116,6 @@ export async function planLumpFromJsConfig(input: {
         executionWorkspacePath,
         projectBaseBranch,
         mode,
-        workspaceStrategy,
     } = execContextResult.data;
 
     const runLumpInputResult = await jsConfigToRunLumpInput({
@@ -127,7 +125,6 @@ export async function planLumpFromJsConfig(input: {
         globalConfigFolderPath,
         projectBaseBranch,
         executionWorkspacePath,
-        workspaceStrategy,
         localConfig,
         effectiveDiscoveryBranch: discoveryResult.data,
         skipPostWorkspaceHooks: true,
@@ -147,7 +144,6 @@ export async function planLumpFromJsConfig(input: {
         baseBranch,
         executionWorkspacePath,
         mode,
-        workspaceStrategy,
     };
 
     if (depth === 'validate') {
@@ -163,19 +159,14 @@ export async function planLumpFromJsConfig(input: {
     let contexts = await runLumpInput.getContextListFn({
         codeBasePaths: codeBasePathsResult.data,
         lumpVariables,
+        trigger: 'run',
     });
     const resolvedContextNames = new Set(contexts.map((c) => c.name));
 
     let todoContexts: typeof contexts | undefined;
     if (todoOnly || depth === 'plan') {
-        const refreshRemoteTrackingRefsFn = makeLockedRefreshRemoteTrackingRefsFn({
-            gitLock: {
-                globalConfigFolderPath,
-                gitCwd: projectRoot,
-                lumpName,
-                lockMode: 'wait',
-            },
-        });
+        const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' as const };
+        const refreshRemoteTrackingRefsFn = () => refreshRemoteTrackingRefs({ projectRoot, gitLock });
         const todoResult = await getToDoContextList({
             getContextListFn: runLumpInput.getContextListFn,
             lumpVariables,

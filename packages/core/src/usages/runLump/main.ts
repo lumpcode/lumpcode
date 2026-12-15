@@ -1,7 +1,9 @@
-import { Success, Failure, BranchFn, GetContextListFn, SetupFn, LumpVariables, JsonObject, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
+import { Success, Failure, BranchFn, GetContextListFn, LumpTrigger, SetupFn, LumpVariables, JsonObject, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
+    getReservedContextList,
     getToDoContextList,
+    type DroppedContext,
     runContextList,
     type RefreshRemoteTrackingRefsFn,
 } from "../../helpers";
@@ -36,6 +38,8 @@ Failure<RunLumpFailureData>
         onCommandOutput,
         lumpName,
         contextName,
+        contextNames,
+        trigger = 'run',
         timeoutMillis,
         createAgent,
     } = input;
@@ -47,33 +51,47 @@ Failure<RunLumpFailureData>
     const lumpVariables = (lumpVariablesInput ?? {}) as V;
     const logger = loggerInput ?? createConsoleLogger({});
 
-    const contextListToDoResult = await getToDoContextList({
+    const sourcing = {
         getContextListFn,
         lumpVariables,
+        trigger,
         projectRoot,
         baseBranch,
         gitCommitMessageFn,
         logger,
         refreshRemoteTrackingRefsFn,
-        contextName,
-    });
+    };
+    let nextContextsForBranchList: Context[];
+    let droppedContexts: DroppedContext[] | undefined;
 
-    if (!contextListToDoResult.success) {
-        if (contextListToDoResult.data.code === 'contextName') {
-            return failure({ message: contextListToDoResult.data.message });
+    if (contextNames !== undefined) {
+        // Reserved by a planner: run exactly these when still valid, in reserved order.
+        const reserved = await getReservedContextList({ ...sourcing, contextNames });
+        if (!reserved.success) {
+            return failure({ message: "Error in runLump: Failed to get the reserved contexts. Original Error: " + reserved.data.message });
         }
-        return set(
-            contextListToDoResult,
-            ['data', 'message'],
-            "Error in runLump: Failed to get to do context list. Original Error: " + contextListToDoResult.data.message
-        );
+        nextContextsForBranchList = reserved.data.contexts;
+        droppedContexts = reserved.data.droppedContexts;
+        for (const dropped of droppedContexts) logger.info(`context ${dropped.name} dropped: ${dropped.reason}`);
+    } else {
+        const contextListToDoResult = await getToDoContextList({ ...sourcing, contextName });
+
+        if (!contextListToDoResult.success) {
+            if (contextListToDoResult.data.code === 'contextName') {
+                return failure({ message: contextListToDoResult.data.message });
+            }
+            return set(
+                contextListToDoResult,
+                ['data', 'message'],
+                "Error in runLump: Failed to get to do context list. Original Error: " + contextListToDoResult.data.message
+            );
+        }
+
+        const contextListToDo = contextListToDoResult.data;
+        nextContextsForBranchList = contextName === undefined
+            ? contextListToDo.slice(0, numberOfContextsPerBranch)
+            : contextListToDo;
     }
-
-    const contextListToDo = contextListToDoResult.data;
-
-    const nextContextsForBranchList = contextName === undefined
-        ? contextListToDo.slice(0, numberOfContextsPerBranch)
-        : contextListToDo;
 
     if (nextContextsForBranchList.length === 0) {
         logger.verbose('no next contexts for branch');
@@ -85,6 +103,7 @@ Failure<RunLumpFailureData>
                 branchName: '',
                 contextNames: [],
                 contextRunStateList: [],
+                ...(droppedContexts ? { droppedContexts } : {}),
             },
         });
     }
@@ -121,7 +140,7 @@ Failure<RunLumpFailureData>
     }
 
     return success({
-        result: runResult.data,
+        result: { ...runResult.data, ...(droppedContexts ? { droppedContexts } : {}) },
     });
 }
 
@@ -169,6 +188,15 @@ export interface RunLumpInput<
      * Priority and `numberOfContextsPerBranch` do not choose a different context.
      */
     contextName?: string;
+    /**
+     * The contexts a planner reserved, in run order. When set, runs exactly those still
+     * present, `toDo` and with `dependsOnContexts` finished, with their current variables; the
+     * others land in `result.droppedContexts`. No re-ranking; `numberOfContextsPerBranch` and
+     * `contextName` are ignored.
+     */
+    contextNames?: string[];
+    /** What asked for the work, passed to `getContextListFn`. Default `'run'`. */
+    trigger?: LumpTrigger;
 }
 
 export interface RunLumpOutput {
@@ -178,5 +206,7 @@ export interface RunLumpOutput {
         contextNames: string[];
         contextRunStateList: ContextRunState[];
         contextResults?: ContextResult[];
+        /** Reserved contexts that failed validation (`contextNames` runs only). */
+        droppedContexts?: DroppedContext[];
     };
 }

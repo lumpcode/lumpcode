@@ -26,3 +26,8 @@ export function workerLocksDirPath(input: WorkerDirInput & { name: string }): st
 export function workerQueueDirPath(input: WorkerDirInput & { queue: WorkerQueueName }): string {
     return path.join(workerDirPath(input), 'queues', input.queue);
 }
+
+/** `~/.lumpcode/workers/<project>/worker.log`: operational lines of every worker process. */
+export function workerLogFilePath(input: WorkerDirInput): string {
+    return path.join(workerDirPath(input), 'worker.log');
+}

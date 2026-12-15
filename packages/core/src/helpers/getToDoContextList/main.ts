@@ -1,5 +1,5 @@
 import { getCodeBasePaths } from "../getCodeBasePaths";
-import { Context, ContextStatus, type Failure, GetContextListFn, Logger, LumpVariables, type Success } from "../../types";
+import { Context, ContextStatus, type Failure, GetContextListFn, Logger, LumpTrigger, LumpVariables, type Success } from "../../types";
 import { getContextStatus } from "../getContextStatus";
 import { validateContextListNames } from "../validateContextListNames";
 import { GitCommitMessageFn } from "../../types/GitCommitMessageFn";
@@ -15,9 +15,11 @@ export type GetToDoContextListFailure = {
     code?: 'contextName';
 };
 
-export async function getToDoContextList<V extends LumpVariables = LumpVariables>(params: {
+type ContextSourcingParams<V extends LumpVariables> = {
     getContextListFn: GetContextListFn<V>;
     lumpVariables: V;
+    /** What asked for the work, passed to `getContextListFn`. Default `'run'`. */
+    trigger?: LumpTrigger;
     gitCommitMessageFn: GitCommitMessageFn<V>;
     projectRoot: string;
     baseBranch: string;
@@ -27,21 +29,73 @@ export async function getToDoContextList<V extends LumpVariables = LumpVariables
      * CLI injects a git-common-dir-locked wrapper.
      */
     refreshRemoteTrackingRefsFn?: RefreshRemoteTrackingRefsFn;
+};
+
+/** A reserved context that cannot run any more, and why. */
+export type DroppedContext = { name: string; reason: string };
+
+export async function getToDoContextList<V extends LumpVariables = LumpVariables>(params: ContextSourcingParams<V> & {
     /**
      * When set, the result is that one context if it is `toDo` and its
      * `dependsOnContexts` are `finished`. Priority does not apply.
      */
     contextName?: string;
 }): Promise<Success<Context[]> | Failure<GetToDoContextListFailure>> {
+    const { logger, contextName } = params;
+    const loaded = await loadContextsAndStatuses(params);
+    if (!loaded.success) return loaded;
+    const { contextList, contextStatusMap } = loaded.data;
+
+    if (contextName !== undefined) {
+        const selected = selectNamedContext({ contextName, contextList, contextStatusMap });
+        if (!selected.success) return selected;
+        logger?.verbose(`contextListToDo ${JSON.stringify(selected.data)}`);
+        return selected;
+    }
+
+    const contextListToDo = contextList
+        .filter((context) => contextIsRunnable(context, contextStatusMap))
+        .sort((a, b) => (a.options?.priority || 0) - (b.options?.priority || 0));
+
+    logger?.verbose(`contextListToDo ${JSON.stringify(contextListToDo)}`);
+
+    return success(contextListToDo);
+}
+
+/**
+ * The reserved `contextNames` that can still run, in reserved order, with their current
+ * variables: still in the list, still `toDo`, `dependsOnContexts` finished. The others are
+ * dropped with a reason. No re-ranking.
+ */
+export async function getReservedContextList<V extends LumpVariables = LumpVariables>(
+    params: ContextSourcingParams<V> & { contextNames: string[] },
+): Promise<Success<{ contexts: Context[]; droppedContexts: DroppedContext[] }> | Failure<GetToDoContextListFailure>> {
+    const loaded = await loadContextsAndStatuses(params);
+    if (!loaded.success) return loaded;
+    const { contextList, contextStatusMap } = loaded.data;
+    const contexts: Context[] = [];
+    const droppedContexts: DroppedContext[] = [];
+    for (const name of params.contextNames) {
+        const selected = selectNamedContext({ contextName: name, contextList, contextStatusMap });
+        if (selected.success) contexts.push(...selected.data);
+        else droppedContexts.push({ name, reason: selected.data.message });
+    }
+    params.logger?.verbose(`reserved contexts ${JSON.stringify(contexts.map((c) => c.name))}`);
+    return success({ contexts, droppedContexts });
+}
+
+async function loadContextsAndStatuses<V extends LumpVariables>(
+    params: ContextSourcingParams<V>,
+): Promise<Success<{ contextList: Context[]; contextStatusMap: Map<string, ContextStatus> }> | Failure<GetToDoContextListFailure>> {
     const {
         getContextListFn,
         lumpVariables,
+        trigger = 'run',
         gitCommitMessageFn,
         projectRoot,
         baseBranch,
         logger,
         refreshRemoteTrackingRefsFn = refreshRemoteTrackingRefs,
-        contextName,
     } = params;
 
     const codeBasePathsResult = await getCodeBasePaths({ cwd: projectRoot, logger });
@@ -54,7 +108,7 @@ export async function getToDoContextList<V extends LumpVariables = LumpVariables
 
     const codeBasePaths = codeBasePathsResult.data;
 
-    const contextList = await getContextListFn({codeBasePaths, lumpVariables});
+    const contextList = await getContextListFn({ codeBasePaths, lumpVariables, trigger });
 
     const contextListValidationError = validateContextListNames(contextList);
     if (contextListValidationError) {
@@ -95,20 +149,7 @@ export async function getToDoContextList<V extends LumpVariables = LumpVariables
         );
     }
 
-    if (contextName !== undefined) {
-        const selected = selectNamedContext({ contextName, contextList, contextStatusMap });
-        if (!selected.success) return selected;
-        logger?.verbose(`contextListToDo ${JSON.stringify(selected.data)}`);
-        return selected;
-    }
-
-    const contextListToDo = contextList
-        .filter((context) => contextIsRunnable(context, contextStatusMap))
-        .sort((a, b) => (a.options?.priority || 0) - (b.options?.priority || 0));
-
-    logger?.verbose(`contextListToDo ${JSON.stringify(contextListToDo)}`);
-
-    return success(contextListToDo);
+    return success({ contextList, contextStatusMap });
 }
 
 function contextIsRunnable(

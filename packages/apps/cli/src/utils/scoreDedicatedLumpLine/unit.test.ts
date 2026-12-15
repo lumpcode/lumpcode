@@ -37,24 +37,23 @@ vi.mock('../resolvePrimaryBranches', () => ({
     resolvePrimaryBranch: vi.fn(() => 'main'),
 }));
 
-vi.mock('../makeLockedRefreshRemoteTrackingRefsFn', () => ({
-    makeLockedRefreshRemoteTrackingRefsFn: vi.fn(),
+vi.mock('../refreshRemoteTrackingRefs', () => ({
+    refreshRemoteTrackingRefs: vi.fn(),
 }));
 
 import * as core from '@lumpcode/core';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
-import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 
 const jsConfigToRunLumpInputMock = vi.mocked(jsConfigToRunLumpInput);
 const getToDoContextListMock = vi.mocked(core.getToDoContextList);
 const getCodeBasePathsMock = vi.mocked(core.getCodeBasePaths);
 const execAsyncMock = vi.mocked(core.execAsync);
-const makeLockedRefreshMock = vi.mocked(makeLockedRefreshRemoteTrackingRefsFn);
+const refreshMock = vi.mocked(refreshRemoteTrackingRefs);
 
 const baseLocalConfig: LocalConfig = {
     mode: 'dedicated',
     primaryBranch: 'main',
-    workspaceStrategy: 'checkout',
 };
 
 const baseJsConfig = {
@@ -118,7 +117,7 @@ describe('scoreDedicatedLumpLine', () => {
         getContextListFn.mockResolvedValue([]);
         getCodeBasePathsMock.mockResolvedValue(success([]));
         execAsyncMock.mockResolvedValue(success({ stdout: 'feature/x\n', stderr: '' }));
-        makeLockedRefreshMock.mockReturnValue(async () => success(undefined));
+        refreshMock.mockResolvedValue(success(undefined));
         jsConfigToRunLumpInputMock.mockResolvedValue(
             success({
                 projectRoot: '/tmp/proj',
@@ -146,6 +145,7 @@ describe('scoreDedicatedLumpLine', () => {
         expect(getContextListFn).toHaveBeenCalledWith({
             codeBasePaths: paths,
             lumpVariables: {},
+            trigger: 'cron',
         });
         expect(snapshot).toMatchObject({
             kind: 'ready',
@@ -168,7 +168,7 @@ describe('scoreDedicatedLumpLine', () => {
 
         const items = await scoreSnapshots([snapshot]);
         expect(getToDoContextListMock).not.toHaveBeenCalled();
-        expect(makeLockedRefreshMock).not.toHaveBeenCalled();
+        expect(refreshMock).not.toHaveBeenCalled();
         expect(lineScores(items)).toEqual([{ kind: 'failed', reason: 'bad config' }]);
         expect(execAsyncMock).not.toHaveBeenCalled();
         expect(getCodeBasePathsMock).not.toHaveBeenCalled();
@@ -264,14 +264,13 @@ describe('scoreDedicatedLumpLine', () => {
         expect(lineScores(items) as unknown).toEqual([{ kind: 'scored', values: [4] }]);
         const passedInput = getToDoContextListMock.mock.calls[0]![0];
         expect('contextList' in passedInput).toBe(false);
-        expect(await passedInput.getContextListFn({ codeBasePaths: [], lumpVariables: {} })).toEqual(
+        expect(await passedInput.getContextListFn({ codeBasePaths: [], lumpVariables: {}, trigger: 'cron' })).toEqual(
             frozen,
         );
     });
 
     it('refreshes once then reuses that refresh fn for every ready line', async () => {
-        const lockedRefresh = vi.fn(async () => success(undefined));
-        makeLockedRefreshMock.mockReturnValue(lockedRefresh);
+        refreshMock.mockResolvedValue(success(undefined));
         getToDoContextListMock
             .mockResolvedValueOnce(success([{ name: 'a', variables: {}, options: { priority: 10 } }]))
             .mockResolvedValueOnce(success([{ name: 'b', variables: {}, options: { priority: 3 } }]));
@@ -281,14 +280,13 @@ describe('scoreDedicatedLumpLine', () => {
             readySnapshot({ lumpName: 'backlog', effectiveDiscoveryBranch: 'feature/x' }),
         ]);
 
-        expect(makeLockedRefreshMock).toHaveBeenCalledTimes(1);
-        expect(lockedRefresh).toHaveBeenCalledTimes(1);
+        expect(refreshMock).toHaveBeenCalledTimes(1);
         expect(getToDoContextListMock).toHaveBeenCalledTimes(2);
         for (const [input] of getToDoContextListMock.mock.calls) {
             const refreshResult = await input.refreshRemoteTrackingRefsFn!({ projectRoot: '/tmp/proj' });
             expect(refreshResult).toEqual(success(undefined));
         }
-        expect(lockedRefresh).toHaveBeenCalledTimes(1);
+        expect(refreshMock).toHaveBeenCalledTimes(1);
         expect(items as unknown).toEqual([
             {
                 lumpName: 'backlog',
@@ -313,7 +311,7 @@ describe('scoreDedicatedLumpLine', () => {
             },
         ]);
 
-        expect(makeLockedRefreshMock).not.toHaveBeenCalled();
+        expect(refreshMock).not.toHaveBeenCalled();
         expect(getToDoContextListMock).not.toHaveBeenCalled();
         expect(items).toEqual([
             {
@@ -326,7 +324,7 @@ describe('scoreDedicatedLumpLine', () => {
 
     it('injects a failed refresh so status soft-falls', async () => {
         const refreshFailure = failure('net down');
-        makeLockedRefreshMock.mockReturnValue(async () => refreshFailure);
+        refreshMock.mockResolvedValue(refreshFailure);
         getToDoContextListMock.mockResolvedValue(
             success([{ name: 'a', variables: {}, options: { priority: 2 } }]),
         );

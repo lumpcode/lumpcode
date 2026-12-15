@@ -5,6 +5,7 @@ import os from "node:os";
 import * as commands from './commands';
 import { CommandHandlerMaker } from "./types";
 import { addCommand } from "./utils/addCommand/main";
+import { INTERNAL_ENTRY_ENV, runInternalEntry } from "./utils/internalEntry/main";
 import pkg from "../package.json";
 
 type HandlerMakersInjections = {
@@ -37,6 +38,13 @@ async function makeProgram(input: {
 }
 
 export async function main() {
+    // An internal process (executor, later the worker's others): no command parsing. Why these
+    // are processes re-running this bundle rather than commands: utils/internalEntry.
+    const internalEntry = process.env[INTERNAL_ENTRY_ENV];
+    if (internalEntry) {
+        await runInternalEntry({ name: internalEntry });
+        return;
+    }
     const localConfigFolderPath = path.join(process.cwd(), '.lumpcode');
     const globalConfigFolderPath = path.join(os.homedir(), '.lumpcode');
     const program = await makeProgram({

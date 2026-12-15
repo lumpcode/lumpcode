@@ -121,6 +121,47 @@ describe('planLumpFromJsConfig', () => {
             expect(result.data.plan?.branchName).toBe('lump/preview-lump/ctx-b');
         });
 
+        it('plan depth refreshes the tracking refs before reading statuses (refreshRemoteTrackingRefs)', async () => {
+            await writeTwoContexts();
+            const before = execGit('rev-parse origin/main', projectRoot);
+            markFinishedOnOrigin('ctx-a');
+            // The push moved origin/main; put it back so only a refresh can see the marker.
+            execGit(`update-ref refs/remotes/origin/main ${before}`, projectRoot);
+
+            const result = await planLumpFromJsConfig({
+                lumpName: 'preview-lump',
+                localConfigFolderPath,
+                globalConfigFolderPath,
+                projectRoot,
+                depth: 'plan',
+            });
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.todoContextNames).toEqual(['ctx-b']);
+            expect(execGit('rev-parse origin/main', projectRoot)).toBe(execGit('rev-parse main', remoteDir));
+        });
+
+        it('a multi-context plan shows the placeholder branch lump/<lump>/<8 characters>, and no workspaceStrategy', async () => {
+            await fs.writeFile(
+                path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
+                TWO_CONTEXT_CONFIG_JS.replace('command:', 'numberOfContextsPerBranch: 2,\n  command:'),
+                'utf-8',
+            );
+
+            const result = await planLumpFromJsConfig({
+                lumpName: 'preview-lump',
+                localConfigFolderPath,
+                globalConfigFolderPath,
+                projectRoot,
+                depth: 'plan',
+            });
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.plan?.contextNames).toEqual(['ctx-a', 'ctx-b']);
+            expect(result.data.plan?.branchName).toMatch(/^lump\/preview-lump\/[a-z0-9]{8}$/);
+            expect(result.data).not.toHaveProperty('workspaceStrategy');
+        });
+
         it('plan depth returns an empty batch when every context is finished', async () => {
             await writeTwoContexts();
             markFinishedOnOrigin('ctx-a');
