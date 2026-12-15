@@ -13,6 +13,8 @@ export {
     type FeatureBacklogOptions,
     type FeatureBacklogPromptInput,
     type FeatureBacklogPrompts,
+    type FeatureBacklogRunnableStage,
+    type FeatureBacklogStageWorkflows,
     type FeatureBacklogValidateCommand,
     type FeatureBacklogPromptStage,
     type FeatureBacklogStage,
