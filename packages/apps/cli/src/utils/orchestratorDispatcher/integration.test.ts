@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createSpyLogger } from '../../testing/createSpyLogger';
+import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import type { LumpExecution } from '../../types/LumpExecution';
+import type { ProcessOwner } from '../fileQueue';
+import { readProcessStartId } from '../processStartId';
+import { countWorkerRunningLumpExecutions, runDispatcherLoop, type DispatcherLoop, type ExecutorStarter } from './main';
+
+const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
+
+describe('runDispatcherLoop', () => {
+    let project: Awaited<ReturnType<typeof createExecutorProject>>;
+    let live: ProcessOwner;
+    let loop: DispatcherLoop | undefined;
+    let started: string[];
+    let exits: Map<string, (code: number) => void>;
+
+    beforeEach(async () => {
+        project = await createExecutorProject({ prefix: 'orchestrator-dispatcher-' });
+        live = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
+        started = [];
+        exits = new Map();
+    });
+
+    afterEach(async () => {
+        await loop?.stop();
+        loop = undefined;
+        await project.cleanup();
+    });
+
+    /** A fake executor: records the id, claims the file when `claim` is true, exits when told. */
+    function starter(claim: boolean): ExecutorStarter {
+        return ({ lumpExecutionId }) => {
+            started.push(lumpExecutionId);
+            if (claim) void project.queue.claim(lumpExecutionId, live);
+            return { pid: 4242, exited: new Promise((resolve) => exits.set(lumpExecutionId, resolve)) };
+        };
+    }
+
+    function worker(id: string, createdAt: string, contextName = id): LumpExecution {
+        return project.lumpExecution({ id, lumpName: 'lump', contextNames: [contextName], dueItemId: `cron-g-${id}`, trigger: 'cron', createdAt });
+    }
+
+    function start(input: { maxParallelRun: number; claim?: boolean; killLeftovers?: Parameters<typeof runDispatcherLoop>[0]['killLeftovers'] }) {
+        loop = runDispatcherLoop({
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            projectName: EXECUTOR_TEST_PROJECT,
+            executionQueue: project.queue,
+            maxParallelRun: input.maxParallelRun,
+            logger: createSpyLogger(),
+            startExecutor: starter(input.claim ?? true),
+            ...(input.killLeftovers ? { killLeftovers: input.killLeftovers } : {}),
+        });
+        return loop;
+    }
+
+    it('starts executors FIFO by creation, up to maxParallelRun, and the next one when an executor ends', async () => {
+        await project.queue.enqueue(worker('le-third00000000000', '2026-12-13T10:00:03.000Z'));
+        await project.queue.enqueue(worker('le-first00000000000', '2026-12-13T10:00:01.000Z'));
+        await project.queue.enqueue(worker('le-second0000000000', '2026-12-13T10:00:02.000Z'));
+        const dispatcher = start({ maxParallelRun: 2 });
+
+        await vi.waitFor(() => expect(started).toEqual(['le-first00000000000', 'le-second0000000000']));
+        await vi.waitFor(async () => expect((await countWorkerRunningLumpExecutions(project.queue)).count).toBe(2));
+        dispatcher.wake();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(started).toHaveLength(2);
+
+        await project.queue.complete('le-first00000000000', { status: 'pushed', finishedAt: new Date().toISOString() });
+        exits.get('le-first00000000000')!(0);
+        await vi.waitFor(() => expect(started).toEqual(['le-first00000000000', 'le-second0000000000', 'le-third00000000000']));
+    });
+
+    it('does not count a lumpcode run LumpExecution (no dueItemId) in running/', async () => {
+        await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-manualrun000000', lumpName: 'lump', contextNames: ['manual'] }), live);
+        await project.queue.enqueue(worker('le-worker000000000', '2026-12-13T10:00:01.000Z'));
+        expect((await countWorkerRunningLumpExecutions(project.queue)).count).toBe(0);
+        start({ maxParallelRun: 1 });
+        await vi.waitFor(() => expect(started).toEqual(['le-worker000000000']));
+    });
+
+    it('counts a started executor that has not claimed its file yet', async () => {
+        await project.queue.enqueue(worker('le-first00000000000', '2026-12-13T10:00:01.000Z'));
+        await project.queue.enqueue(worker('le-second0000000000', '2026-12-13T10:00:02.000Z'));
+        const dispatcher = start({ maxParallelRun: 1, claim: false });
+        await vi.waitFor(() => expect(started).toEqual(['le-first00000000000']));
+        for (let i = 0; i < 3; i++) dispatcher.wake();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(started).toEqual(['le-first00000000000']);
+
+        // The executor died before claiming: its exit frees the place; the file is started again.
+        exits.get('le-first00000000000')!(1);
+        await vi.waitFor(() => expect(started).toEqual(['le-first00000000000', 'le-first00000000000']));
+    });
+
+    it('recovers a dead owner running/ file as orphaned after killExecutionLeftovers', async () => {
+        const leftovers = { worktreePath: `${project.projectRoot}/.lumpcode/worktrees/lump/lump/dead`, calls: [] };
+        await project.queue.enqueueClaimed({ ...worker('le-dead00000000000', '2026-12-13T10:00:01.000Z', 'dead'), leftovers }, DEAD);
+        const order: string[] = [];
+        const killLeftovers = vi.fn(async (input: { lumpExecutionId: string }) => {
+            order.push(`kill ${input.lumpExecutionId}`);
+            expect((await project.queue.list('done')).map(({ item }) => item.id)).toEqual([]);
+        });
+        start({ maxParallelRun: 1, killLeftovers });
+
+        await vi.waitFor(async () => expect((await project.queue.list('done')).map(({ item }) => [item.id, item.result?.status])).toEqual([['le-dead00000000000', 'orphaned']]));
+        expect(killLeftovers).toHaveBeenCalledWith(expect.objectContaining({ lumpExecutionId: 'le-dead00000000000', leftovers }));
+        expect(order).toEqual(['kill le-dead00000000000']);
+        expect(await project.queue.list('running')).toEqual([]);
+    });
+});

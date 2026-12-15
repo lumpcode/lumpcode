@@ -65,7 +65,14 @@ process.stdin.on('end', () => {
         const run = entryIo({});
         await runInternalEntry({ name: 'nope', ...run.io });
         expect(await run.exited).toBe(2);
-        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery\)/);
+        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator\)/);
+    });
+
+    it('the orchestrator entry refuses a folder that is not a Lumpcode project', async () => {
+        const run = entryIo({ projectRoot: '/nonexistent-lumpcode-project' });
+        await runInternalEntry({ name: 'orchestrator', ...run.io });
+        expect(await run.exited).toBe(2);
+        expect(run.errors.join('')).toContain('orchestrator: Not a Lumpcode project root');
     });
 
     it('the executor entry exits non-zero at once for a LumpExecution id with no queued/ file, and clears the variable for its children', async () => {

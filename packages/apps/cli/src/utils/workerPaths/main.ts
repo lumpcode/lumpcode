@@ -31,3 +31,13 @@ export function workerQueueDirPath(input: WorkerDirInput & { queue: WorkerQueueN
 export function workerLogFilePath(input: WorkerDirInput): string {
     return path.join(workerDirPath(input), 'worker.log');
 }
+
+/** `groups/<id>.cron.json` in the worker folder: the group's `lastFiredAt`, written by the tick only. */
+export function groupCronStatePath(input: WorkerDirInput & { groupId: string }): string {
+    return path.join(workerDirPath(input), 'groups', `${input.groupId}.cron.json`);
+}
+
+/** `status/orchestrator.json` in the worker folder: `OrchestratorStatus`, written by the orchestrator alone. */
+export function orchestratorStatusPath(input: WorkerDirInput): string {
+    return path.join(workerDirPath(input), 'status', 'orchestrator.json');
+}

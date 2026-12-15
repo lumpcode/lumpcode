@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createSpyLogger } from '../../testing/createSpyLogger';
+import { createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
+import { execGit } from '../execGit';
+import { readBranchGroups, resolveWatchedGroups, type BranchGroupsRead } from './main';
+
+describe('readBranchGroups and resolveWatchedGroups', () => {
+    let project: OrchestratorProject;
+
+    beforeEach(async () => {
+        project = await createOrchestratorProject({ prefix: 'read-groups-' });
+    });
+
+    afterEach(async () => {
+        await project.cleanup();
+    });
+
+    async function read(branch: string): Promise<BranchGroupsRead> {
+        execGit('fetch -q origin', project.projectRoot);
+        const sha = execGit(`rev-parse origin/${branch}`, project.projectRoot);
+        const result = await readBranchGroups({ projectRoot: project.projectRoot, branch, sha, logger: createSpyLogger() });
+        if (!result.success) throw new Error(result.data);
+        return result.data;
+    }
+
+    it('reads a group at origin/<b> with git show, without touching the main worktree', async () => {
+        await project.group('nightly', { discoveryBranch: 'main', weights: { a: 3 }, cron: { expression: '0 2 * * *', timezone: 'Europe/Paris' } });
+        const head = execGit('rev-parse HEAD', project.projectRoot);
+        const groups = await read('main');
+        expect(groups.groups).toEqual([
+            {
+                id: 'nightly',
+                path: '.lumpcode/groups/nightly.json',
+                config: { discoveryBranch: 'main', weights: { a: 3 }, cron: { expression: '0 2 * * *', timezone: 'Europe/Paris' }, disabled: false },
+            },
+        ]);
+        // git show reads the commit: the checkout still holds its old commit and no group file.
+        expect(execGit('rev-parse HEAD', project.projectRoot)).toBe(head);
+        expect(execGit('status --porcelain', project.projectRoot)).toBe('');
+    });
+
+    it('reads yml files too', async () => {
+        await project.group('hourly', { discoveryBranch: 'main', cron: '0 * * * *' }, 'main', 'yml');
+        expect((await read('main')).groups.map((group) => [group.id, group.config.cron.expression])).toEqual([['hourly', '0 * * * *']]);
+    });
+
+    it('a copy whose discoveryBranch names another branch is inert', async () => {
+        await project.group('nightly', { discoveryBranch: 'main' });
+        // feature/x branches from main: it carries the copy, which names main.
+        await project.push('feature/x', { 'x.txt': 'x' });
+        const logger = createSpyLogger();
+        execGit('fetch -q origin', project.projectRoot);
+        const onFeature = await readBranchGroups({
+            projectRoot: project.projectRoot,
+            branch: 'feature/x',
+            sha: execGit('rev-parse origin/feature/x', project.projectRoot),
+            logger,
+        });
+        expect(onFeature.success && onFeature.data.groups).toEqual([]);
+        expect(logger.verbose).toHaveBeenCalledWith(expect.stringContaining('inert copy'));
+        const merged = resolveWatchedGroups([await read('main'), await read('feature/x')]);
+        expect(merged.map((group) => [group.id, group.discoveryBranch, group.state])).toEqual([['nightly', 'main', 'ok']]);
+    });
+
+    it('the same id on two watched branches marks both duplicateId, and neither runs', async () => {
+        await project.group('shared', { discoveryBranch: 'main' });
+        await project.push('feature/x', { '.lumpcode/groups/shared.json': JSON.stringify({ discoveryBranch: 'feature/x' }) });
+        const merged = resolveWatchedGroups([await read('main'), await read('feature/x')]);
+        expect(merged.map((group) => [group.id, group.discoveryBranch, group.state])).toEqual([
+            ['shared', 'feature/x', 'duplicateId'],
+            ['shared', 'main', 'duplicateId'],
+        ]);
+        expect(merged[0]!.error).toContain('feature/x and main');
+    });
+
+    it('a disabled group is listed as disabled', async () => {
+        await project.group('off', { discoveryBranch: 'main', disabled: true });
+        expect(resolveWatchedGroups([await read('main')]).map((group) => group.state)).toEqual(['disabled']);
+    });
+
+    it('an invalid file is reported and skipped; the others still read', async () => {
+        await project.push('main', {
+            '.lumpcode/groups/broken.json': JSON.stringify({ discoveryBranch: 'main', weights: { a: 99 } }),
+            '.lumpcode/groups/fine.json': JSON.stringify({ discoveryBranch: 'main' }),
+            '.lumpcode/groups/notes.md': 'not a group',
+        });
+        const groups = await read('main');
+        expect(groups.groups.map((group) => group.id)).toEqual(['fine']);
+        expect(groups.invalid).toEqual([{ id: 'broken', path: '.lumpcode/groups/broken.json', error: expect.stringContaining('weights') }]);
+        expect(resolveWatchedGroups([groups]).map((group) => [group.id, group.state])).toEqual([
+            ['broken', 'invalidFile'],
+            ['fine', 'ok'],
+        ]);
+    });
+
+    it('a branch that cannot be read fails, and its last read keeps its groups', async () => {
+        await project.group('nightly', { discoveryBranch: 'main' });
+        const last = await read('main');
+        const failed = await readBranchGroups({ projectRoot: project.projectRoot, branch: 'main', sha: 'f'.repeat(40) });
+        expect(failed.success).toBe(false);
+        // The caller passes the last successful read of each branch.
+        expect(resolveWatchedGroups([last]).map((group) => group.id)).toEqual(['nightly']);
+    });
+});

@@ -8,12 +8,14 @@ import type { Logger } from '@lumpcode/core';
 import type { BranchDiscoveryInput, BranchInspectInput } from '../../types/BranchDiscovery';
 import { discoverBranch, inspectBranch } from '../discoverBranch';
 import { runExecutor } from '../runExecutor';
+import { runOrchestrator } from '../runOrchestrator';
+import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
 
 /** Set on a child process to run an internal entry instead of a command. */
 export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
 
-/** Later tickets add `orchestrator` and `supervisor`. */
-export type InternalEntryName = 'executor' | 'branch-discovery';
+/** The supervisor ticket adds `supervisor`. */
+export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator';
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
 export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
@@ -35,6 +37,16 @@ export type ExecutorEntryInput = {
     /** Default `~/.lumpcode`. */
     globalConfigFolderPath?: string;
     verbose?: boolean;
+};
+
+export type OrchestratorEntryInput = {
+    /** The main worktree. */
+    projectRoot: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
+    verbose?: boolean;
+    /** `start --maxParallelRun`: overrides `local.json`. */
+    maxParallelRun?: number;
 };
 
 type EntryIo = {
@@ -156,9 +168,47 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
     return 0;
 }
 
+/**
+ * The orchestrator (decision 9): tick, planner and dispatcher loops until SIGTERM or SIGINT. A
+ * second copy exits on the process lock. It never loads user code itself.
+ */
+async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<EntryIo>): Promise<number> {
+    if (typeof input?.projectRoot !== 'string') {
+        io.writeError('orchestrator: input needs projectRoot\n');
+        return 2;
+    }
+    const valid = await validateCurrentLumpProjectRoot({ cwd: input.projectRoot });
+    if (!valid.success) {
+        io.writeError(`orchestrator: ${valid.data}\n`);
+        return 2;
+    }
+    const controller = new AbortController();
+    const onSignal = () => controller.abort();
+    io.signals.on('SIGTERM', onSignal);
+    io.signals.on('SIGINT', onSignal);
+    try {
+        const ran = await runOrchestrator({
+            projectRoot: input.projectRoot,
+            globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
+            signal: controller.signal,
+            ...(input.verbose !== undefined ? { verbose: input.verbose } : {}),
+            ...(input.maxParallelRun !== undefined ? { maxParallelRun: input.maxParallelRun } : {}),
+        });
+        if (!ran.success) {
+            io.writeError(`${ran.data}\n`);
+            return 1;
+        }
+        return 0;
+    } finally {
+        io.signals.off('SIGTERM', onSignal);
+        io.signals.off('SIGINT', onSignal);
+    }
+}
+
 const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) => Promise<number>> = {
     executor: executorEntry,
     'branch-discovery': branchDiscoveryEntry,
+    orchestrator: orchestratorEntry,
 };
 
 /**

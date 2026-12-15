@@ -1,0 +1,368 @@
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createSpyLogger, type SpyLogger } from '../../testing/createSpyLogger';
+import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
+import type { BranchDiscoveryLines } from '../../types/BranchDiscovery';
+import type { DueItem } from '../../types/DueItem';
+import { discoverBranch } from '../discoverBranch';
+import { execGit } from '../execGit';
+import type { ProcessOwner } from '../fileQueue';
+import { readProcessStartId } from '../processStartId';
+import { createTickState, runOrchestratorTick, type TickState } from '../orchestratorTick';
+import { createPlannerState, planBatch, type BranchDiscoveryRunner, type PlannerContext } from './main';
+
+const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
+
+/** Branch discovery in this process (Vitest has no CLI bundle to re-run), on the real pool. */
+const inProcess: BranchDiscoveryRunner = (input) => discoverBranch({ ...input, slotWaitTimeoutMs: 30_000 });
+
+describe('planBatch', () => {
+    let project: OrchestratorProject;
+
+    afterEach(async () => {
+        await project?.cleanup();
+    });
+
+    async function setup(input: { localJson?: Record<string, unknown>; projectJson?: Record<string, unknown> } = {}) {
+        project = await createOrchestratorProject({ prefix: 'orchestrator-planner-', ...input });
+    }
+
+    async function readTick(): Promise<TickState> {
+        const state = createTickState();
+        await runOrchestratorTick({
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            projectName: EXECUTOR_TEST_PROJECT,
+            localConfig: await project.localConfig(),
+            state,
+            dueQueue: project.dueQueue,
+            logger: createSpyLogger(),
+            // Far from any fire: the tests write their due items themselves.
+            now: new Date('2026-12-13T10:01:00Z'),
+        });
+        return state;
+    }
+
+    async function context(fields: Partial<PlannerContext> = {}): Promise<PlannerContext & { logger: SpyLogger }> {
+        const localConfig = await project.localConfig();
+        return {
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            projectName: EXECUTOR_TEST_PROJECT,
+            localConfig,
+            maxParallelRun: localConfig.maxParallelRun ?? 1,
+            owner: { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' },
+            dueQueue: project.dueQueue,
+            executionQueue: project.queue,
+            tickState: fields.tickState ?? (await readTick()),
+            state: createPlannerState(),
+            logger: createSpyLogger(),
+            runBranchDiscovery: inProcess,
+            ...fields,
+        } as PlannerContext & { logger: SpyLogger };
+    }
+
+    async function enqueue(...items: DueItem[]) {
+        for (const item of items) await project.dueQueue.enqueue(item);
+    }
+
+    const executions = async () => [...(await project.queue.list('queued')), ...(await project.queue.list('running'))].map(({ item }) => item);
+    const doneDue = async () => Object.fromEntries((await project.dueQueue.list('done')).map(({ item }) => [item.id, item.result]));
+
+    it('claims the first n due items, oldest dueAt first, n = maxParallelRun minus the worker LumpExecutions queued or running', async () => {
+        await setup({ localJson: { maxParallelRun: 2 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1], ['y', 2], ['z', 3]] }));
+        await project.group('g', { discoveryBranch: 'main' });
+        await project.queue.enqueue(project.lumpExecution({ id: 'le-worker000000000', lumpName: 'other', contextNames: ['o'], dueItemId: 'cron-g-old-0' }));
+        // A `lumpcode run` LumpExecution (no dueItemId) does not take worker capacity.
+        await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-manualrun000000', lumpName: 'other', contextNames: ['p'] }), { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' });
+        const newer = project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:10:00.000Z' });
+        const older = project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:05:00.000Z' });
+        await enqueue(newer, older);
+
+        const result = await planBatch(await context());
+        expect(result.claimed).toBe(1);
+        expect(result.planned).toHaveLength(1);
+        expect(Object.keys(await doneDue())).toEqual([older.id]);
+        expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([newer.id]);
+        const planned = (await executions()).find((item) => item.dueItemId === older.id);
+        expect(planned).toMatchObject({ trigger: 'cron', groupId: 'g', lumpName: 'a', contextNames: ['x'], branchSuffix: 'x', discoveryBranch: 'main', plannedSha: project.remoteSha('main') });
+        expect(await doneDue()).toEqual({ [older.id]: expect.objectContaining({ status: 'planned', lumpExecutionId: planned!.id }) });
+
+        // Capacity full (2 worker LumpExecutions): the next batch claims nothing.
+        expect((await planBatch(await context())).claimed).toBe(0);
+        expect((await executions()).filter((item) => item.dueItemId !== undefined)).toHaveLength(2);
+    });
+
+    it('fills each item with the next entry of its lump planning queue, the same line twice when its contexts are better, else nothingToDo', async () => {
+        await setup({ localJson: { maxParallelRun: 5 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['second', 2], ['first', 1]] }));
+        await project.group('g', { discoveryBranch: 'main' });
+        const items = [0, 1, 2].map((cyclePosition) => project.dueItem({ lumpName: 'a', cyclePosition }));
+        await enqueue(...items);
+
+        const result = await planBatch(await context());
+        expect(result).toMatchObject({ claimed: 3, nothingToDo: 1 });
+        const byDue = Object.fromEntries((await executions()).map((item) => [item.dueItemId, item.contextNames]));
+        expect(byDue).toEqual({ [items[0]!.id]: ['first'], [items[1]!.id]: ['second'] });
+        expect((await doneDue())[items[2]!.id]).toMatchObject({ status: 'nothingToDo', message: 'no free context for lump a' });
+        // Never more worker LumpExecutions than maxParallelRun.
+        expect((await executions()).length).toBeLessThanOrEqual(5);
+    });
+
+    it('more discovery branches than slots reuse slots: every line planned, at most maxDiscoveryWorktrees worktrees, main included', async () => {
+        await setup({ localJson: { maxParallelRun: 3, maxDiscoveryWorktrees: 2 } });
+        const rules = `  discoveryBranches: ['main', 'feature/*'],`;
+        await project.lump('a', contextsLumpConfig({ contexts: [['onMain', 3]], extra: rules }));
+        await project.lump('a', contextsLumpConfig({ contexts: [['onA', 1]], extra: rules }), 'feature/a');
+        await project.lump('a', contextsLumpConfig({ contexts: [['onB', 2]], extra: rules }), 'feature/b');
+        await project.group('g', { discoveryBranch: 'main' });
+        await enqueue(...[0, 1, 2].map((cyclePosition) => project.dueItem({ lumpName: 'a', cyclePosition })));
+
+        const result = await planBatch(await context());
+        expect(result.planned).toHaveLength(3);
+        expect((await executions()).map((item) => [item.discoveryBranch, item.contextNames[0]]).sort()).toEqual([
+            ['feature/a', 'onA'],
+            ['feature/b', 'onB'],
+            ['main', 'onMain'],
+        ]);
+        expect(project.worktrees().length).toBeLessThanOrEqual(2);
+    });
+
+    it('maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary>', async () => {
+        await setup({ localJson: { maxParallelRun: 4, maxDiscoveryWorktrees: 1 }, projectJson: { maximumNumberOfConcurrentBranches: 1 } });
+        await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1]] }));
+        // feature/a's own project.json lifts the cap: slot 0 holds it while reading, and it must not count.
+        await project.push('feature/a', {
+            '.lumpcode/project.json': JSON.stringify({ projectName: EXECUTOR_TEST_PROJECT }),
+            '.lumpcode/lumps/f/config.ts': contextsLumpConfig({ contexts: [['f1', 1], ['f2', 2]], extra: `  discoveryBranch: 'feature/a',` }),
+        });
+        await project.group('g', { discoveryBranch: 'main' });
+        const items = [project.dueItem({ lumpName: 'm', cyclePosition: 0 }), project.dueItem({ lumpName: 'f', cyclePosition: 1 }), project.dueItem({ lumpName: 'f', cyclePosition: 2 })];
+        await enqueue(...items);
+
+        const result = await planBatch(await context());
+        expect(project.worktrees()).toHaveLength(1);
+        expect(result.planned).toHaveLength(2);
+        expect((await executions()).map((item) => `${item.discoveryBranch}:${item.contextNames.join('+')}`).sort()).toEqual(['feature/a:f1', 'main:m1']);
+        expect((await doneDue())[items[2]!.id]).toMatchObject({ status: 'nothingToDo', message: 'maximumNumberOfConcurrentBranches reached for lump f' });
+        // The main worktree moved between branches: it holds whichever it read last, at the remote's sha.
+        const slot0 = project.worktrees()[0]!;
+        expect(['main', 'feature/a']).toContain(slot0.branch);
+        expect(slot0.head).toBe(project.remoteSha(slot0.branch!));
+    });
+
+    it('a slot has its branch at the remote latest sha, and a change left in it is gone after its next move', async () => {
+        await setup({ localJson: { maxParallelRun: 4, maxDiscoveryWorktrees: 1 } });
+        await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1], ['m2', 2]] }));
+        // feature/a does not carry m, so m's only candidate branch is main.
+        await project.push('feature/a', {
+            '.lumpcode/lumps/m/config.ts': null,
+            '.lumpcode/lumps/f/config.ts': contextsLumpConfig({ contexts: [['f1', 1]], extra: `  discoveryBranch: 'feature/a',` }),
+        });
+        await project.group('g', { discoveryBranch: 'main' });
+        await enqueue(project.dueItem({ lumpName: 'f' }));
+        await planBatch(await context());
+        expect(project.worktrees()[0]).toMatchObject({ branch: 'feature/a', head: project.remoteSha('feature/a') });
+
+        // A tracked change left in slot 0, and a new commit on main.
+        await fs.writeFile(path.join(project.projectRoot, '.gitignore'), 'changed by hand\n');
+        await project.push('main', { 'news.txt': 'new' });
+        await enqueue(project.dueItem({ lumpName: 'm', dueAt: '2026-12-13T10:20:00.000Z' }));
+        await planBatch(await context());
+
+        expect(project.worktrees()[0]).toMatchObject({ branch: 'main', head: project.remoteSha('main') });
+        expect(await fs.readFile(path.join(project.projectRoot, '.gitignore'), 'utf8')).not.toContain('changed by hand');
+        expect(execGit('status --porcelain --untracked-files=no', project.projectRoot)).toBe('');
+    });
+
+    it('4b: a line not ready after the delay is skipped and logged; the next batch reuses the late child and the cap counts it', async () => {
+        await setup({ localJson: { maxParallelRun: 4, maxDiscoveryWorktrees: 1 } });
+        await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1], ['m2', 2]] }));
+        await project.push('feature/slow', { '.lumpcode/lumps/s/config.ts': contextsLumpConfig({ contexts: [['s1', 1]], extra: `  discoveryBranch: 'feature/slow',` }) });
+        await project.group('g', { discoveryBranch: 'main' });
+        const calls: Array<{ branch: string; start: number; end?: number }> = [];
+        const slow: BranchDiscoveryRunner = async (input) => {
+            const call: { branch: string; start: number; end?: number } = { branch: input.discovery.branch, start: Date.now() };
+            calls.push(call);
+            if (input.discovery.branch === 'feature/slow') await new Promise((resolve) => setTimeout(resolve, 2_500));
+            const result = await inProcess(input);
+            call.end = Date.now();
+            return result;
+        };
+        const tickState = await readTick();
+        const shared = await context({ tickState, runBranchDiscovery: slow, readyDelayMs: 500 });
+
+        const late = project.dueItem({ lumpName: 's', dueAt: '2026-12-13T10:05:00.000Z' });
+        await enqueue(late);
+        const first = await planBatch(shared);
+        expect(first.notReadyBranches).toEqual(['feature/slow']);
+        expect((await doneDue())[late.id]).toMatchObject({ status: 'nothingToDo', message: expect.stringContaining('no ready line for lump s') });
+        expect(shared.logger.warn).toHaveBeenCalledWith(expect.stringContaining('branch feature/slow not ready'));
+
+        // The next batch needs feature/slow and main: no second child for feature/slow, and main's
+        // child starts only once the late child frees the cap (maxDiscoveryWorktrees 1).
+        const again = project.dueItem({ lumpName: 's', dueAt: '2026-12-13T10:10:00.000Z' });
+        const onMain = project.dueItem({ lumpName: 'm', dueAt: '2026-12-13T10:10:00.000Z', cyclePosition: 1 });
+        await enqueue(again, onMain);
+        // Same planner state, a longer wait: the late child is still running when this batch starts.
+        const second = await planBatch({ ...shared, readyDelayMs: 20_000 });
+        expect(second.notReadyBranches).toEqual([]);
+        expect(second.planned).toHaveLength(2);
+        expect(calls.filter((call) => call.branch === 'feature/slow')).toHaveLength(1);
+        const slowCall = calls.find((call) => call.branch === 'feature/slow')!;
+        const mainCall = calls.find((call) => call.branch === 'main')!;
+        expect(mainCall.start).toBeGreaterThanOrEqual(slowCall.end!);
+        expect((await executions()).map((item) => item.contextNames[0]).sort()).toEqual(['m1', 's1']);
+    }, 30_000);
+
+    it('the same lump plans the same contexts from slot 0 and slot 1, with execution worktrees present', async () => {
+        await setup({ localJson: { maxParallelRun: 2, maxDiscoveryWorktrees: 2 } });
+        await project.lump(
+            'files',
+            `export default {
+  getContextListFn: ({ codeBasePaths }) => codeBasePaths.filter((p) => !p.isDir && p.path.endsWith('.md')).map((p) => ({ name: p.path.replace(/[^A-Za-z0-9]/g, '_'), variables: {} })),
+  async workflow() { return { message: 'noop' }; },
+};
+`,
+        );
+        await project.push('main', { 'docs/a.md': 'a', 'docs/b.md': 'b' });
+        await project.push('feature/a', { 'other.txt': 'x' });
+        // An execution worktree's copy of the files in the main worktree: never a context.
+        const nested = path.join(project.projectRoot, '.lumpcode', 'worktrees', 'lump', 'files', 'x');
+        await fs.mkdir(path.join(nested, 'docs'), { recursive: true });
+        await fs.writeFile(path.join(nested, 'docs', 'phantom.md'), 'phantom');
+
+        const read = async () => {
+            const result = await inProcess({
+                projectRoot: project.projectRoot,
+                globalConfigFolderPath: project.globalConfigFolderPath,
+                logger: createSpyLogger(),
+                discovery: { branch: 'main', lumps: [{ lumpName: 'files', triggers: ['cron'] }] },
+            });
+            if (!result.success || !result.data.ok) throw new Error(JSON.stringify(result));
+            return (result.data as BranchDiscoveryLines).lines[0]!.contexts.map((c) => c.name).sort();
+        };
+        const fromSlot0 = await read();
+        expect(project.worktrees()).toHaveLength(1);
+        // Slot 0 leaves main (as a move to another branch would): main's next read lands on slot 1.
+        execGit('fetch -q origin', project.projectRoot);
+        execGit('switch -q feature/a', project.projectRoot);
+        const fromSlot1 = await read();
+        expect(project.worktrees().find((worktree) => worktree.branch === 'main')?.path).toBe(
+            await fs.realpath(path.join(project.projectRoot, '.lumpcode', 'discovery', '1')),
+        );
+        expect(fromSlot0).toEqual(['docs_a_md', 'docs_b_md']);
+        expect(fromSlot1).toEqual(fromSlot0);
+    });
+
+    it('a branch where a lump gives no line is not read again for it until the branch moves', async () => {
+        await setup({ localJson: { maxParallelRun: 4, maxDiscoveryWorktrees: 2 } });
+        await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1], ['m2', 2], ['m3', 3]] }));
+        // feature/a carries m too (branched from main), but m discovers on main only.
+        await project.push('feature/a', { 'a.txt': 'a' });
+        await project.group('g', { discoveryBranch: 'main' });
+        const calls: string[] = [];
+        const counting: BranchDiscoveryRunner = (input) => {
+            calls.push(input.discovery.branch);
+            return inProcess(input);
+        };
+        const ctx = await context({ runBranchDiscovery: counting });
+        await enqueue(project.dueItem({ lumpName: 'm', cyclePosition: 0 }));
+        await planBatch(ctx);
+        expect(calls.sort()).toEqual(['feature/a', 'main']);
+
+        await enqueue(project.dueItem({ lumpName: 'm', cyclePosition: 1 }));
+        await planBatch(ctx);
+        expect(calls.sort()).toEqual(['feature/a', 'main', 'main']);
+    });
+
+    it('5a: a batch and a concurrent lumpcode run that need a branch no slot holds end on one slot, neither fails', async () => {
+        await setup({ localJson: { maxParallelRun: 2, maxDiscoveryWorktrees: 2 } });
+        await project.push('feature/a', { '.lumpcode/lumps/f/config.ts': contextsLumpConfig({ contexts: [['f1', 1]], extra: `  discoveryBranch: 'feature/a',` }) });
+        await project.group('g', { discoveryBranch: 'main' });
+        await enqueue(project.dueItem({ lumpName: 'f' }));
+        const ctx = await context();
+        const [batch, run] = await Promise.all([
+            planBatch(ctx),
+            inProcess({
+                projectRoot: project.projectRoot,
+                globalConfigFolderPath: project.globalConfigFolderPath,
+                logger: createSpyLogger(),
+                discovery: { branch: 'feature/a', lumps: [{ lumpName: 'f', triggers: ['run'] }] },
+            }),
+        ]);
+        expect(batch.planned).toHaveLength(1);
+        expect(run.success && run.data.ok).toBe(true);
+        expect(project.worktrees().filter((worktree) => worktree.branch === 'feature/a')).toHaveLength(1);
+    });
+
+    it('a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it', async () => {
+        await setup({ localJson: { maxParallelRun: 3 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+        await project.group('g', { discoveryBranch: 'main' });
+        const item = project.dueItem({ lumpName: 'a' });
+        await project.dueQueue.enqueueClaimed(item, DEAD);
+        await project.queue.enqueue(project.lumpExecution({ id: 'le-alreadyplanned00', lumpName: 'a', contextNames: ['x'], dueItemId: item.id }));
+
+        await planBatch(await context());
+        expect(await doneDue()).toEqual({ [item.id]: expect.objectContaining({ status: 'planned', lumpExecutionId: 'le-alreadyplanned00' }) });
+        expect((await executions()).map((execution) => execution.id)).toEqual(['le-alreadyplanned00']);
+    });
+
+    it('after a restart, the dead planner claimed due items are recovered before the batch, so the oldest come first', async () => {
+        await setup({ localJson: { maxParallelRun: 1 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1], ['y', 2]] }));
+        await project.group('g', { discoveryBranch: 'main' });
+        const claimedByDeadPlanner = project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:00:00.000Z' });
+        const newer = project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:05:00.000Z' });
+        await project.dueQueue.enqueueClaimed(claimedByDeadPlanner, DEAD);
+        await enqueue(newer);
+
+        await planBatch(await context());
+        expect((await executions()).map((execution) => execution.dueItemId)).toEqual([claimedByDeadPlanner.id]);
+        expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([newer.id]);
+    });
+
+    it('a due item whose group was disabled, removed or no longer covers its lump completes cancelled with the reason', async () => {
+        await setup({ localJson: { maxParallelRun: 5 } });
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+        await project.lump('b', contextsLumpConfig({ contexts: [['y', 1]] }));
+        await project.group('off', { discoveryBranch: 'main', disabled: true });
+        await project.group('narrow', { discoveryBranch: 'main', include: ['b'] });
+        await project.group('g', { discoveryBranch: 'main' });
+        const items = [
+            project.dueItem({ lumpName: 'a', groupId: 'off' }),
+            project.dueItem({ lumpName: 'a', groupId: 'gone' }),
+            project.dueItem({ lumpName: 'a', groupId: 'narrow' }),
+            project.dueItem({ lumpName: 'a', groupId: 'g' }),
+        ];
+        await enqueue(...items);
+
+        const result = await planBatch(await context());
+        expect(result).toMatchObject({ cancelled: 3, planned: [expect.any(String)] });
+        const done = await doneDue();
+        expect(done[items[0]!.id]).toMatchObject({ status: 'cancelled', message: 'group off is disabled' });
+        expect(done[items[1]!.id]).toMatchObject({ status: 'cancelled', message: 'group gone is gone' });
+        expect(done[items[2]!.id]).toMatchObject({ status: 'cancelled', message: 'group narrow no longer covers lump a' });
+        expect(done[items[3]!.id]).toMatchObject({ status: 'planned' });
+    });
+
+    it('maximumNumberOfConcurrentBranches reached plans nothing more for that lump', async () => {
+        await setup({ localJson: { maxParallelRun: 3 } });
+        await project.lump('capped', contextsLumpConfig({ contexts: [['x', 1], ['y', 2]], extra: `  maximumNumberOfConcurrentBranches: 1,` }));
+        await project.group('g', { discoveryBranch: 'main' });
+        // An open lump branch on the remote (not merged anywhere).
+        await project.push('lump/capped/old', { 'old.txt': 'old' });
+        const item = project.dueItem({ lumpName: 'capped' });
+        await enqueue(item);
+
+        const result = await planBatch(await context());
+        expect(result.planned).toEqual([]);
+        expect((await doneDue())[item.id]).toMatchObject({ status: 'nothingToDo', message: 'maximumNumberOfConcurrentBranches reached for lump capped' });
+    });
+});

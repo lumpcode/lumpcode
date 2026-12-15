@@ -12,7 +12,7 @@ import {
     removeTempTestDirs,
 } from '../../../utils';
 import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
+import * as launchOrchestratorModule from '../../../utils/launchOrchestrator';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { ContextMatchFn } from '../../../types';
@@ -145,8 +145,8 @@ describe('setup command — js/ts stubs', () => {
                 },
             }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
         );
-        vi.spyOn(launchStartDaemonModule, 'launchStartDaemon').mockRejectedValue(
-            new Error('setup must not call launchStartDaemon'),
+        vi.spyOn(launchOrchestratorModule, 'launchOrchestrator').mockRejectedValue(
+            new Error('setup must not call launchOrchestrator'),
         );
         vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
 

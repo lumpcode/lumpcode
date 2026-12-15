@@ -1,35 +1,27 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import * as z from 'zod';
-import { CronPattern } from 'croner';
 
 import { failure, success } from '@lumpcode/core';
 
-import { DEFAULT_DAEMON_CRON_SETUP } from '../../consts';
 import { Command, CommandHandlerMaker } from '../../types';
-import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import {
     assertDedicatedDaemonRequired,
     commandFailure,
     createCliLogger,
-    daemonsDirPath,
     ensureProjectSupervisor,
     getProjectName,
-    launchStartDaemon,
-    listRunningProjectDaemons,
-    parseLumpNameFilterPatterns,
     readProjectLocalConfig,
-    resolveDaemonId,
     supervisorPidPath,
-    type LumpNameFilter,
+    workerLogFilePath,
 } from '../../utils';
+import { launchOrchestrator, type LaunchOrchestratorOutput } from '../../utils/launchOrchestrator';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
-/** Default detached-daemon schedule; used by `start` and `restart`. */
-export const defaultCronPattern = DEFAULT_DAEMON_CRON_SETUP;
+/** Per-daemon options the orchestrator ignores: groups carry filters and schedules now. */
+const REPLACED_BY_GROUPS = 'groups (`.lumpcode/groups/<id>.json`) replaced per-daemon filters and schedules';
 
-const LUMP_NAME_START_DEPRECATION =
-    '--lumpName is deprecated on start; use --include=<name> (and optional --daemonId) instead.';
+const GROUP_REPLACED_FLAGS = ['include', 'exclude', 'daemonId', 'cronSetup', 'lumpName'] as const;
 
 const SUPERVISE_ONLY_EXCLUSIVE_FLAGS = [
     'include',
@@ -46,28 +38,28 @@ const inputSchema = z.object({
         cronSetup: z
             .string()
             .optional()
-            .describe(`Cron schedule (default "${defaultCronPattern}" — every 5 minutes)`),
+            .describe(`Ignored: ${REPLACED_BY_GROUPS}`),
         foreground: z
             .boolean()
             .optional()
-            .describe('Run blocking in this terminal (omit to detach a background daemon)'),
+            .describe('Run the orchestrator blocking in this terminal (omit to detach it)'),
         include: z
             .string()
             .optional()
-            .describe('Comma-separated lump name patterns to include (exact or * globs)'),
+            .describe(`Ignored: ${REPLACED_BY_GROUPS}`),
         exclude: z
             .string()
             .optional()
-            .describe('Comma-separated lump name patterns to exclude after include'),
-        daemonId: z.string().optional().describe('Unique daemon id for PID/log/meta files'),
+            .describe(`Ignored: ${REPLACED_BY_GROUPS}`),
+        daemonId: z.string().optional().describe(`Ignored: ${REPLACED_BY_GROUPS}`),
         maxParallelRun: z
             .number()
             .optional()
-            .describe('Override local.json maxParallelRun for this worktree daemon'),
+            .describe('Override local.json maxParallelRun for this orchestrator'),
         lumpName: z
             .string()
             .optional()
-            .describe('Deprecated: equivalent to --include=<name>'),
+            .describe(`Ignored: ${REPLACED_BY_GROUPS}`),
         superviseOnly: z
             .boolean()
             .optional()
@@ -88,13 +80,9 @@ export type SuperviseOnlyStartOutput = {
 export type Output = {
     messages: string[];
     data?: {
-        cronSetup: string;
-        lumpNames: string[];
-        ticks: number;
-        daemonId: string;
-        include?: string[];
-        exclude?: string[];
-        maxParallelRun?: number;
+        projectName: string;
+        status: LaunchOrchestratorOutput['status'];
+        pid?: number;
     };
 } | SuperviseOnlyStartOutput;
 
@@ -133,9 +121,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const { json, verbose: cliVerbose } = input.options;
     const superviseOnly = input.options.superviseOnly === true;
     const foreground = input.options.foreground === true;
-    const cronSetup = input.options.cronSetup?.trim() || defaultCronPattern;
-    const lumpNameOpt = input.options.lumpName?.trim() ? input.options.lumpName.trim() : undefined;
-    const explicitDaemonId = input.options.daemonId?.trim() || undefined;
     const cliMaxParallelRun = input.options.maxParallelRun;
     const logger = createCliLogger({
         verbose: !!cliVerbose,
@@ -208,11 +193,9 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
     const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
     if (!localConfigResult.success) return commandFailure(localConfigResult.data);
-    const frozenLocalConfig: ResolvedProjectLocalConfig = localConfigResult.data;
-    const workspaceStrategy = frozenLocalConfig.workspaceStrategy;
 
     const dedicatedRequired = assertDedicatedDaemonRequired({
-        mode: frozenLocalConfig.mode,
+        mode: localConfigResult.data.mode,
     });
     if (!dedicatedRequired.success) {
         return failure({
@@ -221,96 +204,50 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         });
     }
 
-    if (lumpNameOpt && input.options.include !== undefined && input.options.include.trim() !== '') {
+    if (cliMaxParallelRun !== undefined && (!Number.isInteger(cliMaxParallelRun) || cliMaxParallelRun < 1)) {
         return failure({
-            messages: ['Pass only one of --lumpName and --include.'],
+            messages: ['--maxParallelRun must be a positive integer.'],
         });
     }
-    if (lumpNameOpt) {
-        logger.warn(LUMP_NAME_START_DEPRECATION);
-    }
 
-    const include = lumpNameOpt
-        ? [lumpNameOpt]
-        : parseLumpNameFilterPatterns(input.options.include);
-    const exclude = parseLumpNameFilterPatterns(input.options.exclude);
-    const filter: LumpNameFilter = {
-        ...(include.length ? { include } : {}),
-        ...(exclude.length ? { exclude } : {}),
-    };
-
-    if (cliMaxParallelRun !== undefined) {
-        if (!Number.isInteger(cliMaxParallelRun) || cliMaxParallelRun < 1) {
-            return failure({
-                messages: ['--maxParallelRun must be a positive integer.'],
-            });
-        }
-        if (workspaceStrategy === 'checkout') {
-            return failure({
-                messages: [
-                    '--maxParallelRun requires workspaceStrategy "worktree" in local.json.',
-                ],
-            });
-        }
-    }
-
-    try {
-        new CronPattern(cronSetup);
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        return failure({
-            messages: [`Invalid cron expression "${cronSetup}": ${msg}`],
-        });
+    const ignoredFlags = GROUP_REPLACED_FLAGS.filter((key) => input.options[key] !== undefined);
+    if (ignoredFlags.length > 0) {
+        logger.warn(
+            `${ignoredFlags.map((key) => `--${key}`).join(', ')} ignored: ${REPLACED_BY_GROUPS}.`,
+        );
     }
 
     const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
     if (!nameResult.success) return commandFailure(nameResult.data);
     const projectName = nameResult.data;
 
-    const runningResult = await listRunningProjectDaemons({
-        daemonsDir: daemonsDirPath({ globalConfigFolderPath }),
-        projectName,
-    });
-    if (!runningResult.success) {
-        return failure({ messages: [runningResult.data] });
-    }
-    const existingDaemonIds = new Set(
-        Object.entries(runningResult.data)
-            .filter(([, info]) => info.pid !== process.pid)
-            .map(([id]) => id),
-    );
-
-    const daemonIdResult = resolveDaemonId({
-        explicitDaemonId,
-        filter,
-        existingDaemonIds,
-    });
-    if (!daemonIdResult.success) {
-        return failure({ messages: [daemonIdResult.data] });
-    }
-
-    return launchStartDaemon({
-        recipe: {
-            projectRoot,
-            daemonId: daemonIdResult.data,
-            cronSetup,
-            workspaceStrategy,
-            include: include.length ? include : undefined,
-            exclude: exclude.length ? exclude : undefined,
-            maxParallelRun: cliMaxParallelRun,
-        },
-        frozenLocalConfig,
-        localConfigFolderPath,
+    const launched = await launchOrchestrator({
+        projectRoot,
         globalConfigFolderPath,
         projectName,
-        json: !!json,
-        cliVerbose: !!cliVerbose,
-        foreground,
         logger,
-        waitForShutdownOverride,
-        spawnFn,
-        skipEnsureSupervisor,
-        running: runningResult.data,
+        foreground,
+        verbose: !!cliVerbose,
+        ...(cliMaxParallelRun !== undefined ? { maxParallelRun: cliMaxParallelRun } : {}),
+        ...(waitForShutdownOverride !== undefined ? { waitForShutdownOverride } : {}),
+    });
+    if (!launched.success) return commandFailure(launched.data);
+
+    const result = launched.data;
+    const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });
+    const messages =
+        result.status === 'started'
+            ? [`Orchestrator of "${projectName}" started (pid ${result.pid}). Log: ${logFilePath}.`]
+            : result.status === 'alreadyRunning'
+              ? [`The orchestrator of "${projectName}" is already running (pid ${result.pid}).`]
+              : [`Stopped the orchestrator of "${projectName}".`];
+    return success({
+        messages,
+        data: {
+            projectName,
+            status: result.status,
+            ...('pid' in result ? { pid: result.pid } : {}),
+        },
     });
 };
 
@@ -318,6 +255,6 @@ export const command = {
     handlerMaker,
     name: 'start',
     description:
-        'Detach a background scheduler that re-runs lumps on a cron schedule (PID under ~/.lumpcode/daemons/). Pass `--foreground` to run blocking in this terminal. Pass `--include` / `--exclude` to filter lumps and `--daemonId` to name the daemon. Pass `--superviseOnly` to start the project supervisor without launching a daemon.',
+        'Start the project\'s orchestrator, which runs the lumps of the groups in `.lumpcode/groups/` on their schedules (detached, output in worker.log). Pass `--foreground` to run it blocking in this terminal. Pass `--superviseOnly` to start the project supervisor only.',
     inputSchema,
 } satisfies Command;

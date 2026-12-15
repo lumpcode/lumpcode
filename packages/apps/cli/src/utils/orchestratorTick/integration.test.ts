@@ -1,0 +1,162 @@
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createSpyLogger } from '../../testing/createSpyLogger';
+import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
+import type { ProcessOwner } from '../fileQueue';
+import { execGit } from '../execGit';
+import { readGroupCronState, writeGroupCronState } from '../groupCronState';
+import { createTickState, runOrchestratorTick, type TickState } from './main';
+
+const OWNER: ProcessOwner = { pid: process.pid, startId: 'tick-test' };
+const LUMP = contextsLumpConfig({ contexts: [['c', 1]] });
+
+describe('runOrchestratorTick', () => {
+    let project: OrchestratorProject;
+    let state: TickState;
+
+    beforeEach(async () => {
+        project = await createOrchestratorProject({ prefix: 'orchestrator-tick-' });
+        state = createTickState();
+    });
+
+    afterEach(async () => {
+        await project.cleanup();
+    });
+
+    async function tick(now: string) {
+        return runOrchestratorTick({
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            projectName: EXECUTOR_TEST_PROJECT,
+            localConfig: await project.localConfig(),
+            state,
+            dueQueue: project.dueQueue,
+            logger: createSpyLogger(),
+            now: new Date(now),
+        });
+    }
+
+    const cron = (groupId = 'g') => readGroupCronState({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT, groupId });
+    const queuedIds = async () => (await project.dueQueue.list('queued')).map(({ item }) => item.id).sort();
+
+    it('a due group writes its cycle as due items, weights 3 and 1 interleaved, then lastFiredAt', async () => {
+        await project.lump('a', LUMP);
+        await project.lump('b', LUMP);
+        await project.group('g', { discoveryBranch: 'main', weights: { a: 3 } });
+
+        // A new group starts at now and fires nothing.
+        expect(await tick('2026-12-13T10:02:00Z')).toEqual({ written: 0 });
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:02:00.000Z' });
+
+        expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 4 });
+        const items = (await project.dueQueue.list('queued')).map(({ item }) => item).sort((x, y) => x.cyclePosition - y.cyclePosition);
+        expect(items.map((item) => [item.id, item.lumpName])).toEqual([
+            ['cron-g-20261213T100500Z-0', 'a'],
+            ['cron-g-20261213T100500Z-1', 'a'],
+            ['cron-g-20261213T100500Z-2', 'b'],
+            ['cron-g-20261213T100500Z-3', 'a'],
+        ]);
+        expect(items[0]).toMatchObject({ version: 1, trigger: 'cron', groupId: 'g', dueAt: '2026-12-13T10:05:00.000Z' });
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:05:00.000Z' });
+    });
+
+    it('a crash between the due items and lastFiredAt does not enqueue twice', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        await tick('2026-12-13T10:05:10Z');
+        expect(await queuedIds()).toEqual(['cron-g-20261213T100500Z-0']);
+
+        // The crash: the items were written, lastFiredAt was not. The item was even planned since.
+        const setLastFired = (lastFiredAt: string) =>
+            writeGroupCronState({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT, groupId: 'g', lastFiredAt });
+        await setLastFired('2026-12-13T10:02:00.000Z');
+        expect(await tick('2026-12-13T10:05:20Z')).toEqual({ written: 0 });
+        expect(await queuedIds()).toEqual(['cron-g-20261213T100500Z-0']);
+
+        expect(await project.dueQueue.claim('cron-g-20261213T100500Z-0', OWNER)).toBe(true);
+        await project.dueQueue.complete('cron-g-20261213T100500Z-0', { status: 'nothingToDo', finishedAt: new Date().toISOString() });
+        await setLastFired('2026-12-13T10:02:00.000Z');
+        expect(await tick('2026-12-13T10:05:30Z')).toEqual({ written: 0 });
+        expect(await queuedIds()).toEqual([]);
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:05:00.000Z' });
+    });
+
+    it('a fire while the group still has due items queued or running is coalesced', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        await tick('2026-12-13T10:05:10Z');
+        expect(await project.dueQueue.claim('cron-g-20261213T100500Z-0', OWNER)).toBe(true);
+
+        expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 0 });
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:10:00.000Z' });
+        expect((await project.dueQueue.list('running')).map(({ item }) => item.id)).toEqual(['cron-g-20261213T100500Z-0']);
+
+        await project.dueQueue.complete('cron-g-20261213T100500Z-0', { status: 'planned', finishedAt: new Date().toISOString() });
+        expect(await tick('2026-12-13T10:15:05Z')).toEqual({ written: 1 });
+        expect(await queuedIds()).toEqual(['cron-g-20261213T101500Z-0']);
+    });
+
+    it('a lump that exists only on another watched branch is in the cycle; include and exclude filter', async () => {
+        await project.lump('a', LUMP);
+        await project.lump('docs', LUMP);
+        await project.lump('c', LUMP, 'feature/x');
+        await project.group('g', { discoveryBranch: 'main', exclude: ['docs'] });
+        await tick('2026-12-13T10:02:00Z');
+        await tick('2026-12-13T10:05:10Z');
+        expect((await project.dueQueue.list('queued')).map(({ item }) => item.lumpName).sort()).toEqual(['a', 'c']);
+        expect(state.watchedBranches).toEqual(['main', 'feature/x']);
+    });
+
+    it('an unchanged ls-remote reads nothing again', async () => {
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        const read = state.branchReads.get('main');
+        expect(read?.groups.groups.map((group) => group.id)).toEqual(['g']);
+        await tick('2026-12-13T10:02:30Z');
+        expect(state.branchReads.get('main')).toBe(read);
+    });
+
+    it('creates no worktree, moves no slot and loads no lump config', async () => {
+        const marker = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'tick-marker-')), 'loaded');
+        await project.lump(
+            'explosive',
+            `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'loaded');\nthrow new Error('never load me');\nexport default {};\n`,
+        );
+        await project.group('g', { discoveryBranch: 'main' });
+        await project.push('feature/x', { 'x.txt': 'x' });
+        const head = execGit('rev-parse HEAD', project.projectRoot);
+        await tick('2026-12-13T10:02:00Z');
+        expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 1 });
+
+        await expect(fs.access(marker)).rejects.toThrow();
+        expect(project.worktrees()).toHaveLength(1);
+        expect(execGit('rev-parse HEAD', project.projectRoot)).toBe(head);
+        expect(execGit('rev-parse --abbrev-ref HEAD', project.projectRoot)).toBe('main');
+        await expect(fs.access(path.join(project.projectRoot, '.lumpcode', 'discovery'))).rejects.toThrow();
+        // The refs were refreshed though: origin/feature/x exists locally.
+        expect(execGit('rev-parse origin/feature/x', project.projectRoot)).toBe(project.remoteSha('feature/x'));
+        await fs.rm(path.dirname(marker), { recursive: true, force: true });
+    });
+
+    it('a force-push on a watched branch updates origin/<b> and its groups', async () => {
+        await project.push('feature/x', { '.lumpcode/groups/fx.json': JSON.stringify({ discoveryBranch: 'feature/x', cron: '0 * * * *' }) });
+        await tick('2026-12-13T10:02:00Z');
+        expect(state.groups.map((group) => [group.id, group.config?.cron.expression])).toEqual([['fx', '0 * * * *']]);
+
+        const rewritten = await project.push(
+            'feature/x',
+            { '.lumpcode/groups/fx.json': JSON.stringify({ discoveryBranch: 'feature/x', cron: '30 * * * *' }) },
+            { force: true },
+        );
+        await tick('2026-12-13T10:02:30Z');
+        expect(execGit('rev-parse origin/feature/x', project.projectRoot)).toBe(rewritten);
+        expect(state.groups.map((group) => [group.id, group.config?.cron.expression])).toEqual([['fx', '30 * * * *']]);
+    });
+});

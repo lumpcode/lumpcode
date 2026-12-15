@@ -1,5 +1,7 @@
 import * as os from 'node:os';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import * as nodePath from 'node:path';
 
 import {
     daemonSchedulerFiles,
@@ -126,8 +128,35 @@ function waitForChildExitAfterStop(child: ChildProcess, timeoutMs: number): Prom
 export type ForegroundDaemonOutput = { stdout: string; stderr: string };
 
 /**
- * Starts a foreground daemon, waits for remote e2e markers, then stops the daemon
- * and waits for the spawn child to exit.
+ * Commits `.lumpcode/groups/e2e.json` (every minute, `include` when given) on the project's
+ * primary branch through a scratch clone, so the orchestrator fires it.
+ */
+export function pushE2eGroup(input: { project: E2eProject; include?: string }): void {
+    const local = JSON.parse(readFileSync(nodePath.join(input.project.projectRoot, '.lumpcode', 'local.json'), 'utf8')) as {
+        primaryBranch?: string;
+        primaryBranches?: string[];
+    };
+    const primary = local.primaryBranches?.find((branch) => !/[*?]/.test(branch)) ?? local.primaryBranch ?? 'main';
+    const clone = mkdtempSync(nodePath.join(os.tmpdir(), 'lump-e2e-group-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: clone, stdio: 'pipe' });
+    try {
+        git('clone', '-q', '--branch', primary, input.project.remoteDir, '.');
+        git('config', 'user.email', 'e2e@example.com');
+        git('config', 'user.name', 'e2e');
+        mkdirSync(nodePath.join(clone, '.lumpcode', 'groups'), { recursive: true });
+        const group = { discoveryBranch: primary, cron: '* * * * *', ...(input.include ? { include: input.include.split(',') } : {}) };
+        writeFileSync(nodePath.join(clone, '.lumpcode', 'groups', 'e2e.json'), JSON.stringify(group));
+        git('add', '-A');
+        git('commit', '-q', '-m', 'e2e group');
+        git('push', '-q', 'origin', primary);
+    } finally {
+        rmSync(clone, { recursive: true, force: true });
+    }
+}
+
+/**
+ * Commits an every-minute group (`pushE2eGroup`), starts the orchestrator in the foreground,
+ * waits for remote e2e markers, then stops it and waits for the spawn child to exit.
  */
 export async function runForegroundUntilMarkers(input: {
     project: E2eProject;
@@ -138,14 +167,8 @@ export async function runForegroundUntilMarkers(input: {
     waitFor: { lumpName: string; contextName: string }[];
 }): Promise<ForegroundDaemonOutput> {
     const include = input.include ?? input.lumpName;
-    const args = [
-        'start',
-        '--foreground',
-        '--cronSetup',
-        '*/1 * * * *',
-        ...(include ? ['--include', include] : []),
-        ...(input.daemonId ? ['--daemonId', input.daemonId] : []),
-    ];
+    pushE2eGroup({ project: input.project, ...(include ? { include } : {}) });
+    const args = ['start', '--foreground'];
     const invocation = e2eCliInvocation();
     const child = spawn(invocation.executable, [...invocation.argsPrefix, ...args], {
         cwd: input.project.projectRoot,
@@ -164,7 +187,7 @@ export async function runForegroundUntilMarkers(input: {
             }
             reject(
                 new Error(
-                    `Foreground daemon exited before markers (code ${code} signal ${signal}).\nstdout:\n${stdout}\nstderr:\n${stderr}`,
+                    `Foreground orchestrator exited before markers (code ${code} signal ${signal}).\nstdout:\n${stdout}\nstderr:\n${stderr}`,
                 ),
             );
         };

@@ -1,0 +1,263 @@
+import { execFile } from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+
+import { failure, success, type Failure, type Logger, type Success } from '@lumpcode/core';
+
+import type { DueItemFile, DueItemResult } from '../../types/DueItem';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
+import { branchMatchesGitGlob } from '../branchMatchesGitGlob';
+import { createFileQueue, parseRunningFileName, type FileQueue } from '../fileQueue';
+import { filterLumpNames } from '../filterLumpNames';
+import { dueCronOccurrence, dueItemId, readGroupCronState, writeGroupCronState } from '../groupCronState';
+import { isGitRefGlob } from '../isGitRefGlob';
+import { buildWeightedCycle } from '../orchestratorPlanner/weightedCycle';
+import type { OrchestratorGroupStatus, OrchestratorStatusHandle } from '../orchestratorStatus';
+import { readBranchGroups, resolveWatchedGroups, type BranchGroupsRead, type WatchedGroup } from '../readGroupConfigs';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryBranches';
+import { workerQueueDirPath } from '../workerPaths';
+
+export type DueQueue = FileQueue<DueItemFile, DueItemResult>;
+
+/** The project's due queue, `~/.lumpcode/workers/<project>/queues/due/`. */
+export function openDueQueue(input: { globalConfigFolderPath: string; projectName: string; watchIntervalMs?: number }): DueQueue {
+    return createFileQueue<DueItemFile, DueItemResult>({
+        queueDir: workerQueueDirPath({ ...input, queue: 'due' }),
+        ...(input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {}),
+    });
+}
+
+/** What the tick knows between runs; the planner reads it (groups, lump names, last `ls-remote`). */
+export type TickState = {
+    /** Last successful `ls-remote --heads origin`: every head and its sha. */
+    remoteShas: Map<string, string>;
+    /** When that `ls-remote` ran (ms): branch counting adds LumpExecutions pushed after it (decision 4). */
+    lsRemoteAt?: number;
+    /** `primaryBranches`, globs expanded against the last `ls-remote`; the primary first. */
+    watchedBranches: string[];
+    /** Per watched branch, its last successful read: a failed read keeps it. */
+    branchReads: Map<string, { sha: string; groups: BranchGroupsRead; lumpNames: string[] }>;
+    groups: WatchedGroup[];
+};
+
+export function createTickState(): TickState {
+    return { remoteShas: new Map(), watchedBranches: [], branchReads: new Map(), groups: [] };
+}
+
+function git(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
+    return new Promise((resolve) => {
+        execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
+            resolve(error ? failure(`git ${args[0]} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
+        });
+    });
+}
+
+async function lsRemoteHeads(projectRoot: string): Promise<Success<Map<string, string>> | Failure<string>> {
+    const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin']);
+    if (!listed.success) return listed;
+    const heads = new Map<string, string>();
+    for (const line of listed.data.split('\n')) {
+        const [sha, ref] = line.trim().split(/\s+/);
+        if (sha && ref?.startsWith('refs/heads/') && !heads.has(ref.slice(11))) heads.set(ref.slice(11), sha);
+    }
+    return success(heads);
+}
+
+/** Lump folder names under `.lumpcode/lumps/` at `ref` (`git ls-tree`, no worktree). */
+export async function listLumpNamesAt(input: { projectRoot: string; ref: string }): Promise<Success<string[]> | Failure<string>> {
+    const listed = await git(input.projectRoot, ['ls-tree', input.ref, '.lumpcode/lumps/']);
+    if (!listed.success) return listed;
+    const names: string[] = [];
+    for (const line of listed.data.split('\n')) {
+        const match = /^\d+ tree [0-9a-f]+\t(.+)$/.exec(line);
+        if (match) names.push(path.posix.basename(match[1]!));
+    }
+    return success(names.sort());
+}
+
+function expandWatchedBranches(localConfig: ResolvedProjectLocalConfig, heads: Map<string, string>): string[] {
+    const primary = resolvePrimaryBranch(localConfig);
+    const watched: string[] = [];
+    for (const entry of resolvePrimaryBranches(localConfig)) {
+        const matches = isGitRefGlob(entry)
+            ? [...heads.keys()].filter((branch) => branchMatchesGitGlob({ pattern: entry, branch })).sort()
+            : [entry];
+        for (const branch of matches) if (!watched.includes(branch)) watched.push(branch);
+    }
+    return [primary, ...watched.filter((branch) => branch !== primary)];
+}
+
+/** The lumps a group covers: the union of lump folders on every watched branch, filtered by include / exclude. */
+export function groupCoveredLumps(state: TickState, group: Pick<WatchedGroup, 'config'>): string[] {
+    const all = new Set<string>();
+    for (const read of state.branchReads.values()) for (const name of read.lumpNames) all.add(name);
+    return filterLumpNames({ names: [...all].sort(), include: group.config?.include, exclude: group.config?.exclude });
+}
+
+/** Every id in `queued/`, `running/` or `done/`, read from the file names only. */
+async function dueIdsOnDisk(queueDir: string): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const folder of ['queued', 'running', 'done'] as const) {
+        for (const name of await fs.readdir(path.join(queueDir, folder)).catch(() => [] as string[])) {
+            if (name.startsWith('.') || !name.endsWith('.json')) continue;
+            const id = folder === 'running' ? parseRunningFileName(name)?.id : name.slice(0, -'.json'.length);
+            if (id) ids.add(id);
+        }
+    }
+    return ids;
+}
+
+/** Refreshes the watched branches whose sha changed, then reads their groups and lump names; no worktree. */
+async function readChangedBranches(input: {
+    projectRoot: string;
+    globalConfigFolderPath: string;
+    projectName: string;
+    state: TickState;
+    logger: Logger;
+}): Promise<void> {
+    const { projectRoot, state, logger } = input;
+    const changed = state.watchedBranches.filter((branch) => {
+        const remote = state.remoteShas.get(branch);
+        return remote !== undefined && state.branchReads.get(branch)?.sha !== remote;
+    });
+    for (const branch of [...state.branchReads.keys()]) {
+        if (!state.watchedBranches.includes(branch) || !state.remoteShas.has(branch)) state.branchReads.delete(branch);
+    }
+    if (changed.length === 0) return;
+    const refreshed = await refreshRemoteTrackingRefs({
+        projectRoot,
+        branches: changed,
+        gitLock: { globalConfigFolderPath: input.globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait', projectName: input.projectName, logger },
+    });
+    if (!refreshed.success) {
+        logger.warn(`ref refresh of ${changed.join(', ')} failed, keeping their last groups: ${refreshed.data}`);
+        return;
+    }
+    for (const branch of changed) {
+        const sha = await git(projectRoot, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`]);
+        if (!sha.success) {
+            logger.warn(`origin/${branch} cannot be read, keeping its last groups: ${sha.data}`);
+            continue;
+        }
+        const at = sha.data.trim();
+        const groups = await readBranchGroups({ projectRoot, branch, sha: at, logger });
+        const lumpNames = await listLumpNamesAt({ projectRoot, ref: at });
+        if (!groups.success || !lumpNames.success) {
+            logger.warn(`groups of ${branch} cannot be read, keeping its last groups: ${!groups.success ? groups.data : (lumpNames as Failure<string>).data}`);
+            continue;
+        }
+        for (const warning of groups.data.warnings) logger.warn(warning);
+        for (const invalid of groups.data.invalid) logger.warn(`group file skipped: ${invalid.error}`);
+        state.branchReads.set(branch, { sha: at, groups: groups.data, lumpNames: lumpNames.data });
+        logger.verbose(`read ${branch} at ${at.slice(0, 12)}: ${groups.data.groups.length} group(s), ${lumpNames.data.length} lump(s)`);
+    }
+}
+
+/**
+ * One tick of the orchestrator (decision 3), every 30 s: one `git ls-remote --heads origin`
+ * without a lock (a failure keeps the last shas); the watched branches whose sha changed get
+ * their refs refreshed (5f), then their groups (`git show`) and lump names (`git ls-tree`) read.
+ * No worktree, no slot move, no user code. Each due group either writes its cycle to the due
+ * queue (one item per lump × weight, ids from the occurrence, ids already on disk skipped) then
+ * its `lastFiredAt`, or, while it still has items queued or running, only advances
+ * `lastFiredAt` (coalesced). Returns how many due items it wrote.
+ */
+export async function runOrchestratorTick(input: {
+    projectRoot: string;
+    globalConfigFolderPath: string;
+    projectName: string;
+    localConfig: ResolvedProjectLocalConfig;
+    state: TickState;
+    dueQueue: DueQueue;
+    logger: Logger;
+    now?: Date;
+    status?: OrchestratorStatusHandle;
+}): Promise<{ written: number }> {
+    const { projectRoot, globalConfigFolderPath, projectName, state, dueQueue, logger } = input;
+    const now = input.now ?? new Date();
+
+    const heads = await lsRemoteHeads(projectRoot);
+    if (heads.success) {
+        state.remoteShas = heads.data;
+        state.lsRemoteAt = now.getTime();
+        state.watchedBranches = expandWatchedBranches(input.localConfig, heads.data);
+        await readChangedBranches({ projectRoot, globalConfigFolderPath, projectName, state, logger });
+    } else {
+        logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
+    }
+    state.groups = resolveWatchedGroups([...state.branchReads.values()].map((read) => read.groups));
+
+    const queueDir = workerQueueDirPath({ globalConfigFolderPath, projectName, queue: 'due' });
+    let written = 0;
+    const statuses: OrchestratorGroupStatus[] = [];
+    for (const group of state.groups) {
+        const cron = group.config?.cron ?? { expression: '*/5 * * * *', timezone: 'UTC' };
+        const groupStatus: OrchestratorGroupStatus = {
+            id: group.id,
+            discoveryBranch: group.discoveryBranch,
+            cron,
+            state: group.state,
+            ...(group.error !== undefined ? { error: group.error } : {}),
+        };
+        statuses.push(groupStatus);
+        if (group.state !== 'ok' || !group.config) continue;
+
+        const cronState = await readGroupCronState({ globalConfigFolderPath, projectName, groupId: group.id });
+        const lastFiredAt = cronState ? new Date(cronState.lastFiredAt) : undefined;
+        const occurrence = dueCronOccurrence({ cron, now, ...(lastFiredAt ? { lastFiredAt } : {}) });
+        if (occurrence.nextFireAt) groupStatus.nextFireAt = occurrence.nextFireAt.toISOString();
+        groupStatus.lastFiredAt = occurrence.lastFiredAt.toISOString();
+        if (!occurrence.due) {
+            if (cronState?.lastFiredAt !== occurrence.lastFiredAt.toISOString()) {
+                await writeGroupCronState({ globalConfigFolderPath, projectName, groupId: group.id, lastFiredAt: occurrence.lastFiredAt.toISOString() });
+            }
+            continue;
+        }
+
+        const due = occurrence.due;
+        const pending = [...(await dueQueue.list('queued')), ...(await dueQueue.list('running'))].filter(({ item }) => item.groupId === group.id);
+        if (pending.length > 0) {
+            logger.info(`group ${group.id}: fire at ${due.toISOString()} coalesced (${pending.length} due item(s) of its last cycle still queued or running)`);
+        } else {
+            const covered = groupCoveredLumps(state, group);
+            for (const name of Object.keys(group.config.weights)) {
+                if (!covered.includes(name)) logger.warn(`group ${group.id}: weight for "${name}", a lump the group does not cover`);
+            }
+            const cycle = buildWeightedCycle(Object.fromEntries(covered.map((name) => [name, group.config!.weights[name] ?? 1])));
+            const existing = await dueIdsOnDisk(queueDir);
+            const ids: string[] = [];
+            for (const [cyclePosition, lumpName] of cycle.entries()) {
+                const id = dueItemId(group.id, due, cyclePosition);
+                if (existing.has(id)) continue;
+                await dueQueue.enqueue({
+                    version: 1,
+                    id,
+                    createdAt: now.toISOString(),
+                    trigger: 'cron',
+                    dueAt: due.toISOString(),
+                    groupId: group.id,
+                    lumpName,
+                    cyclePosition,
+                });
+                ids.push(id);
+            }
+            written += ids.length;
+            logger.info(
+                cycle.length === 0
+                    ? `group ${group.id}: fired at ${due.toISOString()}, no lump to cover`
+                    : `group ${group.id}: fired at ${due.toISOString()}, ${ids.length} due item(s) [${cycle.join(', ')}]${ids.length < cycle.length ? `, ${cycle.length - ids.length} already written` : ''}`,
+            );
+        }
+        await writeGroupCronState({ globalConfigFolderPath, projectName, groupId: group.id, lastFiredAt: due.toISOString() });
+        groupStatus.lastFiredAt = due.toISOString();
+    }
+
+    if (input.status) {
+        await input.status.setBranches(
+            state.watchedBranches.map((branch) => ({ branch, ...(state.remoteShas.has(branch) ? { remoteSha: state.remoteShas.get(branch)! } : {}) })),
+        );
+        await input.status.setGroups(statuses);
+    }
+    return { written };
+}

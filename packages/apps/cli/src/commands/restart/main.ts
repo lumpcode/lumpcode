@@ -1,37 +1,30 @@
-import { spawn as nodeSpawn } from 'node:child_process';
 import * as z from 'zod';
 
 import { failure, success } from '@lumpcode/core';
 
-import { DAEMON_FORCE_STOP_WAIT_MS, DAEMON_IDLE_STOP_WAIT_MS } from '../../consts';
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import {
     assertDedicatedDaemonRequired,
+    commandFailure,
     createCliLogger,
-    fromMeta,
-    launchStartDaemon,
-    readDaemonMeta,
-    readDaemonPidIfAlive,
+    getProjectName,
     readProjectLocalConfig,
-    readStartDaemonDesired,
-    recipeFromDesired,
-    resolveDaemonCommandScope,
-    stopOneDaemon,
-    stopOneDaemonCliFailure,
-    stoppedDaemonCliMessage,
-    unlinkBestEffort,
-    type StartDaemonDesired,
-    type StartDaemonRecipe,
+    workerLogFilePath,
 } from '../../utils';
+import { launchOrchestrator, stopOrchestrator } from '../../utils/launchOrchestrator';
+import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+
+/** How long restart waits for the live orchestrator to exit before giving up. */
+const ORCHESTRATOR_STOP_WAIT_MS = 30_000;
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
-        daemonId: z.string().optional().describe('Restart the daemon with this id'),
+        daemonId: z.string().optional().describe('Ignored: restart relaunches the project\'s orchestrator'),
         lumpName: z
             .string()
             .optional()
-            .describe('Deprecated: treated as --daemonId'),
+            .describe('Ignored: restart relaunches the project\'s orchestrator'),
     }),
     arguments: z.object({}),
 });
@@ -41,13 +34,9 @@ export type Input = z.infer<typeof inputSchema>;
 export type Output = {
     messages: string[];
     data?: {
-        cronSetup: string;
-        lumpNames: string[];
-        ticks: number;
-        daemonId: string;
-        include?: string[];
-        exclude?: string[];
-        maxParallelRun?: number;
+        projectName: string;
+        status: 'started' | 'alreadyRunning';
+        pid: number;
     };
 };
 
@@ -55,17 +44,17 @@ export interface Injections {
     projectRoot: string;
     localConfigFolderPath: string;
     globalConfigFolderPath: string;
-    /** When set (e.g. in tests), forwarded to `start` */
-    waitForShutdownOverride?: () => Promise<void>;
-    /** When set (e.g. in tests), forwarded to `start` */
-    spawnFn?: typeof nodeSpawn;
-    /** Test-only: forwarded to `start`. */
-    skipEnsureSupervisor?: boolean;
+    /** Test override; defaults to 30 s. */
+    orchestratorStopWaitMs?: number;
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
-    const { projectRoot, localConfigFolderPath, globalConfigFolderPath, waitForShutdownOverride, spawnFn, skipEnsureSupervisor } =
-        injections;
+    const {
+        projectRoot,
+        localConfigFolderPath,
+        globalConfigFolderPath,
+        orchestratorStopWaitMs = ORCHESTRATOR_STOP_WAIT_MS,
+    } = injections;
     const json = input.options.json === true;
     const logger = createCliLogger({
         verbose: !!input.options.verbose,
@@ -73,15 +62,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         prefix: '[lumpcode restart]',
     });
 
-    const scopeResult = await resolveDaemonCommandScope({
-        projectRoot,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-        daemonId: input.options.daemonId,
-        lumpName: input.options.lumpName,
-        logger,
-    });
-    if (!scopeResult.success) return scopeResult;
+    const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+    if (!validationResult.success) return commandFailure(validationResult.data);
 
     const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
     if (!localConfigResult.success) {
@@ -98,112 +80,51 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         });
     }
 
-    const daemonId = scopeResult.data.daemonId;
-    const { scopeLabel, paths } = scopeResult.data;
-    const { desiredFilePath, metaFilePath, pidFilePath, projectName } = paths;
-
-    const desiredResult = await readStartDaemonDesired(desiredFilePath);
-    if (!desiredResult.success) {
-        return failure({ messages: [desiredResult.data] });
-    }
-    const metaResult = await readDaemonMeta(metaFilePath);
-    const metaCorrupt = !metaResult.success;
-
-    let snapshot: StartDaemonDesired | undefined;
-    if (desiredResult.data !== undefined) {
-        snapshot = desiredResult.data;
-    } else if (metaResult.success) {
-        snapshot = fromMeta(metaResult.data, { projectRoot, daemonId });
+    if (input.options.daemonId !== undefined || input.options.lumpName !== undefined) {
+        logger.warn('--daemonId / --lumpName ignored: restart relaunches the project\'s orchestrator.');
     }
 
-    const cliCtx = {
-        projectName,
-        daemonId,
-        scopeLabel,
-        pidFilePath,
-        metaFilePath,
-        force: false,
-        waitMs: DAEMON_IDLE_STOP_WAIT_MS,
-    };
+    const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+    if (!nameResult.success) return commandFailure(nameResult.data);
+    const projectName = nameResult.data;
 
-    if (snapshot === undefined) {
-        const pidAliveResult = await readDaemonPidIfAlive(pidFilePath);
-        if (!pidAliveResult.success) {
-            return failure({ messages: [pidAliveResult.data] });
-        }
-        switch (pidAliveResult.data.status) {
-            case 'alive':
-                return failure({
-                    messages: [
-                        'Cannot restart: desired.json is missing and daemon meta is unreadable. Run `lumpcode start` with the intended flags.',
-                    ],
-                });
-            case 'stale':
-                await unlinkBestEffort([pidFilePath, metaFilePath, desiredFilePath]);
-                return stopOneDaemonCliFailure({ status: 'stale' }, cliCtx);
-            case 'missing':
-                return stopOneDaemonCliFailure({ status: 'missing' }, cliCtx);
-            default: {
-                const _exhaustive: never = pidAliveResult.data;
-                return _exhaustive;
-            }
-        }
-    }
-
-    const recipe: StartDaemonRecipe = recipeFromDesired(
-        snapshot,
-        localConfigResult.data.workspaceStrategy,
-    );
-
-    const force = metaCorrupt;
-    const waitMs = force ? DAEMON_FORCE_STOP_WAIT_MS : DAEMON_IDLE_STOP_WAIT_MS;
-    const stopped = await stopOneDaemon({
-        pidFilePath,
-        metaFilePath,
-        desiredFilePath,
+    const stopped = await stopOrchestrator({
         globalConfigFolderPath,
-        force,
-        waitMs,
+        projectName,
+        waitMs: orchestratorStopWaitMs,
         logger,
     });
-    if (stopped.status !== 'stopped') {
-        return stopOneDaemonCliFailure(stopped, {
-            ...cliCtx,
-            force,
-            waitMs,
+    if (stopped.status === 'timeout') {
+        return failure({
+            messages: [
+                `The orchestrator of "${projectName}" (pid ${stopped.pid}) did not stop within ${orchestratorStopWaitMs / 1000}s; not relaunched.`,
+            ],
         });
     }
 
-    const startResult = await launchStartDaemon({
-        recipe,
-        frozenLocalConfig: localConfigResult.data,
-        localConfigFolderPath,
+    const launched = await launchOrchestrator({
+        projectRoot,
         globalConfigFolderPath,
         projectName,
-        json,
-        cliVerbose: !!input.options.verbose,
-        foreground: false,
         logger,
-        waitForShutdownOverride,
-        spawnFn,
-        skipEnsureSupervisor,
+        verbose: !!input.options.verbose,
     });
-    if (!startResult.success) {
-        return failure(startResult.data);
+    if (!launched.success) return commandFailure(launched.data);
+    if (launched.data.status === 'stopped') {
+        return failure({ messages: ['The orchestrator did not detach.'] });
     }
 
+    const stopMessage =
+        stopped.status === 'stopped'
+            ? `Stopped the orchestrator of "${projectName}" (pid ${stopped.pid}).`
+            : `The orchestrator of "${projectName}" was not running.`;
+    const startMessage =
+        launched.data.status === 'started'
+            ? `Orchestrator of "${projectName}" started (pid ${launched.data.pid}). Log: ${workerLogFilePath({ globalConfigFolderPath, projectName })}.`
+            : `The orchestrator of "${projectName}" is already running (pid ${launched.data.pid}).`;
     return success({
-        messages: [
-            stoppedDaemonCliMessage({
-                force,
-                daemonId,
-                projectName,
-                scopeLabel,
-                pid: stopped.pid,
-            }),
-            ...startResult.data.messages,
-        ],
-        data: startResult.data.data,
+        messages: [stopMessage, startMessage],
+        data: { projectName, status: launched.data.status, pid: launched.data.pid },
     });
 };
 
@@ -211,6 +132,6 @@ export const command = {
     handlerMaker,
     name: 'restart',
     description:
-        'Restart a background Lumpcode daemon (stop then start), preserving cron and filters from desired.json. Pass `--daemonId` to select a daemon (default: global).',
+        'Restart the project\'s orchestrator: stop the running one (running lumps go on), then start it detached.',
     inputSchema,
 } satisfies Command;
