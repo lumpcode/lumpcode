@@ -30,6 +30,11 @@ export type WorkspaceFileLockSpec = {
     workspaceLabel: string;
     waitLogNoun: string;
     staleLogNoun: string;
+    /**
+     * Absolute folder that is itself the lock (worker locks): files are named
+     * `<pid>.<startId>.<token>.lock`, with no path hash and no legacy single-file lock.
+     */
+    locksDirPath?: string;
 };
 
 export type WorkspaceFileBusyError<S extends WorkspaceFileLockSpec> = {
@@ -61,7 +66,7 @@ export function workspaceLocksDirPath(input: {
     globalConfigFolderPath: string;
     spec: WorkspaceFileLockSpec;
 }): string {
-    return path.join(input.globalConfigFolderPath, input.spec.locksSubdirName);
+    return input.spec.locksDirPath ?? path.join(input.globalConfigFolderPath, input.spec.locksSubdirName);
 }
 
 function workspacePathHash(workspacePath: string): string {
@@ -195,6 +200,8 @@ function toBusyError<S extends WorkspaceFileLockSpec>(input: {
  */
 
 const LOCK_FILE_NAME = /^([0-9a-f]{64})\.(\d+)\.([^.]+)\.([^.]+)\.lock$/;
+/** A spec with `locksDirPath`: the folder is the lock, so the name carries no path hash. */
+const FOLDER_LOCK_FILE_NAME = /^(\d+)\.([^.]+)\.([^.]+)\.lock$/;
 const LEGACY_LOCK_FILE_NAME = /^[0-9a-f]{64}\.lock\.json$/;
 /** Start id placeholder when the platform cannot read one (Windows); liveness falls back to pid only. */
 const UNKNOWN_START_ID = 'x';
@@ -264,11 +271,25 @@ async function ownerLiveness(owner: LockOwner): Promise<OwnerLiveness> {
     return { live: true };
 }
 
-function parseLockFileName(fileName: string): (LockOwner & { pathHash: string }) | undefined {
+/**
+ * Parses a lock file of `pathHash` (a path lock) or, with `pathHash` undefined, of a folder lock.
+ * `undefined` for any other file.
+ */
+function parseLockFileName(fileName: string, pathHash: string | undefined): LockOwner | undefined {
+    if (pathHash === undefined) {
+        const match = FOLDER_LOCK_FILE_NAME.exec(fileName);
+        if (!match) return undefined;
+        const [, pidRaw, startId, token] = match as unknown as [string, string, string, string];
+        return { pid: Number(pidRaw), startId, token };
+    }
     const match = LOCK_FILE_NAME.exec(fileName);
-    if (!match) return undefined;
-    const [, pathHash, pidRaw, startId, token] = match as unknown as [string, string, string, string, string];
-    return { pathHash, pid: Number(pidRaw), startId, token };
+    if (!match || match[1] !== pathHash) return undefined;
+    const [, , pidRaw, startId, token] = match as unknown as [string, string, string, string, string];
+    return { pid: Number(pidRaw), startId, token };
+}
+
+function anyLockFileOwner(fileName: string): LockOwner | undefined {
+    return parseLockFileName(fileName, LOCK_FILE_NAME.exec(fileName)?.[1]);
 }
 
 function parseLockHolder(raw: string): WorkspaceLockHolder | undefined {
@@ -295,15 +316,15 @@ async function readHolderForMessages(filePath: string, pid: number): Promise<Wor
  */
 async function findOtherLiveHolder(input: {
     locksDir: string;
-    pathHash: string;
+    pathHash: string | undefined;
     ownFileName: string;
     spec: WorkspaceFileLockSpec;
     logger?: Logger;
 }): Promise<{ holder: WorkspaceLockHolder } | undefined> {
     const { locksDir, pathHash, ownFileName, spec, logger } = input;
     for (const fileName of await fs.readdir(locksDir)) {
-        const owner = parseLockFileName(fileName);
-        if (!owner || owner.pathHash !== pathHash || fileName === ownFileName) continue;
+        const owner = parseLockFileName(fileName, pathHash);
+        if (!owner || fileName === ownFileName) continue;
         const filePath = path.join(locksDir, fileName);
         const liveness = await ownerLiveness(owner);
         if (liveness.live) {
@@ -430,10 +451,11 @@ type TryAcquireResult = { status: 'acquired' } | { status: 'busy'; holder?: Work
 
 async function tryAcquireWorkspaceFileLockOnce(input: {
     locksDir: string;
-    pathHash: string;
+    pathHash: string | undefined;
     ownFileName: string;
-    legacyPath: string;
-    payload: WorkspaceLockHolder & { token: string };
+    /** Absent for a folder lock, which has no legacy file. */
+    legacyPath: string | undefined;
+    payload: Record<string, unknown> & { token: string };
     spec: WorkspaceFileLockSpec;
     logger?: Logger;
 }): Promise<TryAcquireResult> {
@@ -449,9 +471,11 @@ async function tryAcquireWorkspaceFileLockOnce(input: {
         if (other) {
             return { status: 'busy', holder: other.holder };
         }
-        const legacy = await claimLegacyLock({ legacyPath, content, spec, logger });
-        if (!legacy.claimed) {
-            return { status: 'busy', holder: legacy.holder };
+        if (legacyPath !== undefined) {
+            const legacy = await claimLegacyLock({ legacyPath, content, spec, logger });
+            if (!legacy.claimed) {
+                return { status: 'busy', holder: legacy.holder };
+            }
         }
         acquired = true;
         return { status: 'acquired' };
@@ -484,13 +508,13 @@ export async function removeWorkspaceFileLocksHeldByDeadPid(input: {
     }
     for (const fileName of fileNames) {
         const filePath = path.join(locksDir, fileName);
-        const owner = parseLockFileName(fileName);
+        const owner = anyLockFileOwner(fileName);
         if (owner?.pid === pid && !(await ownerLiveness(owner)).live) {
             logger?.info(`Removing ${spec.staleLogNoun} left by pid ${pid} at "${filePath}"`);
             await fs.unlink(filePath).catch(() => {});
             continue;
         }
-        if (LEGACY_LOCK_FILE_NAME.test(fileName)) {
+        if (spec.locksDirPath === undefined && LEGACY_LOCK_FILE_NAME.test(fileName)) {
             const legacy = await readLegacyLockState(filePath);
             if (legacy.state === 'stale' && legacy.holder?.pid === pid) {
                 logger?.info(`Removing ${spec.staleLogNoun} left by pid ${pid} at "${filePath}"`);
@@ -503,26 +527,36 @@ export async function removeWorkspaceFileLocksHeldByDeadPid(input: {
 export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(input: {
     spec: S;
     globalConfigFolderPath: string;
-    workspacePath: string;
-    lumpName: string;
+    /** The locked path, shown in messages; defaults to `spec.locksDirPath` for a folder lock. */
+    workspacePath?: string;
+    lumpName?: string;
     mode: WorkspaceLockMode;
     projectName?: string;
+    /** Display content of a folder lock's file, written instead of the path lock holder. */
+    payload?: Record<string, unknown>;
     logger?: Logger;
     waitTimeoutMs?: number;
     waitLogIntervalMs?: number;
 }): Promise<
     Success<ReleaseWorkspaceFileLockFn> | Failure<WorkspaceFileBusyError<S>>
 > {
-    const { spec, globalConfigFolderPath, workspacePath, lumpName, mode, projectName, logger } = input;
+    const { spec, globalConfigFolderPath, workspacePath, lumpName = '', mode, projectName, logger } = input;
     const waitTimeoutMs = input.waitTimeoutMs ?? WORKSPACE_LOCK_WAIT_TIMEOUT_MS;
     const waitLogIntervalMs = input.waitLogIntervalMs ?? WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS;
 
-    const normalizedWorkspacePath = path.resolve(workspacePath);
     const locksDir = workspaceLocksDirPath({ globalConfigFolderPath, spec });
+    const lockedPath = workspacePath ?? spec.locksDirPath;
+    if (lockedPath === undefined) {
+        throw new Error(`acquireWorkspaceFileLock: workspacePath is required for spec "${spec.locksSubdirName}"`);
+    }
+    const normalizedWorkspacePath = path.resolve(lockedPath);
     await fs.mkdir(locksDir, { recursive: true });
 
-    const pathHash = workspacePathHash(normalizedWorkspacePath);
-    const legacyPath = workspaceLegacyLockFilePath({ globalConfigFolderPath, workspacePath: normalizedWorkspacePath, spec });
+    const isFolderLock = spec.locksDirPath !== undefined;
+    const pathHash = isFolderLock ? undefined : workspacePathHash(normalizedWorkspacePath);
+    const legacyPath = isFolderLock
+        ? undefined
+        : workspaceLegacyLockFilePath({ globalConfigFolderPath, workspacePath: normalizedWorkspacePath, spec });
     const startId = await ownStartId();
     const startedAt = new Date().toISOString();
 
@@ -534,17 +568,19 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
     for (;;) {
         // A fresh token, so a fresh file name, per attempt: a name is never reused.
         const token = crypto.randomUUID();
-        const ownFileName = `${pathHash}.${process.pid}.${startId}.${token}.lock`;
+        const ownFileName = `${pathHash === undefined ? '' : `${pathHash}.`}${process.pid}.${startId}.${token}.lock`;
         const ownPath = path.join(locksDir, ownFileName);
-        const payload: WorkspaceLockHolder & { token: string } = {
-            pid: process.pid,
-            startId,
-            token,
-            lumpName,
-            startedAt,
-            [spec.workspacePathField]: normalizedWorkspacePath,
-            ...(projectName !== undefined ? { projectName } : {}),
-        };
+        const payload = input.payload
+            ? { ...input.payload, pid: process.pid, startId, token }
+            : {
+                  pid: process.pid,
+                  startId,
+                  token,
+                  lumpName,
+                  startedAt,
+                  [spec.workspacePathField]: normalizedWorkspacePath,
+                  ...(projectName !== undefined ? { projectName } : {}),
+              };
         const attempt = await tryAcquireWorkspaceFileLockOnce({
             locksDir,
             pathHash,
@@ -557,13 +593,13 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
 
         if (attempt.status === 'acquired') {
             const releaseAsync = async () => {
-                await releaseLegacyLock(legacyPath, token);
+                if (legacyPath !== undefined) await releaseLegacyLock(legacyPath, token);
                 await fs.unlink(ownPath).catch(() => {});
                 heldTokens.delete(token);
             };
             const release = Object.assign(releaseAsync, {
                 sync: () => {
-                    releaseLegacyLockSync(legacyPath, token);
+                    if (legacyPath !== undefined) releaseLegacyLockSync(legacyPath, token);
                     try {
                         fsSync.unlinkSync(ownPath);
                     } catch {
