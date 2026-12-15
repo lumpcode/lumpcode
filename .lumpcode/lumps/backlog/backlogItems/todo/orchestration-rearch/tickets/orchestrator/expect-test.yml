@@ -23,7 +23,7 @@ files:
     "-": 0
     "+": 70
   packages/apps/cli/src/utils/orchestratorPlanner/integration.test.ts:
-    desc: "New, real repos and the branch discovery child: a batch claims the first n due items (oldest dueAt) with n = maxParallelRun minus the worker's queued or running LumpExecutions; the fill gives each item the next entry of its lump's planning queue and ends an item nothingToDo when its lump has no free context; the execution queue never holds more than maxParallelRun worker LumpExecutions; more discovery branches than slots reuse slots and keep at most maxDiscoveryWorktrees worktrees (main included); maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary> while slot 0 holds another branch; each slot has its branch checked out at the remote's latest sha and a change left in it is gone after its next move; a line not ready after the 60 s 4b delay is skipped and logged; the next batch that needs that branch starts no second child but uses the late child's result; the cap counts the late child; the same lump plans the same contexts from slot 0 and slot 1; a batch's branch discovery and a concurrent lumpcode run that both need a branch no slot holds end on one slot and neither fails (5a); a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it; after a restart the dead planner's claimed due items are recovered before the next batch is taken, so the oldest come first; a due item whose group was disabled, removed or no longer covers its lump completes cancelled with the reason; maximumNumberOfConcurrentBranches reached plans nothing more for that lump."
+    desc: "New, real repos and the branch discovery child: a batch claims the first n due items (oldest dueAt) with n = maxParallelRun minus the worker's queued or running LumpExecutions; the fill gives each item the next entry of its lump's planning queue and ends an item nothingToDo when its lump has no free context; the execution queue never holds more than maxParallelRun worker LumpExecutions; more discovery branches than slots reuse slots and keep at most maxDiscoveryWorktrees worktrees (main included); maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary> while slot 0 holds another branch; each slot has its branch checked out at the remote's latest sha and a change left in it is gone after its next move; a line not ready after the 4b delay (injected short in the test) is skipped and logged; the next batch that needs that branch starts no second child but uses the late child's result; the cap counts the late child; the same lump plans the same contexts from slot 0 and slot 1; a batch's branch discovery and a concurrent lumpcode run that both need a branch no slot holds end on one slot and neither fails (5a); a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it; after a restart the dead planner's claimed due items are recovered before the next batch is taken, so the oldest come first; a due item whose group was disabled, removed or no longer covers its lump completes cancelled with the reason; maximumNumberOfConcurrentBranches reached plans nothing more for that lump."
     "-": 0
     "+": 320
   packages/apps/cli/src/utils/orchestratorDispatcher/integration.test.ts:
@@ -87,10 +87,18 @@ files:
     desc: "Drop the runProjectPreflight spy case."
     "-": 10
     "+": 0
-  packages/apps/cli/src/commands/run/unit.test.ts:
-    desc: "Drop the runProjectPreflight spies (shared mode reads the current checkout)."
-    "-": 30
+  packages/apps/cli/src/utils/runLumpFromLumpName/unit.test.ts:
+    desc: "Drop the dedicated cases (execution path lock released when disabled or on tooManyOpenBranches); the remaining cases run in shared mode."
+    "-": 40
     "+": 5
+  packages/apps/cli/src/utils/runLumpFromLumpName/workflow.integration.test.ts:
+    desc: "Run in shared mode (the dedicated push is covered by the executor and run tests)."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/utils/runLumpFromJsConfig/withWorkspaceLockHooks.unit.test.ts:
+    desc: "Drop the dedicated cases (execution path lock, preflight, phase 1 handoff); keep the shared ones."
+    "-": 120
+    "+": 0
   packages/apps/cli/src/commands/lump-plan/unit.test.ts:
     desc: "Drop the runProjectPreflight spies."
     "-": 25

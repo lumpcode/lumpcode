@@ -40,7 +40,7 @@ Working-tree change (the marker commit does not exist yet).
 - **Pool details not set by the spec**:
   - On a tie in last read, the main worktree is chosen last.
   - `run` waits up to 16 minutes for a slot: the move timeout plus 1 minute.
-  - The move timeout is a `Promise.race` that aborts `refreshCommand`. A hung git command is not killed.
+  - The move timeout (or an abort) stops the move: it kills `refreshCommand`, then waits up to 30 s (`MOVE_STOP_GRACE_MS`) for the move to settle before the slot is freed. A hung git command is not killed.
   - Untracked files survive a move, as decision 5 implies ("no `git clean`"). Only tracked changes are discarded.
 - **Line counts over the estimates**:
   - `discoverBranch` is +316 vs +150, because it carries `inspectBranch`, the redirect and the warning capture.
@@ -58,3 +58,13 @@ Working-tree change (the marker commit does not exist yet).
 - **Ctrl-C in E2E**: the `bin/lumpcode.js` launcher does not relay signals. `RUN-S11` spawns the run detached and sends SIGINT to its process group, as a terminal does.
 - **Branch discovery under Vitest**: `process.argv[1]` is the test pool, not the CLI bundle. So command unit tests inject `runIndependentLumpExecution` or `runBranchInspection` (`inProcessBranchInspection`, which runs `inspectBranch` on the test tree through a `tree` option). Tests that cover the real child are E2E.
 - **Tests that list files now need a repo**: `getCodeBasePaths` needs a git repository, so tests that built non-git temp dirs now run `git init` (`dynamicDiscoveryBranch`).
+
+## Review fixes
+
+Found in the PR review and fixed before merge (parent decision 5a gained two rules for the first two):
+
+- **Two processes, one branch no slot holds**: both could pick different slots and the second `git worktree add` or `switch` failed because the branch was checked out elsewhere. Under the git lock, the move now checks `git worktree list --porcelain` first. If another pool slot holds the branch, it releases its slot and picks again (it lands on the holder). A holder outside the pool fails at stage `reset`. Cause: the spec stated the invariant (one branch, one slot) without the mechanism.
+- **A move stops before its slot is freed**: on timeout, the slot lock was released while git could still run in the folder. The move is now aborted and awaited (see Pool details). Cause: an agent error.
+- **Signals in the branch discovery child**: SIGTERM, SIGINT and SIGHUP abort the move through an `AbortSignal`, and the child exits 130 ("branch discovery stopped by a signal"), forced after 45 s. The parent's abort listener is removed on `'error'`, and an already aborted signal kills at once. Cause: the spec did not say what an abort during discovery does.
+- **UTF-8 from the child**: stdout and stderr are decoded with `setEncoding('utf8')`, so a multi-byte character split across chunks no longer breaks the JSON result. Cause: an agent error.
+- **Windows**: native Windows left the CI matrix (WSL 2 runs as Linux). `RUN-S11` and `POOL-S1` hit cmd.exe quoting. The parked item `keep/remove-windows-specifics` lists what to remove and the `runRefreshCommand` quoting fix. The orchestrator `expect-test.yml` gained the concurrent batch and `run` case.
