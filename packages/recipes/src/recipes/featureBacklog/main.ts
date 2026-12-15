@@ -137,6 +137,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
         primaryDiscoveryBranch,
         itemDiscoveryBranchPrefix,
         prompts,
+        workflows,
         ...rest
     } = options;
 
@@ -180,7 +181,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
         stages: {
             req: {
                 completion: 'keepPending',
-                workflow: artifactWorkflow<V, RV>({
+                workflow: workflows?.req ?? artifactWorkflow<V, RV>({
                     prompt: prompts?.req,
                     fallback: defaultReqPrompt,
                     fixPrompt: defaultReqFixPrompt(),
@@ -189,7 +190,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             testPlan: {
                 completion: 'keepPending',
-                workflow: artifactWorkflow<V, RV>({
+                workflow: workflows?.testPlan ?? artifactWorkflow<V, RV>({
                     prompt: prompts?.testPlan,
                     fallback: defaultTestPlanPrompt,
                     fixPrompt: defaultTestPlanFixPrompt(),
@@ -198,7 +199,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             testImpl: {
                 completion: 'keepPending',
-                workflow: checkWorkflow<V, RV>({
+                workflow: workflows?.testImpl ?? checkWorkflow<V, RV>({
                     prompt: prompts?.testImpl,
                     fallback: defaultTestImplPrompt,
                     implValidateCommand,
@@ -207,7 +208,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             impl: {
                 completion: 'moveToDone',
-                workflow: checkWorkflow<V, RV>({
+                workflow: workflows?.impl ?? checkWorkflow<V, RV>({
                     prompt: prompts?.impl,
                     fallback: defaultImplPrompt,
                     implValidateCommand,
@@ -216,7 +217,7 @@ export const featureBacklog = defineRecipe(function featureBacklog<
             },
             directImpl: {
                 completion: 'moveToDone',
-                workflow: checkWorkflow<V, RV>({
+                workflow: workflows?.directImpl ?? checkWorkflow<V, RV>({
                     prompt: prompts?.directImpl,
                     fallback: defaultDirectImplPrompt,
                     implValidateCommand,

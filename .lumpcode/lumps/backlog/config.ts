@@ -3,12 +3,14 @@ import path from 'node:path';
 
 import {
     type CursorPresetLumpVariables,
+    type WorkflowFn,
 } from '@lumpcode/cli-utils';
 import {
     defaultImplPrompt,
     defaultTestImplPrompt,
     featureBacklog,
     projectRootFromConfigUrl,
+    retryUntilGreen,
     type FeatureBacklogPromptInput,
 } from '@lumpcode/recipes';
 
@@ -85,6 +87,62 @@ async function implPrompt(input: BacklogPromptInput) {
     return lines.join('\n\n');
 }
 
+/**
+ * The reviewer is a second agent session: it has not seen the implementation, reads the
+ * change against the spec, and fixes what it finds before the checks run.
+ */
+function reviewPrompt(input: BacklogPromptInput): string {
+    const dir = itemDir(input);
+    const stage = String(input.context.variables.BACKLOG_STAGE ?? 'impl');
+    return `You review a change another agent just made for the backlog item in @${dir}, before the checks run. You did not write it: read it with fresh eyes.
+
+1. Read the spec: @${dir}/desc.yml, then requirements.md, expect.yml and expect-test.yml in that folder (the parent item's copy when this item has none), and every parent decision they cite. Read AGENTS.md and the memory files it points to for the areas the change touches.
+2. Read the whole change: \`git status\` and \`git diff HEAD\` (nothing is committed yet), and every new file.
+3. Answer each question with evidence from the code (file:line):
+   - Which guarantee of the spec can another process, a crash (kill -9), a timeout or a signal break? Walk through each interleaving that matters.
+   - Which existing code, outside the files the change touches, now breaks a rule the spec adds (for example a push outside the git lock, a write to a tracked file, user code loaded in the wrong process)? Search for it.
+   - Does each guarantee have a test that attacks it, a race or a crash included? A test must check behavior, not the code's shape.
+   - Where is the spec ambiguous or silent, and which choice did the change make? Is it the one the spec's other decisions imply?
+   - Does anything the spec asks for miss, or does the change do something the spec does not ask for?
+4. Fix every real problem you find in the working tree, with a test that fails without the fix. Do not rewrite what is correct, and do not commit.
+5. Add a "## Review" section to @${dir}/learnings.md (this is the ${stage} stage): each problem found, its cause (spec gap, ambiguous spec, or implementation error) and its fix; then the questions you checked and found sound, one line each.`;
+}
+
+const validateCommand = [
+    'npm run build',
+    'npm run check-types',
+    'npm run test -w=@lumpcode/cli',
+    // The unit tests run the TypeScript source; only E2E runs the ncc bundle and the bins.
+    'npm run test:e2e:ci -w=@lumpcode/cli',
+].join(' && ');
+
+const MAX_FIX_ATTEMPTS = 3;
+
+const prompts = learningsPrompts({
+    testImpl: testImplPrompt,
+    impl: implPrompt,
+});
+
+/** impl: implement, then review in a second session, then the checks, fixed by the reviewer. */
+const implWithReview: WorkflowFn<CursorPresetLumpVariables> = async (workflowInput) => {
+    const promptInput = { context: workflowInput.context, lumpVariables: workflowInput.lumpVariables };
+    const implementer = await workflowInput.agent.session();
+    await implementer.prompt(await (prompts.impl as BacklogPrompt)(promptInput));
+    const reviewer = await workflowInput.agent.session();
+    await reviewer.prompt(reviewPrompt(promptInput), { label: 'review' });
+    // The reviewer changed the code last, so it fixes the checks: the implementer could undo a
+    // review fix it never saw to make a test pass.
+    const loop = await retryUntilGreen({
+        session: reviewer,
+        shell: workflowInput.shell,
+        check: validateCommand,
+        maxAttempts: MAX_FIX_ATTEMPTS,
+    });
+    return loop.succeeded
+        ? { succeeded: true, message: 'Reviewed; checks passed.' }
+        : { succeeded: false, message: `Reviewed; tests still red after ${MAX_FIX_ATTEMPTS} attempts.` };
+};
+
 export default defineLump(featureBacklog<
     CursorPresetLumpVariables
 >({
@@ -92,16 +150,9 @@ export default defineLump(featureBacklog<
     maximumNumberOfConcurrentBranches: 3,
     verbose: true,
     keepHistory: true,
-    implValidateCommand: [
-        'npm run build',
-        'npm run check-types',
-        'npm run test -w=@lumpcode/cli',
-        // The unit tests run the TypeScript source; only E2E runs the ncc bundle and the bins.
-        'npm run test:e2e:ci -w=@lumpcode/cli',
-    ].join(' && '),
-    prompts: learningsPrompts({
-        testImpl: testImplPrompt,
-        impl: implPrompt,
-    }),
+    implValidateCommand: validateCommand,
+    maxAttempts: MAX_FIX_ATTEMPTS,
+    prompts,
+    workflows: { impl: implWithReview },
     timeoutMillis: 1000 * 60 * 60 * 4, // 4 hours
 }));

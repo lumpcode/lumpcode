@@ -273,6 +273,33 @@ describe('featureBacklog workflow', () => {
         await cleanup();
     });
 
+    it('runs a stage override instead of the default workflow, and other stages keep theirs', async () => {
+        await scaffold();
+        const green = shellResult({ succeeded: true, output: 'ok' });
+        const config = featureBacklog({
+            configUrl,
+            prompts: { impl: 'Default impl prompt', testImpl: 'Write the tests' },
+            implValidateCommand: 'npm test',
+            workflows: {
+                impl: async (workflowInput) => {
+                    await (await workflowInput.agent.session()).prompt('Implement');
+                    await (await workflowInput.agent.session()).prompt('Review');
+                    const check = await workflowInput.shell('npm test');
+                    return { succeeded: check.succeeded, message: 'custom impl' };
+                },
+            },
+        });
+
+        const impl = fakeRuntime(stageContext('impl'), { shellResults: [green] });
+        expect(await runWorkflow(config, impl.input)).toEqual({ succeeded: true, message: 'custom impl' });
+        expect(impl.prompts.map((prompt) => prompt.text)).toEqual(['Implement', 'Review']);
+
+        const testImpl = fakeRuntime(stageContext('testImpl'), { shellResults: [green] });
+        expect(await runWorkflow(config, testImpl.input)).toEqual({ succeeded: true, message: 'Checks passed.' });
+        expect(testImpl.prompts.map((prompt) => prompt.text)).toEqual(['Write the tests']);
+        await cleanup();
+    });
+
     it('completion moves the item to completed and does not prompt', async () => {
         await scaffold();
         const context = stageContext('completion');
