@@ -1,5 +1,14 @@
 desc: "lumpcode run (and setup's first run) on the planner and executor modules, worker or not: ref refresh, branch discovery in a child on a discovery pool slot (ensureDiscoveryWorktreeLatest, built here with the main worktree as slot 0 and maxDiscoveryWorktrees), then under the planner lock orphan recovery, exclusion, the branch cap (error) and enqueueClaimed, then runExecutor with trigger 'run'; inspection commands read through the same child in dedicated mode; project.json read at origin/<primary>; the lock fail / wait split and run's dedicated-mode path go. Tests are in expect-test.yml."
 files:
+  # --- rename from queue-and-locks: lumpRunId -> lumpExecutionId (LumpRun became LumpExecution) ----------------
+  packages/apps/cli/src/utils/workerLocks/main.ts:
+    desc: "Rename the optional lumpRunId of the lock file content (acquirePlannerLock input and LockFileContent) to lumpExecutionId, its first caller being lumpcode run; tests follow."
+    "-": 4
+    "+": 4
+  packages/apps/cli/src/utils/workerLocks/unit.test.ts:
+    desc: "Rename lumpRunId to lumpExecutionId and the 'lr-abc' fixture id to 'le-abc'."
+    "-": 2
+    "+": 2
   # --- core: codeBasePaths from git (slot 0 sees what any slot sees) -------------------------------------------------
   packages/core/src/helpers/getCodeBasePaths/main.ts:
     desc: "List files with git ls-files -co --exclude-standard -z in cwd (tracked plus untracked not ignored, every nested .gitignore, .git/info/exclude) and derive the parent directory entries (isDir); never walks the disk, so .git, nested worktrees and the other slots are never entered. Same CodeBasePath[] output and Failure on a git error."
@@ -113,40 +122,40 @@ files:
     symbols:
       runInternalEntry: update
   # --- planning and run -----------------------------------------------------------------------------
-  packages/apps/cli/src/utils/planIndependentLumpRun/main.ts:
-    desc: "New, under acquirePlannerLock only: execution recoverOrphans (policy: killRunLeftovers from leftovers, result orphaned), exclude contexts of every queued/ and running/ LumpRun of the lump, count open branches as decision 4 (ls-remote lump/<lump>/* union queued and running branchSuffix union done pushed after the ls-remote; reached: Failure naming the cap and the branches), pick the --discoveryBranch line or the best one (strict priority, ties in discoveryBranches order), up to numberOfContextsPerBranch contexts or the one --contextName, branchSuffix via lumpRunBranchSuffix, enqueueClaimed under the run's own pid and start id. A context reserved by a queued LumpRun without a live worker is named with `lumpcode cancel <id>`. Returns the LumpRun or nothing to do."
+  packages/apps/cli/src/utils/planIndependentLumpExecution/main.ts:
+    desc: "New, under acquirePlannerLock only: execution recoverOrphans (policy: killRunLeftovers from leftovers, result orphaned), exclude contexts of every queued/ and running/ LumpExecution of the lump, count open branches as decision 4 (ls-remote lump/<lump>/* union queued and running branchSuffix union done pushed after the ls-remote; reached: Failure naming the cap and the branches), pick the --discoveryBranch line or the best one (strict priority, ties in discoveryBranches order), up to numberOfContextsPerBranch contexts or the one --contextName, branchSuffix via lumpExecutionBranchSuffix, enqueueClaimed under the run's own pid and start id. A context reserved by a queued LumpExecution without a live worker is named with `lumpcode cancel <id>`. Returns the LumpExecution or nothing to do."
     "-": 0
     "+": 190
     symbols:
-      planIndependentLumpRun: create
-  packages/apps/cli/src/utils/planIndependentLumpRun/index.ts:
+      planIndependentLumpExecution: create
+  packages/apps/cli/src/utils/planIndependentLumpExecution/index.ts:
     desc: "Barrel."
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/countOpenLumpBranches/main.ts:
-    desc: "Takes extra branch names (queued, running and recently pushed LumpRuns) and counts the union by branch name; the landed-markers rule unchanged."
+    desc: "Takes extra branch names (queued, running and recently pushed LumpExecutions) and counts the union by branch name; the landed-markers rule unchanged."
     "-": 4
     "+": 15
     symbols:
       countOpenLumpBranches: update
-  packages/apps/cli/src/utils/runIndependentLumpRun/main.ts:
-    desc: "New, the dedicated flow shared by run and setup: killRunLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpRun, release the planner lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a due item, never imports user code."
+  packages/apps/cli/src/utils/runIndependentLumpExecution/main.ts:
+    desc: "New, the dedicated flow shared by run and setup: killRunLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpExecution, release the planner lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a due item, never imports user code."
     "-": 0
     "+": 150
     symbols:
-      runIndependentLumpRun: create
-  packages/apps/cli/src/utils/runIndependentLumpRun/index.ts:
+      runIndependentLumpExecution: create
+  packages/apps/cli/src/utils/runIndependentLumpExecution/index.ts:
     desc: "Barrel."
     "-": 0
     "+": 1
   packages/apps/cli/src/commands/run/main.ts:
-    desc: "Dedicated mode calls runIndependentLumpRun; drop the in-process config preload (getJsConfigFromLumpName, applyLumpConfigDefaults, authoring warnings move to the child), the dedicatedRestoreBranch switch-back and the workspacePathBusy branch. Shared mode keeps runLumpFromLumpName and the shared run review."
+    desc: "Dedicated mode calls runIndependentLumpExecution; drop the in-process config preload (getJsConfigFromLumpName, applyLumpConfigDefaults, authoring warnings move to the child), the dedicatedRestoreBranch switch-back and the workspacePathBusy branch. Shared mode keeps runLumpFromLumpName and the shared run review."
     "-": 80
     "+": 40
     symbols:
       command: update
   packages/apps/cli/src/commands/setup/main.ts:
-    desc: "The first run in dedicated mode goes through runIndependentLumpRun (shared mode unchanged)."
+    desc: "The first run in dedicated mode goes through runIndependentLumpExecution (shared mode unchanged)."
     "-": 8
     "+": 14
   # --- inspection commands ------------------------------------------------------------------------
@@ -194,6 +203,6 @@ files:
     symbols:
       isRunLumpWorkspacePathBusyFailure: delete
   packages/apps/cli/src/utils/index.ts:
-    desc: "Export readCommittedProjectJson, ensureDiscoveryWorktreeLatest, discoverBranch, spawnBranchDiscovery, planIndependentLumpRun, runIndependentLumpRun."
+    desc: "Export readCommittedProjectJson, ensureDiscoveryWorktreeLatest, discoverBranch, spawnBranchDiscovery, planIndependentLumpExecution, runIndependentLumpExecution."
     "-": 0
     "+": 6

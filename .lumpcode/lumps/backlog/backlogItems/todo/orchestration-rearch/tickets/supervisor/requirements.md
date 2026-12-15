@@ -34,7 +34,7 @@ A util listed here that code from a later ticket still imports stays until the t
 
 ## Testing strategy
 
-Integration tests: kill -9 the orchestrator, it comes back; two commands relaunching a dead supervisor at once leave one; a dead executor's agent group is killed before its worktree is removed; a worktree whose lock names a live LumpRun is never touched; a `lump/*` branch left by a killed executor is deleted; a discovery branch deleted on the remote loses its local branch; a local branch without upstream, and a branch checked out in a slot or an execution worktree, are kept.
+Integration tests: kill -9 the orchestrator, it comes back; two commands relaunching a dead supervisor at once leave one; a dead executor's agent group is killed before its worktree is removed; a worktree whose lock names a live LumpExecution is never touched; a `lump/*` branch left by a killed executor is deleted; a discovery branch deleted on the remote loses its local branch; a local branch without upstream, and a branch checked out in a slot or an execution worktree, are kept.
 
 ## Acceptance criteria
 

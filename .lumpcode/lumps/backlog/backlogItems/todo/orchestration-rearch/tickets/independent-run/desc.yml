@@ -6,7 +6,7 @@ task: >-
   discovery pool module the orchestrator reuses), branch discovery in a child,
   then under the planner lock orphan recovery, exclusion,
   maximumNumberOfConcurrentBranches (error when reached) and enqueueClaimed;
-  at most one LumpRun; abort cancels it. Remove the lock fail / wait split
+  at most one LumpExecution; abort cancels it. Remove the lock fail / wait split
   and the daemon-specific run paths; update run-scenarios E2E. See the
   orchestration-rearch requirements.md, decision 7.
 priority: 20

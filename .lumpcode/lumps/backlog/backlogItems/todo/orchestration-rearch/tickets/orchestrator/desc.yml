@@ -6,7 +6,7 @@ task: >-
   size of the free capacity, branch discovery children, planning queue per
   lump, fill, branch counting, branchSuffix, 4b delays),
   branch discovery on the discovery worktree pool, the dispatcher loop (worker
-  LumpRuns only, maxParallelRun, detached executors), OrchestratorStatus. Group files
+  LumpExecutions only, maxParallelRun, detached executors), OrchestratorStatus. Group files
   (.lumpcode/groups/<id>.json|yml) and groupConfig.schema.json. Remove the
   daemon tick scheduler, daemon config discovery and reconciliation, the
   dedicated-lump scoring and preflight code, and their unit tests. See the

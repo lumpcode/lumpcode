@@ -1,4 +1,4 @@
-desc: "Tests for executor, written first (testImpl) on real repos with a bare remote in os.tmpdir() and a mock agent: a full run to push, validation dropping a finished context, worktree claim (free, busy, dead owner taken over), killRunLeftovers never removing another LumpRun's worktree, kill -9 of an executor leaving agent groups killRunLeftovers kills, worktree and local lump/ branch gone before complete, envFiles copy rules; plus the updates to tests of the code it changes or removes."
+desc: "Tests for executor, written first (testImpl) on real repos with a bare remote in os.tmpdir() and a mock agent: a full run to push, validation dropping a finished context, worktree claim (free, busy, dead owner taken over), killRunLeftovers never removing another LumpExecution's worktree, kill -9 of an executor leaving agent groups killRunLeftovers kills, worktree and local lump/ branch gone before complete, envFiles copy rules; plus the updates to tests of the code it changes or removes."
 files:
   # --- core ---------------------------------------------------------------------------------
   packages/core/src/usages/runLump/unit.test.ts:
@@ -15,7 +15,7 @@ files:
     "+": 8
   # --- CLI: new utils -----------------------------------------------------------------------
   packages/apps/cli/src/utils/runExecutor/integration.test.ts:
-    desc: "New, real repos and a mock agent: a full run pushes lump/<lump>/<branchSuffix> and completes pushed; a context finished on the remote after planning is dropped (droppedContexts) and the others run; all dropped -> nothingToDo; a failed ref refresh -> failed ('cannot read the remote state') with contexts still toDo; a live owner at the path -> failed ('worktree busy'); worktree created locked with the executor's { pid, startId, lumpRunId } at .lumpcode/worktrees/lump/<lump>/<suffix>/; worktree and local lump/ branch gone when the done/ file appears (success, failure, abort); abort before push -> cancelled; postTeardownWorkspaceFn sees the worktree; config loaded before the switch (discovery branch tree); refreshCommand runs twice; operational lines in worker.log prefixed executor <lumpRunId>; transcript at transcripts/<discoveryBranch>/<lumpRunId>.log unless writeTranscripts false; a failed claim returns without touching git."
+    desc: "New, real repos and a mock agent: a full run pushes lump/<lump>/<branchSuffix> and completes pushed; a context finished on the remote after planning is dropped (droppedContexts) and the others run; all dropped -> nothingToDo; a failed ref refresh -> failed ('cannot read the remote state') with contexts still toDo; a live owner at the path -> failed ('worktree busy'); worktree created locked with the executor's { pid, startId, lumpExecutionId } at .lumpcode/worktrees/lump/<lump>/<suffix>/; worktree and local lump/ branch gone when the done/ file appears (success, failure, abort); abort before push -> cancelled; postTeardownWorkspaceFn sees the worktree; config loaded before the switch (discovery branch tree); refreshCommand runs twice; operational lines in worker.log prefixed executor <lumpExecutionId>; transcript at transcripts/<discoveryBranch>/<lumpExecutionId>.log unless writeTranscripts false; a failed claim returns without touching git."
     "-": 0
     "+": 380
   packages/apps/cli/src/utils/claimExecutionWorktreePath/integration.test.ts:
@@ -23,11 +23,11 @@ files:
     "-": 0
     "+": 140
   packages/apps/cli/src/utils/killRunLeftovers/integration.test.ts:
-    desc: "New: kills a listed process group whose start id matches, skips one whose start id differs (reused pid); removes the worktree when its lock reason names the dead LumpRun, never when it names another LumpRun; tolerates a worktree already removed and calls already dead; leaves every queue file unchanged; second caller on the same run is a no-op."
+    desc: "New: kills a listed process group whose start id matches, skips one whose start id differs (reused pid); removes the worktree when its lock reason names the dead LumpExecution, never when it names another LumpExecution; tolerates a worktree already removed and calls already dead; leaves every queue file unchanged; second caller on the same run is a no-op."
     "-": 0
     "+": 150
   packages/apps/cli/src/utils/executionWorktree/integration.test.ts:
-    desc: "New: addLockedExecutionWorktree creates the worktree locked in one call (git worktree list shows it locked from the start), parent folders created; listExecutionWorktrees parses a C-quoted JSON reason; removeExecutionWorktree with a mismatching lumpRunId keeps it; removal deletes the local lump/ branch."
+    desc: "New: addLockedExecutionWorktree creates the worktree locked in one call (git worktree list shows it locked from the start), parent folders created; listExecutionWorktrees parses a C-quoted JSON reason; removeExecutionWorktree with a mismatching lumpExecutionId keeps it; removal deletes the local lump/ branch."
     "-": 0
     "+": 110
   packages/apps/cli/src/utils/copyEnvFiles/integration.test.ts:
@@ -47,21 +47,21 @@ files:
     "-": 0
     "+": 50
   packages/apps/cli/src/utils/executionQueue/unit.test.ts:
-    desc: "New: queue folder under workers/<project>/queues/execution; newLumpRunId format (lr-, [A-Za-z0-9_-])."
+    desc: "New: queue folder under workers/<project>/queues/execution; newLumpExecutionId format (lr-, [A-Za-z0-9_-])."
     "-": 0
     "+": 30
   packages/apps/cli/src/utils/internalEntry/unit.test.ts:
-    desc: "New: spawnInternalEntry re-runs the bundle with LUMPCODE_INTERNAL_ENTRY and the JSON input; the executor entry exits non-zero at once for a LumpRun id with no queued/ file (taken or cancelled); SIGTERM aborts the run as cancelled; an unknown entry name fails clearly."
+    desc: "New: spawnInternalEntry re-runs the bundle with LUMPCODE_INTERNAL_ENTRY and the JSON input; the executor entry exits non-zero at once for a LumpExecution id with no queued/ file (taken or cancelled); SIGTERM aborts the run as cancelled; an unknown entry name fails clearly."
     "-": 0
     "+": 80
   # --- CLI: E2E (CLI bundle) --------------------------------------------------------------------
   packages/apps/cli/src/e2e/executor-scenarios.test.ts:
-    desc: "New: lumpcode execute <id> on a queued LumpRun pushes and leaves no worktree or local lump/ branch; kill -9 of the executor mid-agent leaves its agent process group alive until killRunLeftovers (from the running/ file) kills it and removes the worktree; no process can push for that LumpRun afterwards."
+    desc: "New: lumpcode execute <id> on a queued LumpExecution pushes and leaves no worktree or local lump/ branch; kill -9 of the executor mid-agent leaves its agent process group alive until killRunLeftovers (from the running/ file) kills it and removes the worktree; no process can push for that LumpExecution afterwards."
     "-": 0
     "+": 160
   # --- CLI: updated tests -----------------------------------------------------------------------
   packages/apps/cli/src/utils/lumpBranchName/unit.test.ts:
-    desc: "No hash cases; one context -> its name; several -> lumpRunId.slice(3, 11); lumpBranchName takes branchSuffix."
+    desc: "No hash cases; one context -> its name; several -> lumpExecutionId.slice(3, 11); lumpBranchName takes branchSuffix."
     "-": 30
     "+": 20
   packages/apps/cli/src/utils/makeLumpWorkspaceFns/unit.test.ts:
@@ -117,7 +117,7 @@ files:
     "-": 8
     "+": 8
   packages/apps/cli/src/utils/lumpTranscriptFilePath/unit.test.ts:
-    desc: "Transcript path ends in <lumpRunId>.log under the discovery branch segments."
+    desc: "Transcript path ends in <lumpExecutionId>.log under the discovery branch segments."
     "-": 0
     "+": 20
   packages/apps/cli/src/utils/readProjectLocalConfig/unit.test.ts:

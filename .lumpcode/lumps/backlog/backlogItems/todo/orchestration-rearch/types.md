@@ -50,7 +50,7 @@ locks/planner/             (lock files)        planner code: orchestrator or `lu
 status/orchestrator.json   OrchestratorStatus  the orchestrator alone (one writer); read by worker-status and dashboard
 locks/discovery/<slot>/    (lock files)        branch discovery children (the orchestrator's or `lumpcode run`'s): move, then read
 queues/due/                DueItemFile
-queues/execution/          LumpRunFile
+queues/execution/          LumpExecutionFile
 worker.log                 (text)              long-lived processes and executors' operational lines, `[<process>]` prefix
 ```
 
@@ -75,22 +75,22 @@ interface LockFileContent {
   version: 1;
   startedAt: string;
   cliVersion: string;
-  lumpRunId?: string;
+  lumpExecutionId?: string;
 }
 
-// Cleanup data of a running executor: in its own `running/` file (LumpRunFile.leftovers), no other file.
+// Cleanup data of a running executor: in its own `running/` file (LumpExecutionFile.leftovers), no other file.
 interface ExecutorLeftovers {
-  worktreePath: string;               // removed by killRunLeftovers only if its lock reason still names the LumpRun
+  worktreePath: string;               // removed by killRunLeftovers only if its lock reason still names the LumpExecution
   calls: Array<{ pgid: number; startId: string } | { scope: string }>;  // agent and shell calls in progress
 }
 // The executor keeps the list in memory and is its file's only writer (the owner in the file name): each
 // change (add an entry when a call starts, remove it when the call ends) goes through one in-process queue
 // and FileQueue.update rewrites the whole running/ file (temp file, rename); never read back to be modified.
 // A crash between spawning a call and recording it can leak that call's group (a small window).
-// killRunLeftovers (6a), for a LumpRun whose owner is dead, kills each listed call whose start id still
+// killRunLeftovers (6a), for a LumpExecution whose owner is dead, kills each listed call whose start id still
 // matches (never a reused pid); then, under the git lock, it removes the worktree at worktreePath
 // (`git worktree remove -f -f`: the second -f overrides the lock) only if its lock reason still names the
-// LumpRun. It changes no queue file (orphan recovery completes it afterwards). Never called with the git
+// LumpExecution. It changes no queue file (orphan recovery completes it afterwards). Never called with the git
 // lock held; resumable: tolerates calls already dead and a worktree already removed.
 
 interface GroupCronState {            // groups/<id>.cron.json
@@ -107,7 +107,7 @@ interface GroupCronState {            // groups/<id>.cron.json
 
 ## Transcripts
 
-`<main worktree>/.lumpcode/lumps/<lump>/transcripts/<discoveryBranch>/<lumpRunId>.*` (today's folder, gitignored; the file is named by LumpRun instead of by tick stamp). Written by the executor unless `writeTranscripts` is `false` (as today); not a git mutation, so no git lock. `transcript --run <id>` opens it; `--list` sorts LumpRuns by `createdAt`.
+`<main worktree>/.lumpcode/lumps/<lump>/transcripts/<discoveryBranch>/<lumpExecutionId>.*` (today's folder, gitignored; the file is named by LumpExecution instead of by tick stamp). Written by the executor unless `writeTranscripts` is `false` (as today); not a git mutation, so no git lock. `transcript --execution <id>` opens it; `--list` sorts LumpExecutions by `createdAt`.
 
 ## Orchestrator status
 
@@ -234,7 +234,7 @@ interface DueItem {
 interface DueItemResult {
   status: 'planned' | 'nothingToDo' | 'cancelled' | 'orphaned';
   finishedAt: string;
-  lumpRunId?: string;                 // set when planned
+  lumpExecutionId?: string;                 // set when planned
   message?: string;                   // nothingToDo: no free context, branch cap reached, or no ready line (4b)
 }
 
@@ -248,9 +248,9 @@ Ids: derived from the occurrence, so the tick skips an occurrence whose ids alre
 ### Execution queue: `queues/execution/`
 
 ```ts
-interface LumpRun {
+interface LumpExecution {
   version: 1;
-  id: string;                         // `lr-<random>`
+  id: string;                         // `le-<random>`
   createdAt: string;
   dueItemId?: string;                 // the due item it fills; absent for `lumpcode run`
   trigger: 'cron' | 'run';            // the executor calls contexts with it (5b)
@@ -264,7 +264,7 @@ interface LumpRun {
                                       // worktree .lumpcode/worktrees/<branch>/ (decision 4)
 }
 
-interface LumpRunResult {
+interface LumpExecutionResult {
   status: 'pushed' | 'nothingToDo' | 'failed' | 'cancelled' | 'cancelledAfterPush' | 'orphaned';
   finishedAt: string;
   executionDiscoverySha?: string;     // the latest sha the executor loaded (5b)
@@ -275,9 +275,9 @@ interface LumpRunResult {
   message?: string;
 }
 
-type LumpRunFile = LumpRun & {
+type LumpExecutionFile = LumpExecution & {
   leftovers?: ExecutorLeftovers;      // written by the executor in running/ (6a); read by killRunLeftovers
-  result?: LumpRunResult;             // set when the file moves to done/
+  result?: LumpExecutionResult;             // set when the file moves to done/
 };
 ```
 
@@ -288,7 +288,7 @@ type LumpRunFile = LumpRun & {
 interface WorktreeLockReason {
   pid: number;
   startId: string;
-  lumpRunId: string;
+  lumpExecutionId: string;
 }
 ```
 
@@ -297,6 +297,6 @@ interface WorktreeLockReason {
 | Discovery worktree (pool slot) | slot 0 = the main worktree; slots 1 to `maxDiscoveryWorktrees` − 1 at `.lumpcode/discovery/<n>/`, with `lumpcode-refreshed` (branch and sha of the last finished refresh) and `lumpcode-last-read` in its private git dir | `ensureDiscoveryWorktreeLatest`, called by every branch discovery child (5a) |
 | Execution worktree | `.lumpcode/worktrees/<branch>/`, the branch's own name (`git worktree add --detach --lock --reason <json>` in one call, final from step 1) | Executor (5b) |
 | Mirror ref (private fetch) | `refs/lumpcode/mirror/<pid>-<startId>/<branch>` | `refreshRemoteTrackingRefs`: tick, `run`, executor, slot move (5e, 5f); deleted by its transaction |
-| Work branch | `lump/<lump>/<branchSuffix>` (fixed by the planner; one context: its name, else 8 characters of the LumpRun id) | Executor |
+| Work branch | `lump/<lump>/<branchSuffix>` (fixed by the planner; one context: its name, else 8 characters of the LumpExecution id) | Executor |
 
 The supervisor deletes mirror refs and worktrees whose owner is dead (5e, 6a).

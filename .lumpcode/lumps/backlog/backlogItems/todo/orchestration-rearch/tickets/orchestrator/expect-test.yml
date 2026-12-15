@@ -1,4 +1,4 @@
-desc: "Tests for orchestrator, written first (testImpl), skipped until impl: groups read by git show (inert copies, duplicate ids), cron catch-up and crash safety, weighted cycles in the due queue (coalesced fires), batches the size of the free capacity, planning queues and fill, branch discovery on the pool (slot reuse, maxDiscoveryWorktrees 1, force-push, discarded changes, 4b skip), project.json at origin/<primary>, dispatcher capacity without run LumpRuns, restart without loss; unit tests of the removed daemon code deleted."
+desc: "Tests for orchestrator, written first (testImpl), skipped until impl: groups read by git show (inert copies, duplicate ids), cron catch-up and crash safety, weighted cycles in the due queue (coalesced fires), batches the size of the free capacity, planning queues and fill, branch discovery on the pool (slot reuse, maxDiscoveryWorktrees 1, force-push, discarded changes, 4b skip), project.json at origin/<primary>, dispatcher capacity without run LumpExecutions, restart without loss; unit tests of the removed daemon code deleted."
 files:
   # --- groups and cron ---------------------------------------------------------------
   packages/apps/cli/src/utils/groupConfig/unit.test.ts:
@@ -19,15 +19,15 @@ files:
     "-": 0
     "+": 180
   packages/apps/cli/src/utils/orchestratorPlanner/weightedCycle.unit.test.ts:
-    desc: "New: weights 3 and 1 give a, b, a, a; gcd reduction (6 and 2 = 3 and 1); buildPlanningQueues: best free contexts across lines, the same line twice in a row when its contexts are better, numberOfContextsPerBranch, a dependent context never shares a LumpRun with its dependency, the branch cap stops the queue."
+    desc: "New: weights 3 and 1 give a, b, a, a; gcd reduction (6 and 2 = 3 and 1); buildPlanningQueues: best free contexts across lines, the same line twice in a row when its contexts are better, numberOfContextsPerBranch, a dependent context never shares a LumpExecution with its dependency, the branch cap stops the queue."
     "-": 0
     "+": 70
   packages/apps/cli/src/utils/orchestratorPlanner/integration.test.ts:
-    desc: "New, real repos and the branch discovery child: a batch claims the first n due items (oldest dueAt) with n = maxParallelRun minus the worker's queued or running LumpRuns; the fill gives each item the next entry of its lump's planning queue and ends an item nothingToDo when its lump has no free context; the execution queue never holds more than maxParallelRun worker LumpRuns; more discovery branches than slots reuse slots and keep at most maxDiscoveryWorktrees worktrees (main included); maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary> while slot 0 holds another branch; each slot has its branch checked out at the remote's latest sha and a change left in it is gone after its next move; a line not ready after the 4b delay is skipped, logged, and planned at the next fire; the same lump plans the same contexts from slot 0 and slot 1; a re-queued due item that already has a LumpRun with its dueItemId goes to done/ with it; maximumNumberOfConcurrentBranches reached plans nothing more for that lump."
+    desc: "New, real repos and the branch discovery child: a batch claims the first n due items (oldest dueAt) with n = maxParallelRun minus the worker's queued or running LumpExecutions; the fill gives each item the next entry of its lump's planning queue and ends an item nothingToDo when its lump has no free context; the execution queue never holds more than maxParallelRun worker LumpExecutions; more discovery branches than slots reuse slots and keep at most maxDiscoveryWorktrees worktrees (main included); maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary> while slot 0 holds another branch; each slot has its branch checked out at the remote's latest sha and a change left in it is gone after its next move; a line not ready after the 4b delay is skipped, logged, and planned at the next fire; the same lump plans the same contexts from slot 0 and slot 1; a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it; maximumNumberOfConcurrentBranches reached plans nothing more for that lump."
     "-": 0
     "+": 320
   packages/apps/cli/src/utils/orchestratorDispatcher/integration.test.ts:
-    desc: "New: FIFO start up to maxParallelRun; a run LumpRun (no dueItemId) in running/ is not counted; a started executor not yet claimed is counted; a dead owner's running/ file is recovered as orphaned after killRunLeftovers."
+    desc: "New: FIFO start up to maxParallelRun; a run LumpExecution (no dueItemId) in running/ is not counted; a started executor not yet claimed is counted; a dead owner's running/ file is recovered as orphaned after killRunLeftovers."
     "-": 0
     "+": 150
   packages/apps/cli/src/utils/orchestratorStatus/unit.test.ts:
@@ -35,7 +35,7 @@ files:
     "-": 0
     "+": 50
   packages/apps/cli/src/utils/runOrchestrator/integration.test.ts:
-    desc: "New: a second orchestrator exits on the process lock; kill -9 mid-batch then restart: the due items of the batch are re-queued and replanned, no due item is lost and no context gets two LumpRuns."
+    desc: "New: a second orchestrator exits on the process lock; kill -9 mid-batch then restart: the due items of the batch are re-queued and replanned, no due item is lost and no context gets two LumpExecutions."
     "-": 0
     "+": 120
   # --- commands touched by the launch cutover ---------------------------------------

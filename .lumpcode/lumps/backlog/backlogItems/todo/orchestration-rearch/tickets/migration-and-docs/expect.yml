@@ -87,7 +87,7 @@ files:
       localJsonConfigSchema: update
       resolvedProjectLocalConfigSchema: update
   packages/apps/cli/src/utils/readProjectLocalConfig/main.ts:
-    desc: "Warns once when local.json sets workspaceStrategy: removed in 0.12.0, every worker LumpRun has its own worktree; link to migrate-0-12."
+    desc: "Warns once when local.json sets workspaceStrategy: removed in 0.12.0, every worker LumpExecution has its own worktree; link to migrate-0-12."
     "-": 3
     "+": 12
     symbols:
@@ -132,7 +132,7 @@ files:
     "-": 0
     "+": 110
   packages/apps/cli/DOCS/config/groups.md:
-    desc: "New page 'Groups': file shape (.lumpcode/groups/<id>.{json,yml,yaml}, discoveryBranch, include, exclude, weights, cron, timezone, disabled, $schema groupConfig), where groups are read, weights as a share of LumpRuns, the scaffolded global group, pausing a group."
+    desc: "New page 'Groups': file shape (.lumpcode/groups/<id>.{json,yml,yaml}, discoveryBranch, include, exclude, weights, cron, timezone, disabled, $schema groupConfig), where groups are read, weights as a share of LumpExecutions, the scaffolded global group, pausing a group."
     "-": 0
     "+": 70
   packages/apps/cli/DOCS/config/daemons.md:
@@ -140,7 +140,7 @@ files:
     "-": 44
     "+": 0
   packages/apps/cli/DOCS/reference/commands.md:
-    desc: "Worker section: start (--maxParallelRun, --foreground, --verbose), stop (drain, --force), restart, worker-status, worker-log (--process, --run), transcript (--run, --list), cancel, dashboard on the worker-status view; daemon commands and options gone."
+    desc: "Worker section: start (--maxParallelRun, --foreground, --verbose), stop (drain, --force), restart, worker-status, worker-log (--process, --execution), transcript (--execution, --list), cancel, dashboard on the worker-status view; daemon commands and options gone."
     "-": 75
     "+": 70
   packages/apps/cli/DOCS/start/worker.md:
@@ -148,15 +148,15 @@ files:
     "-": 25
     "+": 30
   packages/apps/cli/DOCS/start/run.md:
-    desc: "run or start: groups decide what fires; 'Checkout or worktree' becomes the worker's worktrees (pool slots, one execution worktree per LumpRun, maxParallelRun, maxDiscoveryWorktrees); the files-read rules (5d) as the canonical section; run independent of the worker."
+    desc: "run or start: groups decide what fires; 'Checkout or worktree' becomes the worker's worktrees (pool slots, one execution worktree per LumpExecution, maxParallelRun, maxDiscoveryWorktrees); the files-read rules (5d) as the canonical section; run independent of the worker."
     "-": 15
     "+": 40
   packages/apps/cli/DOCS/start/terms.md:
-    desc: "Worker, group, discovery worktree (pool), LumpRun, supervisor; no daemon."
+    desc: "Worker, group, discovery worktree (pool), LumpExecution, supervisor; no daemon."
     "-": 3
     "+": 8
   packages/apps/cli/DOCS/start/observe.md:
-    desc: "worker-status, worker-log (--process, --run), transcript --run / --list, cancel; the dashboard shows the worker-status view."
+    desc: "worker-status, worker-log (--process, --execution), transcript --execution / --list, cancel; the dashboard shows the worker-status view."
     "-": 20
     "+": 22
   packages/apps/cli/DOCS/config/local.md:
@@ -168,7 +168,7 @@ files:
     "-": 2
     "+": 10
   packages/apps/cli/DOCS/config/lump.md:
-    desc: "Transcripts named by LumpRun id; writeTranscripts on the worker; the npm ci postSetupWorkspaceCommand example becomes work the workflow needs only."
+    desc: "Transcripts named by LumpExecution id; writeTranscripts on the worker; the npm ci postSetupWorkspaceCommand example becomes work the workflow needs only."
     "-": 4
     "+": 4
   packages/apps/cli/DOCS/config/advanced.md:
@@ -192,7 +192,7 @@ files:
     "-": 3
     "+": 3
   packages/apps/cli/DOCS/reference/troubleshooting.md:
-    desc: "lump-status versus worker-status; config changes need restart; 'A group never fires' replaces 'Committed daemon file never starts' (invalid file, duplicate id, discoveryBranch mismatch, no cron); worker-log greps by LumpRun id."
+    desc: "lump-status versus worker-status; config changes need restart; 'A group never fires' replaces 'Committed daemon file never starts' (invalid file, duplicate id, discoveryBranch mismatch, no cron); worker-log greps by LumpExecution id."
     "-": 20
     "+": 22
   packages/apps/cli/DOCS/README.md:

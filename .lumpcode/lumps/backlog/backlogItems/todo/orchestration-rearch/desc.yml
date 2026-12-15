@@ -12,9 +12,9 @@ task: >-
   file queue; lumpcode run plans and executes alone, independent of the worker.
   The orchestrator's planner serves due items oldest first, in batches the size
   of the free capacity, discovers and ranks each lump's lines on a pool of discovery worktrees (the main worktree is slot 0), applies weights,
-  reserves contexts and writes resolved LumpRuns (one discovery branch, one
+  reserves contexts and writes resolved LumpExecutions (one discovery branch, one
   sha, the reserved contexts) to an execution queue. The orchestrator's dispatcher starts one
-  executor per LumpRun within maxParallelRun; each executor creates an execution
+  executor per LumpExecution within maxParallelRun; each executor creates an execution
   worktree at the latest discovery sha, loads the config, revalidates the markers,
   switches to lump/... from the base branch and runs the workflow on exactly
   the reserved contexts. envFiles copies worker files (.env, .npmrc) into

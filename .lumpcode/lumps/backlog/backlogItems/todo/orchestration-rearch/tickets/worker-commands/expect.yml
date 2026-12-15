@@ -1,4 +1,4 @@
-desc: "Operators drive one worker per project: start, stop (drain, --force), restart, worker-status, worker-log, transcript by LumpRun, cancel and the dashboard read the supervisor, the orchestrator status and the queues; the daemon commands, their per-daemon options and their helpers go. Assumes the supervisor, orchestrator, executor and FileQueue tickets landed. Tests are in expect-test.yml."
+desc: "Operators drive one worker per project: start, stop (drain, --force), restart, worker-status, worker-log, transcript by LumpExecution, cancel and the dashboard read the supervisor, the orchestrator status and the queues; the daemon commands, their per-daemon options and their helpers go. Assumes the supervisor, orchestrator, executor and FileQueue tickets landed. Tests are in expect-test.yml."
 files:
   # --- CLI: lifecycle commands (decision 14) ------------------------------------
   packages/apps/cli/src/commands/start/main.ts:
@@ -9,7 +9,7 @@ files:
       command: update
       defaultCronPattern: delete
   packages/apps/cli/src/commands/stop/main.ts:
-    desc: "Rewritten: writes desired stopped (drain: the dispatcher starts nothing new, running executors push, the queue stays on disk) and waits for the long-lived processes to exit; --force sends SIGTERM to each worker executor (running/ files with a dueItemId and a live owner), SIGKILL after EXECUTOR_FORCE_STOP_WAIT_MS. Never touches a lumpcode run LumpRun. No --daemonId, --lumpName, --all."
+    desc: "Rewritten: writes desired stopped (drain: the dispatcher starts nothing new, running executors push, the queue stays on disk) and waits for the long-lived processes to exit; --force sends SIGTERM to each worker executor (running/ files with a dueItemId and a live owner), SIGKILL after EXECUTOR_FORCE_STOP_WAIT_MS. Never touches a lumpcode run LumpExecution. No --daemonId, --lumpName, --all."
     "-": 130
     "+": 95
     symbols:
@@ -39,7 +39,7 @@ files:
     "+": 1
   # --- CLI: observation commands (decision 15) ----------------------------------
   packages/apps/cli/src/utils/readWorkerStatus/main.ts:
-    desc: "New, shared by worker-status and dashboard: WorkerStatus from state.json, the process locks (supervisor, orchestrator: up, pid, cliVersion), status/orchestrator.json (groups, branches, slots), both queues (queued with position, running with lump, contexts, branch, start time); capacity counts worker LumpRuns against maxParallelRun, run LumpRuns listed apart; no group: says only lumpcode run starts work."
+    desc: "New, shared by worker-status and dashboard: WorkerStatus from state.json, the process locks (supervisor, orchestrator: up, pid, cliVersion), status/orchestrator.json (groups, branches, slots), both queues (queued with position, running with lump, contexts, branch, start time); capacity counts worker LumpExecutions against maxParallelRun, run LumpExecutions listed apart; no group: says only lumpcode run starts work."
     "-": 0
     "+": 170
     symbols:
@@ -60,7 +60,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/commands/worker-log/main.ts:
-    desc: "New command worker-log: tails worker.log, follows by default; --noFollow, --lines, --json; --process <name> keeps lines with that prefix (executor matches every executor <id>); --run <lumpRunId> keeps lines quoting that LumpRun."
+    desc: "New command worker-log: tails worker.log, follows by default; --noFollow, --lines, --json; --process <name> keeps lines with that prefix (executor matches every executor <id>); --execution <lumpExecutionId> keeps lines quoting that LumpExecution."
     "-": 0
     "+": 90
     symbols:
@@ -76,13 +76,13 @@ files:
     symbols:
       completeLogTail: update
   packages/apps/cli/src/commands/transcript/main.ts:
-    desc: "--run <lumpRunId> (default the latest LumpRun of --lumpName), --list lists LumpRuns (id, lump, contexts, branch, result) sorted by createdAt; says when writeTranscripts false left none. --stamp and --discoveryBranch go."
+    desc: "--execution <lumpExecutionId> (default the latest LumpExecution of --lumpName), --list lists LumpExecutions (id, lump, contexts, branch, result) sorted by createdAt; says when writeTranscripts false left none. --stamp and --discoveryBranch go."
     "-": 60
     "+": 70
     symbols:
       command: update
   packages/apps/cli/src/utils/lumpTranscriptFilePath/main.ts:
-    desc: "Transcripts found by LumpRun id (<lumpRunId>.* under transcripts/<discoveryBranch>/) instead of by tick stamp."
+    desc: "Transcripts found by LumpExecution id (<lumpExecutionId>.* under transcripts/<discoveryBranch>/) instead of by tick stamp."
     "-": 45
     "+": 45
     symbols:
@@ -90,7 +90,7 @@ files:
       resolveLumpTranscriptFile: update
   # --- CLI: cancel (decision 16) ------------------------------------------------
   packages/apps/cli/src/commands/cancel/main.ts:
-    desc: "New command cancel <id> (unique prefix) or --lumpName <name>: a queued LumpRun or due item goes to done/ as cancelled (cancelQueued); a running LumpRun gets SIGTERM (its executor cancels, or finishes a push in progress); a running due item is refused; --force sends SIGKILL to an executor that does not stop. The output says how to stop for good (disable the lump, context-status --setToFinished)."
+    desc: "New command cancel <id> (unique prefix) or --lumpName <name>: a queued LumpExecution or due item goes to done/ as cancelled (cancelQueued); a running LumpExecution gets SIGTERM (its executor cancels, or finishes a push in progress); a running due item is refused; --force sends SIGKILL to an executor that does not stop. The output says how to stop for good (disable the lump, context-status --setToFinished)."
     "-": 0
     "+": 150
     symbols:
