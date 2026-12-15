@@ -2,39 +2,30 @@ import { failure, success, type Failure, type Logger, type Success } from '@lump
 
 import type { DiscoveredLine } from '../../types/BranchDiscovery';
 import type { LumpExecution, LumpExecutionFile } from '../../types/LumpExecution';
-import { listOpenLumpBranches } from '../countOpenLumpBranches';
 import { newLumpExecutionId, openExecutionQueue, type ExecutionQueue } from '../executionQueue';
 import type { ProcessOwner } from '../fileQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
-import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
+import { lumpExecutionBranchSuffix } from '../lumpBranchName';
+import {
+    buildPlanningQueues,
+    listLumpRemoteHeads,
+    openLumpBranches,
+    readReservations,
+    recoverExecutionOrphans,
+    type ContextReservation,
+} from '../lumpExecutionPlanning';
 import { acquireContextReservationLock } from '../workerLocks';
 
 export type PlanIndependentLumpExecutionResult =
     | { kind: 'planned'; lumpExecution: LumpExecution; notes: string[] }
     | { kind: 'nothingToDo'; message: string; notes: string[] };
 
-type Reservation = { lumpExecutionId: string; queued: boolean };
-
 function nowIso(): string {
     return new Date().toISOString();
 }
 
-/** Best first: lowest best free priority, then the lump's discovery rule order, then discovery order. */
-function rankLines(candidates: Array<{ line: DiscoveredLine; free: DiscoveredLine['contexts']; order: number }>) {
-    return [...candidates].sort(
-        (a, b) =>
-            a.free[0]!.priority - b.free[0]!.priority ||
-            (a.line.discoveryRuleIndex ?? Number.MAX_SAFE_INTEGER) - (b.line.discoveryRuleIndex ?? Number.MAX_SAFE_INTEGER) ||
-            a.order - b.order,
-    );
-}
-
-function sortByPriority(contexts: DiscoveredLine['contexts']): DiscoveredLine['contexts'] {
-    return [...contexts].sort((a, b) => a.priority - b.priority);
-}
-
-function heldNote(lumpName: string, contextName: string, reservation: Reservation): string {
+function heldNote(lumpName: string, contextName: string, reservation: ContextReservation): string {
     return reservation.queued
         ? `Context "${contextName}" of lump "${lumpName}" is reserved by queued LumpExecution ${reservation.lumpExecutionId}; ` +
               `run \`lumpcode cancel ${reservation.lumpExecutionId}\` to release it.`
@@ -68,8 +59,15 @@ export async function planIndependentLumpExecution(input: {
 }): Promise<Success<PlanIndependentLumpExecutionResult> | Failure<string>> {
     const { projectRoot, globalConfigFolderPath, projectName, lumpName, logger, contextName } = input;
     const queue = input.queue ?? openExecutionQueue({ globalConfigFolderPath, projectName });
-    const killLeftovers = input.killLeftovers ?? killExecutionLeftovers;
     const gitLock: GitCommonDirLockContext = { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait', projectName, logger };
+
+    const lines = input.lines.filter((line) => line.lumpName === lumpName && line.error === undefined);
+    const scoped = input.discoveryBranch ? lines.filter((line) => line.discoveryBranch === input.discoveryBranch) : lines;
+    // The one network call (the branch cap's ls-remote) runs before the lock, with a timeout.
+    const remote = scoped.some((line) => line.maximumNumberOfConcurrentBranches !== undefined)
+        ? await listLumpRemoteHeads({ projectRoot, lumpName })
+        : undefined;
+    if (remote && !remote.success) return remote;
 
     const lock = await acquireContextReservationLock({
         globalConfigFolderPath,
@@ -79,49 +77,29 @@ export async function planIndependentLumpExecution(input: {
     });
     if (!lock.success) return failure(lock.data.message);
     try {
-        // Orphans first, so every queued/ and running/ file left reserves (decisions 6, 10).
-        await queue.recoverOrphans(async (item) => {
-            if (item.leftovers) {
-                await killLeftovers({ projectRoot, lumpExecutionId: item.id, leftovers: item.leftovers, gitLock, logger });
-            }
-            logger.info(`LumpExecution ${item.id} orphaned: executor died`);
-            return { result: { status: 'orphaned', finishedAt: nowIso(), message: 'orphaned: executor died' } };
-        });
-
-        const reserved = new Map<string, Reservation>();
-        const liveBranches: string[] = [];
-        for (const folder of ['queued', 'running'] as const) {
-            for (const { item } of await queue.list(folder)) {
-                if (item.lumpName !== lumpName) continue;
-                liveBranches.push(lumpBranchName({ lumpName, branchSuffix: item.branchSuffix }));
-                for (const name of item.contextNames) reserved.set(name, { lumpExecutionId: item.id, queued: folder === 'queued' });
-            }
-        }
+        await recoverExecutionOrphans({ queue, projectRoot, gitLock, logger, ...(input.killLeftovers ? { killLeftovers: input.killLeftovers } : {}) });
+        const reservations = await readReservations(queue);
+        const reserved = reservations.contexts.get(lumpName) ?? new Map<string, ContextReservation>();
 
         const notes: string[] = [];
-        const lines = input.lines.filter((line) => line.lumpName === lumpName && line.error === undefined);
-        const scoped = input.discoveryBranch ? lines.filter((line) => line.discoveryBranch === input.discoveryBranch) : lines;
         const nothing = (message: string) => success<PlanIndependentLumpExecutionResult>({ kind: 'nothingToDo', message, notes });
 
-        let chosen: { line: DiscoveredLine; contextNames: string[] } | undefined;
+        let candidates = scoped;
         if (contextName !== undefined) {
             const holder = reserved.get(contextName);
             if (holder) {
                 notes.push(heldNote(lumpName, contextName, holder));
                 return nothing(notes[notes.length - 1]!);
             }
-            const line = rankLines(
-                scoped
-                    .map((candidate, order) => ({ line: candidate, free: candidate.contexts.filter((c) => c.name === contextName), order }))
-                    .filter((candidate) => candidate.free.length > 0),
-            )[0]?.line;
-            if (!line) {
+            candidates = scoped
+                .map((line) => ({ ...line, contexts: line.contexts.filter((context) => context.name === contextName) }))
+                .filter((line) => line.contexts.length > 0);
+            if (candidates.length === 0) {
                 return nothing(
                     `Context "${contextName}" of lump "${lumpName}" is not toDo with its dependsOnContexts finished` +
                         `${input.discoveryBranch ? ` on ${input.discoveryBranch}` : ''}.`,
                 );
             }
-            chosen = { line, contextNames: [contextName] };
         } else {
             for (const line of scoped) {
                 for (const context of line.contexts) {
@@ -132,33 +110,42 @@ export async function planIndependentLumpExecution(input: {
                     }
                 }
             }
-            const best = rankLines(
-                scoped
-                    .map((line, order) => ({ line, free: sortByPriority(line.contexts.filter((c) => !reserved.has(c.name))), order }))
-                    .filter((candidate) => candidate.free.length > 0),
-            )[0];
-            if (!best) return nothing(`No toDo context to run for lump "${lumpName}".`);
-            const take = Math.max(1, best.line.numberOfContextsPerBranch ?? 1);
-            chosen = { line: best.line, contextNames: best.free.slice(0, take).map((c) => c.name) };
         }
 
-        const cap = chosen.line.maximumNumberOfConcurrentBranches;
-        if (cap !== undefined) {
-            const lsRemoteAt = Date.now();
-            const pushedSince = (await queue.list('done'))
-                .filter(({ item }) => item.lumpName === lumpName && item.result?.pushedAt && Date.parse(item.result.pushedAt) >= lsRemoteAt - 1_000)
-                .map(({ item }) => item.result?.branch ?? lumpBranchName({ lumpName, branchSuffix: item.branchSuffix }));
-            const open = await listOpenLumpBranches({
-                executionWorkspacePath: projectRoot,
-                lumpName,
-                extraBranchNames: [...liveBranches, ...pushedSince],
-            });
-            if (open.length >= cap) {
-                return failure(
-                    `Lump "${lumpName}" has ${open.length} open branch(es) (${open.join(', ')}), ` +
-                        `which meets or exceeds maximumNumberOfConcurrentBranches (${cap}). Merge or close one, then run again.`,
-                );
-            }
+        const open = remote
+            ? await openLumpBranches({
+                  projectRoot,
+                  lumpName,
+                  remoteHeads: remote.data.heads,
+                  listedAt: remote.data.listedAt,
+                  reservations,
+                  done: (await queue.list('done')).map(({ item }) => item),
+              })
+            : [];
+        let capped = false;
+        const entry = buildPlanningQueues({
+            lines: candidates,
+            reserved: new Map([[lumpName, new Set(reserved.keys())]]),
+            openBranches: new Map([[lumpName, open.length]]),
+            demand: new Map([[lumpName, 1]]),
+            onCap: () => {
+                capped = true;
+            },
+        }).get(lumpName)?.[0];
+        if (capped) {
+            const cap = candidates.find((line) => line.maximumNumberOfConcurrentBranches !== undefined)?.maximumNumberOfConcurrentBranches;
+            return failure(
+                `Lump "${lumpName}" has ${open.length} open branch(es) (${open.join(', ')}), ` +
+                    `which meets or exceeds maximumNumberOfConcurrentBranches (${cap}). Merge or close one, then run again.`,
+            );
+        }
+        if (!entry) {
+            return nothing(
+                contextName !== undefined
+                    ? `Context "${contextName}" of lump "${lumpName}" is not toDo with its dependsOnContexts finished` +
+                          `${input.discoveryBranch ? ` on ${input.discoveryBranch}` : ''}.`
+                    : `No toDo context to run for lump "${lumpName}".`,
+            );
         }
 
         const id = newLumpExecutionId();
@@ -166,16 +153,16 @@ export async function planIndependentLumpExecution(input: {
             version: 1,
             id,
             createdAt: nowIso(),
-            trigger: chosen.line.trigger,
+            trigger: entry.line.trigger,
             lumpName,
-            discoveryBranch: chosen.line.discoveryBranch,
-            plannedSha: chosen.line.sha,
-            baseBranch: chosen.line.baseBranch,
-            contextNames: chosen.contextNames,
-            branchSuffix: lumpExecutionBranchSuffix({ lumpExecutionId: id, contextNames: chosen.contextNames }),
+            discoveryBranch: entry.line.discoveryBranch,
+            plannedSha: entry.line.sha,
+            baseBranch: entry.line.baseBranch,
+            contextNames: entry.contextNames,
+            branchSuffix: lumpExecutionBranchSuffix({ lumpExecutionId: id, contextNames: entry.contextNames }),
         };
         await queue.enqueueClaimed(lumpExecution, input.owner);
-        logger.info(`planned ${id}: lump ${lumpName}, ${chosen.line.discoveryBranch}, contexts ${chosen.contextNames.join(', ')}`);
+        logger.info(`planned ${id}: lump ${lumpName}, ${entry.line.discoveryBranch}, contexts ${entry.contextNames.join(', ')}`);
         return success({ kind: 'planned' as const, lumpExecution, notes });
     } finally {
         await lock.data();

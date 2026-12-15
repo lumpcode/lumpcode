@@ -46,6 +46,16 @@ describe('buildWeightedCycle', () => {
 });
 
 describe('buildPlanningQueues', () => {
+    it('breaks a tie within one discovery rule by branch name, whatever order discovery finished in', () => {
+        const lines = [
+            line({ discoveryBranch: 'feature/b', contexts: [['b1', 1]] }),
+            line({ discoveryBranch: 'feature/a', contexts: [['a1', 1]] }),
+        ];
+        const queues = buildPlanningQueues({ lines, reserved: new Map(), demand: new Map([['lump', 1]]) });
+        expect(summary(queues)).toEqual(['feature/a:a1']);
+        expect(summary(buildPlanningQueues({ lines: [...lines].reverse(), reserved: new Map(), demand: new Map([['lump', 1]]) }))).toEqual(['feature/a:a1']);
+    });
+
     it('takes the best free contexts across lines, in priority order', () => {
         const queues = buildPlanningQueues({
             lines: [line({ discoveryBranch: 'main', contexts: [['m1', 5], ['m2', 1]] }), line({ discoveryBranch: 'dev', contexts: [['d1', 3]] })],

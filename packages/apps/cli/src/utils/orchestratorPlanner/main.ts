@@ -9,19 +9,18 @@ import type { BranchDiscoveryInput, BranchDiscoveryResult, DiscoveredLine } from
 import type { DueItemFile, DueItemResult } from '../../types/DueItem';
 import type { LumpExecutionFile } from '../../types/LumpExecution';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
-import { listOpenLumpBranches } from '../countOpenLumpBranches';
 import { discoverySlotPath, readRefreshedMarker } from '../ensureDiscoveryWorktreeLatest';
 import { newLumpExecutionId, type ExecutionQueue } from '../executionQueue';
 import type { ProcessOwner } from '../fileQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { fingerprintResolvedLocalConfig } from '../localConfigFingerprint';
-import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
+import { lumpExecutionBranchSuffix } from '../lumpBranchName';
 import { groupCoveredLumps, type DueQueue, type TickState } from '../orchestratorTick';
 import type { OrchestratorStatusHandle } from '../orchestratorStatus';
 import { spawnBranchDiscovery } from '../spawnBranchDiscovery';
 import { acquireContextReservationLock, readLiveWorkerLockPid } from '../workerLocks';
-import { buildPlanningQueues } from './weightedCycle';
+import { buildPlanningQueues, openLumpBranches, readReservations, recoverExecutionOrphans } from '../lumpExecutionPlanning';
 
 /** Runs branch discovery for one branch (default: the `branch-discovery` child; tests run it in process). */
 export type BranchDiscoveryRunner = (input: {
@@ -346,7 +345,6 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
         return result;
     }
     try {
-        const killLeftovers = ctx.killLeftovers ?? killExecutionLeftovers;
         const gitLock: GitCommonDirLockContext = {
             globalConfigFolderPath: ctx.globalConfigFolderPath,
             gitCwd: ctx.projectRoot,
@@ -355,37 +353,24 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
             projectName: ctx.projectName,
             logger,
         };
-        // Orphans first, so every queued/ and running/ file left reserves (decisions 6, 10).
-        await executionQueue.recoverOrphans(async (item) => {
-            if (item.leftovers) await killLeftovers({ projectRoot: ctx.projectRoot, lumpExecutionId: item.id, leftovers: item.leftovers, gitLock, logger });
-            logger.info(`LumpExecution ${item.id} orphaned: executor died`);
-            return { result: { status: 'orphaned', finishedAt: nowIso(), message: 'orphaned: executor died' } };
-        });
-
-        const reserved = new Map<string, Set<string>>();
-        const liveBranches = new Map<string, string[]>();
-        for (const folder of ['queued', 'running'] as const) {
-            for (const { item } of await executionQueue.list(folder)) {
-                reserved.set(item.lumpName, new Set([...(reserved.get(item.lumpName) ?? []), ...item.contextNames]));
-                liveBranches.set(item.lumpName, [...(liveBranches.get(item.lumpName) ?? []), lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix })]);
-            }
-        }
+        await recoverExecutionOrphans({ queue: executionQueue, projectRoot: ctx.projectRoot, gitLock, logger, ...(ctx.killLeftovers ? { killLeftovers: ctx.killLeftovers } : {}) });
+        const reservations = await readReservations(executionQueue);
+        const reserved = new Map([...reservations.contexts].map(([lumpName, held]) => [lumpName, new Set(held.keys())]));
         const demand = new Map<string, number>();
         for (const item of live) demand.set(item.lumpName, (demand.get(item.lumpName) ?? 0) + 1);
 
-        // Branch cap (decision 4): remote lump branches, live LumpExecutions, and done ones pushed since the ls-remote.
+        // Branch cap (decision 4), counted from the tick's last ls-remote: no network call under the lock.
         const openBranches = new Map<string, number>();
         const done = (await executionQueue.list('done')).map(({ item }) => item);
         for (const lumpName of demand.keys()) {
             if (!discovered.lines.some((line) => line.lumpName === lumpName && line.maximumNumberOfConcurrentBranches !== undefined)) continue;
-            const lsRemoteAt = Date.now();
-            const pushedSince = done
-                .filter((item) => item.lumpName === lumpName && item.result?.pushedAt && Date.parse(item.result.pushedAt) >= lsRemoteAt - 1_000)
-                .map((item) => item.result?.branch ?? lumpBranchName({ lumpName, branchSuffix: item.branchSuffix }));
-            const open = await listOpenLumpBranches({
-                executionWorkspacePath: ctx.projectRoot,
+            const open = await openLumpBranches({
+                projectRoot: ctx.projectRoot,
                 lumpName,
-                extraBranchNames: [...(liveBranches.get(lumpName) ?? []), ...pushedSince],
+                remoteHeads: tickState.remoteShas,
+                listedAt: tickState.lsRemoteAt,
+                reservations,
+                done,
             });
             openBranches.set(lumpName, open.length);
         }

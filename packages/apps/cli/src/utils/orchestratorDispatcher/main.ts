@@ -3,6 +3,7 @@ import { isProcessAlive, type Logger } from '@lumpcode/core';
 import type { ExecutionQueue } from '../executionQueue';
 import type { ProcessOwner } from '../fileQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
 import { spawnInternalEntry, type ExecutorEntryInput } from '../internalEntry';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { readProcessStartId } from '../processStartId';
@@ -107,11 +108,7 @@ export function runDispatcherLoop(input: {
     };
 
     async function pass(): Promise<void> {
-        await queue.recoverOrphans(async (item) => {
-            if (item.leftovers) await killLeftovers({ projectRoot: input.projectRoot, lumpExecutionId: item.id, leftovers: item.leftovers, gitLock, logger });
-            logger.info(`LumpExecution ${item.id} orphaned: executor died`);
-            return { result: { status: 'orphaned', finishedAt: new Date().toISOString(), message: 'orphaned: executor died' } };
-        });
+        await recoverExecutionOrphans({ queue, projectRoot: input.projectRoot, gitLock, logger, killLeftovers });
         // queued/ before running/: a claim between the two reads counts twice, never zero times.
         const queued = (await queue.list('queued')).map(({ item }) => item);
         const queuedIds = new Set(queued.map((item) => item.id));
