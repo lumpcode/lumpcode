@@ -1,16 +1,15 @@
 import { spawn } from 'node:child_process';
 
-import { failure, isProcessAlive, success, type Failure, type Success } from '@lumpcode/core';
+import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
 import { REFS_HEADS_PREFIX } from '../../consts';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
-import { readProcessStartId } from '../processStartId';
+import { isOwnerProcessLive, readOwnStartId } from '../processStartId';
 
 /** Private refs a refresh fetches into: `<mirrorRefPrefix><pid>-<startId>/<seq>/<branch>`. */
 export const mirrorRefPrefix = 'refs/lumpcode/mirror/';
 
 const TRACKING_PREFIX = 'refs/remotes/origin/';
-const UNKNOWN_START_ID = 'x';
 
 /** Distinguishes overlapping refreshes of one process (daemon lines share a pid). */
 let refreshSequence = 0;
@@ -114,7 +113,7 @@ export async function refreshRemoteTrackingRefs(input: {
     const gone = [...local.keys()].filter((b) => !remote.has(b));
     if (changed.length === 0 && gone.length === 0) return success(undefined);
 
-    const startId = (await readProcessStartId(process.pid)) ?? UNKNOWN_START_ID;
+    const startId = await readOwnStartId();
     const mirrorPrefix = `${mirrorRefPrefix}${process.pid}-${startId}/${++refreshSequence}/`;
     const gitLock = { ...input.gitLock, gitCwd: projectRoot };
     let mirror: RefValues = new Map();
@@ -202,11 +201,7 @@ async function removeMirrorRefs(input: {
 async function isMirrorOwnerLive(owner: string): Promise<boolean> {
     const match = /^(\d+)-(.+)$/.exec(owner);
     if (!match) return false;
-    const pid = Number(match[1]);
-    if (!isProcessAlive(pid, { onProbeError: 'alive' })) return false;
-    if (match[2] === UNKNOWN_START_ID) return true;
-    const currentStartId = await readProcessStartId(pid);
-    return currentStartId === undefined || currentStartId === match[2];
+    return isOwnerProcessLive({ pid: Number(match[1]), startId: match[2]! });
 }
 
 /**

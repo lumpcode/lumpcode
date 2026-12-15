@@ -27,7 +27,7 @@ import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { lumpBranchName } from '../lumpBranchName';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { prepareLumpTranscriptFile } from '../lumpTranscriptFilePath';
-import { readProcessStartId } from '../processStartId';
+import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { runRefreshCommand } from '../runRefreshCommand';
@@ -82,7 +82,7 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     const resolved = configResult.data;
     const { projectName } = resolved;
     const queue = openExecutionQueue({ globalConfigFolderPath, projectName });
-    const owner: ProcessOwner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
+    const owner: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
 
     if (input.claim && !(await queue.claim(lumpExecutionId, owner))) {
         return failure(`executor ${lumpExecutionId}: claim failed (taken or cancelled)`);

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { readProcessStartId } from '../processStartId';
+import { readProcessStartId, UNKNOWN_START_ID } from '../processStartId';
 import { createFileQueue, parseRunningFileName, type FileQueue, type ProcessOwner } from './main';
 
 type Job = { id: string; payload: string };
@@ -196,6 +196,22 @@ describe('createFileQueue', () => {
             await queue.recoverOrphans(policy);
             expect(policy).not.toHaveBeenCalled();
             expect(await files('running')).toHaveLength(parentStartId === undefined ? 1 : 2);
+        });
+
+        it('leaves a live owner recorded with an unknown start id untouched', async () => {
+            // An owner whose start id could not be read when it wrote its file (ps timed out).
+            await queue.enqueueClaimed(job('parent'), { pid: process.ppid, startId: UNKNOWN_START_ID });
+            const policy = vi.fn(async () => ({ requeue: true }) as const);
+            await queue.recoverOrphans(policy);
+            expect(policy).not.toHaveBeenCalled();
+            expect(await files('running')).toEqual([`parent.${process.ppid}.${UNKNOWN_START_ID}.json`]);
+        });
+
+        it.runIf(startIdSupported)('recovers a live pid whose start id no longer matches (pid reused)', async () => {
+            await queue.enqueueClaimed(job('reused'), { pid: process.ppid, startId: '1' });
+            const policy = vi.fn(async () => ({ requeue: true }) as const);
+            await queue.recoverOrphans(policy);
+            expect(policy).toHaveBeenCalledOnce();
         });
 
         it('two recoverers on the same orphan: one handles it, the other tolerates it', async () => {
