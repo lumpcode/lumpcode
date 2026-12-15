@@ -93,12 +93,11 @@ interface ProcessOwner {
 // Lock files (locks/<process>/, locks/contextReservation/, locks/discoveryWorktreeSlots/<index>/): today's workspaceFileLock
 // protocol. Name: <pid>.<startId>.<token>.lock, created with 'wx', a fresh random
 // token per attempt. Liveness is read from the name (ProcessOwner alive), never from content.
-// Content, for display only:
+// Content, for display only (worker-status), the same for every lock; nothing reads it to decide:
 interface LockFileContent {
   version: 1;
   startedAt: string;
   cliVersion: string;
-  lumpExecutionId?: string;
 }
 
 interface GroupCronState {            // groups/<id>.cron.json

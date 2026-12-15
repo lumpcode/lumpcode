@@ -2,7 +2,7 @@ desc: "lumpcode run (and setup's first run) on the planner and executor modules,
 files:
   # --- names queue-and-locks shipped before the umbrella's renames; this ticket is their first caller ------------
   packages/apps/cli/src/utils/workerLocks/main.ts:
-    desc: "Renames: acquireDiscoverySlotLock({ slot }) becomes acquireDiscoveryWorktreeSlotLock({ index }), its folder locks/discovery/<slot>/ becomes locks/discoveryWorktreeSlots/<index>/; acquirePlannerLock becomes acquireContextReservationLock, its folder locks/planner/ becomes locks/contextReservation/ and its busy code plannerBusy becomes contextReservationBusy; the optional lumpRunId of the lock file content (acquireContextReservationLock input and LockFileContent) becomes lumpExecutionId."
+    desc: "Renames: acquireDiscoverySlotLock({ slot }) becomes acquireDiscoveryWorktreeSlotLock({ index }), its folder locks/discovery/<slot>/ becomes locks/discoveryWorktreeSlots/<index>/; acquirePlannerLock becomes acquireContextReservationLock, its folder locks/planner/ becomes locks/contextReservation/ and its busy code plannerBusy becomes contextReservationBusy; the optional lumpRunId of the lock file content (acquireContextReservationLock input and LockFileContent) is removed: no lock has a LumpExecution id while it is held, and the content is for display only."
     "-": 12
     "+": 12
     symbols:
@@ -11,7 +11,7 @@ files:
       acquirePlannerLock: delete
       acquireContextReservationLock: create
   packages/apps/cli/src/utils/workerLocks/unit.test.ts:
-    desc: "Follow the renames: acquireContextReservationLock and contextReservationBusy, acquireDiscoveryWorktreeSlotLock with index, the discoveryWorktreeSlots/<index> folder, lumpExecutionId and the 'le-abc' fixture id."
+    desc: "Follow the renames: acquireContextReservationLock and contextReservationBusy, acquireDiscoveryWorktreeSlotLock with index, the discoveryWorktreeSlots/<index> folder, and the lumpRunId assertions removed."
     "-": 10
     "+": 10
   packages/apps/cli/src/utils/workerPaths/main.ts:
