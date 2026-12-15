@@ -216,7 +216,10 @@ export async function runOrchestratorTick(input: {
         }
 
         const due = occurrence.due;
-        const pending = [...(await dueQueue.list('queued')), ...(await dueQueue.list('running'))].filter(({ item }) => item.groupId === group.id);
+        // Items of this same occurrence are a cycle a crash cut short: completing it is not a new fire.
+        const pending = [...(await dueQueue.list('queued')), ...(await dueQueue.list('running'))].filter(
+            ({ item }) => item.groupId === group.id && item.dueAt !== due.toISOString(),
+        );
         if (pending.length > 0) {
             logger.info(`group ${group.id}: fire at ${due.toISOString()} coalesced (${pending.length} due item(s) of its last cycle still queued or running)`);
         } else {

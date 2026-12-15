@@ -87,6 +87,23 @@ describe('runOrchestratorTick', () => {
         expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:05:00.000Z' });
     });
 
+    it('a crash in the middle of writing a cycle completes that cycle at the next tick', async () => {
+        await project.lump('a', LUMP);
+        await project.lump('b', LUMP);
+        await project.group('g', { discoveryBranch: 'main', weights: { a: 3 } });
+        await tick('2026-12-13T10:02:00Z');
+        await tick('2026-12-13T10:05:10Z');
+        // The crash: positions 0 and 1 were written, 2 and 3 and lastFiredAt were not.
+        const queueDir = path.join(project.globalConfigFolderPath, 'workers', EXECUTOR_TEST_PROJECT, 'queues', 'due', 'queued');
+        await fs.rm(path.join(queueDir, 'cron-g-20261213T100500Z-2.json'));
+        await fs.rm(path.join(queueDir, 'cron-g-20261213T100500Z-3.json'));
+        await writeGroupCronState({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT, groupId: 'g', lastFiredAt: '2026-12-13T10:02:00.000Z' });
+
+        expect(await tick('2026-12-13T10:05:20Z')).toEqual({ written: 2 });
+        expect(await queuedIds()).toEqual([0, 1, 2, 3].map((position) => `cron-g-20261213T100500Z-${position}`));
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:05:00.000Z' });
+    });
+
     it('a fire while the group still has due items queued or running is coalesced', async () => {
         await project.lump('a', LUMP);
         await project.group('g', { discoveryBranch: 'main' });
