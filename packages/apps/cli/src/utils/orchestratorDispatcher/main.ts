@@ -58,6 +58,12 @@ function defaultStarter(input: { projectRoot: string; globalConfigFolderPath: st
     };
 }
 
+/** First wait before starting again an executor that exited before claiming; doubles each time. */
+export const DEFAULT_START_FAILURE_BACKOFF_MS = 5_000;
+const MAX_START_FAILURE_BACKOFF_MS = 5 * 60_000;
+/** After this many exits before claiming, the LumpExecution ends `failed` (decision 9 gives no policy). */
+export const DEFAULT_MAX_START_FAILURES = 5;
+
 export type DispatcherLoop = {
     wake(): void;
     stop(): Promise<void>;
@@ -84,6 +90,8 @@ export function runDispatcherLoop(input: {
     killLeftovers?: typeof killExecutionLeftovers;
     /** Detached executors re-run this CLI bundle (tests). */
     entryScript?: string;
+    startFailureBackoffMs?: number;
+    maxStartFailures?: number;
 }): DispatcherLoop {
     const { executionQueue: queue, logger } = input;
     const start = input.startExecutor ?? defaultStarter(input);
@@ -99,6 +107,28 @@ export function runDispatcherLoop(input: {
     /** Started, not yet seen in running/ or done/. */
     const unclaimed = new Map<string, number>();
     const seenClaimed = new Set<string>();
+    /** Executors that exited before claiming their file, by id: started again only after a backoff. */
+    const startFailures = new Map<string, { count: number; retryAt: number }>();
+    const backoffMs = input.startFailureBackoffMs ?? DEFAULT_START_FAILURE_BACKOFF_MS;
+    const maxStartFailures = input.maxStartFailures ?? DEFAULT_MAX_START_FAILURES;
+
+    /** An executor exited before it claimed its file (a broken project.json, a failed spawn). */
+    async function onExitBeforeClaim(id: string, code: number | null): Promise<void> {
+        if (!(await queue.list('queued')).some(({ item }) => item.id === id)) return;
+        const count = (startFailures.get(id)?.count ?? 0) + 1;
+        if (count >= maxStartFailures) {
+            startFailures.delete(id);
+            const message = `executor exited ${count} times before claiming the LumpExecution (last exit code ${code})`;
+            if (await queue.cancelQueued(id, { status: 'failed', finishedAt: new Date().toISOString(), message })) {
+                logger.error(`LumpExecution ${id} failed: ${message}`);
+            }
+            return;
+        }
+        const delay = Math.min(backoffMs * 2 ** (count - 1), MAX_START_FAILURE_BACKOFF_MS);
+        startFailures.set(id, { count, retryAt: Date.now() + delay });
+        logger.warn(`LumpExecution ${id}: executor exited before claiming (code ${code}), started again in ${delay} ms (${count}/${maxStartFailures})`);
+        setTimeout(wake, delay).unref();
+    }
     let stopped = false;
     let pending = true;
     let notify: () => void = () => undefined;
@@ -123,7 +153,8 @@ export function runDispatcherLoop(input: {
         // A started id gone from queued/ and not running is done (or cancelled): no longer counted.
         for (const id of unclaimed.keys()) if (!queuedIds.has(id) && !running.ids.has(id)) unclaimed.delete(id);
         let busy = running.count + unclaimed.size;
-        const fifo = queued.filter((item) => !unclaimed.has(item.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+        const now = Date.now();
+        const fifo = queued.filter((item) => !unclaimed.has(item.id) && (startFailures.get(item.id)?.retryAt ?? 0) <= now).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
         for (const item of fifo) {
             if (stopped || busy >= input.maxParallelRun) break;
             let started: StartedExecutor;
@@ -136,10 +167,13 @@ export function runDispatcherLoop(input: {
             unclaimed.set(item.id, started.pid);
             busy++;
             logger.info(`LumpExecution ${item.id}: executor started (pid ${started.pid}, ${busy}/${input.maxParallelRun})`);
-            void started.exited.then((code) => {
+            void started.exited.then(async (code) => {
+                const claimed = seenClaimed.has(item.id) || (await queue.list('queued')).every(({ item: queuedItem }) => queuedItem.id !== item.id);
                 unclaimed.delete(item.id);
                 seenClaimed.delete(item.id);
                 logger.info(`LumpExecution ${item.id}: executor pid ${started.pid} exited (code ${code})`);
+                if (claimed) startFailures.delete(item.id);
+                else await onExitBeforeClaim(item.id, code).catch((error: unknown) => logger.error(`LumpExecution ${item.id}: ${String(error)}`));
                 wake();
             });
         }

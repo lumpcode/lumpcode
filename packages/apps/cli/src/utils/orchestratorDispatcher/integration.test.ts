@@ -42,7 +42,13 @@ describe('runDispatcherLoop', () => {
         return project.lumpExecution({ id, lumpName: 'lump', contextNames: [contextName], dueItemId: `cron-g-${id}`, trigger: 'cron', createdAt });
     }
 
-    function start(input: { maxParallelRun: number; claim?: boolean; killLeftovers?: Parameters<typeof runDispatcherLoop>[0]['killLeftovers'] }) {
+    function start(input: {
+        maxParallelRun: number;
+        claim?: boolean;
+        killLeftovers?: Parameters<typeof runDispatcherLoop>[0]['killLeftovers'];
+        startFailureBackoffMs?: number;
+        maxStartFailures?: number;
+    }) {
         loop = runDispatcherLoop({
             projectRoot: project.projectRoot,
             globalConfigFolderPath: project.globalConfigFolderPath,
@@ -52,6 +58,8 @@ describe('runDispatcherLoop', () => {
             logger: createSpyLogger(),
             startExecutor: starter(input.claim ?? true),
             ...(input.killLeftovers ? { killLeftovers: input.killLeftovers } : {}),
+            startFailureBackoffMs: input.startFailureBackoffMs ?? 50,
+            ...(input.maxStartFailures !== undefined ? { maxStartFailures: input.maxStartFailures } : {}),
         });
         return loop;
     }
@@ -90,9 +98,30 @@ describe('runDispatcherLoop', () => {
         await new Promise((resolve) => setTimeout(resolve, 300));
         expect(started).toEqual(['le-first00000000000']);
 
-        // The executor died before claiming: its exit frees the place; the file is started again.
+        // The executor died before claiming: its exit frees the place, which the next file takes
+        // while the first one waits its backoff.
         exits.get('le-first00000000000')!(1);
-        await vi.waitFor(() => expect(started).toEqual(['le-first00000000000', 'le-first00000000000']));
+        await vi.waitFor(() => expect(started).toEqual(['le-first00000000000', 'le-second0000000000']));
+    });
+
+    it('an executor that keeps exiting before claiming is started again after a backoff, then its LumpExecution fails', async () => {
+        await project.queue.enqueue(worker('le-broken000000000', '2026-12-13T10:00:01.000Z'));
+        start({ maxParallelRun: 1, claim: false, startFailureBackoffMs: 100, maxStartFailures: 3 });
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            await vi.waitFor(() => expect(started).toHaveLength(attempt));
+            const exitedAt = Date.now();
+            exits.get('le-broken000000000')!(1);
+            if (attempt < 3) {
+                await vi.waitFor(() => expect(started).toHaveLength(attempt + 1));
+                // The backoff doubles: 100 ms, then 200 ms.
+                expect(Date.now() - exitedAt).toBeGreaterThanOrEqual(100 * 2 ** (attempt - 1) - 20);
+            }
+        }
+        await vi.waitFor(async () =>
+            expect((await project.queue.list('done')).map(({ item }) => [item.id, item.result?.status])).toEqual([['le-broken000000000', 'failed']]),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(started).toHaveLength(3);
     });
 
     it('recovers a dead owner running/ file as orphaned after killExecutionLeftovers', async () => {
