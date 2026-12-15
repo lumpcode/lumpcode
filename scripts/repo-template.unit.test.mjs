@@ -210,8 +210,11 @@ describe('lane configs', () => {
         }
 
         const backlog = readFileSync(join(repoRoot, '.lumpcode/lumps/backlog/config.ts'), 'utf8');
-        expect(backlog).toContain("withExpectMatch(stagePrompt(defaultTestImplPrompt), input, ['expect-test.yml', 'expect.yml'])");
-        expect(backlog).toContain("withExpectMatch(stagePrompt(defaultImplPrompt), input, ['expect.yml'])");
+        // testImpl reads expect-test.yml, else expect.yml; impl reads expect.yml, plus expect-test.yml without a testImpl stage.
+        expect(backlog).toContain("existingExpectPaths(itemDir(input), ['expect-test.yml', 'expect.yml'])");
+        expect(backlog).toContain("existingExpectPaths(itemDir(input), ['expect.yml'])");
+        expect(backlog).toContain("stages.includes('testImpl')");
+        expect(backlog).toContain("existingExpectPaths(itemDir(input), ['expect-test.yml'])");
         expect(backlog).toContain("'npm run build'");
         expect(backlog).toContain("'npm run check-types'");
         expect(backlog).toContain("'npm run test -w=@lumpcode/cli'");
