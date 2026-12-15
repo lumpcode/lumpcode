@@ -88,7 +88,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/orchestratorTick/main.ts:
-    desc: "New: runOrchestratorTick, every 30 s: one git ls-remote --heads origin without a lock (on failure keep the last shas); for primaryBranches (expandPrimaryBranches) whose sha changed, refreshRemoteTrackingRefs, then readBranchGroups and lump names by git ls-tree origin/<b> .lumpcode/lumps; no worktree, no move, no user code. For each due group (dueCronOccurrence): if the group still has due items in queued/ or running/, coalesce (write lastFiredAt only); else write its cycle as DueItems (buildWeightedCycle over the lumps the group covers, from include / exclude and lump names only; dueAt = the occurrence) to queues/due, skipping ids already present in any folder, then write lastFiredAt. Logs orchestrator:tick."
+    desc: "New: runOrchestratorTick, every 30 s: one git ls-remote --heads origin without a lock (on failure keep the last shas); for primaryBranches (expandPrimaryBranches) whose sha changed, refreshRemoteTrackingRefs, then readBranchGroups and lump names by git ls-tree origin/<b> .lumpcode/lumps; no worktree, no move, no user code. For each due group (dueCronOccurrence): if the group still has due items in queued/ or running/, coalesce (write lastFiredAt only); else write its cycle as DueItems (buildWeightedCycle over the lumps the group covers: the union of lump folders across watched branches (ls-tree), filtered by include / exclude; dueAt = the occurrence) to queues/due, skipping ids already present in any folder, then write lastFiredAt. Logs orchestrator:tick."
     "-": 0
     "+": 170
     symbols:
