@@ -20,4 +20,5 @@ export type LocalJsonConfig = Pick<
     | 'verbose'
     | 'refreshCommand'
     | 'logRetention'
+    | 'envFiles'
 >;

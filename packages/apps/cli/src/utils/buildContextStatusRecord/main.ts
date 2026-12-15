@@ -13,7 +13,7 @@ import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from "../../c
 import { contextNamesAfterLumpPrefix } from "../contextNamesAfterLumpPrefix";
 import { getGitCommitMessage, getLumpCommitPrefixForLump } from "../getGitCommitMessage";
 import { getContextStatuses } from "../getContextStatus";
-import { makeLockedRefreshRemoteTrackingRefsFn } from "../makeLockedRefreshRemoteTrackingRefsFn";
+import { refreshRemoteTrackingRefs } from "../refreshRemoteTrackingRefs";
 import { LUMP_BRANCH_PREFIX } from "../../consts";
 
 export async function buildContextStatusRecord(input: {
@@ -23,16 +23,10 @@ export async function buildContextStatusRecord(input: {
 }): Promise<Success<ContextStatusRecord> | Failure<string>> {
     const { projectRoot, lumpName, baseBranch } = input;
 
-    const refreshRemoteTrackingRefsFn = makeLockedRefreshRemoteTrackingRefsFn({
-        gitLock: {
-            globalConfigFolderPath: defaultGlobalConfigFolderPath,
-            gitCwd: projectRoot,
-            lumpName,
-            lockMode: 'wait',
-        },
+    const fetchResult = await refreshRemoteTrackingRefs({
+        projectRoot,
+        gitLock: { globalConfigFolderPath: defaultGlobalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' },
     });
-
-    const fetchResult = await refreshRemoteTrackingRefsFn({ projectRoot });
     if (!fetchResult.success) {
         return failure(`Failed to fetch from remote: ${fetchResult.data}`);
     }

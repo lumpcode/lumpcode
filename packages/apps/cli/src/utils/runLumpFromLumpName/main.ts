@@ -83,7 +83,6 @@ export async function runLumpFromLumpName(input: {
     }
     const resolved = resolvedResult.data;
     const localConfig = resolved;
-    const workspaceStrategy = localConfig.workspaceStrategy;
 
     if (discoveryBranchOpt?.trim() && localConfig.mode === 'shared') {
         logger.info(
@@ -161,7 +160,7 @@ export async function runLumpFromLumpName(input: {
         projectName,
         logger,
         holdForRun: true,
-        workspaceStrategy,
+        workspaceStrategy: 'worktree',
         fn: async () => {
             const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
             if (!jsConfResult.success) {

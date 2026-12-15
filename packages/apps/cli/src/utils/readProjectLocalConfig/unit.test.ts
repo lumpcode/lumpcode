@@ -254,6 +254,54 @@ describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-c
     });
 });
 
+describe('readProjectLocalConfig envFiles', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+        dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-local-envfiles-'));
+    });
+
+    afterEach(async () => {
+        await fs.rm(dir, { recursive: true, force: true });
+    });
+
+    async function writePair(project: unknown, local: unknown) {
+        await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: project });
+        await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: local });
+    }
+
+    it('reads envFiles from project.json', async () => {
+        await writePair({ projectName: 'demo', primaryBranch: 'main', envFiles: ['.env', '**/.env'] }, { mode: 'dedicated' });
+        const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.envFiles).toEqual(['.env', '**/.env']);
+    });
+
+    it('local.json envFiles override project.json', async () => {
+        await writePair(
+            { projectName: 'demo', primaryBranch: 'main', envFiles: ['.env'] },
+            { mode: 'dedicated', envFiles: ['.npmrc'] },
+        );
+        const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.envFiles).toEqual(['.npmrc']);
+    });
+
+    it('rejects an empty or non-string entry', async () => {
+        await writePair({ projectName: 'demo', primaryBranch: 'main', envFiles: [''] }, { mode: 'dedicated' });
+        const empty = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(empty.success).toBe(false);
+        if (empty.success) throw new Error('unreachable');
+        expect(empty.data).toMatch(/envFiles/);
+
+        await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'dedicated', envFiles: [3] });
+        const notString = await readProjectLocalConfig({ localConfigFolderPath: dir });
+        expect(notString.success).toBe(false);
+    });
+});
+
 describe('ResolvedProjectLocalConfig types (clean-local-project-json-config T*)', () => {
     it('T1: ResolvedProjectLocalConfig equals z.infer of resolved schema', () => {
         expectTypeOf<ResolvedProjectLocalConfig>().toEqualTypeOf<

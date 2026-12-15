@@ -23,7 +23,6 @@ const teardownInput = {
 
 const extraHookFields = {
     executionWorkspacePath: '/wk',
-    workspaceStrategy: 'checkout' as const,
     projectRoot: '/src',
     lumpVariables: { install: true },
 };
@@ -66,6 +65,8 @@ describe('composeLumpWorkspaceFns', () => {
                     workspacePath: '/wk',
                     contextResults: [],
                     ...extraHookFields,
+                    // No strategy input: the hook bag always says worktree (until lean-api).
+                    workspaceStrategy: 'worktree',
                 },
             ]);
         });
@@ -80,7 +81,6 @@ describe('composeLumpWorkspaceFns', () => {
                 postSetupWorkspaceFn: async () => ({ command: 'npm i' }),
                 ...extraHookFields,
                 executionWorkspacePath: '/wk',
-                workspaceStrategy: 'worktree',
             });
 
             const out = await setupWorkspaceFn(setupInput);
@@ -199,6 +199,8 @@ describe('composeLumpWorkspaceFns', () => {
                     workspacePath: '/wk',
                     contextResults: [],
                     ...extraHookFields,
+                    // No strategy input: the hook bag always says worktree (until lean-api).
+                    workspaceStrategy: 'worktree',
                 },
             ]);
         });

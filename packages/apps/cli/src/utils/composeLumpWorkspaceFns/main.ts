@@ -4,7 +4,6 @@ import { execAsync } from '@lumpcode/core';
 import type { PostSetupWorkspaceFn } from '../../types/PostSetupWorkspaceFn';
 import type { PostSetupWorkspaceFnInput } from '../../types/PostSetupWorkspaceFnInput';
 import type { PostTeardownWorkspaceFn } from '../../types/PostTeardownWorkspaceFn';
-import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { atDirectory } from '../atDirectory';
 
 export type ComposeLumpWorkspaceFnsInput<V extends LumpVariables = LumpVariables> = {
@@ -13,7 +12,6 @@ export type ComposeLumpWorkspaceFnsInput<V extends LumpVariables = LumpVariables
     postSetupWorkspaceFn?: PostSetupWorkspaceFn<V>;
     postTeardownWorkspaceFn?: PostTeardownWorkspaceFn<V>;
     executionWorkspacePath: string;
-    workspaceStrategy: WorkspaceStrategy;
     projectRoot: string;
     lumpVariables: V;
 };
@@ -40,7 +38,6 @@ export function composeLumpWorkspaceFns<V extends LumpVariables = LumpVariables>
         postSetupWorkspaceFn,
         postTeardownWorkspaceFn,
         executionWorkspacePath,
-        workspaceStrategy,
         projectRoot,
         lumpVariables,
     } = input;
@@ -67,7 +64,8 @@ export function composeLumpWorkspaceFns<V extends LumpVariables = LumpVariables>
         contextResults: base.contextResults ?? [],
         workspacePath,
         executionWorkspacePath,
-        workspaceStrategy,
+        // Always a worktree now; the field stays for templates gated on it until lean-api.
+        workspaceStrategy: 'worktree',
         projectRoot,
         lumpVariables,
     });

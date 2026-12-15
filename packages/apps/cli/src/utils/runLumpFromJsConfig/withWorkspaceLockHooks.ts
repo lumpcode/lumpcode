@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import type { Failure, Logger, SetupWorkspaceFn, Success } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
-import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { branchWorkspacePath } from '../branchWorkspacePath';
 import {
     acquireWorkspacePathLock,
@@ -27,7 +26,6 @@ export type WorkspaceLockSession = {
 
 export type WorkspaceLockHooksContext = {
     mode: Mode;
-    workspaceStrategy: WorkspaceStrategy;
     executionWorkspacePath: string;
     globalConfigFolderPath: string;
     lumpName: string;
@@ -88,7 +86,7 @@ export function withWorkspaceLockHooks(input: {
     return async (setupInput) => {
         const branchWorkspacePathValue = branchWorkspacePath({
             executionWorkspacePath: ctx.executionWorkspacePath,
-            workspaceStrategy: ctx.workspaceStrategy,
+            workspaceStrategy: 'worktree',
             branchName: setupInput.branchName,
             mode: ctx.mode,
         });
@@ -120,37 +118,33 @@ export function withWorkspaceLockHooks(input: {
                 return blockedSetupResult(branchWorkspacePathValue);
             }
 
-            if (ctx.workspaceStrategy === 'worktree') {
-                if (
-                    !(await acquirePathLockOrBusy({
-                        globalConfigFolderPath: ctx.globalConfigFolderPath,
-                        workspacePath: resolvedBranchPath,
-                        lumpName: ctx.lumpName,
-                        lockMode: ctx.lockMode,
-                        projectName: ctx.projectName,
-                        logger: ctx.logger,
-                        session,
-                        assign: 'branch',
-                    }))
-                ) {
-                    return blockedSetupResult(branchWorkspacePathValue);
-                }
-
-                // Setup may return command: '' after running git under the common-dir
-                // lock; core skips afterExec when command is empty, so release the
-                // execution-path lock here once setup returns (success or throw).
-                try {
-                    return await setupWorkspaceFn(setupInput);
-                } finally {
-                    if (session.releaseExecutionPathLock) {
-                        const releaseExecutionPathLockFn = session.releaseExecutionPathLock;
-                        session.releaseExecutionPathLock = undefined;
-                        await releaseExecutionPathLockFn();
-                    }
-                }
+            if (
+                !(await acquirePathLockOrBusy({
+                    globalConfigFolderPath: ctx.globalConfigFolderPath,
+                    workspacePath: resolvedBranchPath,
+                    lumpName: ctx.lumpName,
+                    lockMode: ctx.lockMode,
+                    projectName: ctx.projectName,
+                    logger: ctx.logger,
+                    session,
+                    assign: 'branch',
+                }))
+            ) {
+                return blockedSetupResult(branchWorkspacePathValue);
             }
 
-            return setupWorkspaceFn(setupInput);
+            // Setup may return command: '' after running git under the common-dir
+            // lock; core skips afterExec when command is empty, so release the
+            // execution-path lock here once setup returns (success or throw).
+            try {
+                return await setupWorkspaceFn(setupInput);
+            } finally {
+                if (session.releaseExecutionPathLock) {
+                    const releaseExecutionPathLockFn = session.releaseExecutionPathLock;
+                    session.releaseExecutionPathLock = undefined;
+                    await releaseExecutionPathLockFn();
+                }
+            }
         }
 
         if (

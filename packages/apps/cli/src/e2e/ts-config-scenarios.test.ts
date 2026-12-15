@@ -76,51 +76,25 @@ describe('E2E TypeScript config scenarios', () => {
         const lumpName = 'tsWinsLump';
         const ctx = 'README';
         const markerFile = `.lumpcode/e2e-markers/${lumpName}/ts-wins.txt`;
-        const project = await createProject({
-            lumps: [{
-                name: lumpName,
-                configTs: `export default {
+        // The workflow writes the marker: it runs in the execution worktree, so the marker is committed.
+        const config = (from: string) => `import fs from 'node:fs';
+import path from 'node:path';
+export default {
   contextListJson: { NAME: '{NAME}.md' },
-  setupFn: './tsSetup.ts',
   command: 'e2e-agent',
-  workflow: async ({ context, agent }) => {
+  workflow: async ({ context, agent, workspacePath }) => {
+    const marker = path.join(workspacePath, '${markerFile}');
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, '${from}');
     await agent.prompt('E2E ' + context.variables.NAME);
   },
   numberOfContextsPerBranch: 1,
-};`,
-                hookFiles: {
-                    'tsSetup.ts': `import fs from 'node:fs';
-export default function setup() {
-  fs.mkdirSync('.lumpcode/e2e-markers/${lumpName}', { recursive: true });
-  fs.writeFileSync('${markerFile}', 'from-ts');
-  return { contextRunState: {} };
-}`,
-                },
-            }],
+};`;
+        const project = await createProject({
+            lumps: [{ name: lumpName, configTs: config('from-ts') }],
         });
         const lumpDir = path.join(project.projectRoot, '.lumpcode', 'lumps', lumpName);
-        await fs.writeFile(
-            path.join(lumpDir, 'jsSetup.js'),
-            `import fs from 'node:fs';
-export default function setup() {
-  fs.writeFileSync('${markerFile}', 'from-js');
-  return { contextRunState: {} };
-}`,
-            'utf-8',
-        );
-        await fs.writeFile(
-            path.join(lumpDir, 'config.js'),
-            `export default {
-  contextListJson: { NAME: '{NAME}.md' },
-  setupFn: './jsSetup.js',
-  command: 'e2e-agent',
-  workflow: async ({ context, agent }) => {
-    await agent.prompt('E2E ' + context.variables.NAME);
-  },
-  numberOfContextsPerBranch: 1,
-};`,
-            'utf-8',
-        );
+        await fs.writeFile(path.join(lumpDir, 'config.js'), config('from-js'), 'utf-8');
 
         expectCliOk(await runE2eCli({ project, args: ['run', lumpName, '--json'] }), 'run');
         const branch = lumpBranchName(lumpName, ctx);

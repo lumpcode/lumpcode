@@ -74,10 +74,8 @@ export default {
             if (result.data.skipped) throw new Error('unreachable');
             expect(result.data.result.contextNames).toEqual(['one', 'two']);
 
-            const branch = lumpBranchName({
-                lumpName,
-                contextList: [{ name: 'one' }, { name: 'two' }],
-            });
+            const branch = result.data.result.branchName;
+            expect(branch).toMatch(new RegExp(`^${lumpBranchName({ lumpName, branchSuffix: '' })}[a-z0-9]{8}$`));
             expect(execGit('show-ref --verify --quiet refs/heads/' + branch, remoteDir!)).toBe('');
             const subjects = execGit(`log ${branch} --format=%s`, remoteDir!).split('\n');
             expect(subjects).toContain(getGitCommitMessage({ lumpName, contextName: 'one' }));

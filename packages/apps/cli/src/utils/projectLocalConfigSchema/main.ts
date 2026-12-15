@@ -54,6 +54,8 @@ const sharedLumpDefaultFields = {
 
 const sharedRefreshCommandField = {
     refreshCommand: z.string().min(1).optional(),
+    /** Globs of ignored files copied from the main worktree into every worktree Lumpcode creates. */
+    envFiles: z.array(z.string().min(1, 'envFiles entries must be non-empty glob strings')).optional(),
 } as const;
 
 const logRetentionField = {

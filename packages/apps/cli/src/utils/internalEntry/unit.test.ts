@@ -1,0 +1,112 @@
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createExecutorProject } from '../../testing/executorProject';
+import { pollUntil } from '../pollUntil';
+import { INTERNAL_ENTRY_ENV, runInternalEntry, spawnInternalEntry } from './main';
+
+type Project = Awaited<ReturnType<typeof createExecutorProject>>;
+
+function entryIo(input: unknown) {
+    const errors: string[] = [];
+    let resolveExit: (code: number) => void = () => undefined;
+    const exited = new Promise<number>((resolve) => (resolveExit = resolve));
+    const signals = new EventEmitter();
+    return {
+        errors,
+        exited,
+        signals,
+        io: {
+            readInput: async () => JSON.stringify(input),
+            exit: (code: number) => resolveExit(code),
+            signals: signals as unknown as Pick<NodeJS.Process, 'on' | 'off'>,
+            writeError: (text: string) => errors.push(text),
+        },
+    };
+}
+
+describe('internalEntry', () => {
+    let project: Project | undefined;
+    let tmp: string | undefined;
+
+    afterEach(async () => {
+        await project?.cleanup();
+        project = undefined;
+        if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+        tmp = undefined;
+    });
+
+    it('spawnInternalEntry re-runs the bundle with LUMPCODE_INTERNAL_ENTRY and the JSON input on stdin', async () => {
+        tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'internal-entry-'));
+        const bundle = path.join(tmp, 'bundle.cjs');
+        const out = path.join(tmp, 'out.json');
+        await fs.writeFile(bundle, `let data = '';
+process.stdin.on('data', (c) => (data += c));
+process.stdin.on('end', () => {
+  require('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify({ entry: process.env.${INTERNAL_ENTRY_ENV}, input: JSON.parse(data), argv: process.argv.slice(1) }));
+});
+`);
+        const child = spawnInternalEntry({ entry: 'executor', input: { lumpExecutionId: 'le-x', projectRoot: '/p' }, entryScript: bundle });
+        const code = await new Promise<number | null>((resolve) => child.on('close', resolve));
+
+        expect(code).toBe(0);
+        expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual({
+            entry: 'executor',
+            input: { lumpExecutionId: 'le-x', projectRoot: '/p' },
+            argv: [bundle],
+        });
+    });
+
+    it('fails clearly on an unknown entry name', async () => {
+        const run = entryIo({});
+        await runInternalEntry({ name: 'nope', ...run.io });
+        expect(await run.exited).toBe(2);
+        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor\)/);
+    });
+
+    it('the executor entry exits non-zero at once for a LumpExecution id with no queued/ file, and clears the variable for its children', async () => {
+        project = await createExecutorProject({ prefix: 'internal-entry-claim-' });
+        process.env[INTERNAL_ENTRY_ENV] = 'executor';
+        const run = entryIo({ lumpExecutionId: 'le-taken', projectRoot: project.projectRoot, globalConfigFolderPath: project.globalConfigFolderPath });
+
+        await runInternalEntry({ name: 'executor', ...run.io });
+
+        expect(await run.exited).toBe(1);
+        expect(run.errors.join('')).toMatch(/claim failed/);
+        expect(process.env[INTERNAL_ENTRY_ENV]).toBeUndefined();
+        expect(await project.queue.list('done')).toEqual([]);
+    });
+
+    it('SIGTERM aborts the run: completed cancelled, exit 0', async () => {
+        project = await createExecutorProject({ prefix: 'internal-entry-term-' });
+        await project.writeLump('slow', `export default {
+  getContextListFn: () => [{ name: 'slow', variables: {} }],
+  async workflow({ shell }) {
+    await shell('sleep 30');
+    return { message: 'slept' };
+  },
+};
+`);
+        await project.queue.enqueue(project.lumpExecution({ id: 'le-term0001', lumpName: 'slow', contextNames: ['slow'] }));
+        const run = entryIo({ lumpExecutionId: 'le-term0001', projectRoot: project.projectRoot, globalConfigFolderPath: project.globalConfigFolderPath });
+
+        const entry = runInternalEntry({ name: 'executor', ...run.io });
+        const p = project;
+        await pollUntil({
+            timeoutMs: 60_000,
+            intervalMs: 50,
+            timeoutError: 'the agent call never started',
+            poll: async () => (await p.queue.list('running'))[0]?.item.leftovers?.calls.length,
+        });
+        run.signals.emit('SIGTERM');
+        await entry;
+
+        expect(await run.exited).toBe(0);
+        const [done] = await project.queue.list('done');
+        expect(done?.item.result?.status).toBe('cancelled');
+    }, 90_000);
+});

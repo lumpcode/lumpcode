@@ -11,6 +11,8 @@ import {
     resolveWithFixtures,
 } from './testHelpers';
 
+const branchWorktree = (root: string) => path.join(path.resolve(root), '.lumpcode', 'worktrees', 'lump', 'foo', 'ctx');
+
 const setupCall = {
     baseBranch: 'main',
     branchName: 'lump/foo/ctx',
@@ -27,9 +29,9 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
         );
 
         const setupOut = await data.setupWorkspaceFn!(setupCall);
-        expect(setupOut.workspacePath).toBe(path.resolve('/wkspace'));
-        expect(setupOut.command).toContain(`git switch -c`);
-        expect(setupOut.command.endsWith(` && ${atDirectory(path.resolve('/wkspace'), 'npm i')}`)).toBe(
+        expect(setupOut.workspacePath).toBe(branchWorktree('/wkspace'));
+        expect(setupOut.command).toContain('worktree add -B');
+        expect(setupOut.command.endsWith(` && ${atDirectory(branchWorktree('/wkspace'), 'npm i')}`)).toBe(
             true,
         );
     });
@@ -42,7 +44,7 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
         );
 
         const setupOut = await data.setupWorkspaceFn!(setupCall);
-        expect(setupOut.command).toContain(atDirectory(path.resolve('/tmp/project'), 'npm ci'));
+        expect(setupOut.command).toContain(atDirectory(branchWorktree('/tmp/project'), 'npm ci'));
     });
 
     it('invokes an inline postSetupWorkspaceFn with projectRoot, execution path, strategy, and lumpVariables', async () => {
@@ -56,7 +58,7 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
                         return { command: 'npm i' };
                     },
                 },
-                { executionWorkspacePath: '/wkspace', workspaceStrategy: 'worktree' },
+                { executionWorkspacePath: '/wkspace' },
             ),
         );
 
@@ -111,7 +113,7 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
 
         const setupOut = await data.setupWorkspaceFn!(setupCall);
         expect(setupOut.command).not.toContain('npm i');
-        expect(setupOut.command).toContain(`git switch -c`);
+        expect(setupOut.command).toContain('worktree add -B');
     });
 
     it('resolves postTeardownWorkspaceFn from FilePath', async () => {

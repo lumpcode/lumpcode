@@ -32,3 +32,4 @@ export * from './ProjectJsonConfig';
 export * from './ResolvedProjectLocalConfig';
 export * from './ValidateLumpDiscoveryBranchAllowlistInput';
 export * from './WorkspaceStrategy';
+export * from './LumpExecution';

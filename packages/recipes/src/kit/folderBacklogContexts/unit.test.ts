@@ -38,7 +38,7 @@ describe('folderBacklogContexts', () => {
 
     it('returns empty list when backlogItems/todo is missing', async () => {
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' });
+        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
         expect(contexts).toEqual([]);
     });
 
@@ -48,7 +48,7 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 'gamma', { task: 'Gamma', priority: 2 });
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' });
+        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['alpha', 'beta', 'gamma']);
         expect(contexts[0]).toMatchObject({
@@ -62,7 +62,7 @@ describe('folderBacklogContexts', () => {
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' }),
+            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
         ).rejects.toThrow(/must match folder name/);
     });
 
@@ -71,7 +71,7 @@ describe('folderBacklogContexts', () => {
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' }),
+            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
         ).rejects.toThrow(/missing desc.yml/);
     });
 
@@ -82,7 +82,7 @@ describe('folderBacklogContexts', () => {
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' }),
+            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
         ).rejects.toThrow(/must be an object/);
     });
 
@@ -111,7 +111,7 @@ describe('folderBacklogContexts', () => {
             },
         });
 
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' });
+        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
         expect(contexts[0]?.variables).toMatchObject({ FLAG: 'yes' });
     });
 
@@ -125,7 +125,7 @@ describe('folderBacklogContexts', () => {
             },
         });
 
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' });
+        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
         expect(contexts).toEqual([]);
     });
 
@@ -135,7 +135,7 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 'alpha', { task: 'Alpha', priority: 1 });
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' });
+        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
         expect(contexts).toHaveLength(1);
         expect(contexts[0]?.name).toBe('alpha');
     });
@@ -157,6 +157,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['standalone', 't1', 't2']);
@@ -173,6 +174,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts).toEqual([]);
@@ -199,6 +201,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['standalone']);
@@ -228,6 +231,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['t2']);
@@ -248,6 +252,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['t1', 'umbrella']);
@@ -276,6 +281,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['umbrella']);
@@ -293,6 +299,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts).toEqual([]);
@@ -320,6 +327,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
         expect(contexts).toHaveLength(1);
         expect(contexts[0]?.name).toBe('t1');
@@ -332,7 +340,7 @@ describe('folderBacklogContexts', () => {
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' }),
+            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
         ).rejects.toThrow(/missing desc.yml/);
     });
 
@@ -351,6 +359,7 @@ describe('folderBacklogContexts', () => {
             codeBasePaths: [],
             lumpVariables: {},
             discoveryBranch: 'main',
+            trigger: 'run',
         });
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['alpha-docs', 'beta-docs']);
@@ -362,7 +371,7 @@ describe('folderBacklogContexts', () => {
 
         const getContextListFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main' }),
+            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
         ).rejects.toThrow(/Duplicate backlog context name "t1"/);
     });
 });

@@ -15,69 +15,36 @@ import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 describe('makeLumpWorkspaceFns', () => {
     const executionWorkspacePath = '/wk';
 
-    describe('checkout strategy', () => {
-        it('setup returns branch workspace equal to execution workspace and prefixes commands with cd', async () => {
-            const { setupWorkspaceFn } = makeLumpWorkspaceFns({
+    describe('execution worktree (executor)', () => {
+        it('setup switches the worktree in place without a lock context, teardown leaves it', async () => {
+            const { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
                 executionWorkspacePath,
                 projectBaseBranch: 'main',
-                workspaceStrategy: 'checkout',
+                executionWorktreePath: '/wk/.lumpcode/worktrees/lump/foo/ctx',
             });
             const out = await setupWorkspaceFn({
                 baseBranch: 'feature/x',
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
             });
-            expect(out.workspacePath).toBe(path.resolve(executionWorkspacePath));
-            expect(out.command).toMatch(/^cd '/);
-            expect(out.command).toContain(`cd '${executionWorkspacePath}'`);
-            expect(out.command).toContain(`git fetch --no-write-fetch-head origin ${shellSingleQuote('feature/x')}`);
-            expect(out.command).toContain(`git switch ${shellSingleQuote('feature/x')}`);
-            expect(out.command).toContain('git reset --hard origin/feature/x');
-            expect(out.command).not.toContain('git pull origin');
-            expect(out.command).toContain(shellBestEffort(`git branch -D ${shellSingleQuote('lump/foo/ctx')}`));
-            expect(out.command).toContain(`git switch -c ${shellSingleQuote('lump/foo/ctx')}`);
-        });
-
-        it('teardown switches back to projectBaseBranch via cd to execution workspace', async () => {
-            const { teardownWorkspaceFn } = makeLumpWorkspaceFns({
-                executionWorkspacePath,
-                projectBaseBranch: 'main',
-                workspaceStrategy: 'checkout',
-            });
-            const cmd = await teardownWorkspaceFn({
+            expect(out.workspacePath).toBe(path.resolve('/wk/.lumpcode/worktrees/lump/foo/ctx'));
+            expect(out.command).toContain(`git switch -C ${shellSingleQuote('lump/foo/ctx')} ${shellSingleQuote('origin/feature/x')}`);
+            expect(out.command).not.toContain('worktree add');
+            const teardown = await teardownWorkspaceFn({
                 baseBranch: 'feature/x',
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
-                workspacePath: executionWorkspacePath,
+                workspacePath: out.workspacePath,
             });
-            expect(cmd).toContain(`cd '${executionWorkspacePath}'`);
-            expect(cmd).toContain(`git switch ${shellSingleQuote('main')}`);
-        });
-
-        it('teardown uses lump resolved baseBranch when lumpBaseBranch differs from projectBaseBranch', async () => {
-            const { teardownWorkspaceFn } = makeLumpWorkspaceFns({
-                executionWorkspacePath,
-                projectBaseBranch: 'main',
-                lumpBaseBranch: 'ver/0.0.9',
-                workspaceStrategy: 'checkout',
-            });
-            const cmd = await teardownWorkspaceFn({
-                baseBranch: 'ver/0.0.9',
-                branchName: 'lump/foo/ctx',
-                contextList: [{ name: 'ctx', variables: {} }],
-                workspacePath: executionWorkspacePath,
-            });
-            expect(cmd).toContain(`git switch ${shellSingleQuote('ver/0.0.9')}`);
-            expect(cmd).not.toContain(`git switch ${shellSingleQuote('main')}`);
+            expect(teardown).toBe('');
         });
     });
 
-    describe('worktree strategy', () => {
+    describe('legacy worktree flavor (daemon, today\'s run)', () => {
         it('setup returns nested branch workspace path mirroring branch segments', async () => {
             const { setupWorkspaceFn } = makeLumpWorkspaceFns({
                 executionWorkspacePath,
                 projectBaseBranch: 'main',
-                workspaceStrategy: 'worktree',
             });
             const branchName = 'lump/foo/ctx';
             const out = await setupWorkspaceFn({
@@ -109,7 +76,6 @@ describe('makeLumpWorkspaceFns', () => {
             const { teardownWorkspaceFn } = makeLumpWorkspaceFns({
                 executionWorkspacePath,
                 projectBaseBranch: 'main',
-                workspaceStrategy: 'worktree',
             });
             const branchName = 'lump/foo/ctx';
             const branchWorkspacePath = lumpWorktreePath({
@@ -133,7 +99,6 @@ describe('makeLumpWorkspaceFns', () => {
                 executionWorkspacePath,
                 projectBaseBranch: 'main',
                 lumpBaseBranch: 'ver/0.0.9',
-                workspaceStrategy: 'worktree',
             });
             const branchName = 'lump/foo/ctx';
             const branchWorkspacePath = lumpWorktreePath({
@@ -165,31 +130,43 @@ describe('makeLumpWorkspaceFns', () => {
             await removeTempTestDirs({ projectRoot: gitExecutionWorkspacePath, remoteDir });
         });
 
-        it('checkout strategy creates lump branch in execution workspace when setup runs from a different cwd', async () => {
-            const { setupWorkspaceFn } = makeLumpWorkspaceFns({
-                executionWorkspacePath: gitExecutionWorkspacePath,
-                projectBaseBranch: 'main',
-                workspaceStrategy: 'checkout',
-            });
-            const setupOut = await setupWorkspaceFn({
-                baseBranch: 'main',
-                branchName: 'lump/test/ctx',
-                contextList: [{ name: 'ctx', variables: {} }],
-            });
-
-            const outerCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-wt-outer-'));
+        it('execution worktree setup runs git switch -C <branch> origin/<base> in place under the git lock, then afterSwitch; teardown leaves the worktree', async () => {
+            const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-wt-global-'));
+            const worktreePath = path.join(gitExecutionWorkspacePath, '.lumpcode', 'worktrees', 'lump', 'test', 'ctx');
+            execGit(`worktree add --detach --lock ${worktreePath} HEAD`, gitExecutionWorkspacePath);
+            const events: string[] = [];
             try {
-                const result = await execAsync(setupOut.command, { cwd: outerCwd });
-                expect(result.success).toBe(true);
-            } finally {
-                await fs.rm(outerCwd, { recursive: true, force: true });
-            }
+                const { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
+                    executionWorkspacePath: worktreePath,
+                    projectBaseBranch: 'main',
+                    executionWorktreePath: worktreePath,
+                    afterExecutionWorktreeSwitch: async () => {
+                        events.push(`after:${execGit('branch --show-current', worktreePath)}`);
+                    },
+                    gitLock: { globalConfigFolderPath, gitCwd: gitExecutionWorkspacePath, lumpName: 'test', lockMode: 'wait' },
+                });
+                const out = await setupWorkspaceFn({
+                    baseBranch: 'main',
+                    branchName: 'lump/test/ctx',
+                    contextList: [{ name: 'ctx', variables: {} }],
+                });
+                expect(out.command).toBe('');
+                expect(out.workspacePath).toBe(worktreePath);
+                expect(execGit('branch --show-current', worktreePath)).toBe('lump/test/ctx');
+                expect(execGit('rev-parse HEAD', worktreePath)).toBe(execGit('rev-parse origin/main', gitExecutionWorkspacePath));
+                expect(events).toEqual(['after:lump/test/ctx']);
 
-            const branchList = execSync('git branch --list lump/test/ctx', {
-                cwd: gitExecutionWorkspacePath,
-                encoding: 'utf-8',
-            });
-            expect(branchList).toContain('lump/test/ctx');
+                await teardownWorkspaceFn({
+                    baseBranch: 'main',
+                    branchName: 'lump/test/ctx',
+                    contextList: [{ name: 'ctx', variables: {} }],
+                    workspacePath: worktreePath,
+                });
+                await expect(fs.access(worktreePath)).resolves.toBeUndefined();
+                expect(execGit('worktree list --porcelain', gitExecutionWorkspacePath)).toContain('locked');
+            } finally {
+                await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+            }
         });
 
         it('worktree strategy creates linked worktree and teardown removes it', async () => {
@@ -197,7 +174,6 @@ describe('makeLumpWorkspaceFns', () => {
             const { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
                 executionWorkspacePath: gitExecutionWorkspacePath,
                 projectBaseBranch: 'main',
-                workspaceStrategy: 'worktree',
             });
 
             const setupOut = await setupWorkspaceFn({
@@ -242,7 +218,6 @@ describe('makeLumpWorkspaceFns', () => {
             const { setupWorkspaceFn } = makeLumpWorkspaceFns({
                 executionWorkspacePath: gitExecutionWorkspacePath,
                 projectBaseBranch: 'main',
-                workspaceStrategy: 'worktree',
             });
             const setupOut = await setupWorkspaceFn({
                 baseBranch: 'main',
@@ -261,7 +236,6 @@ describe('makeLumpWorkspaceFns', () => {
             const { setupWorkspaceFn } = makeLumpWorkspaceFns({
                 executionWorkspacePath: gitExecutionWorkspacePath,
                 projectBaseBranch: 'main',
-                workspaceStrategy: 'worktree',
             });
             const setupOut = await setupWorkspaceFn({
                 baseBranch: 'main',
