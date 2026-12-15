@@ -171,6 +171,8 @@ One section per decision, one rule per bullet. Fields, paths and writers are in 
 - After its move the child reads even if a newer commit arrived; the executor reloads the latest sha anyway ([5b](#d5b)), so a busy branch is never starved.
 - **Lock order**: context reservation lock, then slot lock, then git common-dir lock; taken in that order, released in reverse, never an earlier one while holding a later one.
 - **One timeout per move**: 15 minutes (fetch, reset, `envFiles`, `refreshCommand`), today's refresh timeout. A failed or timed-out move skips the branch ([4b](#d4b)); the next discovery that needs it retries (no backoff).
+- **Two processes, one branch no slot holds**: both may lock two different free slots. Under the git lock, before `worktree add` or `switch`, a move checks whether another worktree already has the branch checked out; if so it releases its slot and picks again (it then finds the holder and waits for its lock), never fails. A worktree outside the pool holding the branch fails the move (`reset`).
+- **A move stops before its slot is freed**: a timeout or a signal aborts the move (the `refreshCommand` process group is killed), and the slot lock is released once the move has stopped, after at most a short grace (a fetch does not watch the signal). A branch discovery child handles SIGINT, SIGTERM and SIGHUP this way, then exits.
 - The tick never moves a slot; executors never touch discovery worktrees.
 
 ### <a id="d5b"></a>5b. Executor: always the latest workflow

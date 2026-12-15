@@ -145,6 +145,49 @@ describe('ensureDiscoveryWorktreeLatest', () => {
         await held.data();
     });
 
+    it('two concurrent calls for a branch no slot holds end on the same slot; the second never fails', async () => {
+        // Both see no holder and lock two different free slots; the first checkout wins under the
+        // git lock and the other call picks again, then waits for the winner's slot.
+        const calls = [ensure('feature', { maxDiscoveryWorktrees: 3 }), ensure('feature', { maxDiscoveryWorktrees: 3 })];
+        const first = await Promise.race(calls.map((call, index) => call.then((result) => ({ result, index }))));
+        expect(first.result.success).toBe(true);
+        if (first.result.success) await first.result.data.release();
+        const second = await calls[1 - first.index]!;
+        expect(second.success).toBe(true);
+        if (!first.result.success || !second.success) return;
+        await second.data.release();
+
+        expect(second.data.path).toBe(first.result.data.path);
+        expect(second.data.moved).toBe(false);
+        expect(await refreshRuns()).toHaveLength(1);
+        const branchHolders = execGit('worktree list --porcelain', project.projectRoot)
+            .split('\n')
+            .filter((line) => line === 'branch refs/heads/feature');
+        expect(branchHolders).toHaveLength(1);
+    });
+
+    it('an abort during refreshCommand kills it and frees the slot once the move has stopped', async () => {
+        const controller = new AbortController();
+        const pending = ensure('feature', { refreshCommand: 'sleep 30', signal: controller.signal });
+        const slotPath = discoverySlotPath({ projectRoot: project.projectRoot, index: 1 });
+        for (let i = 0; i < 200 && !(await fs.stat(path.join(slotPath, '.git')).catch(() => undefined)); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const startedAt = Date.now();
+        controller.abort();
+
+        const aborted = await pending;
+        expect(aborted.success).toBe(false);
+        if (!aborted.success) expect(aborted.data.stage).toBe('timeout');
+        expect(Date.now() - startedAt).toBeLessThan(15_000);
+        expect(await readRefreshedMarker(slotPath)).toBeUndefined();
+        // The slot is free again: the next call takes it and redoes the move.
+        const next = await ensure('feature');
+        expect(next.success && next.data.slot).toBe(1);
+        if (next.success) await next.data.release();
+    });
+
     it('returns the refreshCommand stage and leaves no marker; the next holder redoes the move', async () => {
         const failed = await ensure('feature', { refreshCommand: 'exit 3' });
         expect(failed.success).toBe(false);

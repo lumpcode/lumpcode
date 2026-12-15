@@ -102,6 +102,9 @@ function stderrLogger(input: { writeError: (text: string) => void; verbose: bool
     return logger;
 }
 
+/** How long a signalled branch discovery child gets to stop its move and free its slot (its refreshCommand is killed with a grace). */
+const BRANCH_DISCOVERY_ABORT_GRACE_MS = 45_000;
+
 /**
  * The branch discovery child (decisions 4, 5a, 7): loads user code (lump configs, context
  * sourcing, `refreshCommand`) so its parent never does. The result is one stdout line with
@@ -117,15 +120,34 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
     console.log = toStderr;
     console.info = toStderr;
     console.debug = toStderr;
+    // A signal (Ctrl-C reaches the whole group, or the parent's abort) stops a slot move: its
+    // refreshCommand group is killed and the slot freed before exiting. User code reading
+    // contexts has nothing to undo, so the child exits after a short grace either way.
+    const controller = new AbortController();
+    const onSignal = () => {
+        controller.abort();
+        setTimeout(() => process.exit(130), BRANCH_DISCOVERY_ABORT_GRACE_MS).unref();
+    };
+    for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) io.signals.on(name, onSignal);
     const ctx = {
+        signal: controller.signal,
         projectRoot: input.projectRoot,
         globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
         logger: stderrLogger({ writeError: io.writeError, verbose: input.verbose ?? false }),
         ...(input.slotWaitTimeoutMs !== undefined ? { slotWaitTimeoutMs: input.slotWaitTimeoutMs } : {}),
     };
-    const result = input.kind === 'discover'
-        ? await discoverBranch({ ...ctx, discovery: input.discovery })
-        : await inspectBranch({ ...ctx, inspect: input.inspect });
+    let result;
+    try {
+        result = input.kind === 'discover'
+            ? await discoverBranch({ ...ctx, discovery: input.discovery })
+            : await inspectBranch({ ...ctx, inspect: input.inspect });
+    } finally {
+        for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) io.signals.off(name, onSignal);
+    }
+    if (controller.signal.aborted) {
+        io.writeError('branch discovery stopped by a signal\n');
+        return 130;
+    }
     if (!result.success) {
         io.writeError(`${result.data}\n`);
         return 1;

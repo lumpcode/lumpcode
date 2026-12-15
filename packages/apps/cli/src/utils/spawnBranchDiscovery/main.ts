@@ -57,16 +57,23 @@ function runChild<R>(input: SpawnOptions & { request: BranchDiscoveryEntryInput 
             logger[level](message);
             if (level === 'error') plainStderr.push(message);
         };
-        child.stdout?.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-        child.stderr?.on('data', (chunk: Buffer) => {
-            stderrBuffer += chunk.toString();
+        // Decoded as streams: a UTF-8 character split across two chunks stays whole.
+        child.stdout?.setEncoding('utf8');
+        child.stderr?.setEncoding('utf8');
+        child.stdout?.on('data', (chunk: string) => (stdout += chunk));
+        child.stderr?.on('data', (chunk: string) => {
+            stderrBuffer += chunk;
             const lines = stderrBuffer.split('\n');
             stderrBuffer = lines.pop() ?? '';
             for (const line of lines) relay(line);
         });
         const onAbort = () => child.kill('SIGTERM');
         input.signal?.addEventListener('abort', onAbort, { once: true });
-        child.on('error', (error) => resolve(failure(`branch discovery failed: ${error.message}`)));
+        if (input.signal?.aborted) onAbort();
+        child.on('error', (error) => {
+            input.signal?.removeEventListener('abort', onAbort);
+            resolve(failure(`branch discovery failed: ${error.message}`));
+        });
         child.on('close', (code, signal) => {
             input.signal?.removeEventListener('abort', onAbort);
             relay(stderrBuffer);

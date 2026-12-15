@@ -32,6 +32,8 @@ type ChildContext = {
     globalConfigFolderPath: string;
     logger: Logger;
     slotWaitTimeoutMs?: number;
+    /** A signal to the child: stops a slot move (its `refreshCommand` is killed) and frees the slot. */
+    signal?: AbortSignal;
     /**
      * Read this tree instead of taking a discovery worktree slot, with `project.json` from its
      * disk (unit tests of the inspection commands, which have no remote).
@@ -65,6 +67,7 @@ async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig,
         ...(resolved.refreshCommand ? { refreshCommand: resolved.refreshCommand } : {}),
         logger: ctx.logger,
         ...(ctx.slotWaitTimeoutMs !== undefined ? { slotWaitTimeoutMs: ctx.slotWaitTimeoutMs } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
 }
 
