@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | **Backlog** | `queue-and-locks` · priority **20** · sub-ticket of `orchestration-rearch` |
-| **Status** | Pending implementation |
+| **Status** | Implemented in PR #516 under the names of that time; `independent-run` renames them (`QueueOwner` → `ProcessOwner`, `locks/planner/` → `locks/contextReservation/`, `locks/discovery/<slot>/` → `locks/discoveryWorktreeSlots/<index>/`, queue `discovery` → `due`, lock content without `lumpRunId`) |
 | **Depends on** | — |
 | **Packages** | `@lumpcode/cli` (CLI utils only; no command changes) |
 | **Contract** | [`orchestration-rearch/requirements.md`](../../requirements.md) and [`types.md`](../../types.md) stay canonical; this file scopes the ticket and summarizes the decisions it implements. On a conflict, the parent wins. |

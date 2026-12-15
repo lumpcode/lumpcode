@@ -51,7 +51,7 @@ files:
     "-": 84
     "+": 0
   packages/apps/cli/src/e2e/worker-lifecycle.test.ts:
-    desc: "New: a committed group fires and pushes; kill -9 of the supervisor, then of the orchestrator: restarted, no context runs twice, no request lost, leftovers cleaned; an executor killed mid-run: its agent processes die, its worktree is removed, its contexts run in a later round; stop drains (the running LumpExecution pushes), start resumes the queue; stop --force cancels (contexts stay toDo); restart while an executor runs, with a newer CLI entry (simulated npm i -g): the executor finishes, worker-status shows the new cliVersion; cancel of a queued and of a running LumpExecution; start twice is a no-op; worker-log --process / --run filter."
+    desc: "New: a committed group fires and pushes; kill -9 of the supervisor, then of the orchestrator: restarted, no context runs twice, no due item lost, leftovers cleaned; an executor killed mid-run: its agent processes die, its worktree is removed, its contexts run in a later round; stop drains (the running LumpExecution pushes), start resumes the queue; stop --force cancels (contexts stay toDo); restart while an executor runs, with a newer CLI entry (simulated npm i -g): the executor finishes, worker-status shows the new cliVersion; cancel of a queued and of a running LumpExecution; start twice is a no-op; worker-log --process / --execution filter."
     "-": 0
     "+": 380
   packages/apps/cli/src/e2e/worker-network.test.ts:
@@ -149,7 +149,7 @@ files:
     "-": 0
     "+": 25
   packages/apps/cli/src/commands/transcript/unit.test.ts:
-    desc: "--run opens a LumpExecution's transcript; default is the latest of --lumpName; --list lists LumpExecutions with result; writeTranscripts false: says none was written."
+    desc: "--execution opens a LumpExecution's transcript; default is the latest of --lumpName; --list lists LumpExecutions with result; writeTranscripts false: says none was written."
     "-": 90
     "+": 100
   packages/apps/cli/src/utils/lumpTranscriptFilePath/unit.test.ts:
@@ -157,7 +157,7 @@ files:
     "-": 40
     "+": 40
   packages/apps/cli/src/commands/cancel/unit.test.ts:
-    desc: "New: a queued LumpExecution goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued and running LumpExecution of the lump; a running due item is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
+    desc: "New: a queued LumpExecution goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued due item and every queued and running LumpExecution of the lump; a running due item is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
     "-": 0
     "+": 220
   # --- Unit: dashboard and shared gate ------------------------------------------------------

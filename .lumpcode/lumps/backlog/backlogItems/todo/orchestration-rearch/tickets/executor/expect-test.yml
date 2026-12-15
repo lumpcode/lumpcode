@@ -47,7 +47,7 @@ files:
     "-": 0
     "+": 50
   packages/apps/cli/src/utils/executionQueue/unit.test.ts:
-    desc: "New: queue folder under workers/<project>/queues/execution; newLumpExecutionId format (lr-, [A-Za-z0-9_-])."
+    desc: "New: queue folder under workers/<project>/queues/execution; newLumpExecutionId format (le-, [A-Za-z0-9_-])."
     "-": 0
     "+": 30
   packages/apps/cli/src/utils/internalEntry/unit.test.ts:

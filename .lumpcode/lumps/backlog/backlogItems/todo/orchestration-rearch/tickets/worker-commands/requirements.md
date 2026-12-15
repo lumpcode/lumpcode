@@ -21,7 +21,7 @@ Implement parent decisions [14](../../requirements.md#d14) to [16](../../require
 3. `restart`: restarts supervisor and orchestrator, waits for old processes to exit, leaves executors running.
 4. `worker-status` (`--json`): processes, capacity (worker LumpExecutions / `maxParallelRun`, `run` LumpExecutions apart), groups, watched branches, discovery worktree slots, queues; reads `OrchestratorStatus` and the queues.
 5. `worker-log`: `--process`, `--execution <lumpExecutionId>`, follow by default, `--noFollow`, `--lines`, `--json`.
-6. `transcript`: `--run <id>` (default the latest of `--lumpName`), `--list`; says when `writeTranscripts: false` left none.
+6. `transcript`: `--execution <id>` (default the latest of `--lumpName`), `--list`; says when `writeTranscripts: false` left none.
 7. `cancel` (decision [16](../../requirements.md#d16)).
 8. The dashboard reads the `worker-status` shape.
 

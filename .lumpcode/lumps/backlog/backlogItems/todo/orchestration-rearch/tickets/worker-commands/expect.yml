@@ -70,7 +70,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/completeLogTail/main.ts:
-    desc: "Optional line filter applied to the printed tail and to followed lines (worker-log --process / --run)."
+    desc: "Optional line filter applied to the printed tail and to followed lines (worker-log --process / --execution)."
     "-": 4
     "+": 20
     symbols:
@@ -90,7 +90,7 @@ files:
       resolveLumpTranscriptFile: update
   # --- CLI: cancel (decision 16) ------------------------------------------------
   packages/apps/cli/src/commands/cancel/main.ts:
-    desc: "New command cancel <id> (unique prefix) or --lumpName <name>: a queued LumpExecution or due item goes to done/ as cancelled (cancelQueued); a running LumpExecution gets SIGTERM (its executor cancels, or finishes a push in progress); a running due item is refused; --force sends SIGKILL to an executor that does not stop. The output says how to stop for good (disable the lump, context-status --setToFinished)."
+    desc: "New command cancel <id> (unique prefix) or --lumpName <name> (every queued due item and every queued or running LumpExecution of the lump): a queued LumpExecution or due item goes to done/ as cancelled (cancelQueued); a running LumpExecution gets SIGTERM (its executor cancels, or finishes a push in progress); a running due item is refused; --force sends SIGKILL to an executor that does not stop. The output says how to stop for good (disable the lump, context-status --setToFinished)."
     "-": 0
     "+": 150
     symbols:

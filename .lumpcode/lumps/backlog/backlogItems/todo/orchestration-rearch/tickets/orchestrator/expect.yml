@@ -1,5 +1,16 @@
 desc: "One orchestrator process per project (tick, planner, dispatcher, OrchestratorStatus) on committed groups, with branch discovery on the discovery worktree pool; start, restart and setup launch it instead of a per-daemon foreground tick, and the daemon tick, daemon config reconciliation, dedicated-lump scoring and preflight code go. Utils still imported by stop / status / log commands (worker-commands) or needed to detect legacy daemons (decision 17) stay: daemonSchedulerFiles, daemonsDirPath, daemonFileBaseName, listRunningProjectDaemons, resolveDaemonCommandScope, startDaemonDesired. Tests are in expect-test.yml."
 files:
+  # --- due queue and planner types ---------------------------------------------------
+  packages/apps/cli/src/types/DueItem.ts:
+    desc: "New: DueItem, DueItemResult (planned | nothingToDo | cancelled), DueItemFile, and the planner's in-memory PlanningQueueEntry and PlanningQueue, as in types.md."
+    "-": 0
+    "+": 40
+    symbols:
+      DueItem: create
+      DueItemResult: create
+      DueItemFile: create
+      PlanningQueueEntry: create
+      PlanningQueue: create
   # --- groups -----------------------------------------------------------------------
   packages/apps/cli/src/types/GroupConfig.ts:
     desc: "New: GroupConfig ($schema?, discoveryBranch, include?, exclude?, weights?, cron?: string | GroupCron, disabled?) and GroupCron ({ expression, timezone? }) as in types.md."
@@ -9,7 +20,7 @@ files:
       GroupConfig: create
       GroupCron: create
   packages/apps/cli/src/types/index.ts:
-    desc: "Export GroupConfig."
+    desc: "Export GroupConfig and the DueItem types."
     "-": 0
     "+": 1
   packages/apps/cli/cli-types/src/types.ts:
@@ -88,7 +99,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
-    desc: "New: runPlannerLoop / planBatch, woken by the due queue's watch, an executor's end or the previous batch: n = maxParallelRun minus the worker's LumpExecutions queued or running; claim the first n due items (dueAt, groupId, cyclePosition); candidate branches per distinct lump by git ls-tree (cached by sha); branch discovery per branch in the independent-run child, at most one per slot, each with the 4b delay (a line not ready is skipped and logged; the child is not stopped); then under acquireContextReservationLock only: recoverOrphans of both queues (a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it; dead LumpExecutions through killExecutionLeftovers, then orphaned), exclusion of reserved contexts, buildPlanningQueues, then fill: each due item in order takes the next entry of its lump's planning queue and is enqueued as a LumpExecution (dueItemId, groupId, branchSuffix), completing planned with its lumpExecutionId, else nothingToDo with the reason. Uses the reservation helpers independent-run built for run. Logs orchestrator:planner."
+    desc: "New: runPlannerLoop / planBatch, woken by the due queue's watch, an executor's end or the previous batch: recover due-queue orphans first (a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it); n = maxParallelRun minus the worker's LumpExecutions queued or running; claim the first n due items (dueAt, groupId, cyclePosition); candidate branches per distinct lump by git ls-tree (cached by sha); branch discovery per branch in the independent-run child, at most one per slot, each with the 4b delay (a line not ready is skipped and logged; the child is not stopped); then under acquireContextReservationLock only: recoverOrphans of the execution queue (dead LumpExecutions through killExecutionLeftovers, then orphaned), exclusion of reserved contexts, buildPlanningQueues, then fill: a due item whose group, in the tick's last read, is gone, disabled or no longer covers its lump completes cancelled with that reason; else it takes the next entry of its lump's planning queue and is enqueued as a LumpExecution (dueItemId, groupId, branchSuffix), completing planned with its lumpExecutionId, else nothingToDo with the reason. Uses the reservation helpers independent-run built for run. Logs orchestrator:planner."
     "-": 0
     "+": 260
     symbols:

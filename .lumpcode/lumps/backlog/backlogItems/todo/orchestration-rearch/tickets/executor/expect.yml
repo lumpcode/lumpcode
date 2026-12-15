@@ -2,10 +2,11 @@ desc: "The executor: one process per LumpExecution that claims its running/ file
 files:
   # --- core: trigger and an explicit context list -----------------------------------
   packages/core/src/types/GetContextListFn.ts:
-    desc: "GetContextListFnInput gains trigger: 'cron' | 'run'."
+    desc: "New exported type LumpTrigger = 'cron' | 'run'; GetContextListFnInput gains trigger: LumpTrigger."
     "-": 0
-    "+": 3
+    "+": 4
     symbols:
+      LumpTrigger: create
       GetContextListFnInput: update
   packages/core/src/helpers/getToDoContextList/main.ts:
     desc: "Takes trigger and passes it to getContextListFn. The failed-refresh fallback to toDo stays (shared mode); the executor refreshes at step 1 and injects a no-op refresh."

@@ -44,13 +44,15 @@ files:
     "+": 0
   # --- types and config -----------------------------------------------------------------------
   packages/apps/cli/src/types/BranchDiscovery.ts:
-    desc: "New: BranchDiscoveryInput, BranchDiscoveryResult, BranchDiscoveryLines (types.md), plus BranchInspectInput / BranchInspectResult for lump-plan, lump-status and context-status reads on a slot."
+    desc: "New: BranchDiscoveryInput, BranchDiscoveryResult, BranchMoveFailure, BranchDiscoveryLines, DiscoveredLine (types.md), plus BranchInspectInput / BranchInspectResult for lump-plan, lump-status and context-status reads on a slot."
     "-": 0
     "+": 55
     symbols:
       BranchDiscoveryInput: create
       BranchDiscoveryResult: create
       BranchDiscoveryLines: create
+      BranchMoveFailure: create
+      DiscoveredLine: create
       BranchInspectInput: create
   packages/apps/cli/src/types/index.ts:
     desc: "Export BranchDiscovery types."

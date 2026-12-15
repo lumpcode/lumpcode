@@ -65,7 +65,7 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 | `locks/contextReservation/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions [4](requirements.md#d4), [7](requirements.md#d7)) |
 | `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read ([5a](requirements.md#d5a)) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
 | `groups/<id>.cron.json` | `GroupCronState` | the tick only | the tick, `worker-status` |
-| `queues/due/` | `DueItemFile` | the tick | the planner, `worker-status`, `cancel` |
+| `queues/due/` | `DueItemFile` | the tick (new items); the planner (claim, complete), `cancel` and orphan recovery move them | the planner, `worker-status`, `cancel` |
 | `queues/execution/` | `LumpExecutionFile` | the planner or `lumpcode run`; the executor updates its own `running/` file | the dispatcher, executors, the supervisor (leftovers), `worker-status`, `cancel` |
 | `status/orchestrator.json` | `OrchestratorStatus` | the orchestrator alone | `worker-status`, the dashboard |
 | `worker.log` | text, `[<process>]` prefix | long-lived processes and executors (operational lines) | `worker-log` |
@@ -129,7 +129,7 @@ Both queues use `FileQueue<T, R>` (decision [2](requirements.md#d2)) and the sam
 | `running/` | `<id>.<pid>.<startId>.json` | claimed; the owner is in the name (one atomic rename) |
 | `done/` | `<id>.json` | finished, with its result; trimmed by `logRetention` |
 
-A `running/` file whose owner is not alive is an **orphan** (decision [10](requirements.md#d10)); the planner recovers orphans under its lock before it excludes, so every file it then sees reserves (decision [6](requirements.md#d6)).
+A `running/` file whose owner is not alive is an **orphan** (decision [10](requirements.md#d10)); the planner recovers due-queue orphans before it takes a batch, and execution-queue orphans under the context reservation lock before it excludes, so every file it then sees reserves (decision [6](requirements.md#d6)).
 
 ```ts
 interface FileQueue<T extends { id: string }, R> {
@@ -155,7 +155,7 @@ interface FileQueue<T extends { id: string }, R> {
 // `lumpcode run` plans alone (decision 7). The planner serves them oldest first, in batches the size of the free capacity (4).
 interface DueItem {
   version: 1;
-  id: string;                         // cron-<group>-<firedAt as 20261213T100000Z>-<cyclePosition>
+  id: string;                         // cron-<group>-<dueAt as 20261213T100000Z>-<cyclePosition>
   createdAt: string;
   trigger: 'cron';                    // a LumpTrigger; 'webhook': keep/webhook-trigger
   dueAt: string;                      // the scheduled occurrence; batch order: dueAt, groupId, cyclePosition
@@ -165,10 +165,10 @@ interface DueItem {
 }
 
 interface DueItemResult {
-  status: 'planned' | 'nothingToDo' | 'cancelled' | 'orphaned';
+  status: 'planned' | 'nothingToDo' | 'cancelled';   // an orphaned due item is re-queued, never completed as orphaned (10)
   finishedAt: string;
   lumpExecutionId?: string;           // set when planned
-  message?: string;                   // nothingToDo: no free context, branch cap reached, or no ready line (4b)
+  message?: string;                   // nothingToDo: no free context, branch cap reached, or no ready line (4b); cancelled: by `cancel`, or group gone, disabled or no longer covering the lump (4)
 }
 
 type DueItemFile = DueItem & {
@@ -257,7 +257,7 @@ type BranchDiscoveryResult = BranchMoveFailure | BranchDiscoveryLines;
 interface BranchMoveFailure {
   ok: false;
   branch: string;
-  stage: 'fetch' | 'reset' | 'envFiles' | 'refresh' | 'timeout';
+  stage: 'fetch' | 'reset' | 'envFiles' | 'refreshCommand' | 'timeout';
   error: string;
 }
 interface BranchDiscoveryLines {
@@ -267,9 +267,9 @@ interface BranchDiscoveryLines {
   moved: boolean;
   lines: DiscoveredLine[];
 }
-// The same child also serves inspection commands in dedicated mode (decision 7): lump-plan, lump-status,
-// context-status send an inspection input (branch, lumpName, what to read) and get that read back;
-// its exact shape is left to independent-run.
+// The same child also serves inspection commands in dedicated mode (decision 7): lump-plan, lump-status and
+// context-status send a BranchInspectInput (branch, lumpName, what to read) and get a BranchInspectResult back;
+// their exact fields are left to independent-run.
 ```
 
 ## Executor
