@@ -55,7 +55,7 @@ files:
     "-": 0
     "+": 380
   packages/apps/cli/src/e2e/worker-network.test.ts:
-    desc: "New: remote made unreachable then restored: runs fail cleanly (cannot read the remote state), nothing stuck in running/, work resumes; a force-push on a discovery branch: the pool slot follows it (worker-status slot refreshedSha equals the new remote sha)."
+    desc: "New: remote made unreachable then restored: runs fail cleanly (cannot read the remote state), nothing stuck in running/, work resumes; a force-push on a discovery branch: the discovery worktree slot follows it (worker-status slot refreshedSha equals the new remote sha)."
     "-": 0
     "+": 180
   packages/apps/cli/src/e2e/worker-pool.test.ts:

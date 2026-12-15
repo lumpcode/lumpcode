@@ -1,4 +1,4 @@
-desc: "One orchestrator process per project (tick, planner, dispatcher, OrchestratorStatus) on committed groups, with branch discovery on the discovery pool; start, restart and setup launch it instead of a per-daemon foreground tick, and the daemon tick, daemon config reconciliation, dedicated-lump scoring and preflight code go. Utils still imported by stop / status / log commands (worker-commands) or needed to detect legacy daemons (decision 17) stay: daemonSchedulerFiles, daemonsDirPath, daemonFileBaseName, listRunningProjectDaemons, resolveDaemonCommandScope, startDaemonDesired. Tests are in expect-test.yml."
+desc: "One orchestrator process per project (tick, planner, dispatcher, OrchestratorStatus) on committed groups, with branch discovery on the discovery worktree pool; start, restart and setup launch it instead of a per-daemon foreground tick, and the daemon tick, daemon config reconciliation, dedicated-lump scoring and preflight code go. Utils still imported by stop / status / log commands (worker-commands) or needed to detect legacy daemons (decision 17) stay: daemonSchedulerFiles, daemonsDirPath, daemonFileBaseName, listRunningProjectDaemons, resolveDaemonCommandScope, startDaemonDesired. Tests are in expect-test.yml."
 files:
   # --- groups -----------------------------------------------------------------------
   packages/apps/cli/src/types/GroupConfig.ts:
@@ -44,7 +44,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/groupCronState/main.ts:
-    desc: "New: read / write groups/<id>.cron.json (GroupCronState, version 1, temp file then rename); dueCronOccurrence({ cron, timezone, lastFiredAt, now }) with a paused croner Cron: the next occurrence after lastFiredAt if past (missed occurrences fire once), a new group starts at now, a future lastFiredAt is clamped to now; dueItemId(group, firedAt, position) = cron-<group>-<20261213T100000Z>-<position>."
+    desc: "New: read / write groups/<id>.cron.json (GroupCronState, version 1, temp file then rename); dueCronOccurrence({ cron, timezone, lastFiredAt, now }) with a paused croner Cron: the next occurrence after lastFiredAt if past (missed occurrences fire once), a new group starts at now, a future lastFiredAt is clamped to now; dueItemId(group, firedAt, cyclePosition) = cron-<group>-<20261213T100000Z>-<position>."
     "-": 0
     "+": 90
     symbols:
@@ -87,7 +87,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
-    desc: "New: runPlannerLoop / planBatch, woken by the due queue's watch, an executor's end or the previous batch: n = maxParallelRun minus the worker's LumpExecutions queued or running; claim the first n due items (dueAt, groupId, position); candidate branches per distinct lump by git ls-tree (cached by sha); branch discovery per branch in the independent-run child, at most one per slot, each with the 4b delay (a line not ready is skipped and logged; the child is not stopped); then under acquirePlannerLock only: recoverOrphans of both queues (a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it; dead LumpExecutions through killRunLeftovers, then orphaned), exclusion of reserved contexts, buildPlanningQueues, then fill: each due item in order takes the next entry of its lump's planning queue and is enqueued as a LumpExecution (dueItemId, groupId, branchSuffix), completing planned with its lumpExecutionId, else nothingToDo with the reason. Uses the reservation helpers independent-run built for run. Logs orchestrator:planner."
+    desc: "New: runPlannerLoop / planBatch, woken by the due queue's watch, an executor's end or the previous batch: n = maxParallelRun minus the worker's LumpExecutions queued or running; claim the first n due items (dueAt, groupId, cyclePosition); candidate branches per distinct lump by git ls-tree (cached by sha); branch discovery per branch in the independent-run child, at most one per slot, each with the 4b delay (a line not ready is skipped and logged; the child is not stopped); then under acquirePlannerLock only: recoverOrphans of both queues (a re-queued due item that already has a LumpExecution with its dueItemId goes to done/ with it; dead LumpExecutions through killExecutionLeftovers, then orphaned), exclusion of reserved contexts, buildPlanningQueues, then fill: each due item in order takes the next entry of its lump's planning queue and is enqueued as a LumpExecution (dueItemId, groupId, branchSuffix), completing planned with its lumpExecutionId, else nothingToDo with the reason. Uses the reservation helpers independent-run built for run. Logs orchestrator:planner."
     "-": 0
     "+": 260
     symbols:
@@ -105,7 +105,7 @@ files:
     "-": 0
     "+": 2
   packages/apps/cli/src/utils/orchestratorDispatcher/main.ts:
-    desc: "New: runDispatcherLoop: watches execution/queued/ (FileQueue.watch) and executor exits; recovers execution orphans (killRunLeftovers, then orphaned); counts the worker's running/ files (dueItemId and a live owner; run LumpExecutions excluded) plus started-not-claimed executors in memory; FIFO, starts a detached executor with the LumpExecution id while below maxParallelRun (local.json; the state.json override and the drain come with the supervisor ticket). Logs orchestrator:dispatcher (claimed, pid, exit code)."
+    desc: "New: runDispatcherLoop: watches execution/queued/ (FileQueue.watch) and executor exits; recovers execution orphans (killExecutionLeftovers, then orphaned); counts the worker's running/ files (dueItemId and a live owner; run LumpExecutions excluded) plus started-not-claimed executors in memory; FIFO, starts a detached executor with the LumpExecution id while below maxParallelRun (local.json; the state.json override and the drain come with the supervisor ticket). Logs orchestrator:dispatcher (claimed, pid, exit code)."
     "-": 0
     "+": 130
     symbols:

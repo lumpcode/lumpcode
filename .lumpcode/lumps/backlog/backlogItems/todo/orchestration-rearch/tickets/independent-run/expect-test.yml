@@ -28,7 +28,7 @@ files:
     "-": 0
     "+": 150
   packages/apps/cli/src/utils/planIndependentLumpExecution/integration.test.ts:
-    desc: "New: contexts in queued/ and running/ files are excluded; an orphaned running/ file is completed orphaned (killRunLeftovers called) before exclusion; cap counted as the union of ls-remote lump/<lump>/*, queued and running branches and recently pushed done ones -> Failure naming them; --discoveryBranch line used, else the best line by priority with ties in discoveryBranches order; --contextName; branchSuffix rule; the file lands in running/ under the caller's pid; a context held by a queued LumpExecution is named with lumpcode cancel; two planners in parallel never reserve the same context."
+    desc: "New: contexts in queued/ and running/ files are excluded; an orphaned running/ file is completed orphaned (killExecutionLeftovers called) before exclusion; cap counted as the union of ls-remote lump/<lump>/*, queued and running branches and recently pushed done ones -> Failure naming them; --discoveryBranch line used, else the best line by priority with ties in discoveryBranches order; --contextName; branchSuffix rule; the file lands in running/ under the caller's pid; a context held by a queued LumpExecution is named with lumpcode cancel; two planners in parallel never reserve the same context."
     "-": 0
     "+": 220
   packages/apps/cli/src/utils/readCommittedProjectJson/integration.test.ts:

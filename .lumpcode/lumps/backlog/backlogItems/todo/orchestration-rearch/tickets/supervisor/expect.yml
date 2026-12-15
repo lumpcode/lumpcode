@@ -48,7 +48,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/cleanupWorkerLeftovers/main.ts:
-    desc: "New: one cleanup pass in this order: killRunLeftovers for every execution running/ file whose owner is dead (worker or run executors; orphan recovery completes them later), then removeStaleExecutionWorktrees, then removeMirrorRefsOfDeadOwners, then pruneLocalBranches; also deletes dead holders' files under locks/. Each step logs and goes on after a failure."
+    desc: "New: one cleanup pass in this order: killExecutionLeftovers for every execution running/ file whose owner is dead (worker or run executors; orphan recovery completes them later), then removeStaleExecutionWorktrees, then removeMirrorRefsOfDeadOwners, then pruneLocalBranches; also deletes dead holders' files under locks/. Each step logs and goes on after a failure."
     "-": 0
     "+": 70
     symbols:

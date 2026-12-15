@@ -1,4 +1,4 @@
-desc: "The executor: one process per LumpExecution that claims its running/ file, creates its locked execution worktree at .lumpcode/worktrees/lump/<lump>/<branchSuffix>/ in one git call, copies envFiles, refreshes, revalidates the reserved contexts (trigger passed to the context sourcing), switches, runs the workflow, pushes and removes its worktree and local branch before completing; plus claimExecutionWorktreePath, killRunLeftovers, the fixed branchSuffix and the removal of workspaceStrategy branches, the multi-context hash and the full-fetch refresh. Tests are in expect-test.yml."
+desc: "The executor: one process per LumpExecution that claims its running/ file, creates its locked execution worktree at .lumpcode/worktrees/lump/<lump>/<branchSuffix>/ in one git call, copies envFiles, refreshes, revalidates the reserved contexts (trigger passed to the context sourcing), switches, runs the workflow, pushes and removes its worktree and local branch before completing; plus claimExecutionWorktreePath, killExecutionLeftovers, the fixed branchSuffix and the removal of workspaceStrategy branches, the multi-context hash and the full-fetch refresh. Tests are in expect-test.yml."
 files:
   # --- core: trigger and an explicit context list -----------------------------------
   packages/core/src/types/GetContextListFn.ts:
@@ -131,18 +131,18 @@ files:
     desc: "Barrel."
     "-": 0
     "+": 1
-  packages/apps/cli/src/utils/killRunLeftovers/main.ts:
+  packages/apps/cli/src/utils/killExecutionLeftovers/main.ts:
     desc: "New, replaces killDaemonLeftovers for runs: from a LumpExecution id and its ExecutorLeftovers, SIGKILL each listed process group whose start id still matches and each systemd scope (isProcessAlive, readProcessStartId, killSystemdScope); then removeExecutionWorktree only if its lock reason still names that LumpExecution. Never touches a queue file; never called with the git lock held; tolerates dead calls, a removed or taken-over worktree. Best effort, logs failures."
     "-": 0
     "+": 90
     symbols:
-      killRunLeftovers: create
-  packages/apps/cli/src/utils/killRunLeftovers/index.ts:
+      killExecutionLeftovers: create
+  packages/apps/cli/src/utils/killExecutionLeftovers/index.ts:
     desc: "Barrel."
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/claimExecutionWorktreePath/main.ts:
-    desc: "New: claimExecutionWorktreePath({ path }) without the git lock: no worktree there -> free; owner alive (pid and start id) -> busy; owner dead or unlocked -> killRunLeftovers for the named LumpExecution (leftovers from its running/ file, or worktree only when already in done/), then free. The only way to get an execution worktree path."
+    desc: "New: claimExecutionWorktreePath({ path }) without the git lock: no worktree there -> free; owner alive (pid and start id) -> busy; owner dead or unlocked -> killExecutionLeftovers for the named LumpExecution (leftovers from its running/ file, or worktree only when already in done/), then free. The only way to get an execution worktree path."
     "-": 0
     "+": 70
     symbols:
@@ -189,7 +189,7 @@ files:
     "+": 1
   # --- CLI: the executor ---------------------------------------------------------------------
   packages/apps/cli/src/utils/runExecutor/main.ts:
-    desc: "New: runExecutor({ lumpExecutionId, claim: true | false (already claimed by enqueueClaimed), globalConfigFolderPath, projectRoot, logger, signal, liveStepWrite? }). Claim (failure: return at once). Step 1: refreshRemoteTrackingRefs (failure: failed, 'cannot read the remote state'), claimExecutionWorktreePath (busy: failed, 'worktree busy'), addLockedExecutionWorktree at the latest origin/<discoveryBranch> sha. Steps 2-4: copyEnvFiles, runRefreshCommand, jsConfigToRunLumpInput loaded from the execution worktree with trigger and branchSuffix, then runLump with contextNames and a no-op refresh (validation before the switch). Step 5 as setupWorkspaceFn: git switch -C under the git lock, second runRefreshCommand. Step 6 workflow and push. finally: postTeardown hooks, removeExecutionWorktree (worktree and local lump/ branch), then complete with LumpExecutionResult (pushed / nothingToDo / failed / cancelled / cancelledAfterPush, ranContexts, droppedContexts, branch, pushedAt, executionDiscoverySha). Operational lines to worker.log (or the given logger for lumpcode run); transcript at transcripts/<discoveryBranch>/<lumpExecutionId>.log unless writeTranscripts is false; keepHistory to the main worktree."
+    desc: "New: runExecutor({ lumpExecutionId, claim: true | false (already claimed by enqueueClaimed), globalConfigFolderPath, projectRoot, logger, signal, liveStepWrite? }). Claim (failure: return at once). Step 1: refreshRemoteTrackingRefs (failure: failed, 'cannot read the remote state'), claimExecutionWorktreePath (busy: failed, 'worktree busy'), addLockedExecutionWorktree at the latest origin/<discoveryBranch> sha. Steps 2-4: copyEnvFiles, runRefreshCommand, jsConfigToRunLumpInput loaded from the execution worktree with trigger and branchSuffix, then runLump with contextNames and a no-op refresh (validation before the switch). Step 5 as setupWorkspaceFn: git switch -C under the git lock, second runRefreshCommand. Step 6 workflow and push. finally: postTeardown hooks, removeExecutionWorktree (worktree and local lump/ branch), then complete with LumpExecutionResult (pushed / nothingToDo / failed / cancelled / cancelledAfterPush, ranContexts, droppedContexts, branch, pushedAt, executedSha). Operational lines to worker.log (or the given logger for lumpcode run); transcript at transcripts/<discoveryBranch>/<lumpExecutionId>.log unless writeTranscripts is false; keepHistory to the main worktree."
     "-": 0
     "+": 330
     symbols:
@@ -304,6 +304,6 @@ files:
     "-": 1
     "+": 0
   packages/apps/cli/src/utils/index.ts:
-    desc: "Export executionQueue, workerLog, executionWorktree, killRunLeftovers, claimExecutionWorktreePath, copyEnvFiles, runRefreshCommand, trackExecutorLeftovers, runExecutor; drop makeLockedRefreshRemoteTrackingRefsFn."
+    desc: "Export executionQueue, workerLog, executionWorktree, killExecutionLeftovers, claimExecutionWorktreePath, copyEnvFiles, runRefreshCommand, trackExecutorLeftovers, runExecutor; drop makeLockedRefreshRemoteTrackingRefsFn."
     "-": 1
     "+": 9

@@ -1,4 +1,4 @@
-desc: "Tests for executor, written first (testImpl) on real repos with a bare remote in os.tmpdir() and a mock agent: a full run to push, validation dropping a finished context, worktree claim (free, busy, dead owner taken over), killRunLeftovers never removing another LumpExecution's worktree, kill -9 of an executor leaving agent groups killRunLeftovers kills, worktree and local lump/ branch gone before complete, envFiles copy rules; plus the updates to tests of the code it changes or removes."
+desc: "Tests for executor, written first (testImpl) on real repos with a bare remote in os.tmpdir() and a mock agent: a full run to push, validation dropping a finished context, worktree claim (free, busy, dead owner taken over), killExecutionLeftovers never removing another LumpExecution's worktree, kill -9 of an executor leaving agent groups killExecutionLeftovers kills, worktree and local lump/ branch gone before complete, envFiles copy rules; plus the updates to tests of the code it changes or removes."
 files:
   # --- core ---------------------------------------------------------------------------------
   packages/core/src/usages/runLump/unit.test.ts:
@@ -22,7 +22,7 @@ files:
     desc: "New: no worktree -> free; lock reason naming a live process -> busy; a dead owner's leftover (running/ file with leftovers, and one already in done/) is cleaned and the path returned free; an unlocked worktree at the path is removed."
     "-": 0
     "+": 140
-  packages/apps/cli/src/utils/killRunLeftovers/integration.test.ts:
+  packages/apps/cli/src/utils/killExecutionLeftovers/integration.test.ts:
     desc: "New: kills a listed process group whose start id matches, skips one whose start id differs (reused pid); removes the worktree when its lock reason names the dead LumpExecution, never when it names another LumpExecution; tolerates a worktree already removed and calls already dead; leaves every queue file unchanged; second caller on the same run is a no-op."
     "-": 0
     "+": 150
@@ -56,7 +56,7 @@ files:
     "+": 80
   # --- CLI: E2E (CLI bundle) --------------------------------------------------------------------
   packages/apps/cli/src/e2e/executor-scenarios.test.ts:
-    desc: "New: lumpcode execute <id> on a queued LumpExecution pushes and leaves no worktree or local lump/ branch; kill -9 of the executor mid-agent leaves its agent process group alive until killRunLeftovers (from the running/ file) kills it and removes the worktree; no process can push for that LumpExecution afterwards."
+    desc: "New: lumpcode execute <id> on a queued LumpExecution pushes and leaves no worktree or local lump/ branch; kill -9 of the executor mid-agent leaves its agent process group alive until killExecutionLeftovers (from the running/ file) kills it and removes the worktree; no process can push for that LumpExecution afterwards."
     "-": 0
     "+": 160
   # --- CLI: updated tests -----------------------------------------------------------------------

@@ -3,7 +3,7 @@ name: independent-run
 task: >-
   lumpcode run on the planner and executor modules, independent of the
   worker: 5f refresh, ensureDiscoveryWorktreeLatest (this ticket builds the
-  discovery pool module the orchestrator reuses), branch discovery in a child,
+  discovery worktree pool module the orchestrator reuses), branch discovery in a child,
   then under the planner lock orphan recovery, exclusion,
   maximumNumberOfConcurrentBranches (error when reached) and enqueueClaimed;
   at most one LumpExecution; abort cancels it. Remove the lock fail / wait split

@@ -1,14 +1,32 @@
-desc: "lumpcode run (and setup's first run) on the planner and executor modules, worker or not: ref refresh, branch discovery in a child on a discovery pool slot (ensureDiscoveryWorktreeLatest, built here with the main worktree as slot 0 and maxDiscoveryWorktrees), then under the planner lock orphan recovery, exclusion, the branch cap (error) and enqueueClaimed, then runExecutor with trigger 'run'; inspection commands read through the same child in dedicated mode; project.json read at origin/<primary>; the lock fail / wait split and run's dedicated-mode path go. Tests are in expect-test.yml."
+desc: "lumpcode run (and setup's first run) on the planner and executor modules, worker or not: ref refresh, branch discovery in a child on a discovery worktree slot (ensureDiscoveryWorktreeLatest, built here with the main worktree as slot 0 and maxDiscoveryWorktrees), then under the planner lock orphan recovery, exclusion, the branch cap (error) and enqueueClaimed, then runExecutor with trigger 'run'; inspection commands read through the same child in dedicated mode; project.json read at origin/<primary>; the lock fail / wait split and run's dedicated-mode path go. Tests are in expect-test.yml."
 files:
-  # --- rename from queue-and-locks: lumpRunId -> lumpExecutionId (LumpRun became LumpExecution) ----------------
+  # --- names queue-and-locks shipped before the umbrella's renames; this ticket is their first caller ------------
   packages/apps/cli/src/utils/workerLocks/main.ts:
-    desc: "Rename the optional lumpRunId of the lock file content (acquirePlannerLock input and LockFileContent) to lumpExecutionId, its first caller being lumpcode run; tests follow."
+    desc: "Renames: acquireDiscoverySlotLock({ slot }) becomes acquireDiscoveryWorktreeSlotLock({ index }), its folder locks/discovery/<slot>/ becomes locks/discoveryWorktreeSlots/<index>/; the optional lumpRunId of the lock file content (acquirePlannerLock input and LockFileContent) becomes lumpExecutionId."
+    "-": 12
+    "+": 12
+    symbols:
+      acquireDiscoverySlotLock: delete
+      acquireDiscoveryWorktreeSlotLock: create
+  packages/apps/cli/src/utils/workerLocks/unit.test.ts:
+    desc: "Follow the renames: acquireDiscoveryWorktreeSlotLock with index, the discoveryWorktreeSlots/<index> folder, lumpExecutionId and the 'le-abc' fixture id."
+    "-": 10
+    "+": 10
+  packages/apps/cli/src/utils/workerPaths/main.ts:
+    desc: "WorkerQueueName 'discovery' | 'execution' becomes 'due' | 'execution' (queues/due/); the workerLocksDirPath comment names discoveryWorktreeSlots/<index>."
+    "-": 3
+    "+": 3
+  packages/apps/cli/src/utils/fileQueue/main.ts:
+    desc: "QueueOwner becomes ProcessOwner (same shape, { pid, startId }), exported for the lock reason and the leftovers; FileQueue's signatures follow."
+    "-": 12
+    "+": 12
+    symbols:
+      QueueOwner: delete
+      ProcessOwner: create
+  packages/apps/cli/src/utils/fileQueue/unit.test.ts:
+    desc: "Follow the QueueOwner -> ProcessOwner rename."
     "-": 4
     "+": 4
-  packages/apps/cli/src/utils/workerLocks/unit.test.ts:
-    desc: "Rename lumpRunId to lumpExecutionId and the 'lr-abc' fixture id to 'le-abc'."
-    "-": 2
-    "+": 2
   # --- core: codeBasePaths from git (slot 0 sees what any slot sees) -------------------------------------------------
   packages/core/src/helpers/getCodeBasePaths/main.ts:
     desc: "List files with git ls-files -co --exclude-standard -z in cwd (tracked plus untracked not ignored, every nested .gitignore, .git/info/exclude) and derive the parent directory entries (isDir); never walks the disk, so .git, nested worktrees and the other slots are never entered. Same CodeBasePath[] output and Failure on a git error."
@@ -80,9 +98,9 @@ files:
     desc: "The scaffolded .lumpcode/.gitignore gains /discovery/ next to /worktrees/."
     "-": 0
     "+": 1
-  # --- discovery pool -----------------------------------------------------------------------------
+  # --- discovery worktree pool -----------------------------------------------------------------------------
   packages/apps/cli/src/utils/ensureDiscoveryWorktreeLatest/main.ts:
-    desc: "New, the pool module (5, 5a), reused by the orchestrator: pick the slot holding the branch, else the least recently used slot whose acquireDiscoverySlotLock is free (slot 0 = main worktree, slots 1+ at .lumpcode/discovery/<n>/, count maxDiscoveryWorktrees, default maxParallelRun), else wait up to a delay; under the slot lock: ls-remote the branch, read lumpcode-refreshed in the slot's private git dir; equal: done; else refreshRemoteTrackingRefs([branch]), create the slot (git worktree add -B <b> <path> origin/<b>) or git switch --discard-changes + reset --hard origin/<b> under the git lock, copyEnvFiles (not slot 0), runRefreshCommand with the git lock released, write the marker; write lumpcode-last-read; writes /.lumpcode/discovery/ and /.lumpcode/worktrees/ to .git/info/exclude before the first slot. One 15-minute timeout for the move; failures typed by stage (fetch, reset, envFiles, refresh, timeout). Returns { slot, path, sha, moved, release }."
+    desc: "New, the pool module (5, 5a), reused by the orchestrator: pick the slot holding the branch, else the least recently used slot whose acquireDiscoveryWorktreeSlotLock is free (slot 0 = main worktree, slots 1+ at .lumpcode/discovery/<n>/, count maxDiscoveryWorktrees, default maxParallelRun), else wait up to a delay; under the slot lock: ls-remote the branch, read lumpcode-refreshed in the slot's private git dir; equal: done; else refreshRemoteTrackingRefs([branch]), create the slot (git worktree add -B <b> <path> origin/<b>) or git switch --discard-changes + reset --hard origin/<b> under the git lock, copyEnvFiles (not slot 0), runRefreshCommand with the git lock released, write the marker; write lumpcode-last-read; writes /.lumpcode/discovery/ and /.lumpcode/worktrees/ to .git/info/exclude before the first slot. One 15-minute timeout for the move; failures typed by stage (fetch, reset, envFiles, refresh, timeout). Returns { slot, path, sha, moved, release }."
     "-": 0
     "+": 260
     symbols:
@@ -123,7 +141,7 @@ files:
       runInternalEntry: update
   # --- planning and run -----------------------------------------------------------------------------
   packages/apps/cli/src/utils/planIndependentLumpExecution/main.ts:
-    desc: "New, under acquirePlannerLock only: execution recoverOrphans (policy: killRunLeftovers from leftovers, result orphaned), exclude contexts of every queued/ and running/ LumpExecution of the lump, count open branches as decision 4 (ls-remote lump/<lump>/* union queued and running branchSuffix union done pushed after the ls-remote; reached: Failure naming the cap and the branches), pick the --discoveryBranch line or the best one (strict priority, ties in discoveryBranches order), up to numberOfContextsPerBranch contexts or the one --contextName, branchSuffix via lumpExecutionBranchSuffix, enqueueClaimed under the run's own pid and start id. A context reserved by a queued LumpExecution without a live worker is named with `lumpcode cancel <id>`. Returns the LumpExecution or nothing to do."
+    desc: "New, under acquirePlannerLock only: execution recoverOrphans (policy: killExecutionLeftovers from leftovers, result orphaned), exclude contexts of every queued/ and running/ LumpExecution of the lump, count open branches as decision 4 (ls-remote lump/<lump>/* union queued and running branchSuffix union done pushed after the ls-remote; reached: Failure naming the cap and the branches), pick the --discoveryBranch line or the best one (strict priority, ties in discoveryBranches order), up to numberOfContextsPerBranch contexts or the one --contextName, branchSuffix via lumpExecutionBranchSuffix, enqueueClaimed under the run's own pid and start id. A context reserved by a queued LumpExecution without a live worker is named with `lumpcode cancel <id>`. Returns the LumpExecution or nothing to do."
     "-": 0
     "+": 190
     symbols:
@@ -139,7 +157,7 @@ files:
     symbols:
       countOpenLumpBranches: update
   packages/apps/cli/src/utils/runIndependentLumpExecution/main.ts:
-    desc: "New, the dedicated flow shared by run and setup: killRunLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpExecution, release the planner lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a due item, never imports user code."
+    desc: "New, the dedicated flow shared by run and setup: killExecutionLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpExecution, release the planner lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a due item, never imports user code."
     "-": 0
     "+": 150
     symbols:

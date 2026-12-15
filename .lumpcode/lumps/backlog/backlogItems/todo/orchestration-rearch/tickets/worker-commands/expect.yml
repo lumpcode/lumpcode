@@ -39,7 +39,7 @@ files:
     "+": 1
   # --- CLI: observation commands (decision 15) ----------------------------------
   packages/apps/cli/src/utils/readWorkerStatus/main.ts:
-    desc: "New, shared by worker-status and dashboard: WorkerStatus from state.json, the process locks (supervisor, orchestrator: up, pid, cliVersion), status/orchestrator.json (groups, branches, slots), both queues (queued with position, running with lump, contexts, branch, start time); capacity counts worker LumpExecutions against maxParallelRun, run LumpExecutions listed apart; no group: says only lumpcode run starts work."
+    desc: "New, shared by worker-status and dashboard: WorkerStatus from state.json, the process locks (supervisor, orchestrator: up, pid, cliVersion), status/orchestrator.json (groups, watched branches, slots), both queues (queued with position, running with lump, contexts, branch, start time); capacity counts worker LumpExecutions against maxParallelRun, run LumpExecutions listed apart; no group: says only lumpcode run starts work."
     "-": 0
     "+": 170
     symbols:
@@ -50,7 +50,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/commands/worker-status/main.ts:
-    desc: "New command worker-status (--json): prints readWorkerStatus as sections (processes, capacity, groups, branches, pool slots, due queue, execution queue); works with the worker stopped."
+    desc: "New command worker-status (--json): prints readWorkerStatus as sections (processes, capacity, groups, watched branches, discovery worktree slots, due queue, execution queue); works with the worker stopped."
     "-": 0
     "+": 130
     symbols:
@@ -108,13 +108,13 @@ files:
       command: update
       SHARED_MODE_DASHBOARD_MESSAGE: update
   packages/apps/dashboard/src/types.ts:
-    desc: "DashboardStatus is the worker-status shape (processes, capacity, groups, branches, slots, queues) instead of daemons and supervisor."
+    desc: "DashboardStatus is the worker-status shape (processes, capacity, groups, watched branches, slots, queues) instead of daemons and supervisor."
     "-": 4
     "+": 12
     symbols:
       DashboardStatus: update
   packages/apps/dashboard/src/page.ts:
-    desc: "Renders processes, capacity, groups, pool slots and both queues; the per-daemon cards, supervisor card and in-flight lines go."
+    desc: "Renders processes, capacity, groups, discovery worktree slots and both queues; the per-daemon cards, supervisor card and in-flight lines go."
     "-": 110
     "+": 120
     symbols:

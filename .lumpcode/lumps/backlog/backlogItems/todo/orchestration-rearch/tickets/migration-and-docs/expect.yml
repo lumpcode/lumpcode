@@ -123,7 +123,7 @@ files:
     "-": 12
     "+": 10
   packages/apps/cli/src/schemas/projectConfig.schema.json:
-    desc: "Descriptions say worker instead of daemon; refreshCommand runs in every discovery slot and execution worktree and installs dependencies."
+    desc: "Descriptions say worker instead of daemon; refreshCommand runs in every discovery worktree slot and execution worktree and installs dependencies."
     "-": 4
     "+": 4
   # --- Docs: DOCS/ (follow .agents/memory/writing/) ------------------------------------
@@ -148,7 +148,7 @@ files:
     "-": 25
     "+": 30
   packages/apps/cli/DOCS/start/run.md:
-    desc: "run or start: groups decide what fires; 'Checkout or worktree' becomes the worker's worktrees (pool slots, one execution worktree per LumpExecution, maxParallelRun, maxDiscoveryWorktrees); the files-read rules (5d) as the canonical section; run independent of the worker."
+    desc: "run or start: groups decide what fires; 'Checkout or worktree' becomes the worker's worktrees (discovery worktree slots, one execution worktree per LumpExecution, maxParallelRun, maxDiscoveryWorktrees); the files-read rules (5d) as the canonical section; run independent of the worker."
     "-": 15
     "+": 40
   packages/apps/cli/DOCS/start/terms.md:

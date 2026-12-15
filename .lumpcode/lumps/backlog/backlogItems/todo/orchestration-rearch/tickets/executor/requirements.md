@@ -24,8 +24,8 @@ Implement parent decisions 1b (the executor entry), 5b to 5d, 5g and 6a:
 5. **Step 6**: workflow on exactly the validated contexts; push under the git lock; unlock and remove the worktree, and delete its local `lump/…` branch, **before** `complete` on every exit path (success, failure, cancel, clean stop).
 6. **Branch**: `branchSuffix` from the LumpExecution; `makeBranchFn` returns `lump/<lump>/<branchSuffix>` and ignores the context list; the multi-context hash goes.
 7. **Leftovers**: `ExecutorLeftovers` (`types.md`) kept in memory and written whole into the executor's own `running/` file (`FileQueue.update`, one in-process queue); agent and `shell` calls in their own process groups or systemd scopes; the executor's own group is never killed.
-8. **`killRunLeftovers`** (replaces `killDaemonLeftovers`): kills listed calls whose start id matches; removes the worktree only if its lock reason still names the dead LumpExecution (checked under the git lock); changes no queue file; never called with the git lock held; tolerates another caller having done part of it.
-9. **`claimExecutionWorktreePath`**: free, busy (live owner), or dead owner / unlocked leftover cleaned through `killRunLeftovers`; the only way to get an execution worktree path.
+8. **`killExecutionLeftovers`** (replaces `killDaemonLeftovers`): kills listed calls whose start id matches; removes the worktree only if its lock reason still names the dead LumpExecution (checked under the git lock); changes no queue file; never called with the git lock held; tolerates another caller having done part of it.
+9. **`claimExecutionWorktreePath`**: free, busy (live owner), or dead owner / unlocked leftover cleaned through `killExecutionLeftovers`; the only way to get an execution worktree path.
 10. **Logs**: operational lines to `worker.log` with the prefix `executor <lumpExecutionId>` whatever `writeTranscripts`; the transcript (agent output) at `<main worktree>/.lumpcode/lumps/<lump>/transcripts/<discoveryBranch>/<lumpExecutionId>.*` unless `writeTranscripts: false`.
 11. Today's `runLump` lifecycle (`setupFn`, `postSetupWorkspace*`, `teardownFn`) runs in the execution worktree, after steps 2 and 3; `PostSetupWorkspaceFnInput.workspaceStrategy` stays, always `'worktree'`, until `lean-api` removes it. `postTeardownWorkspace*` hooks run in the executor before the worktree is removed; `keepHistory` writes to the main worktree.
 
@@ -41,12 +41,12 @@ A util listed here that code from a later ticket still imports stays until the t
 
 ## Testing strategy
 
-Integration tests with real repos and a mock agent: full run to push; validation drops a finished context; a dead owner's leftover at the path is cleaned and taken over; a live owner gives "worktree busy"; `killRunLeftovers` never removes a worktree whose lock names another LumpExecution; kill -9 of the executor leaves agent groups that `killRunLeftovers` kills; worktree and local `lump/…` branch removed before the queue file is completed; a new worktree gets the main worktree's `.env` files (`**/.env`) and none from `node_modules`, `.lumpcode/worktrees` or `.lumpcode/discovery`; a full path inside an ignored directory is copied.
+Integration tests with real repos and a mock agent: full run to push; validation drops a finished context; a dead owner's leftover at the path is cleaned and taken over; a live owner gives "worktree busy"; `killExecutionLeftovers` never removes a worktree whose lock names another LumpExecution; kill -9 of the executor leaves agent groups that `killExecutionLeftovers` kills; worktree and local `lump/…` branch removed before the queue file is completed; a new worktree gets the main worktree's `.env` files (`**/.env`) and none from `node_modules`, `.lumpcode/worktrees` or `.lumpcode/discovery`; a full path inside an ignored directory is copied.
 
 ## Acceptance criteria
 
 - No path where the executor dies leaves a live process able to push for its LumpExecution.
 - An execution worktree is always created locked, at `.lumpcode/worktrees/<branch>/`.
-- `killRunLeftovers` and `claimExecutionWorktreePath` are the only cleanup paths, shared by every caller.
+- `killExecutionLeftovers` and `claimExecutionWorktreePath` are the only cleanup paths, shared by every caller.
 - An executor that exits normally leaves no local `lump/…` branch.
 - `envFiles` never copies a file from another worktree.

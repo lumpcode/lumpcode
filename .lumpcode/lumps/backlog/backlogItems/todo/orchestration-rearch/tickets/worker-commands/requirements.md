@@ -16,10 +16,10 @@ Operators drive the worker with commands that today speak in daemons. They becom
 
 Implement parent decisions 14 to 16:
 
-1. `start`: starts the supervisor; already running: no-op, said; no check of the main worktree (a dedicated discovery slot, parent 5); refused in shared mode; keeps `--maxParallelRun` and `--foreground`; `--verbose` stored in `state.json`.
+1. `start`: starts the supervisor; already running: no-op, said; no check of the main worktree (a dedicated discovery worktree slot, parent 5); refused in shared mode; keeps `--maxParallelRun` and `--foreground`; `--verbose` stored in `state.json`.
 2. `stop`: drains by default (no new executor; running ones push; queue kept); `--force` stops executors cleanly (cancelled), killing those that do not exit in time; never touches a `lumpcode run`.
 3. `restart`: restarts supervisor and orchestrator, waits for old processes to exit, leaves executors running.
-4. `worker-status` (`--json`): processes, capacity (worker LumpExecutions / `maxParallelRun`, `run` LumpExecutions apart), groups, watched branches, pool slots, queues; reads `OrchestratorStatus` and the queues.
+4. `worker-status` (`--json`): processes, capacity (worker LumpExecutions / `maxParallelRun`, `run` LumpExecutions apart), groups, watched branches, discovery worktree slots, queues; reads `OrchestratorStatus` and the queues.
 5. `worker-log`: `--process`, `--execution <lumpExecutionId>`, follow by default, `--noFollow`, `--lines`, `--json`.
 6. `transcript`: `--run <id>` (default the latest of `--lumpName`), `--list`; says when `writeTranscripts: false` left none.
 7. `cancel` (decision 16).
