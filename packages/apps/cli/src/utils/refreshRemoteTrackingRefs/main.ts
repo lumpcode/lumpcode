@@ -85,7 +85,7 @@ function lockFailureMessage(data: string | { message: string }): string {
 
 /**
  * Refreshes `refs/remotes/origin/*` (only `branches` when given; `origin/HEAD` never) from
- * `ls-remote`. Changed branches are fetched outside the git lock into private mirror refs;
+ * `ls-remote`, read after the tracking refs. Changed branches are fetched outside the git lock into private mirror refs;
  * under the git lock, every tracking ref changed since the first read is skipped (a push or
  * another refresh moved it) and the rest is applied in one conditional transaction. Any
  * failure is returned; the caller must not treat it as "nothing finished".
@@ -99,15 +99,17 @@ export async function refreshRemoteTrackingRefs(input: {
     const filter = input.branches ? new Set(input.branches) : undefined;
     if (filter?.size === 0) return success(undefined);
 
+    // The tracking refs are read before ls-remote: a branch pushed while ls-remote runs is then
+    // missing from the first read, so it is never classed as gone (5f).
+    const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
+    if (!firstRead.success) return firstRead;
+    const local = firstRead.data;
     const lsRemote = await runGit({
         cwd: projectRoot,
         args: ['ls-remote', '--heads', 'origin', ...[...(filter ?? [])].map((b) => `${REFS_HEADS_PREFIX}${b}`)],
     });
     if (!lsRemote.success) return lsRemote;
     const remote = parseRefLines({ stdout: lsRemote.data, prefix: REFS_HEADS_PREFIX, branches: filter });
-    const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
-    if (!firstRead.success) return firstRead;
-    const local = firstRead.data;
 
     const changed = [...remote.keys()].filter((b) => remote.get(b) !== local.get(b));
     const gone = [...local.keys()].filter((b) => !remote.has(b));
