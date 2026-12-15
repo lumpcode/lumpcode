@@ -62,7 +62,7 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 | --- | --- | --- | --- |
 | `state.json` | `WorkerState` | `start`, `stop`, `restart` | every command (relaunch), the supervisor |
 | `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time (1a) | `worker-status`, the supervisor |
-| `locks/planner/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions 4, 7) |
+| `locks/contextReservation/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions 4, 7) |
 | `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read (5a) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
 | `groups/<id>.cron.json` | `GroupCronState` | the tick only | the tick, `worker-status` |
 | `queues/due/` | `DueItemFile` | the tick | the planner, `worker-status`, `cancel` |
@@ -90,7 +90,7 @@ interface ProcessOwner {
   startId: string;
 }
 
-// Lock files (locks/<process>/, locks/planner/, locks/discoveryWorktreeSlots/<index>/): today's workspaceFileLock
+// Lock files (locks/<process>/, locks/contextReservation/, locks/discoveryWorktreeSlots/<index>/): today's workspaceFileLock
 // protocol. Name: <pid>.<startId>.<token>.lock, created with 'wx', a fresh random
 // token per attempt. Liveness is read from the name (ProcessOwner alive), never from content.
 // Content, for display only:
@@ -106,6 +106,19 @@ interface GroupCronState {            // groups/<id>.cron.json
   lastFiredAt: string;                // the last cron occurrence fired (scheduled time, not write time)
 }
 ```
+
+## Locks and the races they prevent
+
+Every lock below exists because two processes can do the same step at the same time. Each entry says what it protects and the race it prevents. **Lock order** (decision 5a): context reservation lock, then discovery worktree slot lock, then git common-dir lock. A process takes them in that order and releases them in reverse, so no two processes wait on each other.
+
+| Lock | Protects | Race without it |
+| --- | --- | --- |
+| **Process locks** `locks/supervisor/`, `locks/orchestrator/` (fail mode: a second copy exits) | One supervisor and one orchestrator per project | Two `lumpcode start` run together and start two orchestrators. Both ticks write the cycle of the same group, and both dispatchers start `maxParallelRun` executors: the worker runs twice its capacity. |
+| **Context reservation lock** `locks/contextReservation/` (wait mode) | The step that reads which contexts are reserved and writes LumpExecutions: orphan recovery, exclusion, planning queues, fill and enqueue. Milliseconds; it never covers branch discovery, which runs before it under slot locks only | The orchestrator's planner and a `lumpcode run` started by hand both list the execution queue, both see context `api-users` free, and both enqueue a LumpExecution for it. They target the same work branch `lump/backlog/api-users` and the same execution worktree: one fails, or both run the agent on `api-users`. |
+| **Discovery worktree slot lock** `locks/discoveryWorktreeSlots/<index>/` (wait mode) | One discovery worktree slot while a branch discovery child moves it and reads lumps in it | Child A loads lump configs in slot 1 for branch `dev`. Child B moves slot 1 to `feature/x` (`reset --hard`) at the same moment. A reads half of `feature/x`'s files as `dev`'s and plans contexts that do not exist on `dev`. |
+| **Git common-dir lock** (exists today) | Every local mutation of the shared `.git`: `update-ref`, `worktree add` / `lock` / `remove`, `switch`, `reset`, commit, push | The tick fetched `origin/dev` at sha A; an executor then fetched it at a newer sha B and wrote B. The tick writes A last: `origin/dev` goes back in time and the next branch discovery reads an old tree. Under the lock, `refreshRemoteTrackingRefs` skips a ref changed since its first read. Without it, two concurrent `git worktree add` also fail on `.git` index and ref lock files. |
+| **Execution worktree lock** (`git worktree lock --reason <WorktreeLockReason>`) | Ownership of one execution worktree: git will not prune or remove it, and cleanup checks the owner first | The supervisor sees `.lumpcode/worktrees/lump/backlog/api-users/` and removes it as stale while the executor that owns it is running the agent in it. With the lock, its reason names a live `ProcessOwner`, and the supervisor leaves it. |
+| **Queue claim** (not a lock: one atomic rename `queued/` → `running/<id>.<pid>.<startId>.json`) | One owner per queue item | Two executors started for the same LumpExecution both run it. The rename succeeds for one of them only; the other gets `false` and exits. |
 
 ## Queues
 
@@ -203,7 +216,7 @@ type LumpExecutionFile = LumpExecution & {
 };
 ```
 
-## Planner (in memory, under the planner lock)
+## Planner (in memory; the reservation part under the context reservation lock)
 
 ```ts
 // One lump on one discovery branch, as branch discovery read it (the Vocabulary's "line").

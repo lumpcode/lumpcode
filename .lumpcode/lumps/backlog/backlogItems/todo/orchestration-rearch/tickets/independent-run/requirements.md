@@ -16,8 +16,8 @@ Today `run` has a dedicated-mode path and a lock `fail` / `wait` split. After th
 
 Implement parent decision 7:
 
-1. Without the planner lock: ref refresh (5f), branch discovery in a child process that takes a discovery worktree slot's lock through `ensureDiscoveryWorktreeLatest`, moves it if behind, then reads (parent 5 and 5a: this ticket builds that module, with the main worktree as slot 0 and `maxDiscoveryWorktrees`, and the branch discovery child; the orchestrator reuses both). Worker processes read `project.json` with `git show origin/<primary>` (5); this ticket adds that loader. Since slot 0 is in the pool, this ticket also does: `getCodeBasePaths` moves to `git ls-files -co --exclude-standard` (every nested `.gitignore`, `.git/info/exclude`); the pool writes `/.lumpcode/discovery/` and `/.lumpcode/worktrees/` to `.git/info/exclude`; the scaffolded `.lumpcode/.gitignore` gains `/discovery/` (decision 5).
-2. Under the planner lock only: orphan recovery (decision 10), exclusion of reserved contexts (every `queued/` and `running/` file, after orphan recovery), `maximumNumberOfConcurrentBranches` counted as decision 4 (reached: exit with an error naming the cap and the open branches), `branchSuffix`, `enqueueClaimed` straight into `running/` under its own pid.
+1. Without the context reservation lock: ref refresh (5f), branch discovery in a child process that takes a discovery worktree slot's lock through `ensureDiscoveryWorktreeLatest`, moves it if behind, then reads (parent 5 and 5a: this ticket builds that module, with the main worktree as slot 0 and `maxDiscoveryWorktrees`, and the branch discovery child; the orchestrator reuses both). Worker processes read `project.json` with `git show origin/<primary>` (5); this ticket adds that loader. Since slot 0 is in the pool, this ticket also does: `getCodeBasePaths` moves to `git ls-files -co --exclude-standard` (every nested `.gitignore`, `.git/info/exclude`); the pool writes `/.lumpcode/discovery/` and `/.lumpcode/worktrees/` to `.git/info/exclude`; the scaffolded `.lumpcode/.gitignore` gains `/discovery/` (decision 5).
+2. Under the context reservation lock only: orphan recovery (decision 10), exclusion of reserved contexts (every `queued/` and `running/` file, after orphan recovery), `maximumNumberOfConcurrentBranches` counted as decision 4 (reached: exit with an error naming the cap and the open branches), `branchSuffix`, `enqueueClaimed` straight into `running/` under its own pid.
 3. Release the lock, execute the LumpExecution as an executor (trigger `'run'`), operational lines in the terminal, transcript live.
 4. At most one LumpExecution: the line of `--discoveryBranch`, else the best line (decision 12); at most `numberOfContextsPerBranch` contexts, or the one `--contextName`. Not counted in `maxParallelRun`.
 5. Abort (Ctrl-C, SIGTERM, SIGHUP) cancels its LumpExecution as `cancel` would; a context reserved by a LumpExecution left queued after `stop` is skipped and `run` names `lumpcode cancel`.
@@ -43,6 +43,6 @@ E2E: `run` on a repo with no worker pushes one branch; two `run` of the same lum
 
 - `run` never writes a due item.
 - Two concurrent `run`s, or a `run` and a later worker, never run the same context twice.
-- The planner lock is never held during a fetch, a move or branch discovery.
+- The context reservation lock is never held during a fetch, a move or branch discovery.
 - The `run` process never loads user code.
 - In dedicated mode, no inspection command reads the main worktree's tree.
