@@ -142,7 +142,7 @@ export function runDispatcherLoop(input: {
 
     async function pass(): Promise<void> {
         await recoverExecutionOrphans({ queue, projectRoot: input.projectRoot, gitLock, logger, killLeftovers });
-        // queued/ before running/: a claim between the two reads counts twice, never zero times.
+        // queued/ before running/: a claim between the two reads is in both lists; it counts as running and is never started again.
         const queued = (await queue.list('queued')).map(({ item }) => item);
         const queuedIds = new Set(queued.map((item) => item.id));
         const running = await countWorkerRunningLumpExecutions(queue);
@@ -165,7 +165,7 @@ export function runDispatcherLoop(input: {
         draining = false;
         let busy = running.count + unclaimed.size;
         const now = Date.now();
-        const fifo = queued.filter((item) => !unclaimed.has(item.id) && (startFailures.get(item.id)?.retryAt ?? 0) <= now).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+        const fifo = queued.filter((item) => !unclaimed.has(item.id) && !running.ids.has(item.id) && (startFailures.get(item.id)?.retryAt ?? 0) <= now).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
         for (const item of fifo) {
             if (stopped || busy >= input.maxParallelRun) break;
             let started: StartedExecutor;

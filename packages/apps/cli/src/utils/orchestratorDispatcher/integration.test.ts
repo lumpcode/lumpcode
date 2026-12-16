@@ -91,6 +91,20 @@ describe('runDispatcherLoop', () => {
         await vi.waitFor(() => expect(started).toEqual(['le-worker000000000']));
     });
 
+    it('never starts a LumpExecution already claimed, even when a pass still lists it in queued/', async () => {
+        // A claim between the pass's read of queued/ and its read of running/ shows the file in both:
+        // the same state, held on disk. It counts as running and gets no second executor.
+        const claimed = worker('le-claimed00000000', '2026-12-13T10:00:01.000Z');
+        await project.queue.enqueueClaimed(claimed, live);
+        await project.queue.enqueue(claimed);
+        await project.queue.enqueue(worker('le-next000000000000', '2026-12-13T10:00:02.000Z'));
+        const dispatcher = start({ maxParallelRun: 3 });
+        await vi.waitFor(() => expect(started).toEqual(['le-next000000000000']));
+        for (let i = 0; i < 3; i++) dispatcher.wake();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(started).toEqual(['le-next000000000000']);
+    });
+
     it('counts a started executor that has not claimed its file yet', async () => {
         await project.queue.enqueue(worker('le-first00000000000', '2026-12-13T10:00:01.000Z'));
         await project.queue.enqueue(worker('le-second0000000000', '2026-12-13T10:00:02.000Z'));
