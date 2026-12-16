@@ -60,7 +60,7 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 
 | Path | Content | Written by | Read by |
 | --- | --- | --- | --- |
-| `state.json` | `WorkerState` | `start`, `stop`, `restart` | every command (relaunch), the supervisor |
+| `state.json` | `WorkerState` | `start`, `stop`, `restart` (and `setup` through `startWorker`) | the supervisor, the orchestrator at its start, the dispatcher (`desired`), `worker-status`, the warning of the other commands |
 | `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time ([1a](requirements.md#d1a)) | `worker-status`, the supervisor |
 | `locks/contextReservation/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions [4](requirements.md#d4), [7](requirements.md#d7)) |
 | `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read ([5a](requirements.md#d5a)) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
@@ -73,9 +73,9 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 ```ts
 interface WorkerState {
   version: 1;
-  desired: 'running' | 'stopped';     // a command relaunches a dead supervisor only when 'running'
+  desired: 'running' | 'stopped';     // only start / restart launch the worker; other commands warn when 'running' and no supervisor
   projectRoot: string;                // the main worktree
-  maxParallelRun?: number;            // from `start --maxParallelRun`; overrides local.json
+  maxParallelRun?: number;            // from `start --maxParallelRun` (absent without it: local.json applies); kept by `restart`; read by the orchestrator at its start
   verbose?: boolean;                  // from `start --verbose`; passed to every process, executors included
   startedAt: string;
   cliVersion: string;
@@ -227,6 +227,9 @@ interface DiscoveredLine {
   baseBranch: string;
   contexts: Array<{ name: string; priority: number; dependsOnContexts: string[] }>;  // toDo, dependencies finished
   error?: string;                     // config or contexts failed: the line is skipped
+  discoveryRuleIndex?: number;        // index of the first lump discovery rule matching the branch: ties go to the lower (decision 12)
+  numberOfContextsPerBranch?: number;           // the lump config's, read with the line
+  maximumNumberOfConcurrentBranches?: number;   // the lump config's, read with the line
 }
 
 // One lump's next LumpExecutions, in order (decisions 4, 12): each entry is one line and up to
@@ -252,6 +255,7 @@ type PlanningQueue = PlanningQueueEntry[];
 interface BranchDiscoveryInput {
   branch: string;
   lumps: Array<{ lumpName: string; triggers: LumpTrigger[] }>;
+  maxDiscoveryWorktrees?: number;     // the planner's pool size (start --maxParallelRun included); default local.json alone
 }
 type BranchDiscoveryResult = BranchMoveFailure | BranchDiscoveryLines;
 interface BranchMoveFailure {
@@ -266,10 +270,13 @@ interface BranchDiscoveryLines {
   sha: string;
   moved: boolean;
   lines: DiscoveredLine[];
+  skipped?: Array<{ lumpName: string; reason: 'disabled' | 'notDiscoveryBranch'; message: string }>;  // no line, cached per sha
 }
 // The same child also serves inspection commands in dedicated mode (decision 7): lump-plan, lump-status and
 // context-status send a BranchInspectInput (branch, lumpName, what to read) and get a BranchInspectResult back;
-// their exact fields are left to independent-run.
+// their fields are in packages/apps/cli/src/types/BranchDiscovery.ts (built by independent-run).
+// The child writes LUMPCODE_BRANCH_DISCOVERY_READING on stdout once its slot is in place: the parent's 15-minute
+// read timeout starts there (decision 1b); its answer is one LUMPCODE_BRANCH_DISCOVERY_RESULT line.
 ```
 
 ## Executor
@@ -341,7 +348,7 @@ interface WorktreeLockReason extends ProcessOwner {
 
 | What | Name | Written by |
 | --- | --- | --- |
-| Discovery worktree (one per discovery worktree slot) | slot 0 = the main worktree; slots 1 to `maxDiscoveryWorktrees` − 1 at `.lumpcode/discovery/<index>/`, with `lumpcode-refreshed` (`{ branch, sha }` of the last finished refresh) and `lumpcode-last-read` (time of the last read, for the least-recently-used choice) in its private git dir; never removed: a slot whose branch is gone is reused | `ensureDiscoveryWorktreeLatest`, called by every branch discovery child ([5a](requirements.md#d5a)) |
+| Discovery worktree (one per discovery worktree slot) | slot 0 = the main worktree; slots 1 to `maxDiscoveryWorktrees` − 1 at `.lumpcode/discovery/<index>/`, with `lumpcode-refreshed` (`{ branch, sha }` of the last finished refresh) and `lumpcode-last-read` (time of the last read, for the least-recently-used choice) in its private git dir; a slot whose branch is gone is detached by the supervisor and reused; slots beyond the pool size are removed, slot 0 never ([5](requirements.md#d5)) | `ensureDiscoveryWorktreeLatest`, called by every branch discovery child ([5a](requirements.md#d5a)) |
 | Execution worktree | `.lumpcode/worktrees/<work branch>/` (`git worktree add --detach --lock --reason <json>` in one call, final from step 1) | Executor ([5b](requirements.md#d5b)) |
 | Mirror ref (private fetch) | `refs/lumpcode/mirror/<pid>-<startId>/<branch>` | `refreshRemoteTrackingRefs`: tick, `run`, executor, slot move ([5e](requirements.md#d5e), [5f](requirements.md#d5f)); deleted by its transaction |
 | Work branch | `lump/<lump>/<branchSuffix>` (fixed by the planner; one context: its name, else 8 characters of the LumpExecution id) | Executor |

@@ -1,4 +1,4 @@
-desc: "One supervisor per project: state.json, a detached process (the 'supervisor' internal entry) that checks git --version, keeps the orchestrator alive with a backoff, cleans in order (dead runs' agents, stale execution worktrees, dead owners' mirror refs, local branch pruning) and drains on desired stopped; start / stop / restart drive it through state.json. The per-daemon supervisor, its pid / meta files and live meta go. readDaemonMeta, readDaemonPidIfAlive, stopDaemon, resolveDaemonPaths and supervisorPaths stay: stop / restart / daemon-status / daemon-log / supervisor-log still import them until worker-commands, and legacy daemon detection needs them (decision 17). Tests are in expect-test.yml."
+desc: "One supervisor per project, launched only by start, restart and an accepted setup through one function, startWorker: it checks git >= 2.33, refuses live 0.11 processes, writes state.json and launches the supervisor detached. The supervisor (the 'supervisor' internal entry) keeps the orchestrator alive with a backoff, cleans in order (dead runs' agents, stale execution worktrees, dead owners' mirror refs, discovery slots, local branches, dead lock files, old done/ files) and drains on desired stopped. stop and restart get their full mechanics here; worker-commands only adds the observation commands and removes old names. --foreground goes. Kept until worker-commands: the supervise command, spawnDetachedLumpcodeWithPidFile, claimPidAndWriteMeta (testing/withAliveDaemon), supervisorPaths, readDaemonMeta, readDaemonPidIfAlive, stopDaemon, resolveDaemonPaths, killDaemonLeftovers. Tests are in expect-test.yml."
 files:
   # --- worker state ----------------------------------------------------------------
   packages/apps/cli/src/utils/workerPaths/main.ts:
@@ -8,7 +8,7 @@ files:
     symbols:
       workerStatePath: create
   packages/apps/cli/src/utils/workerState/main.ts:
-    desc: "New: WorkerState (version 1, desired, projectRoot, maxParallelRun?, verbose?, startedAt, cliVersion); readWorkerState (missing: undefined; invalid: Failure) and writeWorkerState (temp file, rename), called only by start / stop / restart."
+    desc: "New: WorkerState (types.md: version 1, desired, projectRoot, maxParallelRun?, verbose?, startedAt, cliVersion); readWorkerState (missing: undefined; invalid: Failure) and writeWorkerState (temp file, rename). Written only by startWorker, stop and restart."
     "-": 0
     "+": 60
     symbols:
@@ -20,37 +20,78 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/workerLocks/main.ts:
-    desc: "Created by queue-and-locks: add listLiveWorkerProcessLockHolders({ process }) (pid and start id of each live file) for the supervisor's start-up takeover and the stop / restart waits."
-    "-": 0
-    "+": 25
+    desc: "Created by queue-and-locks: add listLiveWorkerLockHolders({ name }) returning { pid, startId, content } for each live file under locks/<name>/ (content holds the CLI version worker-status needs), and listLiveWorkerProcessLockHolders({ process }) as a thin wrapper for 'supervisor' / 'orchestrator'; they replace readLiveWorkerLockPid, whose callers move to them (launchOrchestrator and readLiveOrchestratorPid to the process wrapper; the planner's discoveryWorktreeSlots/<index> check and cleanDiscoverySlots to listLiveWorkerLockHolders). A kill always re-checks the start id first."
+    "-": 15
+    "+": 30
     symbols:
+      listLiveWorkerLockHolders: create
       listLiveWorkerProcessLockHolders: create
-  # --- supervisor ---------------------------------------------------------------------
-  packages/apps/cli/src/utils/ensureWorkerSupervisor/main.ts:
-    desc: "New, replaces ensureProjectSupervisor: when state.json says desired running and no live supervisor lock holder exists, spawnInternalEntry('supervisor', { projectRoot }) detached (output appended to worker.log); desired stopped or missing: never relaunch. Two concurrent callers may both spawn; the process lock keeps one."
+      readLiveWorkerLockPid: delete
+  # --- launching -----------------------------------------------------------------------
+  packages/apps/cli/src/utils/assertMinimumGitVersion/main.ts:
+    desc: "New: parses git --version and fails below MINIMUM_GIT_VERSION (2.33: worktree add --lock --reason) with the installed version and the minimum."
     "-": 0
-    "+": 60
+    "+": 35
     symbols:
-      ensureWorkerSupervisor: create
-  packages/apps/cli/src/utils/ensureWorkerSupervisor/index.ts:
+      assertMinimumGitVersion: create
+  packages/apps/cli/src/utils/assertMinimumGitVersion/index.ts:
     desc: "Barrel."
     "-": 0
     "+": 1
-  packages/apps/cli/src/utils/runWorkerSupervisor/main.ts:
-    desc: "New process body, no user code and no network: git --version below the minimum refuses; acquireWorkerProcessLock('supervisor') (a second copy exits); reads state.json and exits at once when desired is stopped; SIGTERMs live supervisor / orchestrator lock holders that are not its child and waits for them to exit (never executors); then each pass: keep the orchestrator alive through its process lock (launchOrchestrator as a child, restart with an exponential backoff when it crash-loops), cleanupWorkerLeftovers, and drain: once desired is stopped and no worker executor (running/ file with dueItemId and a live owner) is alive, stop the orchestrator and exit. Logs [supervisor]."
+  packages/apps/cli/src/utils/legacyDaemonProcesses/main.ts:
+    desc: "New (moved here from migration-and-docs): lists 0.11 files, live or stale: daemons under <globalConfigFolderPath>/daemons/<project>.* (resolveDaemonPaths) and the supervisor's <globalConfigFolderPath>/supervisor/<project>.pid, .meta.json and .log (supervisorPaths); stopLegacyDaemonProcesses sends SIGTERM (the 0.11 wait, reusing stopDaemon / stopSupervisor) and removes their files; removeStaleLegacyDaemonFiles removes dead ones."
     "-": 0
-    "+": 170
+    "+": 90
+    symbols:
+      listLegacyDaemonProcesses: create
+      stopLegacyDaemonProcesses: create
+      removeStaleLegacyDaemonFiles: create
+  packages/apps/cli/src/utils/legacyDaemonProcesses/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/startWorker/main.ts:
+    desc: "New, the only launch path (start, restart, setup): assertMinimumGitVersion; live 0.11 processes: Failure naming lumpcode stop; removes stale 0.11 files; writes state.json (desired running, projectRoot, maxParallelRun only when given, verbose, startedAt, cliVersion); a live supervisor lock holder: 'alreadyRunning' (nothing launched); else spawnInternalEntry('supervisor', { projectRoot, globalConfigFolderPath }) detached, output appended to worker.log; then waits up to WORKER_START_LOCK_WAIT_MS for a supervisor lock holder (launches one more if none appears, decision 1a; none after that: Failure naming worker.log) and returns 'started' with its pid. Injections: entryScript, waits (tests)."
+    "-": 0
+    "+": 110
+    symbols:
+      startWorker: create
+  packages/apps/cli/src/utils/startWorker/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/workerNotRunningWarning/main.ts:
+    desc: "New: when state.json says desired running and no supervisor holds its lock, one line on stderr: 'the worker should run but does not: run lumpcode start'. Printed by every command that resolves a project, except start, restart, stop, setup and the internal entries; commands without a project (login, logout, reset-presets, project-setup, help) print nothing (worker-status prints its own in worker-commands)."
+    "-": 0
+    "+": 30
+    symbols:
+      workerNotRunningWarning: create
+  packages/apps/cli/src/utils/workerNotRunningWarning/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/launchOrchestrator/main.ts:
+    desc: "Created by orchestrator: returns the spawned child (not detached from the supervisor, output appended to worker.log) so the supervisor sees its exit; the foreground path and the interim stopOrchestrator go; readLiveOrchestratorPid reads listLiveWorkerProcessLockHolders."
+    "-": 60
+    "+": 30
+    symbols:
+      launchOrchestrator: update
+      stopOrchestrator: delete
+  # --- supervisor ---------------------------------------------------------------------
+  packages/apps/cli/src/utils/runWorkerSupervisor/main.ts:
+    desc: "New process body, no user code and no network: assertMinimumGitVersion; acquireWorkerProcessLock('supervisor') (a second copy exits); no state.json or desired stopped: exits at once; SIGTERMs a live orchestrator left by an earlier supervisor and waits (WORKER_PROCESS_EXIT_WAIT_MS, then SIGKILL), never executors; recovers due and execution queue orphans (the planner's recoverDueOrphans / settleDueItem, exported); computes the pool size as the orchestrator will (state.json maxParallelRun else local.json; maxDiscoveryWorktrees over both) at each launch, for cleanDiscoverySlots; then each pass (SUPERVISOR_PASS_INTERVAL_MS): keep the orchestrator alive (an exit while desired is running is a crash: relaunch after ORCHESTRATOR_RESTART_BACKOFF_MS, 5 s doubling to 5 min, reset after ORCHESTRATOR_HEALTHY_AFTER_MS, 10 min), cleanupWorkerLeftovers, and drain (watches execution/running/ with fs.watch as the dispatcher does; desired stopped and no worker executor alive: re-read desired once more under its lock; still stopped: stop the orchestrator and exit). SIGTERM / SIGHUP: stop the orchestrator (same bounded wait), exit, desired untouched. Logs [supervisor]. Injections (tests): orchestrator launcher, pass interval, backoff and waits."
+    "-": 0
+    "+": 190
     symbols:
       runWorkerSupervisor: create
-      assertMinimumGitVersion: create
   packages/apps/cli/src/utils/runWorkerSupervisor/index.ts:
     desc: "Barrel."
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/cleanupWorkerLeftovers/main.ts:
-    desc: "New: one cleanup pass in this order: killExecutionLeftovers for every execution running/ file whose owner is dead (worker or run executors; orphan recovery completes them later), then removeStaleExecutionWorktrees, then removeMirrorRefsOfDeadOwners, then pruneLocalBranches; also deletes dead holders' files under locks/. Each step logs and goes on after a failure."
+    desc: "New: one cleanup pass in this order: killExecutionLeftovers for every execution running/ file whose owner is dead (worker or run executors; orphan recovery completes them later), removeStaleExecutionWorktrees, removeMirrorRefsOfDeadOwners, cleanDiscoverySlots, pruneLocalBranches, then dead holders' files under locks/ and logRetention trimming of worker.log, transcripts, history and both queues' done/ (the worker's; run keeps trimming its own). Each step logs and goes on after a failure."
     "-": 0
-    "+": 70
+    "+": 80
     symbols:
       cleanupWorkerLeftovers: create
   packages/apps/cli/src/utils/cleanupWorkerLeftovers/index.ts:
@@ -58,18 +99,27 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/removeStaleExecutionWorktrees/main.ts:
-    desc: "New: in one withGitCommonDirLock section, git worktree list --porcelain, keep worktrees under .lumpcode/worktrees/, unquote the C-quoted lock reason (WorktreeLockReason); stale = locked with a dead owner (pid and start id) and no followup record, or unlocked; remove each with git worktree remove -f -f. A worktree whose lock names a live owner is never touched."
+    desc: "New, on executionWorktree's listExecutionWorktrees (porcelain parser, C-unquoted WorktreeLockReason) and removeExecutionWorktree (re-reads under the git lock, -f -f, deletes the branch): lists without the git lock; stale = locked with a dead owner (pid and start id), or unlocked, under .lumpcode/worktrees/; each is removed with removeExecutionWorktree (expectedLumpExecutionId for a dead owner, onlyIfUnowned for an unlocked one), whose own git-lock section re-reads and removes; never wrapped in withGitCommonDirLock (not reentrant). A lock reason that does not parse is kept; a live owner is never touched. No followup record exists before the followup ticket."
     "-": 0
-    "+": 110
+    "+": 60
     symbols:
       removeStaleExecutionWorktrees: create
-      parseWorktreeListPorcelain: create
   packages/apps/cli/src/utils/removeStaleExecutionWorktrees/index.ts:
     desc: "Barrel."
     "-": 0
     "+": 1
+  packages/apps/cli/src/utils/cleanDiscoverySlots/main.ts:
+    desc: "New: for each discovery slot, under its slot lock taken without waiting (held: skipped until the next pass), then the git lock for the git commands: a slot whose branch is gone on the remote (local tracking ref deleted by the refresh) is detached (git switch --detach); a slot at an index >= the pool size the supervisor computed when it launched the orchestrator is removed (git worktree remove -f -f, then its folder and its lumpcode-last-read marker). Slot 0, the main worktree, is never removed."
+    "-": 0
+    "+": 80
+    symbols:
+      cleanDiscoverySlots: create
+  packages/apps/cli/src/utils/cleanDiscoverySlots/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
   packages/apps/cli/src/utils/pruneLocalBranches/main.ts:
-    desc: "New: under the git lock, delete every local branch checked out in no worktree that is lump/* or whose upstream is gone (for-each-ref %(upstream) %(upstream:track) and worktree list); never a branch without upstream or checked out in any worktree (slot, execution)."
+    desc: "New: under the git lock (after the slot locks of cleanDiscoverySlots are released), delete every local branch checked out in no worktree that is lump/* or whose upstream is gone (for-each-ref %(upstream) %(upstream:track) and listExecutionWorktrees); never a branch without upstream or checked out in any worktree (slot, execution). Runs after cleanDiscoverySlots, so a detached slot frees its branch the same pass."
     "-": 0
     "+": 70
     symbols:
@@ -78,80 +128,91 @@ files:
     desc: "Barrel."
     "-": 0
     "+": 1
-  packages/apps/cli/src/utils/orchestratorDispatcher/main.ts:
-    desc: "Created by orchestrator: read state.json on each loop and on change (maxParallelRun override over local.json; desired stopped: start no new executor)."
+  packages/apps/cli/src/utils/refreshRemoteTrackingRefs/main.ts:
+    desc: "Created by ref-refresh: when the fetch fails on a branch that ls-remote listed but that no longer exists, list the remote again and retry once with the branches still there."
+    "-": 2
+    "+": 25
+    symbols:
+      refreshRemoteTrackingRefs: update
+  # --- orchestrator side -------------------------------------------------------------------
+  packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
+    desc: "Created by orchestrator: export recoverDueOrphans and settleDueItem for the supervisor's start; the slot check uses listLiveWorkerLockHolders."
     "-": 4
+    "+": 4
+  packages/apps/cli/src/testing/workerProcessFixture.cjs:
+    desc: "New test fixture: takes the named worker process lock (<pid>.<startId>.<token>.lock under locks/<name>/) and stays alive, exits at once, or ignores SIGTERM, per its arguments; with --legacy it writes the 0.11 pid and meta files instead. Stands in for a supervisor, an orchestrator or a 0.11 process in unit and integration tests (the unit suite has no CLI bundle)."
+    "-": 0
+    "+": 60
+  packages/apps/cli/src/utils/runOrchestrator/main.ts:
+    desc: "Created by orchestrator: reads state.json once at start (maxParallelRun over local.json, verbose) and passes the value to the planner (pool size included) and the dispatcher; the maxParallelRun input goes."
+    "-": 6
+    "+": 12
+    symbols:
+      runOrchestrator: update
+  packages/apps/cli/src/utils/orchestratorDispatcher/main.ts:
+    desc: "Created by orchestrator: re-reads desired from state.json each loop (stopped: start no new executor; missing: running)."
+    "-": 2
     "+": 15
     symbols:
       runDispatcherLoop: update
-  packages/apps/cli/src/utils/runOrchestrator/main.ts:
-    desc: "Created by orchestrator: take verbose from state.json; launched by the supervisor as its child."
-    "-": 2
-    "+": 6
-    symbols:
-      runOrchestrator: update
-  # --- commands --------------------------------------------------------------------------
-  packages/apps/cli/src/commands/supervise/main.ts:
-    desc: "Deleted: the supervisor runs through the 'supervisor' internal entry; pid / meta files, installDaemonProcessGuards and runSuperviseLocalPass go with it."
-    "-": 219
-    "+": 0
-  packages/apps/cli/src/commands/supervise/index.ts:
-    desc: "Deleted."
-    "-": 1
-    "+": 0
-  packages/apps/cli/src/commands/index.ts:
-    desc: "Drop supervise."
-    "-": 6
-    "+": 0
-  packages/apps/cli/src/main.ts:
-    desc: "Drop the supervise injections."
-    "-": 5
-    "+": 0
   packages/apps/cli/src/utils/internalEntry/main.ts:
-    desc: "Add the 'supervisor' entry: validates the project root and runs runWorkerSupervisor."
-    "-": 0
-    "+": 15
+    desc: "Add the 'supervisor' entry: validates the project root and runs runWorkerSupervisor with SIGTERM / SIGINT / SIGHUP; the orchestrator entry gains SIGHUP and loses its maxParallelRun input."
+    "-": 4
+    "+": 20
     symbols:
       runInternalEntry: update
+  # --- commands --------------------------------------------------------------------------
   packages/apps/cli/src/commands/start/main.ts:
-    desc: "Write state.json (desired running, projectRoot, maxParallelRun, verbose, startedAt, cliVersion) and ensureWorkerSupervisor (in-process runWorkerSupervisor with --foreground) instead of launchOrchestrator and ensureProjectSupervisor; --superviseOnly takes the same path until worker-commands removes it."
-    "-": 40
-    "+": 30
-    symbols:
-      handlerMaker: update
-  packages/apps/cli/src/commands/stop/main.ts:
-    desc: "Write desired stopped and wait for the supervisor lock to be released (the supervisor drains); replaces the interim orchestrator SIGTERM. Legacy daemon stop unchanged."
-    "-": 20
+    desc: "startWorker instead of launchOrchestrator and ensureProjectSupervisor; --foreground stays parsed only to fail: '--foreground was removed: run lumpcode start and read <worker.log path>' (migration-and-docs moves it to removedCliNameMessage); started is reported with the supervisor pid only once its lock is held; --superviseOnly takes the same path until worker-commands removes it."
+    "-": 50
     "+": 25
     symbols:
       handlerMaker: update
-  packages/apps/cli/src/commands/restart/main.ts:
-    desc: "SIGTERM the live supervisor and orchestrator lock holders, wait for both to exit, rewrite state.json and ensureWorkerSupervisor; executors are left running."
-    "-": 15
-    "+": 30
+  packages/apps/cli/src/commands/stop/main.ts:
+    desc: "Writes desired stopped; executors still running: returns at once ('draining: N executors running, the worker stops when they end'); none: SIGTERMs the supervisor, waits for it and the orchestrator to exit (WORKER_PROCESS_EXIT_WAIT_MS, then SIGKILL). No supervisor but a live orchestrator: SIGTERM it, same wait. Nothing running or no state.json: 'the worker is not running', exit 0. --daemonId, --lumpName, --all accepted and ignored until worker-commands; stopAllProjectDaemons / stopOneDaemon give way. stopLegacyDaemonProcesses for 0.11 processes. --force: SIGTERM each worker executor (running/ files with a dueItemId and a live owner), SIGKILL after EXECUTOR_FORCE_STOP_WAIT_MS, then as with none running. Never touches a lumpcode run. Injections (tests): waits. The interim orchestrator SIGTERM goes."
+    "-": 40
+    "+": 60
     symbols:
       handlerMaker: update
+  packages/apps/cli/src/commands/restart/main.ts:
+    desc: "SIGTERM the supervisor and wait for it (it stops its orchestrator), SIGTERM an orchestrator still alive and wait (each bounded, then SIGKILL), then startWorker with the stored maxParallelRun and verbose unless given new ones; executors left running. Injections (tests): entryScript, waits."
+    "-": 40
+    "+": 40
+    symbols:
+      handlerMaker: update
+  packages/apps/cli/src/commands/setup/main.ts:
+    desc: "'Leave a worker running?' yes: startWorker instead of launchOrchestrator; the false comment about pid and worker.log goes; the note prints the supervisor pid and worker.log and names lumpcode stop (worker-commands renames the observation commands it mentions)."
+    "-": 12
+    "+": 12
+  packages/apps/cli/src/main.ts:
+    desc: "Prints workerNotRunningWarning once, on stderr, for every command that resolves a project except start, restart, stop, setup and the internal entries (a preAction hook); never launches anything."
+    "-": 0
+    "+": 15
   packages/apps/cli/src/consts.ts:
-    desc: "SUPERVISE_LOCAL_PASS_INTERVAL_MS becomes SUPERVISOR_PASS_INTERVAL_MS; add ORCHESTRATOR_RESTART_BACKOFF_MS (initial, max) and MINIMUM_GIT_VERSION."
+    desc: "SUPERVISE_LOCAL_PASS_INTERVAL_MS becomes SUPERVISOR_PASS_INTERVAL_MS; add MINIMUM_GIT_VERSION ('2.33.0'), ORCHESTRATOR_RESTART_BACKOFF_MS (5 s initial, 5 min max), ORCHESTRATOR_HEALTHY_AFTER_MS (10 min), WORKER_PROCESS_EXIT_WAIT_MS (30 s), EXECUTOR_FORCE_STOP_WAIT_MS (30 s), WORKER_START_LOCK_WAIT_MS (10 s)."
     "-": 2
-    "+": 8
+    "+": 12
   packages/apps/cli/src/utils/index.ts:
     desc: "Export the new utils; drop the deleted ones."
-    "-": 6
-    "+": 7
+    "-": 5
+    "+": 12
   # --- removed -----------------------------------------------------------------------------
   packages/apps/cli/src/utils/ensureProjectSupervisor/main.ts:
-    desc: "Deleted with its folder (replaced by ensureWorkerSupervisor)."
+    desc: "Deleted with its folder (replaced by startWorker)."
     "-": 73
     "+": 0
     symbols:
       ensureProjectSupervisor: delete
   packages/apps/cli/src/utils/runSuperviseLocalPass/main.ts:
-    desc: "Deleted with its folder (replaced by runWorkerSupervisor and cleanupWorkerLeftovers)."
+    desc: "Deleted with its folder (replaced by runWorkerSupervisor and cleanupWorkerLeftovers). The supervise command keeps a stub that says the worker's supervisor replaced it until worker-commands deletes it."
     "-": 254
     "+": 0
     symbols:
       runSuperviseLocalPass: delete
+  packages/apps/cli/src/commands/supervise/main.ts:
+    desc: "Kept until worker-commands: its body (pid / meta files, runSuperviseLocalPass) goes; it fails with 'the worker's supervisor replaced supervise: run lumpcode start'."
+    "-": 210
+    "+": 10
   packages/apps/cli/src/utils/daemonLiveMeta/main.ts:
     desc: "Deleted with its folder (its writer, runForeground, went with the orchestrator ticket)."
     "-": 167
@@ -164,16 +225,3 @@ files:
     "+": 0
     symbols:
       installDaemonProcessGuards: delete
-  packages/apps/cli/src/utils/spawnDetachedLumpcodeWithPidFile/main.ts:
-    desc: "Deleted with its folder: pid files give way to process locks and no caller is left."
-    "-": 107
-    "+": 0
-    symbols:
-      spawnDetachedLumpcodeWithPidFile: delete
-  packages/apps/cli/src/utils/claimPidAndWriteMeta/main.ts:
-    desc: "Deleted with its folder: no caller is left."
-    "-": 130
-    "+": 0
-    symbols:
-      claimPidAndWriteMeta: delete
-      removeOwnPidArtifacts: delete
