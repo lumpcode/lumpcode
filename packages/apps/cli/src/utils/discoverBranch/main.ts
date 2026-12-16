@@ -39,6 +39,8 @@ type ChildContext = {
      * disk (unit tests of the inspection commands, which have no remote).
      */
     tree?: { path: string; sha: string };
+    /** Called once the slot is in place, before the read (user code) starts: the parent's read timeout starts there. */
+    onReading?: () => void;
 };
 
 function errorMessage(error: unknown): string {
@@ -167,6 +169,7 @@ export async function discoverBranch(
 
     const slot = await takeSlot(input, resolved, discovery.branch, discovery.maxDiscoveryWorktrees);
     if (!slot.success) return success({ ok: false as const, branch: discovery.branch, ...slot.data });
+    input.onReading?.();
     try {
         const result: BranchDiscoveryLines = { ok: true, branch: discovery.branch, sha: slot.data.sha, moved: slot.data.moved, lines: [] };
         for (const { lumpName, triggers } of discovery.lumps) {
@@ -234,6 +237,7 @@ export async function inspectBranch(
 
     const slot = await takeSlot(input, resolved, inspect.branch);
     if (!slot.success) return success({ ok: false as const, branch: inspect.branch, ...slot.data });
+    input.onReading?.();
     const done = (fields: { plan?: unknown; authoringPackages?: unknown[]; record?: Record<string, never> | object; error?: string }) =>
         success({ ok: true as const, branch: inspect.branch, sha: slot.data.sha, ...fields } as BranchInspectResult);
     // Config warnings print once per process: keep them for the plan output, as an in-process plan does.

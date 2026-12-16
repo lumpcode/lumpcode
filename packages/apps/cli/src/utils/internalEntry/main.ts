@@ -20,6 +20,8 @@ export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator'
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
 export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
+/** The stdout line a branch discovery child writes once its slot is in place: its read (user code) starts. */
+export const BRANCH_DISCOVERY_READING_LINE = 'LUMPCODE_BRANCH_DISCOVERY_READING';
 
 /** Input of the `branch-discovery` entry: a branch discovery, or a dedicated-mode inspection read. */
 export type BranchDiscoveryEntryInput = {
@@ -116,7 +118,7 @@ function stderrLogger(input: { writeError: (text: string) => void; verbose: bool
 }
 
 /** How long a signalled branch discovery child gets to stop its move and free its slot (its refreshCommand is killed with a grace). */
-const BRANCH_DISCOVERY_ABORT_GRACE_MS = 45_000;
+export const BRANCH_DISCOVERY_ABORT_GRACE_MS = 45_000;
 
 /**
  * The branch discovery child (decisions 4, 5a, 7): loads user code (lump configs, context
@@ -150,6 +152,7 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
         globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
         logger: stderrLogger({ writeError: io.writeError, verbose: input.verbose ?? false }),
         ...(input.slotWaitTimeoutMs !== undefined ? { slotWaitTimeoutMs: input.slotWaitTimeoutMs } : {}),
+        onReading: () => writeResult(`${BRANCH_DISCOVERY_READING_LINE}\n`),
     };
     let result;
     try {

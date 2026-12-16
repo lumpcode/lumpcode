@@ -7,7 +7,13 @@ import type {
     BranchInspectResult,
 } from '../../types/BranchDiscovery';
 import { isGitRefGlob } from '../isGitRefGlob';
-import { BRANCH_DISCOVERY_RESULT_PREFIX, spawnInternalEntry, type BranchDiscoveryEntryInput } from '../internalEntry';
+import {
+    BRANCH_DISCOVERY_ABORT_GRACE_MS,
+    BRANCH_DISCOVERY_READING_LINE,
+    BRANCH_DISCOVERY_RESULT_PREFIX,
+    spawnInternalEntry,
+    type BranchDiscoveryEntryInput,
+} from '../internalEntry';
 
 type SpawnOptions = {
     /** The main worktree. */
@@ -21,7 +27,17 @@ type SpawnOptions = {
     /** The CLI bundle to re-run. Default: this process's script. */
     entryScript?: string;
     env?: NodeJS.ProcessEnv;
+    /** How long the read (user code) may take once the slot is in place. Default `BRANCH_DISCOVERY_READ_TIMEOUT_MS`. */
+    readTimeoutMs?: number;
+    /** After the read timeout's SIGTERM, how long before SIGKILL. Default: the child's own abort grace, plus 5 s. */
+    killGraceMs?: number;
 };
+
+/**
+ * Decision 1b: a read (lump configs, `contexts`) that never ends must not hold its slot and its
+ * branch until a restart. It starts once the slot is in place, so a slow move does not count.
+ */
+export const BRANCH_DISCOVERY_READ_TIMEOUT_MS = 15 * 60_000;
 
 const LEVEL_LINE = /^\[(error|warn|info|verbose)\] (.*)$/;
 
@@ -60,7 +76,21 @@ function runChild<R>(input: SpawnOptions & { request: BranchDiscoveryEntryInput 
         // Decoded as streams: a UTF-8 character split across two chunks stays whole.
         child.stdout?.setEncoding('utf8');
         child.stderr?.setEncoding('utf8');
-        child.stdout?.on('data', (chunk: string) => (stdout += chunk));
+        const readTimeoutMs = input.readTimeoutMs ?? BRANCH_DISCOVERY_READ_TIMEOUT_MS;
+        let readTimer: NodeJS.Timeout | undefined;
+        let killTimer: NodeJS.Timeout | undefined;
+        let readTimedOut = false;
+        const onReadTimeout = () => {
+            readTimedOut = true;
+            logger.warn(`branch discovery: the read took more than ${readTimeoutMs} ms, stopping it`);
+            child.kill('SIGTERM');
+            // User code stuck in a loop never runs the child's signal handler.
+            killTimer = setTimeout(() => child.kill('SIGKILL'), input.killGraceMs ?? BRANCH_DISCOVERY_ABORT_GRACE_MS + 5_000);
+        };
+        child.stdout?.on('data', (chunk: string) => {
+            stdout += chunk;
+            if (readTimer === undefined && stdout.includes(`${BRANCH_DISCOVERY_READING_LINE}\n`)) readTimer = setTimeout(onReadTimeout, readTimeoutMs);
+        });
         child.stderr?.on('data', (chunk: string) => {
             stderrBuffer += chunk;
             const lines = stderrBuffer.split('\n');
@@ -72,11 +102,19 @@ function runChild<R>(input: SpawnOptions & { request: BranchDiscoveryEntryInput 
         if (input.signal?.aborted) onAbort();
         child.on('error', (error) => {
             input.signal?.removeEventListener('abort', onAbort);
+            clearTimeout(readTimer);
+            clearTimeout(killTimer);
             resolve(failure(`branch discovery failed: ${error.message}`));
         });
         child.on('close', (code, signal) => {
             input.signal?.removeEventListener('abort', onAbort);
+            clearTimeout(readTimer);
+            clearTimeout(killTimer);
             relay(stderrBuffer);
+            if (readTimedOut) {
+                resolve(failure(`branch discovery read timed out after ${readTimeoutMs} ms (lump configs or contexts never finished)`));
+                return;
+            }
             const resultLine = stdout.split('\n').reverse().find((line) => line.startsWith(BRANCH_DISCOVERY_RESULT_PREFIX));
             const detail = plainStderr.join('\n').trim();
             if (code !== 0 || resultLine === undefined) {
