@@ -98,6 +98,18 @@ describe('buildPlanningQueues', () => {
         expect(summary(queues)).toEqual(['main:base+free']);
     });
 
+    it('a dependency finished on one line and still to do on another holds back nothing on the first', () => {
+        // On dev, X is finished, so Y (which depends on it) is to do; X is still to do on ver/1.
+        const queues = buildPlanningQueues({
+            lines: [
+                line({ discoveryBranch: 'dev', baseBranch: 'dev', contexts: [['Y', 2, ['X']]] }),
+                line({ discoveryBranch: 'ver/1', baseBranch: 'ver/1', discoveryRuleIndex: 1, contexts: [['X', 1]] }),
+            ],
+            reserved: new Map(),
+        });
+        expect(summary(queues)).toEqual(['ver/1:X', 'dev:Y']);
+    });
+
     it('ties go to the lower discovery rule index', () => {
         const queues = buildPlanningQueues({
             lines: [line({ discoveryBranch: 'b', discoveryRuleIndex: 1, contexts: [['x', 1]] }), line({ discoveryBranch: 'a', discoveryRuleIndex: 0, contexts: [['y', 1]] })],

@@ -121,8 +121,8 @@ function compareCandidates(a: Candidate, b: Candidate): number {
  * and up to `numberOfContextsPerBranch` contexts, taken each time as the best free contexts
  * across the lump's lines (`compareCandidates`), so the same line can come several times in a
  * row. `reserved` contexts (by lump) are excluded and each entry reserves its own; a context
- * whose `dependsOnContexts` names a context still to do waits, so it never shares a
- * LumpExecution with its dependency. `openBranches[lump]` starts the
+ * whose `dependsOnContexts` names a context still to do on its own line waits, so it never
+ * shares a LumpExecution with its dependency. `openBranches[lump]` starts the
  * `maximumNumberOfConcurrentBranches` count and each entry adds one branch.
  */
 export function buildPlanningQueues(input: {
@@ -141,15 +141,17 @@ export function buildPlanningQueues(input: {
     const queues = new Map<string, PlanningQueue>();
     for (const [lumpName, lines] of byLump) {
         const taken = new Set(input.reserved.get(lumpName) ?? []);
-        const pending = new Set(lines.flatMap((line) => line.contexts.map((context) => context.name)));
-        const runnable = (context: DiscoveredLine['contexts'][number]) =>
-            !taken.has(context.name) && !context.dependsOnContexts.some((dependency) => pending.has(dependency));
+        // Per line: a dependency is finished or not on one base, so a context still to do on
+        // another line never holds this one back.
+        const pendingOn = new Map(lines.map((line) => [line, new Set(line.contexts.map((context) => context.name))]));
+        const runnable = (line: DiscoveredLine) => (context: DiscoveredLine['contexts'][number]) =>
+            !taken.has(context.name) && !context.dependsOnContexts.some((dependency) => pendingOn.get(line)!.has(dependency));
         let branches = input.openBranches?.get(lumpName) ?? 0;
         const demand = input.demand?.get(lumpName) ?? Number.POSITIVE_INFINITY;
         const queue: PlanningQueue = [];
         while (queue.length < demand) {
             const best = lines
-                .map((line) => ({ line, free: [...line.contexts].filter(runnable).sort((a, b) => a.priority - b.priority) }))
+                .map((line) => ({ line, free: [...line.contexts].filter(runnable(line)).sort((a, b) => a.priority - b.priority) }))
                 .filter((candidate) => candidate.free.length > 0)
                 .sort(compareCandidates)[0];
             if (!best) break;
