@@ -11,6 +11,7 @@ type DashboardLumpExecution = {
     position?: number;
     pid?: number;
     ownerAlive?: boolean;
+    orphan?: true;
     startedAt?: string;
 };
 

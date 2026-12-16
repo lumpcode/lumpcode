@@ -94,8 +94,9 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (force) {
         // The worker's executors only (a dueItemId): a `lumpcode run` is never touched (decision 14).
         const owners = [];
-        for (const { item, owner } of await executionQueue.list('running')) {
-            if (item.dueItemId !== undefined && owner && (await isOwnerProcessLive(owner))) owners.push(owner);
+        for (const { item, owner, orphan } of await executionQueue.list('running')) {
+            // An orphan's owner is the supervisor or the orchestrator cleaning it up, not an executor.
+            if (item.dueItemId !== undefined && owner && !orphan && (await isOwnerProcessLive(owner))) owners.push(owner);
         }
         if (owners.length > 0) {
             const { killed } = await stopWorkerProcesses({

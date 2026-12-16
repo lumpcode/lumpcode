@@ -113,6 +113,40 @@ describe('cancel command', () => {
         expect(await exited).toBe('SIGTERM');
     });
 
+    it('a LumpExecution whose executor died, while the worker cleans it up, is never signalled: the owner is then the supervisor or the orchestrator', async () => {
+        const queue = openExecutionQueue(worker());
+        await queue.enqueueClaimed(fixtureLumpExecution('le-orphan00000001', { worker: true }), { pid: 999_999, startId: 'dead' });
+        // This process plays the orchestrator: it adopts the orphan and is still cleaning up.
+        let finishRecovery: () => void = () => undefined;
+        const adopted = new Promise<void>((resolveAdopted) => {
+            void queue.recoverOrphans(() => {
+                resolveAdopted();
+                return new Promise((resolve) => (finishRecovery = () => resolve({ requeue: true })));
+            });
+        });
+        await adopted;
+        const signalled: Array<string | number | undefined> = [];
+        const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+            if (pid === process.pid) {
+                signalled.push(signal);
+                return true;
+            }
+            return true;
+        });
+        try {
+            const result = await cancel({ id: 'le-orphan00000001' }, { force: true });
+
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'gone' });
+            expect(result.data.messages[0]).toContain('the worker is cleaning it up and ends it as orphaned');
+            expect(signalled).toEqual([]);
+        } finally {
+            kill.mockRestore();
+            finishRecovery();
+        }
+    });
+
     it('--force sends SIGKILL to an executor that does not stop', async () => {
         const executor = await runningExecutor('le-stubborn000001', { ignoreTerm: true });
         const exited = exitSignal(executor);

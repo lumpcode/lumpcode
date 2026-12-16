@@ -42,7 +42,13 @@ function processLine(name: string, status: WorkerProcessStatus): string {
 
 function lumpExecutionLine(item: WorkerStatusLumpExecution): string {
     const head = item.position !== undefined ? `${item.position}.` : '-';
-    const owner = item.pid === undefined ? '' : item.ownerAlive ? `, pid ${item.pid}` : `, pid ${item.pid} gone (orphan: the next recovery ends it)`;
+    const owner = item.pid === undefined
+        ? ''
+        : !item.ownerAlive
+            ? `, pid ${item.pid} gone (orphan: the next recovery ends it)`
+            : item.orphan
+                ? `, its executor died: the worker is cleaning it up (pid ${item.pid})`
+                : `, pid ${item.pid}`;
     const since = item.startedAt ? `, since ${item.startedAt}` : '';
     const origin = item.origin === 'run' ? ' [lumpcode run]' : item.groupId ? ` [group ${item.groupId}]` : '';
     return `  ${head} ${item.id} ${item.lumpName} (${item.contextNames.join(', ')}) on ${item.discoveryBranch} -> ${item.branch}${origin}${since}${owner}`;

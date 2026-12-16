@@ -61,6 +61,8 @@ type Candidate = {
     lumpName: string;
     folder: 'queued' | 'running';
     owner?: ProcessOwner;
+    /** Its executor died: its owner is the supervisor or the orchestrator cleaning it up. */
+    orphan?: true;
 };
 
 const cancelledResult = (message: string) => ({ status: 'cancelled' as const, finishedAt: new Date().toISOString(), message });
@@ -84,8 +86,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const dueQueue = openDueQueue(worker);
     const candidates: Candidate[] = [];
     for (const folder of ['queued', 'running'] as const) {
-        for (const { item, owner } of await executionQueue.list(folder)) {
-            candidates.push({ id: item.id, kind: 'lumpExecution', lumpName: item.lumpName, folder, ...(owner ? { owner } : {}) });
+        for (const { item, owner, orphan } of await executionQueue.list(folder)) {
+            candidates.push({ id: item.id, kind: 'lumpExecution', lumpName: item.lumpName, folder, ...(owner ? { owner } : {}), ...(orphan ? { orphan } : {}) });
         }
         for (const { item, owner } of await dueQueue.list(folder)) {
             candidates.push({ id: item.id, kind: 'dueItem', lumpName: item.lumpName, folder, ...(owner ? { owner } : {}) });
@@ -130,7 +132,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
                 outcomes.push({ ...base, outcome: 'gone', message: `${candidate.id} ended before it could be cancelled.` });
                 continue;
             }
-            candidate = { ...candidate, folder: 'running', ...(claimed.owner ? { owner: claimed.owner } : {}) };
+            candidate = { ...candidate, folder: 'running', ...(claimed.owner ? { owner: claimed.owner } : {}), ...(claimed.orphan ? { orphan: claimed.orphan } : {}) };
         }
         if (candidate.kind === 'dueItem') {
             outcomes.push({
@@ -141,6 +143,11 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             continue;
         }
         const owner = candidate.owner;
+        if (candidate.orphan) {
+            // Signalling the recoverer would stop the supervisor or the orchestrator.
+            outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id}: its executor already died; the worker is cleaning it up and ends it as orphaned.` });
+            continue;
+        }
         if (!owner || !(await isOwnerProcessLive(owner))) {
             outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id} has no live executor: the worker's next recovery ends it.` });
             continue;

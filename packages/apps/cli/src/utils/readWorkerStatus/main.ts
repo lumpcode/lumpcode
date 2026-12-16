@@ -40,6 +40,8 @@ export type WorkerStatusLumpExecution = Pick<LumpExecution, 'id' | 'lumpName' | 
     position?: number;
     pid?: number;
     ownerAlive?: boolean;
+    /** Its executor died: the worker (pid: the supervisor or the orchestrator) is cleaning it up. */
+    orphan?: true;
     startedAt?: string;
 };
 
@@ -141,9 +143,9 @@ export async function readWorkerStatus(input: {
         .map((entry) => entry.item)
         .sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1));
     const executionRunning: WorkerStatusLumpExecution[] = [];
-    for (const { item, owner } of await executionQueue.list('running')) {
-        const view = { ...lumpExecutionView(item), ...(await ownerView(owner)) };
-        const startedAt = view.ownerAlive && owner ? await readProcessStartedAt(owner.pid) : undefined;
+    for (const { item, owner, orphan } of await executionQueue.list('running')) {
+        const view = { ...lumpExecutionView(item), ...(await ownerView(owner)), ...(orphan ? { orphan } : {}) };
+        const startedAt = view.ownerAlive && owner && !orphan ? await readProcessStartedAt(owner.pid) : undefined;
         executionRunning.push({ ...view, ...(startedAt ? { startedAt } : {}) });
     }
 

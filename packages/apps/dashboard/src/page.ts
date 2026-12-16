@@ -150,7 +150,11 @@ function lumpExecutionItem(item: DashboardStatus['executionQueue']['running'][nu
     const head = item.position !== undefined ? `${item.position}. ` : '';
     const origin = item.origin === 'run' ? ' (lumpcode run)' : item.groupId ? ` (group ${escapeHtml(item.groupId)})` : '';
     const since = item.startedAt ? `, since ${escapeHtml(item.startedAt)}` : '';
-    const owner = item.pid !== undefined ? `, pid ${item.pid}${item.ownerAlive === false ? ' gone' : ''}` : '';
+    const owner = item.pid === undefined
+        ? ''
+        : item.ownerAlive !== false && item.orphan
+            ? ', its executor died: the worker is cleaning it up'
+            : `, pid ${item.pid}${item.ownerAlive === false ? ' gone' : ''}`;
     return `${head}<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (${escapeHtml(item.contextNames.join(', '))}) on ${escapeHtml(item.discoveryBranch)} → ${escapeHtml(item.branch)}${origin}${since}${owner}`;
 }
 
