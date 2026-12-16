@@ -152,7 +152,8 @@ describe('runWorkerSupervisor', () => {
         const reset = launches[4]!.at - killedAt;
         expect(reset).toBeGreaterThanOrEqual(150);
         expect(reset).toBeLessThan(gaps[1]!);
-    });
+        // The backoffs and the healthy run alone take about 3.5 s, before any process spawn.
+    }, 30_000);
 
     it('at start, stops and awaits an orchestrator left by an earlier supervisor before its own; a running executor is untouched', async () => {
         await setDesired('running');
