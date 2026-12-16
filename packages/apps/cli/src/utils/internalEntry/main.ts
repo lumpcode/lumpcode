@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, openSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -280,13 +280,19 @@ export function spawnInternalEntry(input: {
         mkdirSync(path.dirname(input.logPath), { recursive: true });
         output = openSync(input.logPath, 'a');
     }
-    const child = spawn(process.execPath, [entryScript], {
-        cwd: input.cwd ?? process.cwd(),
-        env: { ...(input.env ?? process.env), [INTERNAL_ENTRY_ENV]: input.entry },
-        detached: input.detached ?? false,
-        stdio: ['pipe', output, output],
-        windowsHide: true,
-    });
+    let child: ChildProcess;
+    try {
+        child = spawn(process.execPath, [entryScript], {
+            cwd: input.cwd ?? process.cwd(),
+            env: { ...(input.env ?? process.env), [INTERNAL_ENTRY_ENV]: input.entry },
+            detached: input.detached ?? false,
+            stdio: ['pipe', output, output],
+            windowsHide: true,
+        });
+    } finally {
+        // The child holds its own copy of the log fd: the parent's, never closed, leaked one per spawn.
+        if (typeof output === 'number') closeSync(output);
+    }
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(JSON.stringify(input.input));
     if (input.detached) child.unref();

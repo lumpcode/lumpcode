@@ -61,6 +61,23 @@ process.stdin.on('end', () => {
         });
     });
 
+    it('a long-lived parent that spawns many children to a log file keeps no file open per child', async () => {
+        tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'internal-entry-'));
+        const bundle = path.join(tmp, 'bundle.cjs');
+        await fs.writeFile(bundle, `console.log('child', process.pid);\n`);
+        const logPath = path.join(tmp, 'worker.log');
+        const openFiles = async () => (await fs.readdir('/dev/fd')).length;
+        const before = await openFiles();
+
+        for (let i = 0; i < 20; i++) {
+            const child = spawnInternalEntry({ entry: 'executor', input: {}, entryScript: bundle, detached: true, logPath });
+            await new Promise((resolve) => child.on('exit', resolve));
+        }
+
+        expect(await openFiles()).toBeLessThan(before + 5);
+        expect(readFileSync(logPath, 'utf8').split('child').length - 1).toBe(20);
+    });
+
     it('fails clearly on an unknown entry name', async () => {
         const run = entryIo({});
         await runInternalEntry({ name: 'nope', ...run.io });
