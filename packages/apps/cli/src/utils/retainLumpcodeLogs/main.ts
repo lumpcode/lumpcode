@@ -118,6 +118,48 @@ async function trimLogInPlace(filePath: string, cutoffMs: number): Promise<void>
     await fs.writeFile(filePath, next, 'utf8');
 }
 
+async function firstLineTimestampMs(filePath: string): Promise<number | undefined> {
+    let handle;
+    try {
+        handle = await fs.open(filePath, 'r');
+    } catch (error: unknown) {
+        if (nodeErrnoCode(error) === 'ENOENT') return undefined;
+        throw error;
+    }
+    try {
+        const buffer = Buffer.alloc(4096);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+        for (const line of buffer.subarray(0, bytesRead).toString('utf8').split(/\r?\n/)) {
+            const match = LEADING_ISO_TIMESTAMP_RE.exec(line);
+            const ms = match ? Date.parse(match[1]!) : Number.NaN;
+            if (!Number.isNaN(ms)) return ms;
+        }
+        return undefined;
+    } finally {
+        await handle.close();
+    }
+}
+
+/**
+ * `worker.log` is appended to by several live processes (some through inherited file
+ * descriptors), so it is never rewritten in place: once its first line is older than the
+ * cutoff it is renamed to `worker.log.1`, and `worker.log.1` is deleted once its last write
+ * is older than the cutoff. A process still holding the old file keeps writing to
+ * `worker.log.1`, so no line is lost; the log covers at most twice the retention.
+ */
+async function rotateWorkerLog(filePath: string, cutoffMs: number): Promise<void> {
+    const rotated = `${filePath}.1`;
+    await deleteFileIfOlderThan(rotated, cutoffMs);
+    if (await fs.access(rotated).then(() => true, () => false)) return;
+    const first = await firstLineTimestampMs(filePath);
+    if (first === undefined || first >= cutoffMs) return;
+    try {
+        await fs.rename(filePath, rotated);
+    } catch (error: unknown) {
+        if (nodeErrnoCode(error) !== 'ENOENT') throw error;
+    }
+}
+
 async function deleteOldFilesUnder(dirPath: string, cutoffMs: number): Promise<void> {
     const files = await walkFiles(dirPath);
     for (const filePath of files) {
@@ -178,8 +220,16 @@ async function retainLumpcodeLogsBody(input: {
                 daemonSchedulerFiles({ daemonsDir, projectName, daemonId }).logFilePath,
         ),
         supervisorLogPath({ globalConfigFolderPath, projectName }),
-        ...(input.worker ? [workerLogFilePath({ globalConfigFolderPath, projectName })] : []),
     ];
+
+    if (input.worker) {
+        const workerLog = workerLogFilePath({ globalConfigFolderPath, projectName });
+        try {
+            await rotateWorkerLog(workerLog, cutoffMs);
+        } catch (error: unknown) {
+            return failure(`Cannot rotate log "${workerLog}": ${errorMessage(error)}`);
+        }
+    }
 
     if (input.worker) {
         for (const queue of ['due', 'execution'] as const) {

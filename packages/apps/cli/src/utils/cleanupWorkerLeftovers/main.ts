@@ -43,6 +43,8 @@ export async function cleanupWorkerLeftovers(input: {
     /** The pool size the supervisor computed when it launched the orchestrator. */
     poolSize: number;
     logRetentionMaxAgeDays?: number;
+    /** false: skip `logRetention` this pass (the supervisor runs it once per `WORKER_RETENTION_INTERVAL_MS`). */
+    retention?: boolean;
     logger: Logger;
     /** Tests: observe the order of the steps. */
     onStep?: (step: CleanupStep) => void;
@@ -81,6 +83,7 @@ export async function cleanupWorkerLeftovers(input: {
     await step('deadLockFiles', async () => {
         await removeDeadWorkerLockFiles({ globalConfigFolderPath, projectName, logger });
     });
+    if (input.retention === false) return;
     await step('retention', () =>
         retainLumpcodeLogs({
             projectRoot,

@@ -22,6 +22,8 @@ export const REFRESH_COMMAND_TIMEOUT_MS = 900_000;
 
 /** The supervisor's pass period: keep the orchestrator alive, clean leftovers, check the drain. */
 export const SUPERVISOR_PASS_INTERVAL_MS = 30_000;
+/** How often the supervisor runs `logRetention` (worker.log rotation, transcripts, history, queues' done/): not every pass. */
+export const WORKER_RETENTION_INTERVAL_MS = 60 * 60 * 1000;
 
 /** Minimum git for a worker (decision 1a): `git worktree add --lock --reason` needs 2.33. */
 export const MINIMUM_GIT_VERSION = '2.33.0';
