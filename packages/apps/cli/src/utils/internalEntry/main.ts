@@ -7,6 +7,7 @@ import type { Logger } from '@lumpcode/core';
 
 import type { BranchDiscoveryInput, BranchInspectInput } from '../../types/BranchDiscovery';
 import { discoverBranch, inspectBranch } from '../discoverBranch';
+import { ignoreClosedOutputPipes } from '../ignoreClosedOutputPipes';
 import { runExecutor } from '../runExecutor';
 import { runOrchestrator } from '../runOrchestrator';
 import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
@@ -127,6 +128,8 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
         io.writeError('branch-discovery: input needs projectRoot and kind (discover or inspect)\n');
         return 2;
     }
+    // Its parent may exit (restart, stop, crash) mid-move: the child finishes the move anyway.
+    ignoreClosedOutputPipes();
     const writeResult = process.stdout.write.bind(process.stdout);
     const toStderr = (...args: unknown[]) => io.writeError(`${args.map(String).join(' ')}\n`);
     console.log = toStderr;
