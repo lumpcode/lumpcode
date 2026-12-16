@@ -4,7 +4,7 @@ import type {
     LumpVariables,
     JsonObject,
 } from '@lumpcode/cli-utils';
-import type { CommandDescriptor, MaybePromise } from '@lumpcode/core';
+import type { CommandDescriptor, MaybePromise, WorkflowFn } from '@lumpcode/core';
 
 import type { BaseBacklogItem } from '../../types';
 
@@ -87,6 +87,14 @@ export type FeatureBacklogPrompts<V extends LumpVariables = LumpVariables> = {
         | ((input: FeatureBacklogPromptInput<V>) => MaybePromise<string>);
 };
 
+/** The stages that run a workflow (`manualReq` is a gate, `completion` only moves the item). */
+export type FeatureBacklogRunnableStage = Exclude<FeatureBacklogWorkflowStage, 'manualReq'>;
+
+export type FeatureBacklogStageWorkflows<
+    V extends LumpVariables = LumpVariables,
+    RV extends JsonObject = JsonObject,
+> = { [K in FeatureBacklogRunnableStage]?: WorkflowFn<V, RV> };
+
 export type FeatureBacklogValidateCommand<V extends LumpVariables = LumpVariables> =
     | string
     | CommandDescriptor
@@ -104,6 +112,11 @@ export type FeatureBacklogOptions<
     primaryDiscoveryBranch?: string;
     itemDiscoveryBranchPrefix?: string;
     prompts?: FeatureBacklogPrompts<V>;
+    /**
+     * Replaces a stage's default workflow. The default for that stage, with its `prompts` entry
+     * and `implValidateCommand`, then does not run; the stage's completion is unchanged.
+     */
+    workflows?: FeatureBacklogStageWorkflows<V, RV>;
 } & Omit<
     LumpJsConfig<V, RV>,
     | 'contextListJson'
