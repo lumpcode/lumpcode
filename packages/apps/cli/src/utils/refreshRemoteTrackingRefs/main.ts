@@ -1,16 +1,15 @@
 import { spawn } from 'node:child_process';
 
-import { failure, isProcessAlive, success, type Failure, type Success } from '@lumpcode/core';
+import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
 import { REFS_HEADS_PREFIX } from '../../consts';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
-import { readProcessStartId } from '../processStartId';
+import { isOwnerProcessLive, readOwnStartId } from '../processStartId';
 
 /** Private refs a refresh fetches into: `<mirrorRefPrefix><pid>-<startId>/<seq>/<branch>`. */
 export const mirrorRefPrefix = 'refs/lumpcode/mirror/';
 
 const TRACKING_PREFIX = 'refs/remotes/origin/';
-const UNKNOWN_START_ID = 'x';
 
 /** Distinguishes overlapping refreshes of one process (daemon lines share a pid). */
 let refreshSequence = 0;
@@ -86,7 +85,7 @@ function lockFailureMessage(data: string | { message: string }): string {
 
 /**
  * Refreshes `refs/remotes/origin/*` (only `branches` when given; `origin/HEAD` never) from
- * `ls-remote`. Changed branches are fetched outside the git lock into private mirror refs;
+ * `ls-remote`, read after the tracking refs. Changed branches are fetched outside the git lock into private mirror refs;
  * under the git lock, every tracking ref changed since the first read is skipped (a push or
  * another refresh moved it) and the rest is applied in one conditional transaction. Any
  * failure is returned; the caller must not treat it as "nothing finished".
@@ -100,21 +99,23 @@ export async function refreshRemoteTrackingRefs(input: {
     const filter = input.branches ? new Set(input.branches) : undefined;
     if (filter?.size === 0) return success(undefined);
 
+    // The tracking refs are read before ls-remote: a branch pushed while ls-remote runs is then
+    // missing from the first read, so it is never classed as gone (5f).
+    const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
+    if (!firstRead.success) return firstRead;
+    const local = firstRead.data;
     const lsRemote = await runGit({
         cwd: projectRoot,
         args: ['ls-remote', '--heads', 'origin', ...[...(filter ?? [])].map((b) => `${REFS_HEADS_PREFIX}${b}`)],
     });
     if (!lsRemote.success) return lsRemote;
     const remote = parseRefLines({ stdout: lsRemote.data, prefix: REFS_HEADS_PREFIX, branches: filter });
-    const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
-    if (!firstRead.success) return firstRead;
-    const local = firstRead.data;
 
     const changed = [...remote.keys()].filter((b) => remote.get(b) !== local.get(b));
     const gone = [...local.keys()].filter((b) => !remote.has(b));
     if (changed.length === 0 && gone.length === 0) return success(undefined);
 
-    const startId = (await readProcessStartId(process.pid)) ?? UNKNOWN_START_ID;
+    const startId = await readOwnStartId();
     const mirrorPrefix = `${mirrorRefPrefix}${process.pid}-${startId}/${++refreshSequence}/`;
     const gitLock = { ...input.gitLock, gitCwd: projectRoot };
     let mirror: RefValues = new Map();
@@ -202,11 +203,7 @@ async function removeMirrorRefs(input: {
 async function isMirrorOwnerLive(owner: string): Promise<boolean> {
     const match = /^(\d+)-(.+)$/.exec(owner);
     if (!match) return false;
-    const pid = Number(match[1]);
-    if (!isProcessAlive(pid, { onProbeError: 'alive' })) return false;
-    if (match[2] === UNKNOWN_START_ID) return true;
-    const currentStartId = await readProcessStartId(pid);
-    return currentStartId === undefined || currentStartId === match[2];
+    return isOwnerProcessLive({ pid: Number(match[1]), startId: match[2]! });
 }
 
 /**

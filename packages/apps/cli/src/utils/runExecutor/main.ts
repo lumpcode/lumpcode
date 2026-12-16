@@ -17,7 +17,7 @@ import type { LumpExecution, LumpExecutionResult } from '../../types/LumpExecuti
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
 import { claimExecutionWorktreePath } from '../claimExecutionWorktreePath';
-import { copyEnvFiles } from '../copyEnvFiles';
+import { copyEnvFiles, removeEnvFilesNotIgnored } from '../copyEnvFiles';
 import { openExecutionQueue, type ExecutionQueue } from '../executionQueue';
 import { addLockedExecutionWorktree, executionWorktreePath, removeExecutionWorktree } from '../executionWorktree';
 import type { ProcessOwner } from '../fileQueue';
@@ -27,7 +27,7 @@ import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { lumpBranchName } from '../lumpBranchName';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { prepareLumpTranscriptFile } from '../lumpTranscriptFilePath';
-import { readProcessStartId } from '../processStartId';
+import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { runRefreshCommand } from '../runRefreshCommand';
@@ -82,7 +82,7 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     const resolved = configResult.data;
     const { projectName } = resolved;
     const queue = openExecutionQueue({ globalConfigFolderPath, projectName });
-    const owner: ProcessOwner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
+    const owner: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
 
     if (input.claim && !(await queue.claim(lumpExecutionId, owner))) {
         return failure(`executor ${lumpExecutionId}: claim failed (taken or cancelled)`);
@@ -246,8 +246,13 @@ async function execute(ctx: {
         trigger: lumpExecution.trigger,
         branchSuffix: lumpExecution.branchSuffix,
         executionWorktreePath: worktreePath,
-        // Step 5's second refreshCommand, after the switch, outside the git lock.
-        afterExecutionWorktreeSwitch: refresh,
+        // Step 5, after the switch, outside the git lock: drop env files the base branch does
+        // not ignore, then the second refreshCommand.
+        afterExecutionWorktreeSwitch: async () => {
+            const dropped = await removeEnvFilesNotIgnored({ targetRoot: worktreePath, files: copied.data, logger });
+            if (!dropped.success) throw new StepFailure('failed', dropped.data);
+            await refresh();
+        },
         localConfig: resolved,
         effectiveDiscoveryBranch: lumpExecution.discoveryBranch,
         gitLock,

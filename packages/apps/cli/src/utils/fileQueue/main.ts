@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import { isProcessAlive, nodeErrnoCode } from '@lumpcode/core';
 
-import { readProcessStartId } from '../processStartId';
+import { isOwnerProcessLive, readOwnStartId } from '../processStartId';
 import { formatJsonFileContent } from '../writeJsonFile';
 
 /** The process that owns a `running/` file, read from its name. */
@@ -121,20 +121,6 @@ async function createAtomic(filePath: string, data: unknown): Promise<boolean> {
     } finally {
         await fs.unlink(tempPath).catch(() => undefined);
     }
-}
-
-let ownStartIdPromise: Promise<string | undefined> | undefined;
-
-/** Pid alive and same start id. A start id that cannot be read counts as a match (never a false orphan). */
-async function isOwnerLive(owner: ProcessOwner): Promise<boolean> {
-    if (owner.pid === process.pid) {
-        ownStartIdPromise ??= readProcessStartId(process.pid);
-        const own = await ownStartIdPromise;
-        return own === undefined || own === owner.startId;
-    }
-    if (!isProcessAlive(owner.pid, { onProbeError: 'alive' })) return false;
-    const current = await readProcessStartId(owner.pid);
-    return current === undefined || current === owner.startId;
 }
 
 export function createFileQueue<T extends { id: string }, R>(input: {
@@ -271,13 +257,12 @@ export function createFileQueue<T extends { id: string }, R>(input: {
 
         async recoverOrphans(policy) {
             await ensureDirs();
-            ownStartIdPromise ??= readProcessStartId(process.pid);
-            const recoverer: ProcessOwner = { pid: process.pid, startId: (await ownStartIdPromise) ?? 'x' };
+            const recoverer: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
             for (const fileName of await fs.readdir(dir('running'))) {
                 const parsed = parseRunningFileName(fileName);
                 if (!parsed) continue;
                 const { id, ...owner } = parsed;
-                if (await isOwnerLive(owner)) continue;
+                if (await isOwnerProcessLive(owner)) continue;
                 // A crash in complete (done/ written) or requeue (queued/ written): that copy wins.
                 if ((await exists(donePath(id))) || (await exists(queuedPath(id)))) {
                     await unlinkRunning(fileName);

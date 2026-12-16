@@ -1,22 +1,15 @@
-import { failure, isProcessAlive, success, type Failure, type Logger, type Success } from '@lumpcode/core';
+import { failure, success, type Failure, type Logger, type Success } from '@lumpcode/core';
 
 import type { WorktreeLockReason } from '../../types/LumpExecution';
 import type { ExecutionQueue } from '../executionQueue';
 import { findExecutionWorktree, removeExecutionWorktree } from '../executionWorktree';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
-import { readProcessStartId } from '../processStartId';
+import { isOwnerProcessLive } from '../processStartId';
 
 export type ClaimExecutionWorktreePathResult =
     | { status: 'free' }
     | { status: 'busy'; owner?: WorktreeLockReason; message: string };
-
-/** Pid alive with the same start id; a start id that cannot be read counts as alive (never removes a live run). */
-async function isOwnerAlive(owner: WorktreeLockReason): Promise<boolean> {
-    if (!isProcessAlive(owner.pid, { onProbeError: 'alive' })) return false;
-    const current = await readProcessStartId(owner.pid);
-    return current === undefined || current === owner.startId;
-}
 
 /**
  * The only way to get an execution worktree path. Reads the owner without the git lock: no
@@ -53,7 +46,7 @@ export async function claimExecutionWorktreePath(input: {
     if (owner === undefined) {
         return success<ClaimExecutionWorktreePathResult>({ status: 'busy', message: `worktree busy: ${worktreePath} is locked (${worktree.lockReason ?? 'no reason'})` });
     }
-    if (await isOwnerAlive(owner)) {
+    if (await isOwnerProcessLive(owner)) {
         return success<ClaimExecutionWorktreePathResult>({ status: 'busy', owner, message: `worktree busy: ${worktreePath} is held by ${owner.lumpExecutionId} (pid ${owner.pid})` });
     }
 

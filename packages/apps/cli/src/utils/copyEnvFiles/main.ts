@@ -126,3 +126,30 @@ export async function copyEnvFiles(input: {
     if (copied.length > 0) logger?.verbose(`envFiles copied: ${copied.join(', ')}`);
     return success(copied);
 }
+
+/**
+ * After the execution worktree switched to the base branch: removes every copied env file the
+ * base branch does not ignore, so that `git add .` never commits it (5c, "only files ignored in
+ * the target branch"). Returns the removed paths.
+ */
+export async function removeEnvFilesNotIgnored(input: {
+    targetRoot: string;
+    files: readonly string[];
+    logger?: Logger;
+}): Promise<Success<string[]> | Failure<string>> {
+    if (input.files.length === 0) return success([]);
+    const stdin = `${input.files.join('\n')}\n`;
+    const ignored = new Set(lines((await runGit({ cwd: input.targetRoot, args: ['check-ignore', '--stdin'], stdin })).stdout));
+    const removed: string[] = [];
+    for (const relative of input.files) {
+        if (ignored.has(relative)) continue;
+        try {
+            await fs.rm(path.join(input.targetRoot, relative), { force: true });
+        } catch (error) {
+            return failure(`envFiles: cannot remove ${relative}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        removed.push(relative);
+        input.logger?.warn(`envFiles: ${relative} is not ignored in the base branch; removed before the workflow`);
+    }
+    return success(removed);
+}

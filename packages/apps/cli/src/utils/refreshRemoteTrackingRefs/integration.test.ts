@@ -152,6 +152,25 @@ describe('refreshRemoteTrackingRefs', () => {
         expect(mirrorRefs()).toEqual([]);
     });
 
+    it('keeps a lump branch pushed while ls-remote is in flight', async () => {
+        // The remote answers ls-remote, then stays busy: the push below lands after the remote
+        // listed its refs but before ls-remote returns, so the listing lacks the new branch.
+        const answered = path.join(otherClone, 'ls-remote-answered');
+        const script = path.join(otherClone, 'answer-then-wait.sh');
+        await fs.writeFile(script, `#!/bin/sh\ngit-upload-pack "$@"\necho x > "${answered}"\nsleep 2\n`, { mode: 0o755 });
+        execGit(`config remote.origin.uploadpack ${script}`, projectRoot);
+        const refresh = refreshRemoteTrackingRefs({ projectRoot, gitLock });
+        await pollUntil({ timeoutError: 'timed out', poll: () => fs.access(answered).then(() => true, () => false), timeoutMs: 10_000, intervalMs: 20 });
+
+        execGit('switch -q -c lump/l/c', projectRoot);
+        execGit('commit -q --allow-empty -m marker', projectRoot);
+        execGit('push -q origin lump/l/c', projectRoot);
+        const pushed = rev('HEAD');
+
+        expect((await refresh).success).toBe(true);
+        expect(rev('origin/lump/l/c')).toBe(pushed);
+    });
+
     it('two overlapping refreshes never move a ref back', async () => {
         const v0 = rev('origin/main');
         const held = await acquireGitCommonDirLock(gitLock);
