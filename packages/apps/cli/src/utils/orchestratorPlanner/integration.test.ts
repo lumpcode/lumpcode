@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger, type SpyLogger } from '../../testing/createSpyLogger';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
@@ -199,9 +199,13 @@ describe('planBatch', () => {
         await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1], ['m2', 2]] }));
         await project.push('feature/slow', { '.lumpcode/lumps/s/config.ts': contextsLumpConfig({ contexts: [['s1', 1]], extra: `  discoveryBranch: 'feature/slow',` }) });
         await project.group('g', { discoveryBranch: 'main' });
-        const calls: Array<{ branch: string; start: number; end?: number }> = [];
+        const calls: Array<{ branch: string; lumps: string[]; start: number; end?: number }> = [];
         const slow: BranchDiscoveryRunner = async (input) => {
-            const call: { branch: string; start: number; end?: number } = { branch: input.discovery.branch, start: Date.now() };
+            const call: { branch: string; lumps: string[]; start: number; end?: number } = {
+                branch: input.discovery.branch,
+                lumps: input.discovery.lumps.map((lump) => lump.lumpName),
+                start: Date.now(),
+            };
             calls.push(call);
             if (input.discovery.branch === 'feature/slow') await new Promise((resolve) => setTimeout(resolve, 2_500));
             const result = await inProcess(input);
@@ -227,7 +231,8 @@ describe('planBatch', () => {
         const second = await planBatch({ ...shared, readyDelayMs: 20_000 });
         expect(second.notReadyBranches).toEqual([]);
         expect(second.planned).toHaveLength(2);
-        expect(calls.filter((call) => call.branch === 'feature/slow')).toHaveLength(1);
+        // The late child is reused for s; m (feature/slow carries it too) was not read by it, so a second child reads m only.
+        expect(calls.filter((call) => call.branch === 'feature/slow').map((call) => call.lumps)).toEqual([['s'], ['m']]);
         const slowCall = calls.find((call) => call.branch === 'feature/slow')!;
         const mainCall = calls.find((call) => call.branch === 'main')!;
         expect(mainCall.start).toBeGreaterThanOrEqual(slowCall.end!);
@@ -418,5 +423,166 @@ describe('planBatch', () => {
         const result = await planBatch(await context());
         expect(result.planned).toEqual([]);
         expect((await doneDue())[item.id]).toMatchObject({ status: 'nothingToDo', message: 'maximumNumberOfConcurrentBranches reached for lump capped' });
+    });
+
+    describe('fresh at the moment of acting', () => {
+        /** A runner whose children on `branch` return only once `open()` is called; `started` resolves when one is running. */
+        function gated(branch: string) {
+            let open: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => (open = resolve));
+            let started: () => void = () => undefined;
+            const running = new Promise<void>((resolve) => (started = resolve));
+            const calls: Array<{ branch: string; lumps: string[] }> = [];
+            let gatedOnce = false;
+            const runner: BranchDiscoveryRunner = async (input) => {
+                calls.push({ branch: input.discovery.branch, lumps: input.discovery.lumps.map((lump) => lump.lumpName) });
+                const read = await inProcess(input);
+                if (input.discovery.branch === branch && !gatedOnce) {
+                    gatedOnce = true;
+                    started();
+                    await gate;
+                }
+                return read;
+            };
+            return { runner, open, running, calls };
+        }
+
+        it('a group disabled while its branch discovery runs ends its item cancelled, with no LumpExecution', async () => {
+            await setup({ localJson: { maxParallelRun: 2 } });
+            await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+            await project.group('g', { discoveryBranch: 'main' });
+            const tickState = await readTick();
+            const { runner, open, running } = gated('main');
+            const item = project.dueItem({ lumpName: 'a' });
+            await enqueue(item);
+
+            const batch = planBatch(await context({ tickState, runBranchDiscovery: runner }));
+            await running;
+            // The group is disabled while the child reads: the tick updates the state the planner holds.
+            await project.group('g', { discoveryBranch: 'main', disabled: true });
+            await runOrchestratorTick({
+                projectRoot: project.projectRoot,
+                globalConfigFolderPath: project.globalConfigFolderPath,
+                projectName: EXECUTOR_TEST_PROJECT,
+                localConfig: await project.localConfig(),
+                state: tickState,
+                dueQueue: project.dueQueue,
+                logger: createSpyLogger(),
+                now: new Date('2026-12-13T10:01:30Z'),
+            });
+            open();
+
+            expect(await batch).toMatchObject({ cancelled: 1, planned: [] });
+            expect((await doneDue())[item.id]).toMatchObject({ status: 'cancelled', message: 'group g is disabled' });
+            expect(await executions()).toEqual([]);
+        });
+
+        it('a late child read at a sha older than the last ls-remote is dropped: the next batch plans from a new read', async () => {
+            await setup({ localJson: { maxParallelRun: 2 } });
+            await project.lump('a', contextsLumpConfig({ contexts: [['old', 1]] }));
+            await project.group('g', { discoveryBranch: 'main' });
+            const tickState = await readTick();
+            const { runner, open, running, calls } = gated('main');
+            const shared = await context({ tickState, runBranchDiscovery: runner, readyDelayMs: 300 });
+            const first = project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:05:00.000Z' });
+            await enqueue(first);
+            expect((await planBatch(shared)).notReadyBranches).toEqual(['main']);
+            await running;
+
+            // A new commit replaces the context, then a tick lists it (an ls-remote after the child started).
+            await project.lump('a', contextsLumpConfig({ contexts: [['added', 1]] }));
+            await runOrchestratorTick({
+                projectRoot: project.projectRoot,
+                globalConfigFolderPath: project.globalConfigFolderPath,
+                projectName: EXECUTOR_TEST_PROJECT,
+                localConfig: await project.localConfig(),
+                state: tickState,
+                dueQueue: project.dueQueue,
+                logger: createSpyLogger(),
+                now: new Date(),
+            });
+            expect(tickState.remoteShas.get('main')).toBe(project.remoteSha('main'));
+            open();
+
+            const second = project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:10:00.000Z' });
+            await enqueue(second);
+            const result = await planBatch({ ...shared, readyDelayMs: 20_000 });
+            expect(result.planned).toHaveLength(1);
+            expect((await executions()).map((item) => [item.contextNames, item.plannedSha])).toEqual([[['added'], project.remoteSha('main')]]);
+            expect(calls.filter((call) => call.branch === 'main')).toHaveLength(2);
+            expect(shared.logger.info).toHaveBeenCalledWith(expect.stringContaining('older than the last ls-remote'));
+        }, 30_000);
+
+        it("this batch's own child read at a sha a tick replaced while it ran is dropped: the batch plans from a new read", async () => {
+            await setup({ localJson: { maxParallelRun: 2 } });
+            await project.lump('a', contextsLumpConfig({ contexts: [['old', 1]] }));
+            await project.group('g', { discoveryBranch: 'main' });
+            const tickState = await readTick();
+            const { runner, open, running, calls } = gated('main');
+            const shared = await context({ tickState, runBranchDiscovery: runner, readyDelayMs: 20_000 });
+            await enqueue(project.dueItem({ lumpName: 'a' }));
+
+            const batch = planBatch(shared);
+            await running;
+            // The child has read the old sha; a new commit lands and a tick lists it before the child returns.
+            await project.lump('a', contextsLumpConfig({ contexts: [['added', 1]] }));
+            await runOrchestratorTick({
+                projectRoot: project.projectRoot,
+                globalConfigFolderPath: project.globalConfigFolderPath,
+                projectName: EXECUTOR_TEST_PROJECT,
+                localConfig: await project.localConfig(),
+                state: tickState,
+                dueQueue: project.dueQueue,
+                logger: createSpyLogger(),
+                now: new Date(),
+            });
+            open();
+
+            expect((await batch).planned).toHaveLength(1);
+            expect((await executions()).map((item) => [item.contextNames, item.plannedSha])).toEqual([[['added'], project.remoteSha('main')]]);
+            expect(calls.filter((call) => call.branch === 'main')).toHaveLength(2);
+            expect(shared.logger.info).toHaveBeenCalledWith(expect.stringContaining('older than the last ls-remote'));
+        }, 30_000);
+
+        it('a lump the running child did not read is not ended nothingToDo: its item waits unclaimed, and is planned once a child reads it', async () => {
+            await setup({ localJson: { maxParallelRun: 3 } });
+            await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+            await project.lump('b', contextsLumpConfig({ contexts: [['y', 1]] }));
+            await project.group('g', { discoveryBranch: 'main' });
+            const tickState = await readTick();
+            const { runner, open, running, calls } = gated('main');
+            const shared = await context({ tickState, runBranchDiscovery: runner, readyDelayMs: 300 });
+            await enqueue(project.dueItem({ lumpName: 'a', dueAt: '2026-12-13T10:05:00.000Z' }));
+            await planBatch(shared);
+            await running;
+
+            // The child reading a is still running: b's item goes back to queued/ at once, with no
+            // wait on a child that cannot read it.
+            const wantsB = project.dueItem({ lumpName: 'b', dueAt: '2026-12-13T10:10:00.000Z' });
+            await enqueue(wantsB);
+            const startedAt = Date.now();
+            const waiting = await planBatch({ ...shared, readyDelayMs: 20_000 });
+            expect(Date.now() - startedAt).toBeLessThan(5_000);
+            expect(waiting).toMatchObject({ claimed: 1, waiting: 1, nothingToDo: 0, planned: [] });
+            expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([wantsB.id]);
+            expect(await doneDue()).not.toHaveProperty(wantsB.id);
+
+            // While that child runs, the item is not claimed again: it holds no capacity and the
+            // planner does not loop on it.
+            expect(await planBatch(shared)).toMatchObject({ claimed: 0 });
+            expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([wantsB.id]);
+
+            // Once that child ends, the next batch claims it and a second child reads b.
+            open();
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            const planned = await planBatch({ ...shared, readyDelayMs: 20_000 });
+            expect(planned.planned).toHaveLength(1);
+            expect((await doneDue())[wantsB.id]).toMatchObject({ status: 'planned' });
+            expect((await executions()).map((item) => item.contextNames)).toEqual([['y']]);
+            expect(calls).toEqual([
+                { branch: 'main', lumps: ['a'] },
+                { branch: 'main', lumps: ['b'] },
+            ]);
+        }, 30_000);
     });
 });
