@@ -214,4 +214,30 @@ describe('runOrchestratorTick', () => {
         expect(execGit('rev-parse origin/feature/x', project.projectRoot)).toBe(rewritten);
         expect(state.groups.map((group) => [group.id, group.config?.cron.expression])).toEqual([['fx', '30 * * * *']]);
     });
+
+    it('a watched branch deleted on the remote loses its tracking ref, so its local branch shows its upstream gone', async () => {
+        await project.push('feature/x', { '.lumpcode/groups/fx.json': JSON.stringify({ discoveryBranch: 'feature/x', cron: '0 * * * *' }) });
+        await tick('2026-12-13T10:02:00Z');
+        execGit('branch --track feature/x origin/feature/x', project.projectRoot);
+
+        execGit('branch -D feature/x', project.remoteDir);
+        await tick('2026-12-13T10:02:30Z');
+
+        expect(() => execGit('rev-parse --verify -q origin/feature/x', project.projectRoot)).toThrow();
+        expect(execGit("for-each-ref '--format=%(upstream:track)' refs/heads/feature/x", project.projectRoot)).toBe('[gone]');
+        expect(state.groups).toEqual([]);
+    });
+
+    it('a watched branch deleted while no orchestrator ran still loses its tracking ref at the next one\'s first tick', async () => {
+        await project.push('feature/x', { '.lumpcode/groups/fx.json': JSON.stringify({ discoveryBranch: 'feature/x', cron: '0 * * * *' }) });
+        await tick('2026-12-13T10:02:00Z');
+        execGit('branch --track feature/x origin/feature/x', project.projectRoot);
+
+        execGit('branch -D feature/x', project.remoteDir);
+        state = createTickState();
+        await tick('2026-12-13T10:02:30Z');
+
+        expect(() => execGit('rev-parse --verify -q origin/feature/x', project.projectRoot)).toThrow();
+        expect(execGit("for-each-ref '--format=%(upstream:track)' refs/heads/feature/x", project.projectRoot)).toBe('[gone]');
+    });
 });

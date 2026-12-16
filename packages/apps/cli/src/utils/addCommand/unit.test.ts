@@ -69,6 +69,42 @@ describe('addCommand', () => {
         });
     });
 
+    it('hides a removed option from --help but still parses it for its handler', async () => {
+        const schema = z.object({
+            options: z.object({
+                kept: z.string().optional().describe('Kept option'),
+                gone: z.string().optional().describe('Removed: use kept'),
+                goneFlag: z.boolean().optional().describe('Removed: use kept'),
+            }),
+            arguments: z.object({}),
+        });
+        const handler = vi.fn().mockResolvedValue(success({ messages: [] }));
+        const program = new Command();
+        program.exitOverride();
+        const sub = await addCommand(schema, handler, 'demo', 'Demo command')(program);
+
+        expect(sub.helpInformation()).toContain('--kept');
+        expect(sub.helpInformation()).not.toContain('--gone');
+        await program.parseAsync(['demo', '--gone', 'x', '--goneFlag'], { from: 'user' });
+        expect(handler).toHaveBeenCalledWith({ options: { gone: 'x', goneFlag: true }, arguments: {} });
+    });
+
+    it('registers an optional positional argument and passes it when given', async () => {
+        const schema = z.object({ options: z.object({}), arguments: z.object({ id: z.string().optional().describe('An id') }) });
+        const handler = vi.fn().mockResolvedValue(success({ messages: [] }));
+        const program = new Command();
+        program.exitOverride();
+        const sub = await addCommand(schema, handler, 'demo', 'Demo command')(program);
+
+        expect(sub.usage()).toBe('[id] [options]');
+        await program.parseAsync(['demo', 'le-123'], { from: 'user' });
+        await program.parseAsync(['demo'], { from: 'user' });
+        expect(handler.mock.calls.map((call) => call[0])).toEqual([
+            { options: {}, arguments: { id: 'le-123' } },
+            { options: {}, arguments: {} },
+        ]);
+    });
+
     it('treats --json as a boolean flag without a value', async () => {
         const handler = await addDemoCommandAndRunIt(['alpha', '--json']);
 

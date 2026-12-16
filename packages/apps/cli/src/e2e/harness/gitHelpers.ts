@@ -92,3 +92,29 @@ export function e2eWorktreeCwdProbePath(lumpName: string): string {
 export function e2ePathIncludesWorktreeSegment(cwd: string): boolean {
     return cwd.replaceAll('\\', '/').toLowerCase().includes('.lumpcode/worktrees');
 }
+
+/**
+ * Rewrites `branch` on the bare remote as another machine would: a scratch clone, `mutate` on a
+ * commit that replaces the tip (amend), then `push --force`. Returns the new remote sha.
+ */
+export function forcePushBranch(input: { remoteDir: string; scratchDir: string; branch: string; mutate: (clone: string) => void }): string {
+    const clone = `${input.scratchDir}/force-push-${Date.now()}`;
+    git(`clone -q -b ${input.branch} ${input.remoteDir} ${clone}`, input.scratchDir);
+    git('config user.email e2e@t.com', clone);
+    git('config user.name E2E', clone);
+    input.mutate(clone);
+    git('add -A', clone);
+    git('commit -q --amend -m "rewritten by force-push"', clone);
+    git(`push -q -f origin ${input.branch}`, clone);
+    return git(`rev-parse ${input.branch}`, input.remoteDir);
+}
+
+/** Deletes `branch` on the bare remote. */
+export function deleteRemoteBranch(input: { remoteDir: string; branch: string }): void {
+    git(`branch -D ${input.branch}`, input.remoteDir);
+}
+
+/** Local branch names of a checkout (`refs/heads/*`, optionally under a prefix). */
+export function listLocalBranches(projectRoot: string, prefix = ''): string[] {
+    return git(`for-each-ref '--format=%(refname:short)' refs/heads/${prefix}`, projectRoot).split('\n').filter(Boolean);
+}

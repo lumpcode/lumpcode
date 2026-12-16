@@ -1,5 +1,5 @@
 import { dashboardNotices, SNAPSHOT_STALE_AFTER_MS, STATUS_POLL_INTERVAL_MS } from './snapshotTiming';
-import type { DashboardView } from './types';
+import type { DashboardStatus, DashboardView } from './types';
 
 const ROOT_CSS = `:root {
   --bg: #000514;
@@ -76,27 +76,11 @@ h2 { font-size: 1.15rem; color: var(--text-soft); }
 .lede { color: var(--text-soft); }
 .note { border: 1px solid var(--border-strong); background: var(--bg-elevated); border-radius: 8px; padding: 0.75rem 1rem; }
 .card { background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.15rem; margin: 0 0 1rem; }
-dt { color: var(--text-muted); margin-top: 0.35rem; }
-dd { margin: 0; font-family: var(--mono); font-size: 0.92em; }
 .meta { color: var(--text-muted); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.86em; color: var(--text-soft); }
 ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
 li span { color: var(--text-muted); margin-right: 0.25rem; }
 `;
-
-const SHOWN_DAEMON_KEYS = new Set([
-    'daemonId',
-    'running',
-    'pid',
-    'cronSetup',
-    'include',
-    'exclude',
-    'tickPhase',
-    'nextTickAt',
-    'inFlightRuns',
-    'localConfigStale',
-    'snapshotIncomplete',
-]);
 
 function escapeHtml(value: string): string {
     return value
@@ -106,111 +90,77 @@ function escapeHtml(value: string): string {
         .replace(/"/g, '&quot;');
 }
 
-function textOf(value: unknown): string {
-    if (value === undefined) return '';
-    if (value === null) return 'null';
-    if (typeof value === 'string') return value;
-    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-    if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-        return value.join(', ');
-    }
-    const json = JSON.stringify(value);
-    return json === undefined ? '' : json;
+const STATE_LABEL: Record<DashboardStatus['state'], string> = {
+    running: 'running',
+    draining: 'draining: stop waits for its executors',
+    stopped: 'stopped',
+    shouldRunButDoesNot: 'not running, but it should: run lumpcode start',
+};
+
+const shortSha = (sha: string | undefined) => (sha ? sha.slice(0, 12) : 'unknown sha');
+
+function list(items: string[], empty: string): string {
+    return items.length > 0 ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>` : `<p>${escapeHtml(empty)}</p>`;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        return value as Record<string, unknown>;
-    }
-    return undefined;
+function section(title: string, body: string): string {
+    return `<section class="card"><h2>${escapeHtml(title)}</h2>${body}</section>`;
 }
 
-function row(label: string, value: unknown): string {
-    return `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(textOf(value))}</dd>`;
+function renderProcesses(status: DashboardStatus): string {
+    const line = (name: string, process: DashboardStatus['processes']['supervisor']) =>
+        process.up
+            ? `<span>${escapeHtml(name)}</span> up (pid ${process.pid ?? '?'}${process.cliVersion ? `, CLI ${escapeHtml(process.cliVersion)}` : ''})`
+            : `<span>${escapeHtml(name)}</span> down`;
+    return section('Processes', list([line('Supervisor', status.processes.supervisor), line('Orchestrator', status.processes.orchestrator)], ''));
 }
 
-function renderInFlight(runs: unknown, incomplete: boolean): string {
-    const parts: string[] = [];
-    if (incomplete) {
-        parts.push('<p class="note">In-flight work was reported without detail.</p>');
-    }
-    if (Array.isArray(runs) && runs.length > 0) {
-        const items = runs.map((run) => {
-            const record = asRecord(run);
-            if (record === undefined) {
-                return `<li>${escapeHtml(textOf(run))}</li>`;
-            }
-            const bits: string[] = [];
-            if (record.lumpName !== undefined) {
-                bits.push(`<span>Lump</span> ${escapeHtml(textOf(record.lumpName))}`);
-            }
-            if (record.effectiveDiscoveryBranch !== undefined) {
-                bits.push(`<span>Branch</span> ${escapeHtml(textOf(record.effectiveDiscoveryBranch))}`);
-            }
-            if (record.contextName !== undefined) {
-                bits.push(`<span>Context</span> ${escapeHtml(textOf(record.contextName))}`);
-            }
-            return `<li>${bits.join(' ')}</li>`;
-        });
-        parts.push(`<ul>${items.join('')}</ul>`);
-    } else if (!incomplete) {
-        parts.push('<p>No lump line in flight.</p>');
-    }
-    return parts.join('');
+function renderCapacity(status: DashboardStatus): string {
+    const { capacity } = status;
+    const run = capacity.runLumpExecutions > 0 ? ` ${capacity.runLumpExecutions} lumpcode run apart (not counted).` : '';
+    return section('Capacity', `<p>${capacity.running} / ${capacity.maxParallelRun} worker LumpExecutions running, ${capacity.queued} queued.${run}</p>`);
 }
 
-function renderDaemon(daemon: unknown): string {
-    const record = asRecord(daemon);
-    if (record === undefined) {
-        return `<article class="card"><pre>${escapeHtml(textOf(daemon))}</pre></article>`;
-    }
-    const daemonId = typeof record.daemonId === 'string' ? record.daemonId : 'daemon';
-    const running = record.running === true ? 'running' : 'not running';
-    const pid = typeof record.pid === 'number' ? ` (pid ${record.pid})` : '';
-    const fields: string[] = [];
-    for (const key of ['cronSetup', 'include', 'exclude', 'tickPhase', 'nextTickAt'] as const) {
-        if (key in record && record[key] !== undefined) {
-            fields.push(row(key, record[key]));
-        }
-    }
-    const rest: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(record)) {
-        if (!SHOWN_DAEMON_KEYS.has(key)) {
-            rest[key] = value;
-        }
-    }
-    const extra = Object.keys(rest).length > 0
-        ? `<pre>${escapeHtml(JSON.stringify(rest, null, 2))}</pre>`
-        : '';
-    const stale = record.localConfigStale === true
-        ? '<p class="note">local.json changed. A restart is required to apply it.</p>'
-        : '';
-    const fieldList = fields.length > 0 ? `<dl>${fields.join('')}</dl>` : '';
-    return `<article class="card">
-      <h3>${escapeHtml(`${daemonId}: ${running}${pid}`)}</h3>
-      ${stale}
-      ${fieldList}
-      <h4>In flight</h4>
-      ${renderInFlight(record.inFlightRuns, record.snapshotIncomplete === true)}
-      ${extra}
-    </article>`;
+function renderGroups(status: DashboardStatus): string {
+    const items = status.groups.map((group) => {
+        const bits = [
+            `<span>${escapeHtml(group.id)}</span> on ${escapeHtml(group.discoveryBranch)}, ${escapeHtml(`${group.cron.expression} ${group.cron.timezone}`)}: ${escapeHtml(group.state)}`,
+        ];
+        if (group.nextFireAt) bits.push(`next fire ${escapeHtml(group.nextFireAt)}`);
+        if (group.lastFiredAt) bits.push(`last fire ${escapeHtml(group.lastFiredAt)}`);
+        if (group.error) bits.push(escapeHtml(group.error));
+        return bits.join(', ');
+    });
+    const watched = status.watchedBranches.map((branch) => `<span>${escapeHtml(branch.branch)}</span> at ${escapeHtml(shortSha(branch.remoteSha))}`);
+    return section('Groups', list(items, 'No group: only lumpcode run starts work.')) + section('Watched branches', list(watched, 'None read yet.'));
 }
 
-function renderSupervisor(supervisor: unknown): string {
-    const record = asRecord(supervisor);
-    if (record === undefined) {
-        return `<section><h2>Supervisor</h2><p>${escapeHtml(textOf(supervisor))}</p></section>`;
-    }
-    const line = record.running === true
-        ? `Supervisor: running${typeof record.pid === 'number' ? ` (pid ${record.pid})` : ''}.`
-        : 'Supervisor: not running.';
-    const rest = { ...record };
-    delete rest.running;
-    delete rest.pid;
-    const extra = Object.keys(rest).length > 0
-        ? `<pre>${escapeHtml(JSON.stringify(rest, null, 2))}</pre>`
-        : '';
-    return `<section class="card"><h2>Supervisor</h2><p>${escapeHtml(line)}</p>${extra}</section>`;
+function renderSlots(status: DashboardStatus): string {
+    const items = status.discoveryWorktreeSlots.map((slot) => {
+        const where = slot.branch ? `${escapeHtml(slot.branch)} at ${escapeHtml(shortSha(slot.refreshedSha))}` : 'no branch yet';
+        const error = slot.lastMoveError
+            ? `; last move to ${escapeHtml(slot.lastMoveError.branch)} failed at ${escapeHtml(slot.lastMoveError.at)}: ${escapeHtml(slot.lastMoveError.error)}`
+            : '';
+        return `<span>Slot ${slot.index}${slot.index === 0 ? ' (main worktree)' : ''}</span> ${where}, ${slot.held ? 'held' : 'free'}${error}`;
+    });
+    return section('Discovery worktree slots', list(items, 'None used yet.'));
+}
+
+function lumpExecutionItem(item: DashboardStatus['executionQueue']['running'][number]): string {
+    const head = item.position !== undefined ? `${item.position}. ` : '';
+    const origin = item.origin === 'run' ? ' (lumpcode run)' : item.groupId ? ` (group ${escapeHtml(item.groupId)})` : '';
+    const since = item.startedAt ? `, since ${escapeHtml(item.startedAt)}` : '';
+    const owner = item.pid !== undefined ? `, pid ${item.pid}${item.ownerAlive === false ? ' gone' : ''}` : '';
+    return `${head}<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (${escapeHtml(item.contextNames.join(', '))}) on ${escapeHtml(item.discoveryBranch)} → ${escapeHtml(item.branch)}${origin}${since}${owner}`;
+}
+
+function renderQueues(status: DashboardStatus): string {
+    const due = [
+        ...status.dueQueue.running.map((item) => `<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) being planned`),
+        ...status.dueQueue.queued.map((item) => `${item.position ?? ''}. <span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) due ${escapeHtml(item.dueAt)}`),
+    ];
+    const executions = [...status.executionQueue.running.map(lumpExecutionItem), ...status.executionQueue.queued.map(lumpExecutionItem)];
+    return section('Due queue', list(due, 'Empty.')) + section('Execution queue', list(executions, 'Empty.'));
 }
 
 function renderNotices(view: DashboardView, nowMs: number): string {
@@ -244,18 +194,19 @@ export function renderDashboardView(view: DashboardView, nowMs: number): string 
     if (status === undefined) {
         return `${notices}<p>No snapshot yet.</p>`;
     }
-    const daemons = Array.isArray(status.daemons) && status.daemons.length > 0
-        ? status.daemons.map((daemon) => renderDaemon(daemon)).join('')
-        : '<p>No daemons running.</p>';
     const updated = view.fetchedAt !== undefined
         ? `<p class="meta">Last success: ${escapeHtml(view.fetchedAt)}</p>`
         : '';
+    const notes = status.notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join('');
     return `${notices}
       <h2 class="project">${escapeHtml(status.projectName)}</h2>
-      <p class="lede">This page only watches.</p>
-      ${renderSupervisor(status.supervisor)}
-      <h2>Daemons</h2>
-      ${daemons}
+      <p class="lede">Worker: ${escapeHtml(STATE_LABEL[status.state])}. This page only watches.</p>
+      ${notes}
+      ${renderProcesses(status)}
+      ${renderCapacity(status)}
+      ${renderGroups(status)}
+      ${renderSlots(status)}
+      ${renderQueues(status)}
       ${updated}`;
 }
 

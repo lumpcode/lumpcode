@@ -2,13 +2,11 @@ import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 
-import { command as daemonStatusCommand } from '../daemon-status';
 import { createDaemonCommandTestProject, writeLocalJson } from '../../testing';
-import { createTempTestDirs, removeTempTestDirs } from '../../utils';
-import { command as dashboardCommand, resolveDashboardListen, type Input } from './main';
-
-const SHARED_MODE_DASHBOARD_MESSAGE =
-    'lumpcode dashboard is dedicated-only. Use a worker clone with mode: dedicated (another copy of the repo on this machine is enough).';
+import { fixtureLumpExecution } from '../../testing/workerQueueFixtures';
+import { createTempTestDirs, openExecutionQueue, removeTempTestDirs, sharedModeNoWorkerMessage } from '../../utils';
+import { command as workerStatusCommand } from '../worker-status';
+import { command as dashboardCommand, resolveDashboardListen, SHARED_MODE_DASHBOARD_MESSAGE, type Input } from './main';
 
 async function freePort(): Promise<number> {
     const server = createServer();
@@ -76,7 +74,7 @@ describe('dashboard command', () => {
         }
     });
 
-    it('returns sharedModeNoDaemon for a shared checkout and does not listen', async () => {
+    it('returns sharedModeNoWorker for a shared checkout and does not listen', async () => {
         const project = await createDaemonCommandTestProject({
             prefix: 'lump-dashboard-shared-',
             projectName: 'dashboard-shared',
@@ -93,19 +91,23 @@ describe('dashboard command', () => {
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
             expect(result.data.messages).toEqual([SHARED_MODE_DASHBOARD_MESSAGE]);
-            expect(result.data.data).toEqual({ code: 'sharedModeNoDaemon' });
+            expect(SHARED_MODE_DASHBOARD_MESSAGE).toBe(sharedModeNoWorkerMessage('dashboard'));
+            expect(result.data.data).toEqual({ code: 'sharedModeNoWorker' });
             expect(await canListen(port)).toBe(true);
         } finally {
             await removeTempTestDirs(project);
         }
     });
 
-    it('serves the list-all snapshot on a dedicated project', async () => {
+    it('serves the worker-status snapshot on a dedicated project', async () => {
         const project = await createDaemonCommandTestProject({
             prefix: 'lump-dashboard-dedicated-',
             projectName: 'dashboard-dedicated',
             bindDaemonTestEnv: false,
         });
+        await openExecutionQueue({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: 'dashboard-dedicated' }).enqueue(
+            fixtureLumpExecution('le-queued00000001', { worker: true }),
+        );
         const port = await freePort();
         const logs: string[] = [];
         const spy = vi.spyOn(console, 'log').mockImplementation((message?: unknown) => {
@@ -129,7 +131,7 @@ describe('dashboard command', () => {
             const url = logs.find((line) => line.startsWith('Dashboard: http://'))!.slice('Dashboard: '.length);
             expect(url).toBe(`http://127.0.0.1:${port}`);
 
-            const status = await daemonStatusCommand.handlerMaker({
+            const status = await workerStatusCommand.handlerMaker({
                 projectRoot: project.projectRoot,
                 localConfigFolderPath: project.localConfigFolderPath,
                 globalConfigFolderPath: project.globalConfigFolderPath,
@@ -139,12 +141,12 @@ describe('dashboard command', () => {
 
             await vi.waitFor(async () => {
                 const snapshot = await (await fetch(`${url}/snapshot`)).json() as { status?: unknown };
-                expect(snapshot.status).toEqual(status.data.data);
+                expect({ ...(snapshot.status as object), readAt: undefined }).toEqual({ ...status.data.data, readAt: undefined });
             });
             const html = await (await fetch(url)).text();
             expect(html).toContain('dashboard-dedicated');
-            expect(html).toContain('Supervisor: not running.');
-            expect(html).toContain('No daemons running.');
+            expect(html).toContain('<span>Supervisor</span> down');
+            expect(html).toContain('le-queued00000001');
             expect(html).not.toMatch(/<button/i);
             expect(html).not.toMatch(/<form/i);
         } finally {

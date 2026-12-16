@@ -30,41 +30,35 @@ export {
     Injections as StartInjections,
 } from './start';
 export {
-    command as supervise,
-    Input as SuperviseInput,
-    Output as SuperviseOutput,
-    Injections as SuperviseInjections,
-} from './supervise';
-export {
-    command as daemonStatus,
-    Input as DaemonStatusInput,
-    Output as DaemonStatusOutput,
-    Injections as DaemonStatusInjections,
-} from './daemon-status';
-export {
     command as dashboard,
     Input as DashboardInput,
     Output as DashboardOutput,
     Injections as DashboardInjections,
 } from './dashboard';
 export {
-    command as daemonLog,
-    Input as DaemonLogInput,
-    Output as DaemonLogOutput,
-    Injections as DaemonLogInjections,
-} from './daemon-log';
+    command as workerStatus,
+    Input as WorkerStatusInput,
+    Output as WorkerStatusOutput,
+    Injections as WorkerStatusInjections,
+} from './worker-status';
 export {
-    command as supervisorLog,
-    Input as SupervisorLogInput,
-    Output as SupervisorLogOutput,
-    Injections as SupervisorLogInjections,
-} from './supervisor-log';
+    command as workerLog,
+    Input as WorkerLogInput,
+    Output as WorkerLogOutput,
+    Injections as WorkerLogInjections,
+} from './worker-log';
 export {
     command as transcript,
     Input as TranscriptInput,
     Output as TranscriptOutput,
     Injections as TranscriptInjections,
 } from './transcript';
+export {
+    command as cancel,
+    Input as CancelInput,
+    Output as CancelOutput,
+    Injections as CancelInjections,
+} from './cancel';
 export { command as stop, Input as StopInput, Output as StopOutput, Injections as StopInjections } from './stop';
 export { command as restart, Input as RestartInput, Output as RestartOutput, Injections as RestartInjections } from './restart';
 export {
