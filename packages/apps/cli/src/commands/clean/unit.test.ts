@@ -5,7 +5,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { command } from './main';
 import { LUMP_BRANCH_PREFIX, REFS_HEADS_PREFIX } from '../../consts';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
-import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
 import { createLumpWorkBranch, gitCurrentBranch, writeLocalJson } from '../../testing';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
@@ -247,14 +246,6 @@ describe('clean command', () => {
         } finally {
             await fs.rm(nonProjectDir, { recursive: true, force: true });
         }
-    });
-
-    it('does not call runProjectPreflight', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'button', useMarkerMessage: true });
-        const spy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-        const handle = makeHandler();
-        await handle({ options: {}, arguments: {} });
-        expect(spy).not.toHaveBeenCalled();
     });
 
     it('does not switch integration branch during clean', async () => {

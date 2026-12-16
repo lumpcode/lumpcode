@@ -158,11 +158,13 @@ describe('E2E multi discovery branches', () => {
             },
             lumps: [{ name: 'mainLine', discoveryBranch: 'main' }],
         });
-        await pushIntegrationBranch(project, 'ver/0.0.9', async () => {});
-        await writeE2eLumpFixture({
-            projectRoot: project.projectRoot,
-            lumpName: 'releaseLine',
-            configOverrides: releaseLineConfig,
+        // The worker reads lumps committed on origin only: releaseLine lives on ver/0.0.9.
+        await pushIntegrationBranch(project, 'ver/0.0.9', async (root) => {
+            await writeE2eLumpFixture({
+                projectRoot: root,
+                lumpName: 'releaseLine',
+                configOverrides: releaseLineConfig,
+            });
         });
 
         await runForegroundUntilMarkers({

@@ -1,9 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import type { Failure, Logger, Success } from '@lumpcode/core';
+import { isProcessAlive, type Failure, type Logger, type Success } from '@lumpcode/core';
 
 import { CLI_VERSION } from '../cliVersion';
+import { readProcessStartId } from '../processStartId';
 import { workerLocksDirPath } from '../workerPaths';
 import {
     acquireWorkspaceFileLock,
@@ -121,4 +122,23 @@ export async function removeWorkerLocksHeldByDeadPid(input: WorkerLockInput & { 
             logger: input.logger,
         });
     }
+}
+
+const LOCK_FILE_NAME = /^(\d+)\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+\.lock$/;
+
+/**
+ * The pid of a live holder of the worker lock `locks/<name>/` (pid alive and the same start id,
+ * read from the file names), if any. For display and for signalling a long-lived process.
+ */
+export async function readLiveWorkerLockPid(input: { globalConfigFolderPath: string; projectName: string; name: string }): Promise<number | undefined> {
+    const names = await fs.readdir(workerLocksDirPath(input)).catch(() => [] as string[]);
+    for (const fileName of names) {
+        const match = LOCK_FILE_NAME.exec(fileName);
+        if (!match) continue;
+        const pid = Number(match[1]);
+        if (!isProcessAlive(pid, { onProbeError: 'alive' })) continue;
+        const startId = await readProcessStartId(pid);
+        if (startId === undefined || startId === match[2]) return pid;
+    }
+    return undefined;
 }

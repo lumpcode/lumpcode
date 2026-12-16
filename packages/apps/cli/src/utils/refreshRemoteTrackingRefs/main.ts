@@ -16,7 +16,10 @@ let refreshSequence = 0;
 
 type RefValues = Map<string, string>;
 
-function runGit(input: { cwd: string; args: string[]; stdin?: string }): Promise<Success<string> | Failure<string>> {
+/** A network call (ls-remote, fetch) that hangs (a black-holed connection, an SSH prompt) fails after this. */
+export const DEFAULT_GIT_NETWORK_TIMEOUT_MS = 10 * 60_000;
+
+function runGit(input: { cwd: string; args: string[]; stdin?: string; timeoutMs?: number; signal?: AbortSignal }): Promise<Success<string> | Failure<string>> {
     return new Promise((resolve) => {
         const child = spawn('git', input.args, {
             cwd: input.cwd,
@@ -26,16 +29,43 @@ function runGit(input: { cwd: string; args: string[]; stdin?: string }): Promise
         });
         let stdout = '';
         let stderr = '';
+        let timedOut = false;
+        const timer = input.timeoutMs === undefined
+            ? undefined
+            : setTimeout(() => {
+                  timedOut = true;
+                  stop();
+              }, input.timeoutMs);
+        // A killed git may leave a child (ssh, an upload-pack wrapper) holding the pipes open, and
+        // 'close' waits for them: drop the pipes too.
+        const stop = () => {
+            child.kill('SIGKILL');
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+        };
+        const onAbort = stop;
+        input.signal?.addEventListener('abort', onAbort, { once: true });
+        if (input.signal?.aborted) onAbort();
         child.stdout?.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
         child.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-        child.on('error', (error) => resolve(failure(`git ${input.args[0]} failed: ${error.message}`)));
-        child.on('close', (code) =>
+        child.on('error', (error) => {
+            clearTimeout(timer);
+            input.signal?.removeEventListener('abort', onAbort);
+            resolve(failure(`git ${input.args[0]} failed: ${error.message}`));
+        });
+        child.on('close', (code) => {
+            clearTimeout(timer);
+            input.signal?.removeEventListener('abort', onAbort);
             resolve(
-                code === 0
-                    ? success(stdout)
-                    : failure(`git ${input.args.join(' ')} failed (exit ${code}): ${stderr.trim()}`),
-            ),
-        );
+                input.signal?.aborted
+                    ? failure(`git ${input.args[0]} stopped: the caller is stopping`)
+                    : timedOut
+                    ? failure(`git ${input.args[0]} timed out after ${input.timeoutMs} ms`)
+                    : code === 0
+                      ? success(stdout)
+                      : failure(`git ${input.args.join(' ')} failed (exit ${code}): ${stderr.trim()}`),
+            );
+        });
         if (child.stdin) {
             // git may exit before reading all of stdin (EPIPE); its exit code already reports the failure.
             child.stdin.on('error', () => undefined);
@@ -94,8 +124,13 @@ export async function refreshRemoteTrackingRefs(input: {
     projectRoot: string;
     branches?: string[];
     gitLock: GitCommonDirLockContext;
+    /** Timeout of `ls-remote` and of the fetch. Default `DEFAULT_GIT_NETWORK_TIMEOUT_MS`. */
+    networkTimeoutMs?: number;
+    /** Kills `ls-remote` and the fetch (a stopping orchestrator): the refresh fails, the refs stay as they were. */
+    signal?: AbortSignal;
 }): Promise<Success<void> | Failure<string>> {
     const { projectRoot } = input;
+    const timeoutMs = input.networkTimeoutMs ?? DEFAULT_GIT_NETWORK_TIMEOUT_MS;
     const filter = input.branches ? new Set(input.branches) : undefined;
     if (filter?.size === 0) return success(undefined);
 
@@ -107,6 +142,8 @@ export async function refreshRemoteTrackingRefs(input: {
     const lsRemote = await runGit({
         cwd: projectRoot,
         args: ['ls-remote', '--heads', 'origin', ...[...(filter ?? [])].map((b) => `${REFS_HEADS_PREFIX}${b}`)],
+        timeoutMs,
+        ...(input.signal ? { signal: input.signal } : {}),
     });
     if (!lsRemote.success) return lsRemote;
     const remote = parseRefLines({ stdout: lsRemote.data, prefix: REFS_HEADS_PREFIX, branches: filter });
@@ -132,6 +169,8 @@ export async function refreshRemoteTrackingRefs(input: {
                     'origin',
                     ...changed.map((b) => `+${REFS_HEADS_PREFIX}${b}:${mirrorPrefix}${b}`),
                 ],
+                timeoutMs,
+                ...(input.signal ? { signal: input.signal } : {}),
             });
             if (!fetched.success) return fetched;
             const mirrorRead = await readRefs({ cwd: projectRoot, prefix: mirrorPrefix });

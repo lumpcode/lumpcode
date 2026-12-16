@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import type { Failure, Logger, SetupWorkspaceFn, Success } from '@lumpcode/core';
+import type { Logger, SetupWorkspaceFn } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
 import { branchWorkspacePath } from '../branchWorkspacePath';
@@ -8,17 +8,12 @@ import {
     acquireWorkspacePathLock,
     type ReleaseWorkspacePathLockFn,
 } from '../workspacePathLock';
-import {
-    toRunLumpMessageFailure,
-    workspacePathBusyFailure,
-    type RunLumpFromJsConfigFailure,
-} from './failures';
+import { workspacePathBusyFailure, type RunLumpFromJsConfigFailure } from './failures';
 
-/** Aborts setup shell exec when lock acquisition or preflight fails inside the hook. */
+/** Aborts setup shell exec when lock acquisition fails inside the hook. */
 const SETUP_BLOCKED_COMMAND = 'node -e "process.exit(1)"';
 
 export type WorkspaceLockSession = {
-    releaseExecutionPathLock?: ReleaseWorkspacePathLockFn;
     releaseBranchPathLock?: ReleaseWorkspacePathLockFn;
     pendingFailure?: RunLumpFromJsConfigFailure;
 };
@@ -30,7 +25,6 @@ export type WorkspaceLockHooksContext = {
     lumpName: string;
     projectName?: string;
     logger: Logger;
-    preflight: () => Promise<Success<void> | Failure<string>>;
 };
 
 export function createWorkspaceLockSession(): WorkspaceLockSession {
@@ -51,7 +45,6 @@ async function acquirePathLockOrBusy(input: {
     projectName?: string;
     logger: Logger;
     session: WorkspaceLockSession;
-    assign: 'execution' | 'branch';
 }): Promise<boolean> {
     const lockResult = await acquireWorkspacePathLock({
         globalConfigFolderPath: input.globalConfigFolderPath,
@@ -65,11 +58,7 @@ async function acquirePathLockOrBusy(input: {
         input.session.pendingFailure = workspacePathBusyFailure(lockResult.data);
         return false;
     }
-    if (input.assign === 'execution') {
-        input.session.releaseExecutionPathLock = lockResult.data;
-    } else {
-        input.session.releaseBranchPathLock = lockResult.data;
-    }
+    input.session.releaseBranchPathLock = lockResult.data;
     return true;
 }
 
@@ -88,59 +77,7 @@ export function withWorkspaceLockHooks(input: {
             mode: ctx.mode,
         });
 
-        const resolvedExecutionPath = path.resolve(ctx.executionWorkspacePath);
         const resolvedBranchPath = path.resolve(branchWorkspacePathValue);
-
-        if (ctx.mode === 'dedicated') {
-            if (!session.releaseExecutionPathLock) {
-                if (
-                    !(await acquirePathLockOrBusy({
-                        globalConfigFolderPath: ctx.globalConfigFolderPath,
-                        workspacePath: resolvedExecutionPath,
-                        lumpName: ctx.lumpName,
-                        projectName: ctx.projectName,
-                        logger: ctx.logger,
-                        session,
-                        assign: 'execution',
-                    }))
-                ) {
-                    return blockedSetupResult(branchWorkspacePathValue);
-                }
-            }
-
-            const preflightResult = await ctx.preflight();
-            if (!preflightResult.success) {
-                session.pendingFailure = toRunLumpMessageFailure(preflightResult.data);
-                return blockedSetupResult(branchWorkspacePathValue);
-            }
-
-            if (
-                !(await acquirePathLockOrBusy({
-                    globalConfigFolderPath: ctx.globalConfigFolderPath,
-                    workspacePath: resolvedBranchPath,
-                    lumpName: ctx.lumpName,
-                    projectName: ctx.projectName,
-                    logger: ctx.logger,
-                    session,
-                    assign: 'branch',
-                }))
-            ) {
-                return blockedSetupResult(branchWorkspacePathValue);
-            }
-
-            // Setup may return command: '' after running git under the common-dir
-            // lock; core skips afterExec when command is empty, so release the
-            // execution-path lock here once setup returns (success or throw).
-            try {
-                return await setupWorkspaceFn(setupInput);
-            } finally {
-                if (session.releaseExecutionPathLock) {
-                    const releaseExecutionPathLockFn = session.releaseExecutionPathLock;
-                    session.releaseExecutionPathLock = undefined;
-                    await releaseExecutionPathLockFn();
-                }
-            }
-        }
 
         if (
             !(await acquirePathLockOrBusy({
@@ -150,7 +87,6 @@ export function withWorkspaceLockHooks(input: {
                 projectName: ctx.projectName,
                 logger: ctx.logger,
                 session,
-                assign: 'branch',
             }))
         ) {
             return blockedSetupResult(branchWorkspacePathValue);
@@ -165,10 +101,6 @@ export async function releaseWorkspaceLockSession(session: WorkspaceLockSession)
         await session.releaseBranchPathLock();
         session.releaseBranchPathLock = undefined;
     }
-    if (session.releaseExecutionPathLock) {
-        await session.releaseExecutionPathLock();
-        session.releaseExecutionPathLock = undefined;
-    }
 }
 
 /** Sync unlock for forced process exit (SIGINT×2 / grace timeout). Safe in `process.on('exit')`. */
@@ -176,9 +108,5 @@ export function releaseWorkspaceLockSessionSync(session: WorkspaceLockSession): 
     if (session.releaseBranchPathLock) {
         session.releaseBranchPathLock.sync();
         session.releaseBranchPathLock = undefined;
-    }
-    if (session.releaseExecutionPathLock) {
-        session.releaseExecutionPathLock.sync();
-        session.releaseExecutionPathLock = undefined;
     }
 }

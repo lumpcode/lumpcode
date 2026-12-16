@@ -12,7 +12,7 @@ import {
     removeTempTestDirs,
 } from '../../../utils';
 import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
+import * as launchOrchestratorModule from '../../../utils/launchOrchestrator';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
@@ -160,7 +160,7 @@ describe('setup command', () => {
         let binDir: string;
         let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
         let planSpy: MockInstance<typeof planLumpFromJsConfigModule.planLumpFromJsConfig>;
-        let startSpy: MockInstance<typeof launchStartDaemonModule.launchStartDaemon>;
+        let startSpy: MockInstance<typeof launchOrchestratorModule.launchOrchestrator>;
 
         beforeEach(async () => {
             ({ projectRoot, remoteDir } = await createTempTestDirs({
@@ -189,16 +189,8 @@ describe('setup command', () => {
                     },
                 }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
             );
-            startSpy = vi.spyOn(launchStartDaemonModule, 'launchStartDaemon').mockResolvedValue(
-                core.success({
-                    messages: [],
-                    data: {
-                        cronSetup: '*/5 * * * *',
-                        lumpNames: ['myFirstLump'],
-                        ticks: 0,
-                        daemonId: 'global',
-                    },
-                }),
+            startSpy = vi.spyOn(launchOrchestratorModule, 'launchOrchestrator').mockResolvedValue(
+                core.success({ status: 'started' as const, pid: 4242 }),
             );
             vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
             const actualExecAsync = core.execAsync;

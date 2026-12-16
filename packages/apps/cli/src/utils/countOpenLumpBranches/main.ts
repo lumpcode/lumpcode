@@ -3,6 +3,7 @@ import {
     GIT_LOG_HASH_BODY_FORMAT,
     parseGitLogHashBodyRecords,
     shellSingleQuote,
+    success,
 } from '@lumpcode/core';
 
 import { contextNamesAfterLumpPrefix } from '../contextNamesAfterLumpPrefix';
@@ -53,16 +54,27 @@ export async function listOpenLumpBranches(input: {
     executionWorkspacePath: string;
     lumpName: string;
     extraBranchNames?: string[];
+    /**
+     * Every remote head from an `ls-remote` the caller already ran (branch name, sha): no network
+     * call then. Omitted: one `ls-remote` of the lump's branches.
+     */
+    remoteHeads?: ReadonlyMap<string, string>;
 }): Promise<string[]> {
     const { executionWorkspacePath, lumpName } = input;
     const branchGlob = lumpBranchGlob({ lumpName });
     const shortNamePrefix = branchGlob.slice(0, -1);
     const open = new Set<string>();
-    const listed = await listRemoteHeadRefs({
-        cwd: executionWorkspacePath,
-        branchGlob,
-        postFilterBranchShortName: (shortName) => shortName.startsWith(shortNamePrefix),
-    });
+    const listed = input.remoteHeads
+        ? success(
+              [...input.remoteHeads]
+                  .filter(([branchName]) => branchName.startsWith(shortNamePrefix))
+                  .map(([branchName, commitHash]) => ({ branchName, commitHash })),
+          )
+        : await listRemoteHeadRefs({
+              cwd: executionWorkspacePath,
+              branchGlob,
+              postFilterBranchShortName: (shortName) => shortName.startsWith(shortNamePrefix),
+          });
 
     const lumpPrefix = getLumpCommitPrefixForLump({ lumpName });
     let landedNames: Set<string> | null | undefined;

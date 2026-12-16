@@ -7,6 +7,12 @@ import type { ContextStatusRecord } from './ContextStatusRecord';
 export type BranchDiscoveryInput = {
     branch: string;
     lumps: Array<{ lumpName: string; triggers: LumpTrigger[] }>;
+    /**
+     * The pool size the planner runs children for (`maxDiscoveryWorktrees`, default the
+     * orchestrator's `maxParallelRun`, a `start --maxParallelRun` included). Default: from
+     * `local.json` alone (`lumpcode run`).
+     */
+    maxDiscoveryWorktrees?: number;
 };
 
 /** The slot could not be brought to the branch: its lines are not ready (decision 4b). */

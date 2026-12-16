@@ -1,11 +1,10 @@
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { LUMP_PLAN_COMMAND_CONFIG_TS } from '../../testing/tsLumpFixtures';
 import { command } from './main';
-import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
 import {
     createIntegrationBranch,
     gitCurrentBranch,
@@ -105,15 +104,6 @@ describe('lump-plan command', () => {
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
         expect(result.data.data?.valid).toBe(true);
-    });
-
-    it('does not call runProjectPreflight', async () => {
-        const spy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-        await makeHandler()({
-            options: {},
-            arguments: { lumpName: 'my-lump' },
-        });
-        expect(spy).not.toHaveBeenCalled();
     });
 
     it('fails allowlist validation for unlisted discoveryBranch (dedicated)', async () => {
@@ -278,7 +268,6 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
 
     it('F1: flagless multi-rule lump succeeds with first exact discovery', async () => {
         await setupMultiRuleDedicated();
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({
             options: {},
@@ -288,7 +277,6 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
         expect(result.data.data?.valid).toBe(true);
-        expect(preflightSpy).not.toHaveBeenCalled();
     });
 
     it('F2: pattern-only lump without flag fails with --discoveryBranch hint', async () => {
@@ -298,7 +286,6 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
             primaryBranches: ['main', 'feature/*'],
         });
         await writeMinimalLump(projectRoot, 'patternOnly', { discoveryBranch: 'feature/*' });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({
             options: {},
@@ -308,7 +295,6 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
-        expect(preflightSpy).not.toHaveBeenCalled();
     });
 
     it('F3: discoveryBranch feature/a option succeeds for multi-rule lump', async () => {

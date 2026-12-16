@@ -2,16 +2,9 @@ import * as z from 'zod';
 
 import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
-import type { DaemonConfigFileMeta } from '../daemonConfigFile';
 import { readJsonFile } from '../readJsonFile';
 
 import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
-
-const daemonConfigFileMetaSchema = z.object({
-    hash: z.string().min(1),
-    discoveryBranch: z.string().min(1),
-    path: z.string().min(1),
-});
 
 const daemonInFlightRunSchema = z.object({
     lumpName: z.string().min(1),
@@ -29,7 +22,6 @@ const daemonMetaSchema = z.object({
     workspaceStrategy: z.enum(['checkout', 'worktree']).optional(),
     busy: z.boolean().optional(),
     inFlightLumpCount: z.number().int().nonnegative().optional(),
-    daemonConfigFile: daemonConfigFileMetaSchema.optional(),
     inFlightRuns: z.array(daemonInFlightRunSchema).optional(),
     nextTickAt: z.string().min(1).optional(),
     tickPhase: z.enum(['idle', 'running']).optional(),
@@ -57,8 +49,6 @@ export type DaemonMeta = {
     busy?: boolean;
     /** @deprecated Writers omit this; kept for upgrade-safety reads of older meta files. */
     inFlightLumpCount?: number;
-    /** Present when this process was launched from a repo daemon config file. */
-    daemonConfigFile?: DaemonConfigFileMeta;
     inFlightRuns?: DaemonInFlightRun[];
     nextTickAt?: string;
     tickPhase?: 'idle' | 'running';
@@ -105,8 +95,6 @@ export type DaemonMetaWrite = {
     maxParallelRun?: number;
     include?: string[];
     exclude?: string[];
-    /** Set only for file-launched daemons; CLI `start` omits it. */
-    daemonConfigFile?: DaemonConfigFileMeta;
 };
 
 /**
