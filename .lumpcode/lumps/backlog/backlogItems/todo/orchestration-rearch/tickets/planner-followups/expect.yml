@@ -1,7 +1,7 @@
 desc: "Planner and tick act on fresh state (decisions 3 and 4): group checked at the write, a branch read used only at the branch's current sha and for the lumps it read, a half-written cycle resumed before coalescing, a re-enabled group starting at now. Tests are in expect-test.yml."
 files:
   packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
-    desc: "Created by orchestrator: groupCancellation moves from before branch discovery to the fill, right before each LumpExecution is written (a cancelled item releases its reserved contexts); a child's outcome is collected only when its sha equals tickState.remoteShas for the branch, else dropped (logged) and a new child started; a wanted lump the running child did not read keeps its item not ready (reason logged) instead of ending nothingToDo; a stale late child is dropped from state.children."
+    desc: "Created by orchestrator: groupCancellation moves from before branch discovery to the fill, right before each LumpExecution is written (a cancelled item releases its reserved contexts); a child's outcome is used only when fresh (the child started after tickState.lsRemoteAt, or its sha equals tickState.remoteShas for the branch), else dropped (logged) and a new child started; the discoverBranches comment says so; a wanted lump the running child did not read keeps its item not ready (reason logged) instead of ending nothingToDo; a stale late child is dropped from state.children."
     "-": 25
     "+": 60
     symbols:

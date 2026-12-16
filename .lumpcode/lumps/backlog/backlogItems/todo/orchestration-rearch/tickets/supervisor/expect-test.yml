@@ -10,11 +10,11 @@ files:
     "-": 0
     "+": 30
   packages/apps/cli/src/utils/startWorker/integration.test.ts:
-    desc: "New: no supervisor: one is launched, state.json says running, and the returned pid holds the supervisor lock; a live supervisor: alreadyRunning, nothing launched, and a draining supervisor goes on; two startWorker calls at once leave at most one supervisor, and exactly one after a third; with maxParallelRun 3 then without it, state.json holds 3 then nothing; a stubbed git 2.31 fails with both versions and launches nothing; a live 0.11 supervisor fixture (testing/withAliveDaemon): Failure naming lumpcode stop; stale 0.11 files are removed."
+    desc: "New, with entryScript set to testing/workerProcessFixture.cjs (the unit suite has no bundle): no supervisor: one is launched, state.json says running, and the returned pid holds the supervisor lock; a live supervisor: alreadyRunning, nothing launched, and a draining supervisor goes on; two startWorker calls at once leave at most one supervisor, and exactly one after a third; with maxParallelRun 3 then without it, state.json holds 3 then nothing; a stubbed git 2.31 fails with both versions and launches nothing; a live 0.11 supervisor (testing/workerProcessFixture.cjs --legacy): Failure naming lumpcode stop; a second launch that yields no holder (fixture that exits at once): Failure naming worker.log; stale 0.11 files are removed."
     "-": 0
     "+": 160
   packages/apps/cli/src/utils/runWorkerSupervisor/integration.test.ts:
-    desc: "New, real temp repo: kill -9 of the orchestrator, it comes back within a pass; an orchestrator that exits at once comes back after growing delays, and after a long enough run the delay is back to the first one (backoff values injected small); at start, a live orchestrator left by an earlier supervisor is stopped and awaited before the new one starts, and a running executor is not touched; desired stopped with a live worker executor keeps the orchestrator, then stops it and exits once the executor ends; desired set back to running during the drain keeps it; SIGTERM to the supervisor stops its orchestrator and leaves desired running; no state.json: exits at once; queue orphans are recovered before the orchestrator starts."
+    desc: "New, real temp repo, runWorkerSupervisor in-process with workerProcessFixture.cjs as the orchestrator launcher: kill -9 of the orchestrator, it comes back within a pass; an orchestrator that exits at once comes back after growing delays, and after a long enough run the delay is back to the first one (backoff values injected small); at start, a live orchestrator left by an earlier supervisor is stopped and awaited before the new one starts, and a running executor is not touched; desired stopped with a live worker executor keeps the orchestrator, then stops it and exits once the executor ends; desired set back to running during the drain keeps it; SIGTERM to the supervisor stops its orchestrator and leaves desired running; no state.json: exits at once; queue orphans are recovered before the orchestrator starts; the drain ends within seconds of the last executor's end (no pass wait)."
     "-": 0
     "+": 240
   packages/apps/cli/src/utils/cleanupWorkerLeftovers/integration.test.ts:
@@ -51,7 +51,7 @@ files:
     "-": 0
     "+": 30
   packages/apps/cli/src/commands/start/testing/general.unit.test.ts:
-    desc: "start launches the worker (a supervisor lock holder appears, state.json running) and reports its pid; --maxParallelRun is stored; --foreground is rejected; replace the launchOrchestrator assertions."
+    desc: "With entryScript set to the fixture: start launches the worker (a supervisor lock holder appears, state.json running) and reports its pid; --maxParallelRun is stored; --foreground fails naming lumpcode start and worker.log; replace the launchOrchestrator assertions."
     "-": 30
     "+": 35
   packages/apps/cli/src/commands/start/testing/superviseOnly.unit.test.ts:
@@ -59,21 +59,33 @@ files:
     "-": 80
     "+": 25
   packages/apps/cli/src/commands/restart/unit.test.ts:
-    desc: "restart: the old supervisor and orchestrator exit before the new ones start, the old supervisor never relaunches the orchestrator meanwhile, the stored maxParallelRun is kept (a new one replaces it), a running executor's running/ file is untouched; a process that ignores SIGTERM is killed after the wait."
+    desc: "With fixtures: restart: the old supervisor and orchestrator exit before the new ones start, the old supervisor never relaunches the orchestrator meanwhile, the stored maxParallelRun and verbose are kept (new ones replace them), a running executor's running/ file is untouched; a process that ignores SIGTERM is killed after the wait."
     "-": 25
     "+": 60
   packages/apps/cli/src/commands/stop/unit.test.ts:
-    desc: "stop with a running worker executor returns at once with the draining message and the worker exits once the executor ends; with none, returns once both processes exited; a live orchestrator without supervisor is stopped; a live 0.11 supervisor fixture is stopped and its files removed; --force stops a worker executor and leaves a lumpcode run running."
+    desc: "With fixtures: stop with a running worker executor returns at once with the draining message and the worker exits once the executor ends; with none, returns once both processes exited, well before the pass interval; nothing running or no state.json: 'not running', exit 0; --all and --daemonId are accepted; a live orchestrator without supervisor is stopped; a live 0.11 supervisor (fixture --legacy) is stopped and its files removed; --force stops a worker executor (one ignoring SIGTERM is killed after the wait) and leaves a lumpcode run running."
     "-": 10
     "+": 70
   packages/apps/cli/src/commands/setup/testing/general.unit.test.ts:
-    desc: "Accepting 'Leave a worker running?' launches the worker through startWorker (a supervisor lock holder, state.json running); declining launches nothing."
+    desc: "With entryScript set to the fixture: accepting 'Leave a worker running?' launches the worker (a supervisor lock holder, state.json running); declining launches nothing."
     "-": 10
     "+": 25
-  packages/apps/cli/src/commands/lump-status/unit.test.ts:
-    desc: "With desired running and no live supervisor, lump-status prints the one-line warning and no supervisor appears."
+  packages/apps/cli/src/commands/setup/testing/resume.unit.test.ts:
+    desc: "Its launchOrchestrator spy and daemon-status note go: with entryScript set to the fixture, a resumed setup that accepts the worker leaves a supervisor lock holder and state.json running, and its note names lumpcode stop."
+    "-": 15
+    "+": 20
+  packages/apps/cli/src/commands/setup/testing/jsTsStubs.unit.test.ts:
+    desc: "Its 'no launch' check asserts that no supervisor lock holder and no state.json appear (instead of a launchOrchestrator spy)."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/utils/workerNotRunningWarning/unit.test.ts:
+    desc: "New: desired running and no lock holder: the line; a live holder (fixture), desired stopped or no state.json: nothing."
     "-": 0
-    "+": 25
+    "+": 40
+  packages/apps/cli/src/e2e/worker-warning.test.ts:
+    desc: "New E2E through the bundle: with desired running and no live supervisor, lump-status prints the warning on stderr, lump-status --json stays parseable, and no supervisor appears; start then brings the worker back."
+    "-": 0
+    "+": 50
   packages/apps/cli/src/e2e/daemon-scenarios.test.ts:
     desc: "Scenarios run the worker detached (start, wait, stop) as DAEMON-S6 does; the foreground harness path goes."
     "-": 20

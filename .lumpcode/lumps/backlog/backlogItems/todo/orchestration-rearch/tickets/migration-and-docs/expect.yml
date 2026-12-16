@@ -110,7 +110,7 @@ files:
     "+": 4
   # --- Docs: DOCS/ (follow .agents/memory/writing/) ------------------------------------
   packages/apps/cli/DOCS/reference/migrate-0-12.md:
-    desc: "Section 'Daemons become groups': mechanical conversion (move to .lumpcode/groups/, cronSetup -> cron, default */5, maxParallelRun dropped, a group covers its lumps on every discovery branch), the global group equivalent, a ready-to-paste agent prompt; workspaceStrategy removed (warned, ignored); repos without linked worktrees cannot run a worker; legacy unlocked worktrees removed at the first start; main worktree dedicated (changes discarded), maxDiscoveryWorktrees for small disks; template preparation moves to project.json (envFiles, refreshCommand with npm install, not npm ci); removed commands and their replacements; stop once after npm i -g for old daemons."
+    desc: "Section 'Daemons become groups': mechanical conversion (move to .lumpcode/groups/, cronSetup -> cron, default */5, maxParallelRun dropped, a group covers its lumps on every discovery branch), the global group equivalent, a ready-to-paste agent prompt; workspaceStrategy removed (warned, ignored); repos without linked worktrees cannot run a worker; legacy unlocked worktrees removed by the supervisor's first cleanup pass; main worktree dedicated (changes discarded), maxDiscoveryWorktrees for small disks; template preparation moves to project.json (envFiles, refreshCommand with npm install, not npm ci); removed commands and their replacements; stop once after npm i -g for old daemons."
     "-": 0
     "+": 110
   packages/apps/cli/DOCS/config/groups.md:
