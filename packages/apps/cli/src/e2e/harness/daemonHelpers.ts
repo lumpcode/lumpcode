@@ -1,6 +1,6 @@
 import * as os from 'node:os';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import * as nodePath from 'node:path';
 
 import {
@@ -10,12 +10,13 @@ import {
     pollUntil,
     pollUntilPathExists,
     readDaemonMeta,
+    workerLogFilePath,
 } from '../../utils';
+import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
 import type { E2eProject } from './createE2eProject';
-import { e2eCliInvocation, runE2eCli } from './e2eCli';
+import { runE2eCli } from './e2eCli';
 import { waitForRemoteMarker } from './markerAssertions';
 import type { RunCliResult } from './runCli';
-import { subprocessEnv } from './subprocessEnv';
 
 /** PID and meta file paths for a daemon under the project's isolated HOME. */
 export function daemonPathsForProject(project: E2eProject, daemonId = 'global') {
@@ -101,32 +102,6 @@ export async function stopDaemonSafely(input: {
     );
 }
 
-/** Foreground `start` writes its PID; `stop` signals that process — same as the harness spawn child. */
-function waitForChildExitAfterStop(child: ChildProcess, timeoutMs: number): Promise<void> {
-    return new Promise((resolve, reject) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
-            resolve();
-            return;
-        }
-        const timer = setTimeout(() => {
-            if (child.exitCode === null && child.signalCode === null) {
-                child.kill();
-            }
-            reject(
-                new Error(
-                    `Foreground daemon (pid ${child.pid}) did not exit within ${timeoutMs}ms after lumpcode stop`,
-                ),
-            );
-        }, timeoutMs);
-        child.once('close', () => {
-            clearTimeout(timer);
-            resolve();
-        });
-    });
-}
-
-export type ForegroundDaemonOutput = { stdout: string; stderr: string };
-
 /**
  * Commits `.lumpcode/groups/e2e.json` (every minute, `include` when given) on the project's
  * primary branch through a scratch clone, so the orchestrator fires it.
@@ -154,76 +129,65 @@ export function pushE2eGroup(input: { project: E2eProject; include?: string }): 
     }
 }
 
+/** Polls until no supervisor and no orchestrator holds its worker process lock. */
+export async function waitForWorkerGone(project: E2eProject, timeoutMs = 45_000): Promise<void> {
+    const worker = { globalConfigFolderPath: project.globalConfigFolderPath, projectName: project.projectName };
+    await pollUntil({
+        timeoutMs,
+        intervalMs: 200,
+        timeoutError: `The worker of ${project.projectName} did not exit within ${timeoutMs} ms after lumpcode stop`,
+        poll: async () => {
+            const live = [
+                ...(await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' })),
+                ...(await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' })),
+            ];
+            return live.length === 0 ? true : undefined;
+        },
+    });
+}
+
+export type DetachedWorkerOutput = { workerLog: string };
+
 /**
- * Commits an every-minute group (`pushE2eGroup`), starts the orchestrator in the foreground,
- * waits for remote e2e markers, then stops it and waits for the spawn child to exit.
+ * Commits an every-minute group (`pushE2eGroup`), starts the worker detached (`lumpcode start`,
+ * as an operator does), waits for remote e2e markers, then stops it (`stop --force`) and waits
+ * for the supervisor and the orchestrator to exit. Returns `worker.log`.
  */
-export async function runForegroundUntilMarkers(input: {
+export async function runWorkerUntilMarkers(input: {
     project: E2eProject;
     include?: string;
     daemonId?: string;
     /** @deprecated use include */
     lumpName?: string;
     waitFor: { lumpName: string; contextName: string }[];
-}): Promise<ForegroundDaemonOutput> {
+}): Promise<DetachedWorkerOutput> {
     const include = input.include ?? input.lumpName;
     pushE2eGroup({ project: input.project, ...(include ? { include } : {}) });
-    const args = ['start', '--foreground'];
-    const invocation = e2eCliInvocation();
-    const child = spawn(invocation.executable, [...invocation.argsPrefix, ...args], {
-        cwd: input.project.projectRoot,
-        env: subprocessEnv(input.project.homeDir),
-        stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout?.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
-    child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
-    let waitingForMarkers = true;
-    const childExitedEarly = new Promise<never>((_, reject) => {
-        const fail = (code: number | null, signal: NodeJS.Signals | null) => {
-            if (!waitingForMarkers) {
-                return;
-            }
-            reject(
-                new Error(
-                    `Foreground orchestrator exited before markers (code ${code} signal ${signal}).\nstdout:\n${stdout}\nstderr:\n${stderr}`,
-                ),
-            );
-        };
-        if (child.exitCode !== null || child.signalCode !== null) {
-            fail(child.exitCode, child.signalCode);
-            return;
-        }
-        child.once('exit', (code, signal) => {
-            fail(code, signal);
-        });
-    });
+    const logPath = workerLogFilePath({ globalConfigFolderPath: input.project.globalConfigFolderPath, projectName: input.project.projectName });
+    const readLog = () => (existsSync(logPath) ? readFileSync(logPath, 'utf8') : '');
+    const started = await runE2eCli({ project: input.project, args: ['start', '--json'] });
+    if (started.code !== 0) {
+        throw new Error(`start failed: ${started.json.messages.join(' ')}\n${started.stderr || started.stdout}`);
+    }
     try {
-        await Promise.race([
-            Promise.all(
-                input.waitFor.map((target) =>
-                    waitForRemoteMarker({
-                        remoteDir: input.project.remoteDir,
-                        lumpName: target.lumpName,
-                        contextName: target.contextName,
-                        timeoutMs: 120_000,
-                    }),
-                ),
+        await Promise.all(
+            input.waitFor.map((target) =>
+                waitForRemoteMarker({
+                    remoteDir: input.project.remoteDir,
+                    lumpName: target.lumpName,
+                    contextName: target.contextName,
+                    timeoutMs: 120_000,
+                }),
             ),
-            childExitedEarly,
-        ]);
-        return { stdout, stderr };
+        ).catch((error: unknown) => {
+            throw new Error(`${error instanceof Error ? error.message : String(error)}\nworker.log:\n${readLog()}`);
+        });
+        return { workerLog: readLog() };
     } finally {
-        waitingForMarkers = false;
         await stopDaemonSafely({
             project: input.project,
             runCli: (stopArgs) => runE2eCli({ project: input.project, args: stopArgs }),
-            lumpName: input.lumpName,
         });
-        await waitForChildExitAfterStop(child, 15_000);
-        if (process.platform === 'win32') {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-        }
+        await waitForWorkerGone(input.project);
     }
 }

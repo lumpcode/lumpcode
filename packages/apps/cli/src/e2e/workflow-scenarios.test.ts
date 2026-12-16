@@ -7,7 +7,7 @@ import {
     lumpBranchName,
     remoteHasBranch,
     runE2eCli,
-    runForegroundUntilMarkers,
+    runWorkerUntilMarkers,
     useE2eProjects,
 } from './harness';
 
@@ -49,11 +49,11 @@ describe('E2E workflow lump', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    it('WF-E2 one foreground daemon tick pushes the workflow branch', async () => {
+    it('WF-E2 the detached worker pushes the workflow branch', async () => {
         const lumpName = 'wfDaemon';
         const ctx = 'README';
         const project = await createProject({ lumps: [lump(lumpName)] });
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             lumpName,
             waitFor: [{ lumpName, contextName: ctx }],

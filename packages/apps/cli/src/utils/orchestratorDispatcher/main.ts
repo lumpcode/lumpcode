@@ -8,6 +8,7 @@ import { spawnInternalEntry, type ExecutorEntryInput } from '../internalEntry';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { readProcessStartId } from '../processStartId';
 import { workerLogFilePath } from '../workerPaths';
+import { readWorkerState } from '../workerState';
 
 /** A started executor: its pid and a promise of its exit code. */
 export type StartedExecutor = { pid: number; exited: Promise<number | null> };
@@ -74,8 +75,9 @@ export type DispatcherLoop = {
  * wake (execution queue watch, an executor's exit, `wake()`) it recovers the execution queue's
  * orphans (`killExecutionLeftovers`, then `done/` as orphaned) and starts detached executors,
  * FIFO by creation, while the worker's running LumpExecutions plus executors started but not
- * yet claimed (in memory) are below `maxParallelRun`. Each executor claims its own file and
- * exits if the claim fails. Logs claimed, pid and exit code.
+ * yet claimed (in memory) are below `maxParallelRun`, unless `state.json` says `desired:
+ * stopped` (re-read each pass). Each executor claims its own file and exits if the claim fails.
+ * Logs claimed, pid and exit code.
  */
 export function runDispatcherLoop(input: {
     projectRoot: string;
@@ -130,6 +132,7 @@ export function runDispatcherLoop(input: {
         setTimeout(wake, delay).unref();
     }
     let stopped = false;
+    let draining = false;
     let pending = true;
     let notify: () => void = () => undefined;
     const wake = () => {
@@ -152,6 +155,14 @@ export function runDispatcherLoop(input: {
         }
         // A started id gone from queued/ and not running is done (or cancelled): no longer counted.
         for (const id of unclaimed.keys()) if (!queuedIds.has(id) && !running.ids.has(id)) unclaimed.delete(id);
+        // The drain (decision 14): `desired: stopped` starts no new executor; a missing state.json reads as running.
+        const state = await readWorkerState(input);
+        if (state.success && state.data?.desired === 'stopped') {
+            if (!draining && queued.length > 0) logger.info(`desired is stopped: ${queued.length} queued LumpExecution(s) wait for the next start`);
+            draining = true;
+            return;
+        }
+        draining = false;
         let busy = running.count + unclaimed.size;
         const now = Date.now();
         const fifo = queued.filter((item) => !unclaimed.has(item.id) && (startFailures.get(item.id)?.retryAt ?? 0) <= now).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

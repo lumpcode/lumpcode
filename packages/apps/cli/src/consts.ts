@@ -20,8 +20,27 @@ export const DISCOVERY_GIT_TIMEOUT_MS = 300_000;
 /** Timeout for dedicated-daemon `refreshCommand` after scan-branch checkout. */
 export const REFRESH_COMMAND_TIMEOUT_MS = 900_000;
 
-/** Local reconcile interval for `lumpcode supervise`. */
-export const SUPERVISE_LOCAL_PASS_INTERVAL_MS = 30_000;
+/** The supervisor's pass period: keep the orchestrator alive, clean leftovers, check the drain. */
+export const SUPERVISOR_PASS_INTERVAL_MS = 30_000;
+
+/** Minimum git for a worker (decision 1a): `git worktree add --lock --reason` needs 2.33. */
+export const MINIMUM_GIT_VERSION = '2.33.0';
+
+/** First wait before the supervisor relaunches a crashed orchestrator; doubles up to the max. */
+export const ORCHESTRATOR_RESTART_BACKOFF_MS = 5_000;
+export const ORCHESTRATOR_RESTART_BACKOFF_MAX_MS = 5 * 60_000;
+
+/** An orchestrator up this long was healthy: the next crash waits the first backoff again. */
+export const ORCHESTRATOR_HEALTHY_AFTER_MS = 10 * 60_000;
+
+/** Every wait on a long-lived worker process after SIGTERM, then SIGKILL (decision 1a). */
+export const WORKER_PROCESS_EXIT_WAIT_MS = 30_000;
+
+/** `stop --force`: how long a worker executor gets after SIGTERM before SIGKILL. */
+export const EXECUTOR_FORCE_STOP_WAIT_MS = 30_000;
+
+/** How long `startWorker` waits for a supervisor lock holder after a launch. */
+export const WORKER_START_LOCK_WAIT_MS = 10_000;
 
 /** The orchestrator's tick period (decision 3): `ls-remote`, groups, due crons. */
 export const ORCHESTRATOR_TICK_INTERVAL_MS = 30_000;

@@ -4,7 +4,9 @@ import { createSpyLogger } from '../../testing/createSpyLogger';
 import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import type { LumpExecution } from '../../types/LumpExecution';
 import type { ProcessOwner } from '../fileQueue';
+import { CLI_VERSION } from '../cliVersion';
 import { readProcessStartId } from '../processStartId';
+import { writeWorkerState } from '../workerState';
 import { countWorkerRunningLumpExecutions, runDispatcherLoop, type DispatcherLoop, type ExecutorStarter } from './main';
 
 const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
@@ -138,5 +140,31 @@ describe('runDispatcherLoop', () => {
         expect(killLeftovers).toHaveBeenCalledWith(expect.objectContaining({ lumpExecutionId: 'le-dead00000000000', leftovers }));
         expect(order).toEqual(['kill le-dead00000000000']);
         expect(await project.queue.list('running')).toEqual([]);
+    });
+
+    const setDesired = (desired: 'running' | 'stopped') =>
+        writeWorkerState({
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            projectName: EXECUTOR_TEST_PROJECT,
+            state: { version: 1, desired, projectRoot: project.projectRoot, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION },
+        });
+
+    it('desired stopped starts no executor; running again starts the queued one', async () => {
+        await setDesired('stopped');
+        await project.queue.enqueue(worker('le-waiting00000000', '2026-12-13T10:00:01.000Z'));
+        const dispatcher = start({ maxParallelRun: 2 });
+        for (let i = 0; i < 3; i++) dispatcher.wake();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(started).toEqual([]);
+
+        await setDesired('running');
+        dispatcher.wake();
+        await vi.waitFor(() => expect(started).toEqual(['le-waiting00000000']));
+    });
+
+    it('a missing state.json reads as running: the queued one starts', async () => {
+        await project.queue.enqueue(worker('le-nostate00000000', '2026-12-13T10:00:01.000Z'));
+        start({ maxParallelRun: 1 });
+        await vi.waitFor(() => expect(started).toEqual(['le-nostate00000000']));
     });
 });

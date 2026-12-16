@@ -2,6 +2,8 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { setDaemonTestGlobalConfigFolder } from '../../../testing';
+import { killFixtures, WORKER_PROCESS_FIXTURE } from '../../../testing/workerProcessFixture';
+import { listLiveWorkerProcessLockHolders } from '../../../utils/workerLocks';
 import { command } from '../main';
 import {
     createTempTestDirs,
@@ -55,7 +57,10 @@ export async function setupStartTestRepo(options: {
     return { projectRoot, remoteDir, globalConfigFolderPath };
 }
 
-export async function teardownStartTestRepo(project: StartTestProject): Promise<void> {
+/** Kills every fixture supervisor of the project, then removes its folders. */
+export async function teardownStartTestRepo(project: StartTestProject & { projectName?: string }): Promise<void> {
+    const projectName = project.projectName ?? 'start-test-project';
+    killFixtures((await listLiveWorkerProcessLockHolders({ globalConfigFolderPath: project.globalConfigFolderPath, projectName, process: 'supervisor' })).map((holder) => holder.pid));
     await removeTempTestDirs(project);
 }
 
@@ -68,7 +73,9 @@ export function makeStartHandler(
         localConfigFolderPath:
             deps.localConfigFolderPath ?? localConfigFolderPath(deps.projectRoot),
         globalConfigFolderPath: deps.globalConfigFolderPath,
-        skipEnsureSupervisor: true,
+        // The unit suite has no CLI bundle: the fixture stands in for the supervisor.
+        entryScript: WORKER_PROCESS_FIXTURE,
+        lockWaitMs: 3_000,
         ...overrides,
     });
 }

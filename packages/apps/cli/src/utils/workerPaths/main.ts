@@ -27,6 +27,11 @@ export function workerQueueDirPath(input: WorkerDirInput & { queue: WorkerQueueN
     return path.join(workerDirPath(input), 'queues', input.queue);
 }
 
+/** `~/.lumpcode/workers/<project>/state.json`: `WorkerState`, written by `start`, `stop` and `restart` only. */
+export function workerStatePath(input: WorkerDirInput): string {
+    return path.join(workerDirPath(input), 'state.json');
+}
+
 /** `~/.lumpcode/workers/<project>/worker.log`: operational lines of every worker process. */
 export function workerLogFilePath(input: WorkerDirInput): string {
     return path.join(workerDirPath(input), 'worker.log');

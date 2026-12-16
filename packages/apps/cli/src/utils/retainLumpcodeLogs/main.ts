@@ -9,6 +9,7 @@ import { daemonsDirPath } from '../daemonsDirPath';
 import { localConfigFolderPath } from '../localConfigFolderPath';
 import { lumpsDirPath } from '../lumpDirPath';
 import { supervisorLogPath } from '../supervisorPaths';
+import { workerLogFilePath, workerQueueDirPath } from '../workerPaths';
 
 export const DEFAULT_LOG_RETENTION_MAX_AGE_DAYS = 14;
 
@@ -24,6 +25,8 @@ export type RetainLumpcodeLogsInput = {
     globalConfigFolderPath: string;
     maxAgeDays?: number;
     logger: Logger;
+    /** The worker's supervisor: also trims `worker.log` and both queues' `done/` (`run` trims only its own files). */
+    worker?: boolean;
 };
 
 function cutoffMsFromMaxAgeDays(maxAgeDays: number): number {
@@ -127,6 +130,7 @@ async function retainLumpcodeLogsBody(input: {
     projectName: string;
     globalConfigFolderPath: string;
     maxAgeDays: number;
+    worker?: boolean;
 }): Promise<Success<void> | Failure<string>> {
     const { projectRoot, projectName, globalConfigFolderPath, maxAgeDays } = input;
     const cutoffMs = cutoffMsFromMaxAgeDays(maxAgeDays);
@@ -174,7 +178,19 @@ async function retainLumpcodeLogsBody(input: {
                 daemonSchedulerFiles({ daemonsDir, projectName, daemonId }).logFilePath,
         ),
         supervisorLogPath({ globalConfigFolderPath, projectName }),
+        ...(input.worker ? [workerLogFilePath({ globalConfigFolderPath, projectName })] : []),
     ];
+
+    if (input.worker) {
+        for (const queue of ['due', 'execution'] as const) {
+            const doneDir = path.join(workerQueueDirPath({ globalConfigFolderPath, projectName, queue }), 'done');
+            try {
+                await deleteOldFilesUnder(doneDir, cutoffMs);
+            } catch (error: unknown) {
+                return failure(`Cannot retain files under "${doneDir}": ${errorMessage(error)}`);
+            }
+        }
+    }
 
     for (const logFilePath of logPaths) {
         try {
@@ -207,6 +223,7 @@ export async function retainLumpcodeLogs(
             projectName: input.projectName,
             globalConfigFolderPath: input.globalConfigFolderPath,
             maxAgeDays: days,
+            ...(input.worker ? { worker: true } : {}),
         });
     } catch (error: unknown) {
         return failure(errorMessage(error));

@@ -11,10 +11,10 @@ import {
     removeTempTestDirs,
 } from '../../../utils';
 import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as launchOrchestratorModule from '../../../utils/launchOrchestrator';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
+import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
 import { command, type Injections, type SetupPrompter } from '../main';
 
 const ORIGINAL_PATH = process.env.PATH;
@@ -45,7 +45,7 @@ describe('setup resume and dedicated worker', () => {
     let remoteDir: string;
     let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
     let independentRunner: Mock<RunIndependentLumpExecutionFn>;
-    let startSpy: MockInstance<typeof launchOrchestratorModule.launchOrchestrator>;
+    let globalConfigFolderPath: string;
     let pauses = 0;
     const selects: string[] = [];
     const confirms: string[] = [];
@@ -113,9 +113,7 @@ describe('setup resume and dedicated worker', () => {
                 notes: [],
             }),
         );
-        startSpy = vi.spyOn(launchOrchestratorModule, 'launchOrchestrator').mockResolvedValue(
-            core.success({ status: 'started' as const, pid: 4242 }),
-        );
+        globalConfigFolderPath = await fs.mkdtemp(path.join(path.dirname(projectRoot), 'lump-setup-resume-global-'));
         vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
         const actualExecAsync = core.execAsync;
         vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
@@ -129,6 +127,8 @@ describe('setup resume and dedicated worker', () => {
     afterEach(async () => {
         process.env.PATH = ORIGINAL_PATH;
         vi.restoreAllMocks();
+        await killWorkerFixtures(globalConfigFolderPath);
+        await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         await removeTempTestDirs({ projectRoot, remoteDir });
     });
 
@@ -179,7 +179,13 @@ describe('setup resume and dedicated worker', () => {
     }
 
     async function runSetup(prompter: SetupPrompter) {
-        return command.handlerMaker({ isInteractive: () => true, prompter, runIndependentLumpExecution: independentRunner } satisfies Injections)({
+        return command.handlerMaker({
+            isInteractive: () => true,
+            prompter,
+            runIndependentLumpExecution: independentRunner,
+            globalConfigFolderPath,
+            entryScript: WORKER_PROCESS_FIXTURE,
+        } satisfies Injections)({
             options: { projectPath: projectRoot },
             arguments: {},
         });
@@ -199,7 +205,7 @@ describe('setup resume and dedicated worker', () => {
         expect(confirms).toEqual([]);
         expect(inputs).toEqual([]);
         expect(runSpy).not.toHaveBeenCalled();
-        expect(startSpy).not.toHaveBeenCalled();
+        expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
         expect(result.data.messages.join('\n')).toMatch(/already set up/i);
         expect(result.data.messages.join('\n')).not.toContain(WORKER_URL);
     });
@@ -224,14 +230,11 @@ describe('setup resume and dedicated worker', () => {
         expect(selects.some((m) => /strategy/i.test(m))).toBe(true);
         expect(confirms.some((m) => /worker|running/i.test(m))).toBe(true);
         expect(runSpy).not.toHaveBeenCalled();
-        expect(startSpy).toHaveBeenCalledTimes(1);
-        const arg = startSpy.mock.calls[0]![0];
-        expect(arg.foreground).toBeUndefined();
-        expect(arg.projectRoot).toBe(projectRoot);
+        const workers = await workerSnapshot(globalConfigFolderPath);
+        expect(workers).toEqual([{ projectName: KEEP_PROJECT.projectName, desired: 'running', supervisors: [expect.any(Number)] }]);
         expect((result.data.data as { startedDaemon?: boolean }).startedDaemon).toBe(true);
-        expect(result.data.messages.join('\n')).toMatch(/daemon-status/);
-        expect(result.data.messages.join('\n')).toMatch(/daemon-log/);
-        expect(result.data.messages.join('\n')).toMatch(/\bstop\b/);
+        expect(result.data.messages.join('\n')).toContain(`supervisor pid ${workers[0]!.supervisors[0]}`);
+        expect(result.data.messages.join('\n')).toContain('lumpcode stop');
     });
 
     it('merges extra local.json keys when the file exists but is not yet valid', async () => {
@@ -254,7 +257,7 @@ describe('setup resume and dedicated worker', () => {
         expect(local).not.toHaveProperty('maxParallelRun');
         expect(pauses).toBe(0);
         expect(runSpy).not.toHaveBeenCalled();
-        expect(startSpy).not.toHaveBeenCalled();
+        expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
         expect(result.data.messages.join('\n')).toContain('leave a worker running');
         expect(result.data.messages.join('\n')).toContain(WORKER_URL);
     });
@@ -273,13 +276,13 @@ describe('setup resume and dedicated worker', () => {
         expect(await fs.readFile(path.join(lumpDir, 'config.json'), 'utf-8')).toBe(legacy);
     });
 
-    it('does not call launchOrchestrator when dedicated run fails', async () => {
+    it('launches no worker when the dedicated run fails', async () => {
         await seedExisting({ mode: 'dedicated', lump: false });
         independentRunner.mockResolvedValue(core.failure('agent failed'));
         const result = await runSetup(trackingPrompter());
         expect(result.success).toBe(false);
         expect(independentRunner).toHaveBeenCalledTimes(1);
         expect(runSpy).not.toHaveBeenCalled();
-        expect(startSpy).not.toHaveBeenCalled();
+        expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
     });
 });
