@@ -53,12 +53,12 @@ export function createTickState(): TickState {
 /** The tick's `ls-remote` fails after this, so a hung remote never stops the crons (decision 3). */
 export const TICK_LS_REMOTE_TIMEOUT_MS = 60_000;
 
-function git(cwd: string, args: string[], timeoutMs?: number): Promise<Success<string> | Failure<string>> {
+function git(cwd: string, args: string[], timeoutMs?: number, signal?: AbortSignal): Promise<Success<string> | Failure<string>> {
     return new Promise((resolve) => {
         execFile(
             'git',
             args,
-            { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...(timeoutMs !== undefined ? { timeout: timeoutMs, killSignal: 'SIGKILL' as const } : {}) },
+            { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...(timeoutMs !== undefined ? { timeout: timeoutMs, killSignal: 'SIGKILL' as const } : {}), ...(signal ? { signal } : {}) },
             (error, stdout, stderr) => {
                 const timedOut = error && (error as { killed?: boolean }).killed && timeoutMs !== undefined;
                 resolve(
@@ -71,8 +71,8 @@ function git(cwd: string, args: string[], timeoutMs?: number): Promise<Success<s
     });
 }
 
-async function lsRemoteHeads(projectRoot: string, timeoutMs: number): Promise<Success<Map<string, string>> | Failure<string>> {
-    const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin'], timeoutMs);
+async function lsRemoteHeads(projectRoot: string, timeoutMs: number, signal?: AbortSignal): Promise<Success<Map<string, string>> | Failure<string>> {
+    const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin'], timeoutMs, signal);
     if (!listed.success) return listed;
     const heads = new Map<string, string>();
     for (const line of listed.data.split('\n')) {
@@ -134,6 +134,7 @@ async function readChangedBranches(input: {
     state: TickState;
     logger: Logger;
     networkTimeoutMs?: number;
+    signal?: AbortSignal;
 }): Promise<void> {
     const { projectRoot, state, logger } = input;
     const changed = state.watchedBranches.filter((branch) => {
@@ -149,6 +150,7 @@ async function readChangedBranches(input: {
         branches: changed,
         gitLock: { globalConfigFolderPath: input.globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait', projectName: input.projectName, logger },
         ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
+        ...(input.signal ? { signal: input.signal } : {}),
     });
     let toRead = changed;
     if (!refreshed.success) {
@@ -201,11 +203,13 @@ export async function runOrchestratorTick(input: {
     status?: OrchestratorStatusHandle;
     /** Timeout of the tick's `ls-remote` and of its ref refresh (tests shorten it). */
     networkTimeoutMs?: number;
+    /** The orchestrator stopping: kills the tick's network calls, which then fail as a network failure does. */
+    signal?: AbortSignal;
 }): Promise<{ written: number }> {
     const { projectRoot, globalConfigFolderPath, projectName, state, dueQueue, logger } = input;
     const now = input.now ?? new Date();
 
-    const heads = await lsRemoteHeads(projectRoot, input.networkTimeoutMs ?? TICK_LS_REMOTE_TIMEOUT_MS);
+    const heads = await lsRemoteHeads(projectRoot, input.networkTimeoutMs ?? TICK_LS_REMOTE_TIMEOUT_MS, input.signal);
     if (heads.success) {
         state.remoteShas = heads.data;
         state.lsRemoteAt = now.getTime();
@@ -217,6 +221,7 @@ export async function runOrchestratorTick(input: {
             state,
             logger,
             ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
+            ...(input.signal ? { signal: input.signal } : {}),
         });
     } else {
         logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);

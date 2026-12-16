@@ -85,7 +85,8 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
     try {
         const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait' as const, projectName, logger };
         const primary = resolvePrimaryBranch(onDisk.data);
-        const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [primary], gitLock });
+        const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [primary], gitLock, signal });
+        if (signal.aborted) return success(undefined);
         if (!refreshed.success) logger.warn(`ref refresh of ${primary} failed, reading the last origin/${primary}: ${refreshed.data}`);
         const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
         if (!config.success) return config;
@@ -102,7 +103,7 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
 
         const tick = async () => {
             try {
-                const ran = await runOrchestratorTick({ projectRoot, globalConfigFolderPath, projectName, localConfig, state: tickState, dueQueue, logger: tickLogger, status });
+                const ran = await runOrchestratorTick({ projectRoot, globalConfigFolderPath, projectName, localConfig, state: tickState, dueQueue, logger: tickLogger, status, signal });
                 input.onTick?.(tickState);
                 return ran.written;
             } catch (error) {

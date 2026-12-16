@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
 import { discoverBranch } from '../discoverBranch';
+import { execGit } from '../execGit';
 import type { ProcessOwner } from '../fileQueue';
 import { readLiveOrchestratorPid } from '../launchOrchestrator';
 import type { OrchestratorStatus } from '../orchestratorStatus';
@@ -107,5 +108,29 @@ describe('runOrchestrator', () => {
         controller.abort();
         expect((await done).success).toBe(true);
         expect(await lockHolder()).toBeUndefined();
+    });
+
+    it.each(['at start', 'in a tick'] as const)('stops within seconds while a git network call hangs %s', async (when) => {
+        const script = path.join(project.projectRoot, '..', `hung-upload-pack-${process.pid}.sh`);
+        await fs.writeFile(script, '#!/bin/sh\nsleep 60\n', { mode: 0o755 });
+        const hangRemote = () => execGit(`config remote.origin.uploadpack ${script}`, project.projectRoot);
+        try {
+            if (when === 'at start') hangRemote();
+            let ticks = 0;
+            const { controller, done } = start({ tickIntervalMs: 200, onTick: () => void ticks++ });
+            await vi.waitFor(async () => expect(await lockHolder()).toBe(process.pid));
+            if (when === 'in a tick') {
+                await vi.waitFor(() => expect(ticks).toBeGreaterThan(0), { timeout: 30_000 });
+                hangRemote();
+            }
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            const stoppingAt = Date.now();
+            controller.abort();
+            expect((await done).success).toBe(true);
+            expect(Date.now() - stoppingAt).toBeLessThan(5_000);
+            expect(await lockHolder()).toBeUndefined();
+        } finally {
+            await fs.rm(script, { force: true });
+        }
     });
 });
