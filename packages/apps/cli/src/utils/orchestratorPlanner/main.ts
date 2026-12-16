@@ -40,10 +40,31 @@ type Child = { lumps: Set<string>; startedAt: number; promise: Promise<ChildOutc
  * branch gave no line for (disabled, or not one of its discovery branches), by sha and local
  * config hash, so that branch is not read again for them until it moves.
  */
-export type PlannerState = { children: Map<string, Child>; noLine: Set<string> };
+export type PlannerState = {
+    children: Map<string, Child>;
+    noLine: Set<string>;
+    /**
+     * Per branch, the lumps a running child does not read: their due items stay in queued/
+     * (not claimed, so they hold no capacity) until that child ends; the next batch (at most
+     * the queue watch period later) claims them.
+     */
+    waiting: Map<string, Set<string>>;
+};
 
 export function createPlannerState(): PlannerState {
-    return { children: new Map(), noLine: new Set() };
+    return { children: new Map(), noLine: new Set(), waiting: new Map() };
+}
+
+/** True while a running child of some branch does not read this lump: its items wait unclaimed. */
+function waitsForRunningChild(state: PlannerState, lumpName: string): boolean {
+    for (const [branch, lumps] of state.waiting) {
+        if (state.children.get(branch)?.outcome !== undefined || !state.children.has(branch)) {
+            state.waiting.delete(branch);
+            continue;
+        }
+        if (lumps.has(lumpName)) return true;
+    }
+    return false;
 }
 
 function noLineKey(input: { branch: string; sha: string; lumpName: string; localConfig: ResolvedProjectLocalConfig }): string {
@@ -229,9 +250,12 @@ async function discoverBranches(
         }
     };
 
-    const markUnread = (branch: string, lumps: string[]) => {
+    const markUnread = (branch: string, lumps: string[], runningChild?: Child) => {
         if (lumps.length === 0) return;
         unread.set(branch, new Set([...(unread.get(branch) ?? []), ...lumps]));
+        if (runningChild && runningChild.outcome === undefined && state.children.get(branch) === runningChild) {
+            state.waiting.set(branch, new Set([...(state.waiting.get(branch) ?? []), ...lumps]));
+        }
         logger.info(`branch ${branch}: lumps ${lumps.join(', ')} not read by the running child; their due items wait`);
     };
 
@@ -268,11 +292,16 @@ async function discoverBranches(
                 }
                 const reads = [...toRead].filter((lumpName) => child.lumps.has(lumpName));
                 const notRead = [...toRead].filter((lumpName) => !child.lumps.has(lumpName));
+                if (child.outcome === undefined && reads.length === 0) {
+                    // The running child reads none of these lumps: waiting on it gains nothing.
+                    markUnread(branch, notRead, child);
+                    return;
+                }
                 if (child.outcome === undefined) {
                     let settled = false;
                     await Promise.race([child.promise.then(() => (settled = true)), sleep(readyDelayMs, ctx.signal)]);
                     if (!settled) {
-                        markUnread(branch, notRead);
+                        markUnread(branch, notRead, child);
                         if (reads.length > 0) collect(branch, child, undefined, new Set(reads));
                         return;
                     }
@@ -372,6 +401,8 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
         // Until every watched branch is read, an item whose group or lump is not seen waits:
         // it may only be unread, never cancel it for that.
         if (!tickState.readComplete && groupCancellation(tickState, item) !== undefined) continue;
+        // Its lump is not read by a branch's running child: it waits unclaimed, holding no capacity.
+        if (waitsForRunningChild(ctx.state, item.lumpName)) continue;
         if (await dueQueue.claim(item.id, ctx.owner)) batch.push(item);
     }
     result.claimed = batch.length;

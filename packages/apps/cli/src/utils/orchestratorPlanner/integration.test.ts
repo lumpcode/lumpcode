@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger, type SpyLogger } from '../../testing/createSpyLogger';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
@@ -544,7 +544,7 @@ describe('planBatch', () => {
             expect(shared.logger.info).toHaveBeenCalledWith(expect.stringContaining('older than the last ls-remote'));
         }, 30_000);
 
-        it('a lump the running child did not read is not ended nothingToDo: its item waits, and is planned once a child reads it', async () => {
+        it('a lump the running child did not read is not ended nothingToDo: its item waits unclaimed, and is planned once a child reads it', async () => {
             await setup({ localJson: { maxParallelRun: 3 } });
             await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
             await project.lump('b', contextsLumpConfig({ contexts: [['y', 1]] }));
@@ -556,16 +556,25 @@ describe('planBatch', () => {
             await planBatch(shared);
             await running;
 
-            // The child reading a is still running: b's item goes back to queued/.
+            // The child reading a is still running: b's item goes back to queued/ at once, with no
+            // wait on a child that cannot read it.
             const wantsB = project.dueItem({ lumpName: 'b', dueAt: '2026-12-13T10:10:00.000Z' });
             await enqueue(wantsB);
-            const waiting = await planBatch(shared);
+            const startedAt = Date.now();
+            const waiting = await planBatch({ ...shared, readyDelayMs: 20_000 });
+            expect(Date.now() - startedAt).toBeLessThan(5_000);
             expect(waiting).toMatchObject({ claimed: 1, waiting: 1, nothingToDo: 0, planned: [] });
             expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([wantsB.id]);
             expect(await doneDue()).not.toHaveProperty(wantsB.id);
 
-            // Once that child ends, a second child reads b.
+            // While that child runs, the item is not claimed again: it holds no capacity and the
+            // planner does not loop on it.
+            expect(await planBatch(shared)).toMatchObject({ claimed: 0 });
+            expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([wantsB.id]);
+
+            // Once that child ends, the next batch claims it and a second child reads b.
             open();
+            await new Promise((resolve) => setTimeout(resolve, 50));
             const planned = await planBatch({ ...shared, readyDelayMs: 20_000 });
             expect(planned.planned).toHaveLength(1);
             expect((await doneDue())[wantsB.id]).toMatchObject({ status: 'planned' });
