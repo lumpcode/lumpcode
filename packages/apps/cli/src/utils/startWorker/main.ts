@@ -9,7 +9,32 @@ import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
 import { writeWorkerState } from '../workerState';
 
+/** Upper bound of the random delay before the second launch. */
+const RELAUNCH_JITTER_MS = 1_000;
+
 export type StartWorkerOutput = { status: 'started' | 'alreadyRunning'; pid: number };
+
+/** Spawns one detached supervisor (the `supervisor` internal entry, output appended to `worker.log`); it may exit at once when another holds the lock. */
+export function launchSupervisorProcess(input: {
+    projectRoot: string;
+    globalConfigFolderPath: string;
+    projectName: string;
+    entryScript?: string;
+    env?: NodeJS.ProcessEnv;
+}): number | undefined {
+    const entryInput: SupervisorEntryInput = { projectRoot: input.projectRoot, globalConfigFolderPath: input.globalConfigFolderPath };
+    const child = spawnInternalEntry({
+        entry: 'supervisor',
+        input: entryInput,
+        detached: true,
+        cwd: input.projectRoot,
+        logPath: workerLogFilePath({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: input.projectName }),
+        ...(input.entryScript ? { entryScript: input.entryScript } : {}),
+        ...(input.env ? { env: input.env } : {}),
+    });
+    child.on('error', () => undefined);
+    return child.pid;
+}
 
 async function waitForSupervisor(input: { globalConfigFolderPath: string; projectName: string; waitMs: number }): Promise<number | undefined> {
     const deadline = Date.now() + input.waitMs;
@@ -75,18 +100,13 @@ export async function startWorker(input: {
     if (running) return success<StartWorkerOutput>({ status: 'alreadyRunning', pid: running.pid });
 
     const launch = () => {
-        const entryInput: SupervisorEntryInput = { projectRoot, globalConfigFolderPath };
-        const child = spawnInternalEntry({
-            entry: 'supervisor',
-            input: entryInput,
-            detached: true,
-            cwd: projectRoot,
-            logPath: workerLogFilePath(worker),
+        const pid = launchSupervisorProcess({
+            projectRoot,
+            ...worker,
             ...(input.entryScript ? { entryScript: input.entryScript } : {}),
             ...(input.env ? { env: input.env } : {}),
         });
-        child.on('error', () => undefined);
-        logger?.verbose(`launched the supervisor (pid ${child.pid})`);
+        logger?.verbose(`launched the supervisor (pid ${pid})`);
     };
     const waitMs = input.lockWaitMs ?? WORKER_START_LOCK_WAIT_MS;
     try {
@@ -94,6 +114,10 @@ export async function startWorker(input: {
         let pid = await waitForSupervisor({ ...worker, waitMs });
         if (pid === undefined) {
             logger?.warn('no supervisor holds its lock after the launch: launching one more');
+            // Two starts at once launch two supervisors that may both exit (decision 1a); without a
+            // random delay their second launches meet again the same way.
+            await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * RELAUNCH_JITTER_MS)));
+            if ((pid = await waitForSupervisor({ ...worker, waitMs: 0 })) !== undefined) return success<StartWorkerOutput>({ status: 'started', pid });
             launch();
             pid = await waitForSupervisor({ ...worker, waitMs });
         }

@@ -9,6 +9,7 @@ import {
     ORCHESTRATOR_RESTART_BACKOFF_MS,
     SUPERVISOR_PASS_INTERVAL_MS,
     WORKER_PROCESS_EXIT_WAIT_MS,
+    WORKER_RETENTION_INTERVAL_MS,
 } from '../../consts';
 import { assertMinimumGitVersion } from '../assertMinimumGitVersion';
 import { cleanupWorkerLeftovers } from '../cleanupWorkerLeftovers';
@@ -17,6 +18,7 @@ import { launchOrchestrator, type LaunchedOrchestrator } from '../launchOrchestr
 import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
 import { countWorkerRunningLumpExecutions } from '../orchestratorDispatcher';
 import { recoverDueOrphans } from '../orchestratorPlanner';
+import { launchSupervisorProcess } from '../startWorker';
 import { openDueQueue } from '../orchestratorTick';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { acquireWorkerProcessLock, listLiveWorkerProcessLockHolders, stopWorkerProcesses } from '../workerLocks';
@@ -49,6 +51,7 @@ export type RunWorkerSupervisorInput = {
     backoffMaxMs?: number;
     healthyAfterMs?: number;
     processExitWaitMs?: number;
+    retentionIntervalMs?: number;
     watchIntervalMs?: number;
     env?: NodeJS.ProcessEnv;
 };
@@ -79,8 +82,13 @@ function errorText(error: unknown): string {
  * - every pass, `cleanupWorkerLeftovers`;
  * - the drain: it watches `execution/running/` (fs.watch plus a periodic re-read); once
  *   `desired` is `stopped` and no worker executor is alive, it re-reads `desired` one last time
- *   (still holding its lock): still `stopped`, it stops the orchestrator and exits; `running`
- *   again (a `start` during the drain), it goes on.
+ *   (still holding its lock): still `stopped`, it stops the orchestrator, reads `desired` again
+ *   and exits only if it is still `stopped`; `running` again (a `start` during the drain), it
+ *   goes on (relaunching the orchestrator if it was stopped).
+ * A `start` can still land between the supervisor's last read and the release of its lock (it
+ * then sees a live supervisor and launches nothing): after a drained or not-desired exit, once
+ * the lock is released, the supervisor reads `desired` once more and, `running` with no
+ * supervisor alive, launches a new one, so `desired: running` never ends with no worker.
  * On `signal` it stops its orchestrator (bounded wait, then SIGKILL) and exits without writing
  * `desired`: only `start`, `stop` and `restart` write it.
  */
@@ -159,9 +167,12 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
         child = undefined;
     }
 
+    // Set by a drained or not-desired exit: after releasing the lock, a `start` that raced the exit is honored.
+    let checkStartAfterExit = false;
     try {
         const state = await readDesired();
         if (state?.desired !== 'running') {
+            checkStartAfterExit = true;
             logger.info(state ? 'desired is stopped: exiting' : 'no state.json: exiting');
             return success<SupervisorExit>('notDesired');
         }
@@ -188,6 +199,7 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
         let backoffMs: number | undefined;
         let relaunchAt = 0;
         let nextPassAt = 0;
+        let nextRetentionAt = 0;
         let loggedDrain = false;
 
         const launch = async () => {
@@ -225,12 +237,21 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
             if (current?.desired !== 'running') {
                 const { count } = await countWorkerRunningLumpExecutions(executionQueue);
                 if (count === 0) {
-                    // The last read, still holding the lock: a `start` during the drain wrote running again.
+                    // The last reads, still holding the lock: a `start` during the drain wrote running again.
                     if ((await readDesired())?.desired !== 'running') {
                         logger.info('desired is stopped and no worker executor runs: stopping');
-                        exit = 'drained';
-                        break;
+                        await stopChild();
+                        // Stopping the orchestrator takes up to the exit wait: a `start` meanwhile cancels the exit.
+                        if ((await readDesired())?.desired !== 'running') {
+                            exit = 'drained';
+                            checkStartAfterExit = true;
+                            break;
+                        }
+                        logger.info('desired is running again: the drain is cancelled');
+                        stoppingChild = false;
+                        relaunchAt = 0;
                     }
+                    loggedDrain = false;
                     continue;
                 }
                 if (!loggedDrain) logger.info(`draining: ${count} worker executor(s) running, the worker stops when they end`);
@@ -243,11 +264,14 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
             if (Date.now() >= nextPassAt) {
                 nextPassAt = Date.now() + passIntervalMs;
                 wakeAt(passIntervalMs);
+                const retention = Date.now() >= nextRetentionAt;
+                if (retention) nextRetentionAt = Date.now() + (input.retentionIntervalMs ?? WORKER_RETENTION_INTERVAL_MS);
                 await cleanupWorkerLeftovers({
                     projectRoot,
                     globalConfigFolderPath,
                     projectName,
                     poolSize,
+                    retention,
                     ...(onDisk.data.logRetention ? { logRetentionMaxAgeDays: onDisk.data.logRetention.maxAgeDays } : {}),
                     logger,
                 }).catch((error: unknown) => logger.error(`cleanup failed: ${errorText(error)}`));
@@ -269,5 +293,22 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
         unwatch();
         for (const timer of timers) clearTimeout(timer);
         await lock.data();
+        if (checkStartAfterExit) await honorStartAfterExit();
+    }
+
+    async function honorStartAfterExit(): Promise<void> {
+        try {
+            if ((await readDesired())?.desired !== 'running') return;
+            if ((await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' })).length > 0) return;
+            const pid = launchSupervisorProcess({
+                projectRoot,
+                ...worker,
+                ...(input.entryScript ? { entryScript: input.entryScript } : {}),
+                ...(input.env ? { env: input.env } : {}),
+            });
+            logger.info(`a start came during this supervisor's exit: launched a new supervisor (pid ${pid})`);
+        } catch (error) {
+            logger.error(`could not launch a new supervisor after a start during the exit: ${errorText(error)}`);
+        }
     }
 }

@@ -69,7 +69,9 @@ describe('startWorker', () => {
         const holders = await supervisors();
         expect(holders).toHaveLength(1);
         expect(third.data).toMatchObject({ pid: holders[0]!.pid });
-    });
+        // Two supervisors started together may both exit (decision 1a): each start then waits its
+        // lock wait (3 s here) and launches one more, so the default 5 s is too short.
+    }, 20_000);
 
     it('stores maxParallelRun 3 when given, and nothing when started again without it', async () => {
         await start({ maxParallelRun: 3 });

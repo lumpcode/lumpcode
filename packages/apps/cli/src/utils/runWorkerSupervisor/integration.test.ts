@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +16,7 @@ import { readLiveOrchestratorPid } from '../launchOrchestrator';
 import { openDueQueue } from '../orchestratorTick';
 import { readProcessStartId } from '../processStartId';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
-import { workerStatePath } from '../workerPaths';
+import { workerQueueDirPath, workerStatePath } from '../workerPaths';
 import { readWorkerState, writeWorkerState } from '../workerState';
 import { runWorkerSupervisor, type OrchestratorLauncher, type RunWorkerSupervisorInput } from './main';
 
@@ -227,6 +229,89 @@ describe('runWorkerSupervisor', () => {
         const outcome = await Promise.race([done, new Promise((resolve) => setTimeout(() => resolve('still running'), 1_500))]);
         expect(outcome).toBe('still running');
         expect(await orchestratorHolder()).toBe(launches[0]!.pid);
+    });
+
+    /** A logger that runs `onInfo` on each info line (to act at a precise point of the supervisor's run). */
+    const hookLogger = (onInfo: (message: string) => void) => {
+        const logger = { error: () => undefined, warn: () => undefined, verbose: () => undefined, info: onInfo, child: () => logger };
+        return logger;
+    };
+    /** What `start` writes, synchronously, so it lands exactly where the hook runs. */
+    const startNow = () =>
+        writeFileSync(
+            workerStatePath(worker),
+            JSON.stringify({ version: 1, desired: 'running', projectRoot: project.projectRoot, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION }),
+        );
+
+    /** Drains: desired stopped while an executor runs, then the executor ends (which wakes the supervisor). */
+    async function drainOnce(id: string): Promise<void> {
+        const executor = await liveExecutor(id);
+        await setDesired('stopped');
+        await project.queue.complete(id, { status: 'pushed', finishedAt: new Date().toISOString() });
+        process.kill(executor.pid, 'SIGKILL');
+    }
+
+    it('a start while the drain stops the orchestrator: the supervisor stays and relaunches it', async () => {
+        await setDesired('running');
+        let started = false;
+        const logger = hookLogger((message) => {
+            // The drain ended and the supervisor is stopping its orchestrator: the start lands now.
+            if (!started && message.includes('stopping the orchestrator')) {
+                started = true;
+                startNow();
+            }
+        });
+        const { done } = supervise({ logger, processExitWaitMs: 1_000, entryScript: WORKER_PROCESS_FIXTURE });
+        await waitForHolder(0, 15_000);
+        await drainOnce('le-drainstart00000');
+
+        await waitForHolder(1, 15_000);
+        expect(started).toBe(true);
+        const outcome = await Promise.race([done, new Promise((resolve) => setTimeout(() => resolve('still running'), 300))]);
+        expect(outcome).toBe('still running');
+        expect(isProcessAlive(launches[0]!.pid, { onProbeError: 'dead' })).toBe(false);
+    }, 40_000);
+
+    it('a start between its last read and the release of its lock: a new supervisor is launched', async () => {
+        await setDesired('running');
+        // The start lands at the last moment the supervisor can still be seen alive: after its
+        // last read of desired, before its lock is released.
+        const logger = hookLogger((message) => {
+            if (message.includes('supervisor stopped')) startNow();
+        });
+        const { done } = supervise({ logger, entryScript: WORKER_PROCESS_FIXTURE });
+        await waitForHolder(0, 15_000);
+        await drainOnce('le-drainlate000000');
+        expect(await done).toEqual({ success: true, data: 'drained' });
+
+        await vi.waitFor(
+            async () => {
+                const [holder] = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
+                expect(holder).toBeDefined();
+                extraPids.push(holder!.pid);
+            },
+            { timeout: 15_000 },
+        );
+    }, 40_000);
+
+    it('runs logRetention once per retention interval, not on every pass', async () => {
+        await setDesired('running');
+        const doneDir = path.join(workerQueueDirPath({ ...worker, queue: 'execution' }), 'done');
+        await fs.mkdir(doneDir, { recursive: true });
+        const writeOld = async (name: string) => {
+            const file = path.join(doneDir, name);
+            await fs.writeFile(file, '{}');
+            const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+            await fs.utimes(file, old, old);
+            return file;
+        };
+        const first = await writeOld('le-old1.json');
+        supervise({ passIntervalMs: 50, retentionIntervalMs: 60_000 });
+        await vi.waitFor(() => expect(fs.access(first)).rejects.toThrow());
+        // Many passes later, within the interval: an old file written meanwhile is still there.
+        const second = await writeOld('le-old2.json');
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await expect(fs.access(second)).resolves.toBeUndefined();
     });
 
     it('SIGTERM to the supervisor stops its orchestrator and leaves desired running', async () => {
