@@ -5,7 +5,7 @@ import { failure, success } from '@lumpcode/core';
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import {
-    assertDedicatedDaemonRequired,
+    assertDedicatedWorkerRequired,
     commandFailure,
     createCliLogger,
     getProjectName,
@@ -16,24 +16,32 @@ import {
 } from '../../utils';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
-/** Per-daemon options the worker ignores: groups carry filters and schedules now. */
-const REPLACED_BY_GROUPS = 'groups (`.lumpcode/groups/<id>.json`) replaced per-daemon filters and schedules';
+const COMMIT_A_GROUP = 'commit a group (`.lumpcode/groups/<id>.json`) and push it: groups choose the lumps and the schedule';
 
-const GROUP_REPLACED_FLAGS = ['include', 'exclude', 'daemonId', 'cronSetup', 'lumpName', 'superviseOnly'] as const;
+/** Options removed in 0.12.0 and what replaces each; they fail, hidden from `--help`. */
+const REMOVED_OPTIONS = {
+    cronSetup: COMMIT_A_GROUP,
+    include: COMMIT_A_GROUP,
+    exclude: COMMIT_A_GROUP,
+    daemonId: COMMIT_A_GROUP,
+    lumpName: COMMIT_A_GROUP,
+    superviseOnly: '`lumpcode start` launches the worker\'s supervisor',
+    foreground: 'run `lumpcode start`, then `lumpcode worker-log` (it follows)',
+} as const;
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
-        cronSetup: z.string().optional().describe(`Ignored: ${REPLACED_BY_GROUPS}`),
-        foreground: z.boolean().optional().describe('Removed: run `lumpcode start` and read worker.log'),
-        include: z.string().optional().describe(`Ignored: ${REPLACED_BY_GROUPS}`),
-        exclude: z.string().optional().describe(`Ignored: ${REPLACED_BY_GROUPS}`),
-        daemonId: z.string().optional().describe(`Ignored: ${REPLACED_BY_GROUPS}`),
         maxParallelRun: z
             .number()
             .optional()
             .describe('Override local.json maxParallelRun for this worker (kept by restart; stop then start without it to drop it)'),
-        lumpName: z.string().optional().describe(`Ignored: ${REPLACED_BY_GROUPS}`),
-        superviseOnly: z.boolean().optional().describe('Ignored: start launches the worker\'s supervisor'),
+        cronSetup: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.cronSetup}`),
+        include: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.include}`),
+        exclude: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.exclude}`),
+        daemonId: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.daemonId}`),
+        lumpName: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.lumpName}`),
+        superviseOnly: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS.superviseOnly}`),
+        foreground: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS.foreground}`),
     }),
     arguments: z.object({}),
 });
@@ -77,23 +85,18 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const projectName = nameResult.data;
     const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });
 
-    if (input.options.foreground === true) {
-        // `migration-and-docs` moves this to removedCliNameMessage with `worker-log`.
-        return failure({ messages: [`--foreground was removed: run \`lumpcode start\` and read ${logFilePath}.`] });
+    const removed = (Object.keys(REMOVED_OPTIONS) as Array<keyof typeof REMOVED_OPTIONS>).filter((key) => input.options[key] !== undefined);
+    if (removed.length > 0) {
+        return failure({ messages: removed.map((key) => `--${key} was removed in 0.12.0: ${REMOVED_OPTIONS[key]}.`) });
     }
 
-    const dedicatedRequired = assertDedicatedDaemonRequired({ mode: localConfigResult.data.mode });
+    const dedicatedRequired = assertDedicatedWorkerRequired({ mode: localConfigResult.data.mode, command: 'start' });
     if (!dedicatedRequired.success) {
         return failure({ messages: [dedicatedRequired.data.message], data: { code: dedicatedRequired.data.code } });
     }
 
     if (cliMaxParallelRun !== undefined && (!Number.isInteger(cliMaxParallelRun) || cliMaxParallelRun < 1)) {
         return failure({ messages: ['--maxParallelRun must be a positive integer.'] });
-    }
-
-    const ignoredFlags = GROUP_REPLACED_FLAGS.filter((key) => input.options[key] !== undefined);
-    if (ignoredFlags.length > 0) {
-        logger.warn(`${ignoredFlags.map((key) => `--${key}`).join(', ')} ignored: ${REPLACED_BY_GROUPS}.`);
     }
 
     const started = await startWorker({
@@ -112,8 +115,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const { status, pid } = started.data;
     const messages =
         status === 'started'
-            ? [`The worker of "${projectName}" started (supervisor pid ${pid}). Log: ${logFilePath}.`]
-            : [`The worker of "${projectName}" is already running (supervisor pid ${pid}).`];
+            ? [`The worker of "${projectName}" started (pid ${pid}). Follow it with \`lumpcode worker-status\` and \`lumpcode worker-log\` (${logFilePath}).`]
+            : [`The worker of "${projectName}" is already running (pid ${pid}).`];
     return success({ messages, data: { projectName, status, pid } });
 };
 

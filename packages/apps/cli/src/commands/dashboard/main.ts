@@ -5,16 +5,17 @@ import { isLoopbackBind, startDashboardServer, type DashboardStatus } from '@lum
 
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
-import { createCliLogger, readProjectLocalConfig } from '../../utils';
+import { assertDedicatedWorkerRequired, createCliLogger, sharedModeNoWorkerMessage, getProjectName, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
 import { commandFailure } from '../../utils/commandFailure';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
-import { command as daemonStatusCommand } from '../daemon-status';
 
 const DASHBOARD_DEFAULT_PORT = 4747;
 const DASHBOARD_DEFAULT_BIND = '127.0.0.1';
 
-export const SHARED_MODE_DASHBOARD_MESSAGE =
-    'lumpcode dashboard is dedicated-only. Use a worker clone with mode: dedicated (another copy of the repo on this machine is enough).';
+export const SHARED_MODE_DASHBOARD_MESSAGE = sharedModeNoWorkerMessage('dashboard');
+
+/** The dashboard renders `worker-status`: the CLI shape must stay assignable to the page's. */
+const workerStatusIsDashboardStatus = (status: WorkerStatus): DashboardStatus => status;
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
@@ -31,7 +32,7 @@ export type Output = {
     data?: {
         url?: string;
         bindWarning?: string;
-        code?: 'sharedModeNoDaemon' | 'portInUse';
+        code?: 'sharedModeNoWorker' | 'portInUse';
     };
     printed?: boolean;
 };
@@ -63,15 +64,6 @@ function waitForProcessSignal(): Promise<void> {
     });
 }
 
-function isDashboardStatus(data: unknown): data is DashboardStatus {
-    if (data === null || typeof data !== 'object') return false;
-    const record = data as Record<string, unknown>;
-    return typeof record.projectName === 'string'
-        && Array.isArray(record.daemons)
-        && record.supervisor !== null
-        && typeof record.supervisor === 'object';
-}
-
 function bindWarningFor(bind: string): string | undefined {
     if (isLoopbackBind(bind)) return undefined;
     return `Warning: the dashboard is reachable on ${bind} with no authentication.`;
@@ -91,19 +83,16 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
     if (!localConfigResult.success) return commandFailure(localConfigResult.data);
 
-    if (localConfigResult.data.mode === 'shared') {
-        return failure({
-            messages: [SHARED_MODE_DASHBOARD_MESSAGE],
-            data: { code: 'sharedModeNoDaemon' },
-        });
+    const dedicatedRequired = assertDedicatedWorkerRequired({ mode: localConfigResult.data.mode, command: 'dashboard' });
+    if (!dedicatedRequired.success) {
+        return failure({ messages: [dedicatedRequired.data.message], data: { code: dedicatedRequired.data.code } });
     }
+    const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+    if (!nameResult.success) return commandFailure(nameResult.data);
+    const projectName = nameResult.data;
+    const localConfig = localConfigResult.data;
 
     const { port, bind } = resolveDashboardListen(input.options);
-    const readDaemonStatus = daemonStatusCommand.handlerMaker({
-        projectRoot,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-    });
 
     let started: Awaited<ReturnType<typeof startDashboardServer>>;
     try {
@@ -112,21 +101,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             bind,
             readStatus: async () => {
                 try {
-                    const result = await readDaemonStatus({
-                        options: {},
-                        arguments: {},
-                    });
-                    if (!result.success) {
-                        const message = result.data.messages.join('\n');
-                        logger.verbose(message);
-                        return { ok: false, message };
-                    }
-                    if (!isDashboardStatus(result.data.data)) {
-                        const message = 'Expected a list-all daemon-status snapshot.';
-                        logger.verbose(message);
-                        return { ok: false, message };
-                    }
-                    return { ok: true, status: result.data.data };
+                    const status = await readWorkerStatus({ globalConfigFolderPath, projectName, localConfig });
+                    return { ok: true, status: workerStatusIsDashboardStatus(status) };
                 } catch (error: unknown) {
                     const message = error instanceof Error ? error.message : String(error);
                     logger.verbose(message);
@@ -182,6 +158,6 @@ export const command = {
     handlerMaker,
     name: 'dashboard',
     description:
-        'Serve a read-only page of daemon status for this project. Dedicated-only. Stays in the foreground until Ctrl+C.',
+        'Serve a read-only page of the project\'s worker status (what `worker-status` prints). Dedicated-only. Stays in the foreground until Ctrl+C.',
     inputSchema,
 } satisfies Command;

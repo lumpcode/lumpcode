@@ -50,9 +50,6 @@ export const ORCHESTRATOR_TICK_INTERVAL_MS = 30_000;
 /** How long the planner waits for one branch discovery child before its lines are not ready (decision 4b). */
 export const PASS_TWO_READY_DELAY_MS = 60_000;
 
-/** How long graceful `stop --all` waits for lump daemons to drain. */
-export const STOP_ALL_DRAIN_TIMEOUT_MS = 15 * 60 * 1000;
-
 /** How long idle `stop` waits for SIGTERM to reap one daemon. */
 export const DAEMON_IDLE_STOP_WAIT_MS = 5000;
 

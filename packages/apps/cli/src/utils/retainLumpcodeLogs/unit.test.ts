@@ -54,7 +54,7 @@ describe('retainLumpcodeLogs', () => {
             projectRoot,
             lumpName: opts.lumpName,
             discoveryBranch: opts.discoveryBranch,
-            tickStartedAt: '2026-01-01T00:00:00.000Z',
+            lumpExecutionId: 'le-retained000000',
         });
         expect(pathResult.success).toBe(true);
         if (!pathResult.success) throw new Error('unreachable');

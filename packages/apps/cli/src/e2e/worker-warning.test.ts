@@ -6,7 +6,7 @@ import { expectCliOk, runE2eCli, useE2eProjects } from './harness';
 
 /** Decision 1a: only start and restart launch the worker; other commands warn when it should run but does not. */
 describe('E2E worker warning', () => {
-    const { createProject } = useE2eProjects({ stopDaemonOnTeardown: true });
+    const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 
     it('WORKER-W1 a killed supervisor: lump-status warns on stderr, --json stays parseable, nothing is launched; start brings the worker back', async () => {
         const project = await createProject({ lumps: [{ name: 'alpha' }] });

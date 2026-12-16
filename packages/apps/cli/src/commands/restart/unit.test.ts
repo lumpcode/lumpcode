@@ -15,7 +15,7 @@ import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
 import { workerQueueDirPath } from '../../utils/workerPaths';
 import { readWorkerState, writeWorkerState } from '../../utils/workerState';
 import { command as restartCommand } from './main';
-import { SHARED_MODE_NO_DAEMON_MESSAGE, createTempTestDirs, removeTempTestDirs } from '../../utils';
+import { createTempTestDirs, removeTempTestDirs, sharedModeNoWorkerMessage } from '../../utils';
 
 describe('restart command', () => {
     let projectRoot: string;
@@ -79,14 +79,14 @@ describe('restart command', () => {
         }
     });
 
-    it('fails sharedModeNoDaemon when local.json mode is shared (shared-mode-no-daemon)', async () => {
+    it('fails sharedModeNoWorker when local.json mode is shared', async () => {
         await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
         const { supervisor } = await runningWorker();
         const result = await makeRestartHandler()({ options: {}, arguments: {} });
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toBe(SHARED_MODE_NO_DAEMON_MESSAGE);
-        expect(JSON.stringify(result.data)).toContain('sharedModeNoDaemon');
+        expect(result.data.messages[0]).toBe(sharedModeNoWorkerMessage('restart'));
+        expect(JSON.stringify(result.data)).toContain('sharedModeNoWorker');
         expect((await holders('supervisor')).map((holder) => holder.pid)).toEqual([supervisor.pid]);
     });
 

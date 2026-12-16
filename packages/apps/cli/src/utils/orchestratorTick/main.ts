@@ -106,6 +106,23 @@ function expandWatchedBranches(localConfig: ResolvedProjectLocalConfig, heads: M
     return [primary, ...watched.filter((branch) => branch !== primary)];
 }
 
+/** Whether `branch` matches a `primaryBranches` entry (a name or a glob). */
+function isWatchedBranchName(localConfig: ResolvedProjectLocalConfig, branch: string): boolean {
+    return resolvePrimaryBranches(localConfig).some((entry) => (isGitRefGlob(entry) ? branchMatchesGitGlob({ pattern: entry, branch }) : entry === branch));
+}
+
+/** The branches with a local `refs/remotes/origin/<branch>` tracking ref (`origin/HEAD` aside). */
+async function listTrackedBranches(projectRoot: string): Promise<string[]> {
+    const listed = await git(projectRoot, ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/']);
+    if (!listed.success) return [];
+    const prefix = 'refs/remotes/origin/';
+    return listed.data
+        .split('\n')
+        .filter((ref) => ref.startsWith(prefix))
+        .map((ref) => ref.slice(prefix.length))
+        .filter((branch) => branch !== 'HEAD');
+}
+
 /** The lumps a group covers: the union of lump folders on every watched branch, filtered by include / exclude. */
 export function groupCoveredLumps(state: TickState, group: Pick<WatchedGroup, 'config'>): string[] {
     const all = new Set<string>();
@@ -151,6 +168,7 @@ async function advanceIdleGroups(input: { globalConfigFolderPath: string; projec
 /** Refreshes the watched branches whose sha changed, then reads their groups and lump names; no worktree. */
 async function readChangedBranches(input: {
     projectRoot: string;
+    localConfig: ResolvedProjectLocalConfig;
     globalConfigFolderPath: string;
     projectName: string;
     state: TickState;
@@ -163,13 +181,20 @@ async function readChangedBranches(input: {
         const remote = state.remoteShas.get(branch);
         return remote !== undefined && state.branchReads.get(branch)?.sha !== remote;
     });
+    // A watched branch gone on the remote whose tracking ref is still here is refreshed too: its
+    // tracking ref is deleted, so the supervisor's cleanup sees its local branch's upstream gone
+    // (decision 6a). Read from the refs, not from the last reads, so a branch deleted while no
+    // orchestrator ran, or whose refresh failed, is retried at the next tick.
+    const gone = (await listTrackedBranches(projectRoot)).filter(
+        (branch) => !state.remoteShas.has(branch) && isWatchedBranchName(input.localConfig, branch),
+    );
     for (const branch of [...state.branchReads.keys()]) {
         if (!state.watchedBranches.includes(branch) || !state.remoteShas.has(branch)) state.branchReads.delete(branch);
     }
-    if (changed.length === 0) return;
+    if (changed.length === 0 && gone.length === 0) return;
     const refreshed = await refreshRemoteTrackingRefs({
         projectRoot,
-        branches: changed,
+        branches: [...changed, ...gone],
         gitLock: { globalConfigFolderPath: input.globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait', projectName: input.projectName, logger },
         ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
         ...(input.signal ? { signal: input.signal } : {}),
@@ -180,7 +205,7 @@ async function readChangedBranches(input: {
         // rather than not at all; a branch read before keeps that read.
         toRead = changed.filter((branch) => !state.branchReads.has(branch));
         logger.warn(
-            `ref refresh of ${changed.join(', ')} failed, keeping their last groups` +
+            `ref refresh of ${[...changed, ...gone].join(', ')} failed, keeping their last groups` +
                 `${toRead.length > 0 ? ` (${toRead.join(', ')} read at their local tracking refs)` : ''}: ${refreshed.data}`,
         );
     }
@@ -239,6 +264,7 @@ export async function runOrchestratorTick(input: {
         state.watchedBranches = expandWatchedBranches(input.localConfig, heads.data);
         await readChangedBranches({
             projectRoot,
+            localConfig: input.localConfig,
             globalConfigFolderPath,
             projectName,
             state,

@@ -29,7 +29,7 @@ function workflowConfigTs(lumpName: string): string {
 }
 
 describe('E2E workflow lump', () => {
-    const { createProject } = useE2eProjects({ stopDaemonOnTeardown: true });
+    const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 
     function lump(name: string) {
         return {
@@ -50,12 +50,12 @@ describe('E2E workflow lump', () => {
     });
 
     it('WF-E2 the detached worker pushes the workflow branch', async () => {
-        const lumpName = 'wfDaemon';
+        const lumpName = 'wfWorker';
         const ctx = 'README';
         const project = await createProject({ lumps: [lump(lumpName)] });
         await runWorkerUntilMarkers({
             project,
-            lumpName,
+            include: lumpName,
             waitFor: [{ lumpName, contextName: ctx }],
         });
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });

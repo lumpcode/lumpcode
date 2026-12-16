@@ -87,7 +87,7 @@ describe('stop command', () => {
         expect(none.success).toBe(true);
         expect(none.data.messages.join(' ')).toMatch(/is not running/);
         await writeDesired('stopped');
-        const stopped = await stop({ json: true, force: true, all: true });
+        const stopped = await stop({ json: true, force: true });
         expect(stopped.success).toBe(true);
         expect(stopped.data.messages.join(' ')).toMatch(/is not running/);
     });
@@ -96,7 +96,7 @@ describe('stop command', () => {
         const { supervisor, orchestrator } = await runningWorker();
         const startedAt = Date.now();
 
-        const result = await stop({ all: true, daemonId: 'global' });
+        const result = await stop();
 
         expect(result.success).toBe(true);
         expect(Date.now() - startedAt).toBeLessThan(5_000);

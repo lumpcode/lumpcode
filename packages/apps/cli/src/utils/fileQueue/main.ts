@@ -13,7 +13,8 @@ export type ProcessOwner = { pid: number; startId: string };
 
 export type QueueFolder = 'queued' | 'running' | 'done';
 
-export type QueueListEntry<T, R> = { item: T & { result?: R }; owner?: ProcessOwner };
+/** `orphan`: the process that claimed it died; the owner is the recoverer handling it (`recoverOrphans`). */
+export type QueueListEntry<T, R> = { item: T & { result?: R }; owner?: ProcessOwner; orphan?: true };
 
 export type OrphanPolicy<T, R> = (item: T, owner: ProcessOwner) => Promise<{ requeue: true } | { result: R }>;
 
@@ -60,14 +61,21 @@ function assertOwner(owner: ProcessOwner): void {
     assertSafeName('start id', owner.startId);
 }
 
-function runningFileName(id: string, owner: ProcessOwner): string {
-    return `${id}.${owner.pid}.${owner.startId}.json`;
+const ORPHAN_SUFFIX = '.orphan';
+
+function runningFileName(id: string, owner: ProcessOwner, orphan = false): string {
+    return `${id}.${owner.pid}.${owner.startId}${orphan ? ORPHAN_SUFFIX : ''}.json`;
 }
 
-/** Splits `<id>.<pid>.<startId>.json` on its last two dots; `undefined` for any other file. */
-export function parseRunningFileName(fileName: string): ({ id: string } & ProcessOwner) | undefined {
+/**
+ * Splits `<id>.<pid>.<startId>[.orphan].json` on its last dots; `undefined` for any other
+ * file. `.orphan` marks an orphan adopted by a recoverer.
+ */
+export function parseRunningFileName(fileName: string): ({ id: string; orphan: boolean } & ProcessOwner) | undefined {
     if (fileName.startsWith('.') || !fileName.endsWith('.json')) return undefined;
-    const base = fileName.slice(0, -'.json'.length);
+    let base = fileName.slice(0, -'.json'.length);
+    const orphan = base.endsWith(ORPHAN_SUFFIX);
+    if (orphan) base = base.slice(0, -ORPHAN_SUFFIX.length);
     const last = base.lastIndexOf('.');
     const secondLast = base.lastIndexOf('.', last - 1);
     if (last < 0 || secondLast <= 0) return undefined;
@@ -75,7 +83,7 @@ export function parseRunningFileName(fileName: string): ({ id: string } & Proces
     const pidRaw = base.slice(secondLast + 1, last);
     const startId = base.slice(last + 1);
     if (!SAFE_NAME.test(id) || !/^\d+$/.test(pidRaw) || !SAFE_NAME.test(startId)) return undefined;
-    return { id, pid: Number(pidRaw), startId };
+    return { id, pid: Number(pidRaw), startId, orphan };
 }
 
 function ignoreEnoent(error: unknown): void {
@@ -241,7 +249,12 @@ export function createFileQueue<T extends { id: string }, R>(input: {
                 if (folder === 'running' && parsed === undefined) continue;
                 const item = await readJson<T & { result?: R }>(path.join(dir(folder), fileName));
                 if (item === undefined) continue;
-                entries.push(parsed ? { item, owner: { pid: parsed.pid, startId: parsed.startId } } : { item });
+                if (!parsed) {
+                    entries.push({ item });
+                    continue;
+                }
+                const owner = { pid: parsed.pid, startId: parsed.startId };
+                entries.push(parsed.orphan ? { item, owner, orphan: true } : { item, owner });
             }
             return entries;
         },
@@ -281,7 +294,8 @@ export function createFileQueue<T extends { id: string }, R>(input: {
         for (const fileName of await fs.readdir(dir('running'))) {
             const parsed = parseRunningFileName(fileName);
             if (!parsed) continue;
-            const { id, ...owner } = parsed;
+            const { id, pid, startId } = parsed;
+            const owner = { pid, startId };
             if (await isOwnerProcessLive(owner)) continue;
             // A crash in complete (done/ written) or requeue (queued/ written): that copy wins.
             if ((await exists(donePath(id))) || (await exists(queuedPath(id)))) {
@@ -289,8 +303,9 @@ export function createFileQueue<T extends { id: string }, R>(input: {
                 continue;
             }
             // Adopt the orphan in one rename, so exactly one concurrent recoverer handles it;
-            // if this recoverer dies too, the file is an orphan again, never lost.
-            const adopted = runningFileName(id, recoverer);
+            // if this recoverer dies too, the file is an orphan again, never lost. Its name says it
+            // is an orphan, so no reader takes the recoverer for the process that claimed it.
+            const adopted = runningFileName(id, recoverer, true);
             try {
                 await fs.rename(runningPath(fileName), runningPath(adopted));
             } catch (error) {

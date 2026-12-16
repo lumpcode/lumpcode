@@ -6,7 +6,7 @@ import { WORKER_PROCESS_EXIT_WAIT_MS } from '../../consts';
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import {
-    assertDedicatedDaemonRequired,
+    assertDedicatedWorkerRequired,
     commandFailure,
     createCliLogger,
     getProjectName,
@@ -26,8 +26,6 @@ const inputSchema = z.object({
             .number()
             .optional()
             .describe('Override local.json maxParallelRun (default: the value the last start stored)'),
-        daemonId: z.string().optional().describe('Ignored: restart restarts the project\'s worker'),
-        lumpName: z.string().optional().describe('Ignored: restart restarts the project\'s worker'),
     }),
     arguments: z.object({}),
 });
@@ -70,16 +68,13 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!validationResult.success) return commandFailure(validationResult.data);
     const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
     if (!localConfigResult.success) return failure({ messages: [localConfigResult.data] });
-    const dedicatedRequired = assertDedicatedDaemonRequired({ mode: localConfigResult.data.mode });
+    const dedicatedRequired = assertDedicatedWorkerRequired({ mode: localConfigResult.data.mode, command: 'restart' });
     if (!dedicatedRequired.success) {
         return failure({ messages: [dedicatedRequired.data.message], data: { code: dedicatedRequired.data.code } });
     }
     const cliMaxParallelRun = input.options.maxParallelRun;
     if (cliMaxParallelRun !== undefined && (!Number.isInteger(cliMaxParallelRun) || cliMaxParallelRun < 1)) {
         return failure({ messages: ['--maxParallelRun must be a positive integer.'] });
-    }
-    if (input.options.daemonId !== undefined || input.options.lumpName !== undefined) {
-        logger.warn('--daemonId / --lumpName ignored: restart restarts the project\'s worker.');
     }
     const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
     if (!nameResult.success) return commandFailure(nameResult.data);
@@ -118,8 +113,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const { status, pid } = started.data;
     messages.push(
         status === 'started'
-            ? `The worker of "${projectName}" started (supervisor pid ${pid}). Log: ${workerLogFilePath(worker)}.`
-            : `The worker of "${projectName}" is already running (supervisor pid ${pid}).`,
+            ? `The worker of "${projectName}" started (pid ${pid}). Follow it with \`lumpcode worker-status\` and \`lumpcode worker-log\` (${workerLogFilePath(worker)}).`
+            : `The worker of "${projectName}" is already running (pid ${pid}).`,
     );
     return success({ messages, data: { projectName, status, pid } });
 };

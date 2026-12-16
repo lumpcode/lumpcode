@@ -6,41 +6,45 @@ import { renderDashboardDocument, renderDashboardView } from './page';
 import { SNAPSHOT_STALE_AFTER_MS, STATUS_POLL_INTERVAL_MS } from './snapshotTiming';
 import type { DashboardStatus, DashboardView } from './types';
 
+const idleStatus: DashboardStatus = {
+    projectName: 'acme',
+    state: 'stopped',
+    notes: [],
+    processes: { supervisor: { up: false }, orchestrator: { up: false } },
+    capacity: { running: 0, queued: 0, maxParallelRun: 1, runLumpExecutions: 0 },
+    groups: [],
+    watchedBranches: [],
+    discoveryWorktreeSlots: [],
+    dueQueue: { queued: [], running: [] },
+    executionQueue: { queued: [], running: [] },
+};
+
 const richStatus: DashboardStatus = {
     projectName: 'acme',
-    supervisor: {
-        running: true,
-        pid: 42,
-        pidFilePath: '/tmp/supervisor.pid',
-        logFilePath: '/tmp/supervisor.log',
-    },
-    daemons: [
-        {
-            daemonId: 'global',
-            running: true,
-            pid: 99,
-            cronSetup: '*/5 * * * *',
-            include: ['backlog'],
-            exclude: ['docs'],
-            tickPhase: 'running',
-            nextTickAt: '2026-10-12T12:00:00.000Z',
-            inFlightRuns: [
-                { lumpName: 'backlog', effectiveDiscoveryBranch: 'dev', contextName: 'ctx-a' },
-                { lumpName: 'qol' },
-            ],
-            localConfigStale: true,
-            maxParallelRun: 2,
-            logFilePath: '/tmp/daemon.log',
-        },
-        {
-            daemonId: 'nightly',
-            running: true,
-            pid: 100,
-            tickPhase: 'idle',
-            inFlightRuns: [],
-            snapshotIncomplete: true,
-        },
+    state: 'running',
+    notes: [],
+    processes: { supervisor: { up: true, pid: 42, cliVersion: '0.12.0' }, orchestrator: { up: true, pid: 43, cliVersion: '0.12.0' } },
+    capacity: { running: 1, queued: 1, maxParallelRun: 2, runLumpExecutions: 1 },
+    groups: [
+        { id: 'global', discoveryBranch: 'dev', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok', nextFireAt: '2026-12-16T12:05:00.000Z', lastFiredAt: '2026-12-16T12:00:00.000Z' },
+        { id: 'broken', discoveryBranch: 'dev', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'invalidFile', error: 'cron: invalid <expr>' },
     ],
+    watchedBranches: [{ branch: 'dev', remoteSha: '0123456789abcdef' }],
+    discoveryWorktreeSlots: [
+        { index: 0, branch: 'dev', refreshedSha: '0123456789abcdef', held: false },
+        { index: 1, branch: 'release', held: true, lastMoveError: { branch: 'release', at: '2026-12-16T11:59:00.000Z', error: 'refreshCommand failed' } },
+    ],
+    dueQueue: {
+        queued: [{ id: 'cron-global-20261216T120000Z-1', groupId: 'global', lumpName: 'qol', dueAt: '2026-12-16T12:00:00.000Z', position: 1 }],
+        running: [],
+    },
+    executionQueue: {
+        queued: [{ id: 'le-queued', lumpName: 'docs', contextNames: ['page-a'], discoveryBranch: 'dev', branch: 'lump/docs/queued', origin: 'worker', groupId: 'global', position: 1 }],
+        running: [
+            { id: 'le-running', lumpName: 'backlog', contextNames: ['ctx-a', 'ctx-b'], discoveryBranch: 'dev', branch: 'lump/backlog/running', origin: 'worker', groupId: 'global', pid: 99, ownerAlive: true, startedAt: '2026-12-16T12:00:30.000Z' },
+            { id: 'le-manual', lumpName: 'backlog', contextNames: ['ctx-c'], discoveryBranch: 'dev', branch: 'lump/backlog/manual', origin: 'run', pid: 100, ownerAlive: true },
+        ],
+    },
 };
 
 function view(overrides: DashboardView = {}): DashboardView {
@@ -106,47 +110,41 @@ describe('dashboard page', () => {
         }
     });
 
-    it('shows an idle project with no daemon rows', () => {
-        const html = renderDashboardView({
-            fetchedAt: '2026-10-12T12:00:00.000Z',
-            status: {
-                projectName: 'acme',
-                daemons: [],
-                supervisor: { running: false },
-            },
-        }, Date.parse('2026-10-12T12:00:01.000Z'));
+    it('shows a stopped worker with empty sections', () => {
+        const html = renderDashboardView({ fetchedAt: '2026-12-16T12:00:00.000Z', status: idleStatus }, Date.parse('2026-12-16T12:00:01.000Z'));
         expect(html).toContain('acme');
-        expect(html).toContain('Supervisor: not running.');
-        expect(html).toContain('No daemons running.');
-        expect(html).not.toContain('<article');
+        expect(html).toContain('Worker: stopped.');
+        expect(html).toContain('<span>Supervisor</span> down');
+        expect(html).toContain('<span>Orchestrator</span> down');
+        expect(html).toContain('0 / 1 worker LumpExecutions running, 0 queued.');
+        expect(html).toContain('No group: only lumpcode run starts work.');
     });
 
-    it('shows daemon snapshot facts and the two warning notes', () => {
-        const html = renderDashboardView({
-            fetchedAt: '2026-10-12T12:00:00.000Z',
-            status: richStatus,
-        }, Date.parse('2026-10-12T12:00:01.000Z'));
-        expect(html).toContain('acme');
-        expect(html).toContain('Supervisor: running (pid 42).');
-        expect(html).toContain('global: running (pid 99)');
-        expect(html).toContain('*/5 * * * *');
-        expect(html).toContain('backlog');
-        expect(html).toContain('dev');
-        expect(html).toContain('ctx-a');
-        expect(html).toContain('qol');
-        expect(html).toContain('running');
-        expect(html).toContain('2026-10-12T12:00:00.000Z');
-        expect(html).toContain('local.json changed. A restart is required to apply it.');
-        expect(html).toContain('In-flight work was reported without detail.');
-        expect(html).toContain('maxParallelRun');
-        expect(html).toContain('docs');
-        expect(html).toContain('/tmp/daemon.log');
+    it('renders processes, capacity, groups, slots and both queues from a worker-status snapshot', () => {
+        const html = renderDashboardView({ fetchedAt: '2026-12-16T12:00:00.000Z', status: richStatus }, Date.parse('2026-12-16T12:00:01.000Z'));
+        expect(html).toContain('Worker: running.');
+        expect(html).toContain('<span>Supervisor</span> up (pid 42, CLI 0.12.0)');
+        expect(html).toContain('<span>Orchestrator</span> up (pid 43, CLI 0.12.0)');
+        expect(html).toContain('1 / 2 worker LumpExecutions running, 1 queued. 1 lumpcode run apart (not counted).');
+        expect(html).toContain('<span>global</span> on dev, */5 * * * * UTC: ok, next fire 2026-12-16T12:05:00.000Z, last fire 2026-12-16T12:00:00.000Z');
+        expect(html).toContain('invalidFile, cron: invalid &lt;expr&gt;');
+        expect(html).toContain('<span>dev</span> at 0123456789ab');
+        expect(html).toContain('<span>Slot 0 (main worktree)</span> dev at 0123456789ab, free');
+        expect(html).toContain('<span>Slot 1</span> release at unknown sha, held; last move to release failed at 2026-12-16T11:59:00.000Z: refreshCommand failed');
+        expect(html).toContain('1. <span>cron-global-20261216T120000Z-1</span> qol (group global) due 2026-12-16T12:00:00.000Z');
+        expect(html).toContain('<span>le-running</span> backlog (ctx-a, ctx-b) on dev → lump/backlog/running (group global), since 2026-12-16T12:00:30.000Z, pid 99');
+        expect(html).toContain('<span>le-manual</span> backlog (ctx-c) on dev → lump/backlog/manual (lumpcode run)');
+        expect(html).toContain('1. <span>le-queued</span> docs (page-a)');
         expect(html).not.toContain('undefined');
         expect(html).not.toMatch(/<button/i);
-        expect(html).toContain('<li><span>Lump</span> qol</li>');
-        const nightly = html.slice(html.indexOf('nightly'));
-        expect(nightly).toContain('In-flight work was reported without detail.');
-        expect(nightly).not.toContain('No lump line in flight.');
+    });
+
+    it('shows the worker notes, the should-run one first', () => {
+        const html = renderDashboardView({
+            status: { ...idleStatus, state: 'shouldRunButDoesNot', notes: ['the worker should run but does not: run `lumpcode start`'] },
+        }, 0);
+        expect(html).toContain('<p class="note">the worker should run but does not: run `lumpcode start`</p>');
+        expect(html).toContain('Worker: not running, but it should');
     });
 
     it('keeps the last status beside a failure note under 30 seconds', () => {
@@ -154,11 +152,7 @@ describe('dashboard page', () => {
         const html = renderDashboardView({
             fetchedAt,
             readError: 'disk failed',
-            status: {
-                projectName: 'acme',
-                daemons: [],
-                supervisor: { running: false },
-            },
+            status: idleStatus,
         }, Date.parse(fetchedAt) + SNAPSHOT_STALE_AFTER_MS - 1);
         expect(html).toContain('Status read failed: disk failed.');
         expect(html).toContain(`Last success: ${fetchedAt}.`);
@@ -171,23 +165,19 @@ describe('dashboard page', () => {
         const html = renderDashboardView({
             fetchedAt,
             readError: 'still failing',
-            status: {
-                projectName: 'acme',
-                daemons: [{ daemonId: 'global', running: false }],
-                supervisor: { running: false },
-            },
+            status: idleStatus,
         }, Date.parse(fetchedAt) + SNAPSHOT_STALE_AFTER_MS);
         expect(html).toContain(`at least ${SNAPSHOT_STALE_AFTER_MS / 1000} seconds old`);
         expect(html).toContain('Latest read failed: still failing.');
         expect(html).not.toContain('Status read failed:');
-        expect(html).toContain('global: not running');
+        expect(html).toContain('<span>Supervisor</span> down');
     });
 
-    it('shows the failure note and no daemon rows before the first success', () => {
+    it('shows the failure note and no sections before the first success', () => {
         const html = renderDashboardView({ readError: 'missing project' }, 0);
         expect(html).toContain('Status read failed: missing project.');
         expect(html).toContain('No snapshot yet.');
-        expect(html).not.toContain('<article');
+        expect(html).not.toContain('<section');
         expect(html).not.toContain('seconds old');
     });
 });

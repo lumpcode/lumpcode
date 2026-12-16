@@ -360,8 +360,8 @@ export async function recoverDueOrphans(ctx: Pick<PlannerContext, 'dueQueue' | '
  */
 async function releaseHeldDueItems(ctx: PlannerContext, batch: DueItemFile[]): Promise<void> {
     const ids = new Set(batch.map((item) => item.id));
-    for (const { item, owner } of await ctx.dueQueue.list('running')) {
-        if (!ids.has(item.id) || owner?.pid !== ctx.owner.pid || owner.startId !== ctx.owner.startId) continue;
+    for (const { item, owner, orphan } of await ctx.dueQueue.list('running')) {
+        if (orphan || !ids.has(item.id) || owner?.pid !== ctx.owner.pid || owner.startId !== ctx.owner.startId) continue;
         const settled = await settleDueItem(ctx, item);
         if ('requeue' in settled) await ctx.dueQueue.requeue(item.id, item);
         else await ctx.dueQueue.complete(item.id, settled.result);
