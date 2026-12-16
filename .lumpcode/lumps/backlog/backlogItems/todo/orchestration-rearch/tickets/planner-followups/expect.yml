@@ -1,0 +1,14 @@
+desc: "Planner and tick act on fresh state (decisions 3 and 4): group checked at the write, a branch read used only at the branch's current sha and for the lumps it read, a half-written cycle resumed before coalescing, a re-enabled group starting at now. Tests are in expect-test.yml."
+files:
+  packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
+    desc: "Created by orchestrator: groupCancellation moves from before branch discovery to the fill, right before each LumpExecution is written (a cancelled item releases its reserved contexts); a child's outcome is collected only when its sha equals tickState.remoteShas for the branch, else dropped (logged) and a new child started; a wanted lump the running child did not read keeps its item not ready (reason logged) instead of ending nothingToDo; a stale late child is dropped from state.children."
+    "-": 25
+    "+": 60
+    symbols:
+      planBatch: update
+  packages/apps/cli/src/utils/orchestratorTick/main.ts:
+    desc: "Created by orchestrator: each tick, a disabled, invalid or duplicateId group's lastFiredAt moves to now, and the cron state of a group whose file is gone is deleted, so a group that is ok again fires only at its next occurrence; before coalescing, an incomplete cycle of the pending occurrence (positions missing from every queue folder) gets its missing positions written."
+    "-": 10
+    "+": 50
+    symbols:
+      runOrchestratorTick: update

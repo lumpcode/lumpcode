@@ -1,4 +1,4 @@
-desc: "Daemons become groups for users: worker commands warn when daemon files remain without a group, removed commands and options name their replacement, legacy daemon processes are stopped, workspaceStrategy is warned and ignored, setup writes a global group; every doc, schema, website page, skill and this repo's .lumpcode describe the worker as built, and the migrate-0-12 page carries the conversion and its agent prompt. Assumes worker-commands and the earlier tickets landed. Tests are in expect-test.yml."
+desc: "Daemons become groups for users: worker commands warn when daemon files remain without a group, removed commands and options name their replacement, workspaceStrategy is warned and ignored, setup writes a global group; every doc, schema, website page, skill and this repo's .lumpcode describe the worker as built, and the migrate-0-12 page carries the conversion and its agent prompt. Assumes worker-commands and the earlier tickets landed. Tests are in expect-test.yml."
 files:
   # --- CLI: migration warnings and refusals (decision 17) -----------------------------
   packages/apps/cli/src/utils/legacyDaemonConfigWarning/main.ts:
@@ -12,20 +12,8 @@ files:
     desc: "Barrel."
     "-": 0
     "+": 1
-  packages/apps/cli/src/utils/legacyDaemonProcesses/main.ts:
-    desc: "New: lists legacy files under ~/.lumpcode/daemons/<project>.* and the legacy supervisor files, live or stale; stopLegacyDaemonProcesses sends SIGTERM (same wait during a run as 0.11) and removes their files; removeStaleLegacyDaemonFiles removes dead ones."
-    "-": 0
-    "+": 90
-    symbols:
-      findLegacyDaemonProcesses: create
-      stopLegacyDaemonProcesses: create
-      removeStaleLegacyDaemonFiles: create
-  packages/apps/cli/src/utils/legacyDaemonProcesses/index.ts:
-    desc: "Barrel."
-    "-": 0
-    "+": 1
   packages/apps/cli/src/utils/removedCliNames/main.ts:
-    desc: "New: daemon-status -> worker-status, daemon-log and supervisor-log -> worker-log, supervise -> start, start --include / --exclude / --daemonId / --cronSetup / --superviseOnly and stop --all / --daemonId -> 'commit a group' (link); removedCliNameMessage(argv) returns the message or undefined. No aliases."
+    desc: "New: daemon-status -> worker-status, daemon-log and supervisor-log -> worker-log, supervise -> start, start --include / --exclude / --daemonId / --cronSetup / --superviseOnly and stop --all / --daemonId -> 'commit a group' (link), start --foreground -> 'start, then worker-log'; removedCliNameMessage(argv) returns the message or undefined. No aliases."
     "-": 0
     "+": 50
     symbols:
@@ -41,19 +29,13 @@ files:
     symbols:
       main: update
   packages/apps/cli/src/utils/index.ts:
-    desc: "Export legacyDaemonConfigWarning, legacyDaemonProcesses, removedCliNames."
-    "-": 0
-    "+": 3
+    desc: "Export legacyDaemonConfigWarning, removedCliNames; drop the 0.11 helpers deleted below."
+    "-": 8
+    "+": 2
   packages/apps/cli/src/commands/start/main.ts:
-    desc: "Created by worker-commands (update). Prints legacyDaemonConfigWarning; refuses while a legacy daemon or supervisor is alive (asks for lumpcode stop); removes stale legacy files; legacy unlocked worktrees are left to the supervisor."
-    "-": 2
-    "+": 20
-    symbols:
-      command: update
-  packages/apps/cli/src/commands/stop/main.ts:
-    desc: "Created by worker-commands (update). Also stops legacy daemons and the legacy supervisor (stopLegacyDaemonProcesses) and removes their files."
+    desc: "Created by supervisor and worker-commands (update). Prints legacyDaemonConfigWarning (the refusal of live 0.11 processes is the supervisor ticket's)."
     "-": 0
-    "+": 15
+    "+": 5
     symbols:
       command: update
   packages/apps/cli/src/commands/worker-status/main.ts:
@@ -103,9 +85,9 @@ files:
       ScaffoldLumpcodeProjectInput: update
       LUMPCODE_GITIGNORE_BODY: update
   packages/apps/cli/src/commands/setup/main.ts:
-    desc: "No workspace strategy prompt; says .lumpcode/groups/global.json must be committed and pushed for a worker to see it."
+    desc: "No workspace strategy prompt; says .lumpcode/groups/global.json must be committed and pushed for a worker to see it. Dedicated mode: an edit made at 'Plan has no contexts. Edit the lump config' is committed and pushed again (commitPush) before the next plan, so the first run, which plans from origin like lumpcode run, sees it and no slot move discards it; the main worktree holds no uncommitted edit when runIndependentLumpExecution starts."
     "-": 25
-    "+": 6
+    "+": 20
     symbols:
       promptModeAndDedicated: update
       noteWorkerNextStep: update
@@ -140,7 +122,7 @@ files:
     "-": 44
     "+": 0
   packages/apps/cli/DOCS/reference/commands.md:
-    desc: "Worker section: start (--maxParallelRun, --foreground, --verbose), stop (drain, --force), restart, worker-status, worker-log (--process, --execution), transcript (--execution, --list), cancel, dashboard on the worker-status view; daemon commands and options gone."
+    desc: "Worker section: start (--maxParallelRun, --verbose; only start, restart and setup launch the worker), stop (drain, --force), restart, worker-status, worker-log (--process, --execution), transcript (--execution, --list), cancel, dashboard on the worker-status view; daemon commands and options gone."
     "-": 75
     "+": 70
   packages/apps/cli/DOCS/start/worker.md:
@@ -270,6 +252,15 @@ files:
       defineLump: update
   .lumpcode/.gitignore:
     desc: "Adds /discovery/ (and /.types/ as scaffolded)."
+    "-": 0
+    "+": 2
+  # --- 0.11 leftovers (kept by supervisor and worker-commands for the 0.11 stop) -----------
+  packages/apps/cli/src/utils/stopDaemon/main.ts:
+    desc: "Deleted with its folder once no caller is left (legacyDaemonProcesses inlines the SIGTERM and wait it needs), with supervisorPaths, readDaemonMeta, readDaemonPidIfAlive, resolveDaemonPaths, killDaemonLeftovers and the dead code daemonRunTelemetry; evaluateTooManyOpenBranchesSkip goes from runLumpFromJsConfig (shared mode only, always returns early there). List each folder deleted in the PR."
+    "-": 600
+    "+": 0
+  packages/apps/website/nuxt.config.ts:
+    desc: "schemaCopies: publish groupConfig.schema.json with the other schemas the website serves (the orchestrator ticket added the schema, not its copy); daemonConfig.schema.json leaves the list."
     "-": 0
     "+": 2
   # --- VM script ----------------------------------------------------------------------------

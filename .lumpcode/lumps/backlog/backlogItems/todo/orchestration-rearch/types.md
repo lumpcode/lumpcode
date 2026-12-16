@@ -60,7 +60,7 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 
 | Path | Content | Written by | Read by |
 | --- | --- | --- | --- |
-| `state.json` | `WorkerState` | `start`, `stop`, `restart` | every command (relaunch), the supervisor |
+| `state.json` | `WorkerState` | `start`, `stop`, `restart` (and `setup` through `startWorker`) | the supervisor, the orchestrator at its start, the dispatcher (`desired`), `worker-status`, the warning of the other commands |
 | `locks/supervisor/`, `locks/orchestrator/` | lock files | each long-lived process, one copy at a time ([1a](requirements.md#d1a)) | `worker-status`, the supervisor |
 | `locks/contextReservation/` | lock files | planner code: the orchestrator's planner or a `lumpcode run`, one at a time (`run` releases it before it executes) | the orchestrator's planner or the `lumpcode run` that wants to plan next: it waits while the lock is held (decisions [4](requirements.md#d4), [7](requirements.md#d7)) |
 | `locks/discoveryWorktreeSlots/<index>/` | lock files | a branch discovery child (the orchestrator's or `lumpcode run`'s), for its move and its read ([5a](requirements.md#d5a)) | the branch discovery child that wants the slot next: it waits while the lock is held; `worker-status` |
@@ -73,9 +73,9 @@ interface LocalConfig   { /* ... */ envFiles?: string[]; maxDiscoveryWorktrees?:
 ```ts
 interface WorkerState {
   version: 1;
-  desired: 'running' | 'stopped';     // a command relaunches a dead supervisor only when 'running'
+  desired: 'running' | 'stopped';     // only start / restart launch the worker; other commands warn when 'running' and no supervisor
   projectRoot: string;                // the main worktree
-  maxParallelRun?: number;            // from `start --maxParallelRun`; overrides local.json
+  maxParallelRun?: number;            // from `start --maxParallelRun` (absent without it: local.json applies); kept by `restart`; read by the orchestrator at its start
   verbose?: boolean;                  // from `start --verbose`; passed to every process, executors included
   startedAt: string;
   cliVersion: string;
