@@ -6,6 +6,7 @@ import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveClaudeCodeArgs } from './utils/resolveClaudeCodeArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentClaudeCodeEvent } from './utils/presentClaudeCodeLine.js';
+import { claudeCodeSessionExists } from './utils/claudeCodeSessionExists.js';
 
 export const createSession = async () => randomUUID();
 
@@ -31,7 +32,8 @@ export const command = (async ({
             '--output-format',
             'stream-json',
             '--verbose',
-            '--session-id',
+            // The first prompt of a session creates it; the next ones resume it.
+            claudeCodeSessionExists(sessionId) ? '--resume' : '--session-id',
             sessionId,
             ...permissionArgs,
             ...presetExtraArgs,
