@@ -1,0 +1,12 @@
+name: planner-followups
+task: >-
+  The planner and the tick act on fresh state: the group is checked right before
+  each LumpExecution is written; a branch discovery child's read is used only at
+  the branch's sha in the tick's last ls-remote and only for the lumps it read;
+  a half-written cycle gets its missing positions written before a new
+  occurrence coalesces; a re-enabled group starts at now. See the
+  orchestration-rearch requirements.md, decisions 3 and 4.
+priority: 21
+dependsOn:
+  - supervisor
+completedAt: '2026-12-16T07:48:58.071Z'
