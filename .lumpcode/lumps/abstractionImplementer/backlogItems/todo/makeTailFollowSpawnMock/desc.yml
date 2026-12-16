@@ -1,0 +1,14 @@
+name: makeTailFollowSpawnMock
+task: >-
+  Extract the Vitest `tail` follow-spawn double copied into five test suites
+  (a vi.fn that asserts command 'tail' and the expected args, returns an
+  EventEmitter child with null stdio and a kill spy, and emits close 0 on the
+  next microtask) into makeTailFollowSpawnMock, together with the numbered log
+  fixture copied beside it (`twelveLines()` content and the
+  `Array.from({ length }, (_, i) => \`line ${i + first}\`)` expectations) as
+  numberedLines and numberedLogContent. Shared test helper under src/testing,
+  re-exported from testing/index.ts. Affected: utils/tailFile,
+  utils/completeLogTail, commands/daemon-log, commands/supervisor-log, and
+  commands/transcript unit tests.
+priority: 6
+dependsOn: [completeLogTail]
