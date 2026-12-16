@@ -5,7 +5,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createExecutorProject } from '../../testing/executorProject';
+import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { createOrchestratorProject } from '../../testing/orchestratorProject';
+import { CLI_VERSION } from '../cliVersion';
+import { readLiveOrchestratorPid } from '../launchOrchestrator';
+import { listLiveWorkerProcessLockHolders } from '../workerLocks';
+import { writeWorkerState } from '../workerState';
 import { pollUntil } from '../pollUntil';
 import { INTERNAL_ENTRY_ENV, runInternalEntry, spawnInternalEntry } from './main';
 
@@ -82,7 +87,7 @@ process.stdin.on('end', () => {
         const run = entryIo({});
         await runInternalEntry({ name: 'nope', ...run.io });
         expect(await run.exited).toBe(2);
-        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator\)/);
+        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator, supervisor\)/);
     });
 
     it('the orchestrator entry refuses a folder that is not a Lumpcode project', async () => {
@@ -133,4 +138,36 @@ process.stdin.on('end', () => {
         const [done] = await project.queue.list('done');
         expect(done?.item.result?.status).toBe('cancelled');
     }, 90_000);
+
+    it.each(['stopped', 'none'] as const)('the supervisor entry exits at once (exit 0) with desired %s, holding no lock after', async (desired) => {
+        project = await createExecutorProject({ prefix: 'internal-entry-supervisor-' });
+        const worker = { globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT };
+        if (desired === 'stopped') {
+            await writeWorkerState({ ...worker, state: { version: 1, desired, projectRoot: project.projectRoot, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION } });
+        }
+        const run = entryIo({ projectRoot: project.projectRoot, globalConfigFolderPath: project.globalConfigFolderPath });
+        const startedAt = Date.now();
+        await runInternalEntry({ name: 'supervisor', ...run.io });
+        expect(await run.exited).toBe(0);
+        expect(Date.now() - startedAt).toBeLessThan(10_000);
+        expect(await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' })).toEqual([]);
+        expect(await readLiveOrchestratorPid(worker)).toBeUndefined();
+    });
+
+    it('the orchestrator entry stops on SIGHUP and releases its lock', async () => {
+        const orchestrator = await createOrchestratorProject({ prefix: 'internal-entry-hup-' });
+        try {
+            await orchestrator.group('g', { discoveryBranch: 'main', cron: '0 0 1 1 *' });
+            const worker = { globalConfigFolderPath: orchestrator.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT };
+            const run = entryIo({ projectRoot: orchestrator.projectRoot, globalConfigFolderPath: orchestrator.globalConfigFolderPath });
+            const entry = runInternalEntry({ name: 'orchestrator', ...run.io });
+            await pollUntil({ timeoutMs: 30_000, intervalMs: 50, timeoutError: 'no orchestrator lock', poll: async () => (await readLiveOrchestratorPid(worker)) ?? undefined });
+            run.signals.emit('SIGHUP');
+            await entry;
+            expect(await run.exited).toBe(0);
+            expect(await readLiveOrchestratorPid(worker)).toBeUndefined();
+        } finally {
+            await orchestrator.cleanup();
+        }
+    }, 60_000);
 });

@@ -12,17 +12,18 @@ import {
     expectMarkerOnRemote,
     lumpBranchName,
     remoteHasBranch,
-    runForegroundUntilMarkers,
+    runWorkerUntilMarkers,
     useE2eProjects,
+    waitForWorkerGone,
 } from './harness';
 
 describe('E2E daemon scenarios', () => {
     const { createProject } = useE2eProjects({ stopDaemonOnTeardown: true });
 
-    it('DAEMON-S1 daemon-foreground-tick', async () => {
+    it('DAEMON-S1 the detached worker runs a group', async () => {
         const lumpName = 'daemonLump';
         const project = await createProject({ lumps: [{ name: lumpName }] });
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             lumpName,
             waitFor: [{ lumpName, contextName: 'README' }],
@@ -32,7 +33,7 @@ describe('E2E daemon scenarios', () => {
 
     it('DAEMON-S3 multi-lump-global-daemon', async () => {
         const project = await createProject({ lumps: [{ name: 'alpha' }, { name: 'beta' }] });
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'alpha', contextName: 'README' },
@@ -48,7 +49,7 @@ describe('E2E daemon scenarios', () => {
                     { name: 'disabled', disabled: true },
                 ],
             });
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [{ lumpName: 'enabled', contextName: 'README' }],
         });
@@ -65,7 +66,7 @@ describe('E2E daemon scenarios', () => {
         const { metaFilePath } = daemonPathsForProject(project, 'alpha');
         expect(metaFilePath).toContain(`${project.projectName}.alpha.daemon.meta.json`);
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             lumpName: 'alpha',
             waitFor: [{ lumpName: 'alpha', contextName: 'README' }],
@@ -78,7 +79,7 @@ describe('E2E daemon scenarios', () => {
         ).toBe(false);
     });
 
-    it('DAEMON-S6 detached start runs the groups, stop ends the orchestrator', async () => {
+    it('DAEMON-S6 detached start runs the groups, stop ends the worker', async () => {
         const lumpName = 'detached';
         const project = await createProject({ lumps: [{ name: lumpName }] });
         pushE2eGroup({ project });
@@ -95,7 +96,9 @@ describe('E2E daemon scenarios', () => {
 
         const stopped = await runE2eCli({ project, args: ['stop', '--json'] });
         expectCliOk(stopped, 'stop');
-        await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 15_000, interval: 200 });
+        // The supervisor: stopped at once, or once the last executor ends (drain).
+        await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 45_000, interval: 200 });
+        await waitForWorkerGone(project);
     });
 });
 

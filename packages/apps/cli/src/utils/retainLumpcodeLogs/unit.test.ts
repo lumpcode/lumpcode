@@ -9,6 +9,7 @@ import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { lumpTranscriptFilePath } from '../lumpTranscriptFilePath';
 import { noopLogger } from '../noopLogger';
 import { supervisorLogPath } from '../supervisorPaths';
+import { workerLogFilePath } from '../workerPaths';
 import { retainLumpcodeLogs } from './main';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -202,6 +203,34 @@ describe('retainLumpcodeLogs', () => {
         expect(kept).toContain('untimestamped stays');
         expect(kept).toContain('recent line');
         expect(await fs.readFile(supervisorPath, 'utf8')).toBe(kept);
+    });
+
+    it('worker: rotates worker.log instead of rewriting it, and never loses a line a live writer appends', async () => {
+        const workerLog = workerLogFilePath({ globalConfigFolderPath, projectName: PROJECT_NAME });
+        await fs.mkdir(path.dirname(workerLog), { recursive: true });
+        await fs.writeFile(workerLog, `2020-01-01T00:00:00.000Z [orchestrator] info old line\n${new Date().toISOString()} [orchestrator] info recent line\n`);
+        // A process that inherited the file (an orchestrator's stdout) keeps its descriptor.
+        const writer = await fs.open(workerLog, 'a');
+        try {
+            expect((await retainLumpcodeLogs({ ...input({ maxAgeDays: 14 }), worker: true })).success).toBe(true);
+            await writer.write('written after the rotation\n');
+        } finally {
+            await writer.close();
+        }
+        const rotated = await fs.readFile(`${workerLog}.1`, 'utf8');
+        expect(rotated).toContain('old line');
+        expect(rotated).toContain('recent line');
+        expect(rotated).toContain('written after the rotation');
+        await expect(fs.access(workerLog)).rejects.toThrow();
+
+        // Fresh lines go to a new worker.log; the rotated file goes once its last write is old.
+        await fs.writeFile(workerLog, `${new Date().toISOString()} [supervisor] info new line\n`);
+        expect((await retainLumpcodeLogs({ ...input({ maxAgeDays: 14 }), worker: true })).success).toBe(true);
+        await expect(fs.access(`${workerLog}.1`)).resolves.toBeUndefined();
+        await setMtime(`${workerLog}.1`, 15);
+        expect((await retainLumpcodeLogs({ ...input({ maxAgeDays: 14 }), worker: true })).success).toBe(true);
+        await expect(fs.access(`${workerLog}.1`)).rejects.toThrow();
+        expect(await fs.readFile(workerLog, 'utf8')).toContain('new line');
     });
 
     it('does not trim another project\'s daemon log', async () => {

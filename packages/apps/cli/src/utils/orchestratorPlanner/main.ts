@@ -19,7 +19,7 @@ import { lumpExecutionBranchSuffix } from '../lumpBranchName';
 import { groupCoveredLumps, type DueQueue, type TickState } from '../orchestratorTick';
 import type { OrchestratorStatusHandle } from '../orchestratorStatus';
 import { spawnBranchDiscovery } from '../spawnBranchDiscovery';
-import { acquireContextReservationLock, readLiveWorkerLockPid } from '../workerLocks';
+import { acquireContextReservationLock, listLiveWorkerLockHolders } from '../workerLocks';
 import { buildPlanningQueues, openLumpBranches, readReservations, recoverExecutionOrphans } from '../lumpExecutionPlanning';
 
 /** Runs branch discovery for one branch (default: the `branch-discovery` child; tests run it in process). */
@@ -131,7 +131,7 @@ async function refreshSlotStatuses(ctx: PlannerContext, poolSize: number, moveEr
         const marker = await readRefreshedMarker(slotPath);
         const gitDir = index === 0 || marker ? await slotGitDir(slotPath) : undefined;
         const lastRead = gitDir ? (await fs.readFile(path.join(gitDir, 'lumpcode-last-read'), 'utf8').catch(() => '')).trim() : '';
-        const held = (await readLiveWorkerLockPid({ ...ctx, name: `discoveryWorktreeSlots/${index}` })) !== undefined;
+        const held = (await listLiveWorkerLockHolders({ ...ctx, name: `discoveryWorktreeSlots/${index}` })).length > 0;
         const error = marker ? moveErrors.get(marker.branch) : undefined;
         await ctx.status.setSlot({
             index,
@@ -254,7 +254,7 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
 }
 
 /** A due item whose planning stopped midway: `planned` when its LumpExecution exists, else back to `queued/`. */
-async function settleDueItem(ctx: PlannerContext, item: DueItemFile): Promise<{ requeue: true } | { result: DueItemResult }> {
+export async function settleDueItem(ctx: Pick<PlannerContext, 'executionQueue' | 'logger'>, item: DueItemFile): Promise<{ requeue: true } | { result: DueItemResult }> {
     const executions = [
         ...(await ctx.executionQueue.list('queued')),
         ...(await ctx.executionQueue.list('running')),
@@ -269,7 +269,8 @@ async function settleDueItem(ctx: PlannerContext, item: DueItemFile): Promise<{ 
     return { requeue: true };
 }
 
-async function recoverDueOrphans(ctx: PlannerContext): Promise<void> {
+/** Re-queues the due queue's orphans, or completes one already planned (decision 10): the planner before each batch, the supervisor at its start. */
+export async function recoverDueOrphans(ctx: Pick<PlannerContext, 'dueQueue' | 'executionQueue' | 'logger'>): Promise<void> {
     await ctx.dueQueue.recoverOrphans((item) => settleDueItem(ctx, item));
 }
 

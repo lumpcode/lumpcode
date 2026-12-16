@@ -6,6 +6,8 @@ import * as commands from './commands';
 import { CommandHandlerMaker } from "./types";
 import { addCommand } from "./utils/addCommand/main";
 import { INTERNAL_ENTRY_ENV, runInternalEntry } from "./utils/internalEntry/main";
+import { getProjectName } from "./utils/getProjectName";
+import { workerNotRunningWarning } from "./utils/workerNotRunningWarning";
 import pkg from "../package.json";
 
 type HandlerMakersInjections = {
@@ -14,14 +16,41 @@ type HandlerMakersInjections = {
     > ? INJ : never;
 }
 
+/**
+ * Commands that print no "worker should run" warning: the lifecycle commands (they launch or stop
+ * the worker themselves) and the ones that resolve no project.
+ */
+const NO_WORKER_WARNING_COMMANDS = new Set(['start', 'restart', 'stop', 'setup', 'supervise', 'login', 'logout', 'reset-presets', 'project-setup']);
+
+/**
+ * Before a command that resolves a project: one line on stderr (so `--json` stays parseable)
+ * when `state.json` says the worker should run and no supervisor holds its lock. Never
+ * launches anything: only `start` and `restart` do (decision 1a).
+ */
+async function warnWhenWorkerShouldRun(input: { commandName: string; projectRoot: string; globalConfigFolderPath: string }): Promise<void> {
+    if (NO_WORKER_WARNING_COMMANDS.has(input.commandName)) return;
+    try {
+        const name = await getProjectName({ localConfigFolderPath: path.join(input.projectRoot, '.lumpcode'), projectRoot: input.projectRoot });
+        if (!name.success) return;
+        const warning = await workerNotRunningWarning({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: name.data });
+        if (warning) process.stderr.write(`${warning}\n`);
+    } catch {
+        // A warning must never fail the command.
+    }
+}
+
 async function makeProgram(input: {
     injections: HandlerMakersInjections;
+    globalConfigFolderPath: string;
 }) {
     const { injections } = input;
 
     const program = new Command()
         .name('lumpcode')
         .version(pkg.version, '-v, --version');
+    program.hook('preAction', async (_program, actionCommand) => {
+        await warnWhenWorkerShouldRun({ commandName: actionCommand.name(), projectRoot: process.cwd(), globalConfigFolderPath: input.globalConfigFolderPath });
+    });
     
     const unregisteredCommandNames = new Set(['login', 'logout']);
 
@@ -48,6 +77,7 @@ export async function main() {
     const localConfigFolderPath = path.join(process.cwd(), '.lumpcode');
     const globalConfigFolderPath = path.join(os.homedir(), '.lumpcode');
     const program = await makeProgram({
+        globalConfigFolderPath,
         injections: {
             clean: {
                 projectRoot: process.cwd(),
@@ -133,5 +163,5 @@ export async function main() {
         },
     });
 
-    program.parse();
+    await program.parseAsync();
 }

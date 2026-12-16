@@ -10,13 +10,13 @@ import { discoverBranch, inspectBranch } from '../discoverBranch';
 import { ignoreClosedOutputPipes } from '../ignoreClosedOutputPipes';
 import { runExecutor } from '../runExecutor';
 import { runOrchestrator } from '../runOrchestrator';
+import { runWorkerSupervisor } from '../runWorkerSupervisor';
 import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
 
 /** Set on a child process to run an internal entry instead of a command. */
 export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
 
-/** The supervisor ticket adds `supervisor`. */
-export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator';
+export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator' | 'supervisor';
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
 export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
@@ -48,8 +48,14 @@ export type OrchestratorEntryInput = {
     /** Default `~/.lumpcode`. */
     globalConfigFolderPath?: string;
     verbose?: boolean;
-    /** `start --maxParallelRun`: overrides `local.json`. */
-    maxParallelRun?: number;
+};
+
+/** Input of the `supervisor` entry; everything else is in `state.json`. */
+export type SupervisorEntryInput = {
+    /** The main worktree. */
+    projectRoot: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
 };
 
 type EntryIo = {
@@ -175,8 +181,9 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
 }
 
 /**
- * The orchestrator (decision 9): tick, planner and dispatcher loops until SIGTERM or SIGINT. A
- * second copy exits on the process lock. It never loads user code itself.
+ * The orchestrator (decision 9): tick, planner and dispatcher loops until SIGTERM, SIGINT or
+ * SIGHUP. A second copy exits on the process lock. It never loads user code itself; it reads
+ * `state.json` and `local.json` at its start.
  */
 async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<EntryIo>): Promise<number> {
     if (typeof input?.projectRoot !== 'string') {
@@ -190,15 +197,13 @@ async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<Ent
     }
     const controller = new AbortController();
     const onSignal = () => controller.abort();
-    io.signals.on('SIGTERM', onSignal);
-    io.signals.on('SIGINT', onSignal);
+    for (const name of LONG_LIVED_SIGNALS) io.signals.on(name, onSignal);
     try {
         const ran = await runOrchestrator({
             projectRoot: input.projectRoot,
             globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
             signal: controller.signal,
             ...(input.verbose !== undefined ? { verbose: input.verbose } : {}),
-            ...(input.maxParallelRun !== undefined ? { maxParallelRun: input.maxParallelRun } : {}),
         });
         if (!ran.success) {
             io.writeError(`${ran.data}\n`);
@@ -206,8 +211,43 @@ async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<Ent
         }
         return 0;
     } finally {
-        io.signals.off('SIGTERM', onSignal);
-        io.signals.off('SIGINT', onSignal);
+        for (const name of LONG_LIVED_SIGNALS) io.signals.off(name, onSignal);
+    }
+}
+
+const LONG_LIVED_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
+
+/**
+ * The supervisor (decision 1a): keeps the orchestrator alive and cleans leftovers until
+ * SIGTERM, SIGINT or SIGHUP (it then stops its orchestrator, `desired` untouched) or the end
+ * of a drain. Exits at once with no `state.json` or `desired: stopped`, or when another holds its lock.
+ */
+async function supervisorEntry(input: SupervisorEntryInput, io: Required<EntryIo>): Promise<number> {
+    if (typeof input?.projectRoot !== 'string') {
+        io.writeError('supervisor: input needs projectRoot\n');
+        return 2;
+    }
+    const valid = await validateCurrentLumpProjectRoot({ cwd: input.projectRoot });
+    if (!valid.success) {
+        io.writeError(`supervisor: ${valid.data}\n`);
+        return 2;
+    }
+    const controller = new AbortController();
+    const onSignal = () => controller.abort();
+    for (const name of LONG_LIVED_SIGNALS) io.signals.on(name, onSignal);
+    try {
+        const ran = await runWorkerSupervisor({
+            projectRoot: input.projectRoot,
+            globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
+            signal: controller.signal,
+        });
+        if (!ran.success) {
+            io.writeError(`${ran.data}\n`);
+            return 1;
+        }
+        return 0;
+    } finally {
+        for (const name of LONG_LIVED_SIGNALS) io.signals.off(name, onSignal);
     }
 }
 
@@ -215,6 +255,7 @@ const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) =
     executor: executorEntry,
     'branch-discovery': branchDiscoveryEntry,
     orchestrator: orchestratorEntry,
+    supervisor: supervisorEntry,
 };
 
 /**

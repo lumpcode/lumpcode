@@ -11,7 +11,7 @@ import {
     pushIntegrationBranch,
     remoteHasBranch,
     runE2eCli,
-    runForegroundUntilMarkers,
+    runWorkerUntilMarkers,
     sharedModeCopyPath,
     useE2eProjects,
     writeE2eLumpFixture,
@@ -42,7 +42,7 @@ describe('E2E multi discovery branches', () => {
             });
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'mainLine', contextName: 'README' },
@@ -74,7 +74,7 @@ describe('E2E multi discovery branches', () => {
             );
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'releaseLine', contextName: 'README' },
@@ -112,7 +112,7 @@ describe('E2E multi discovery branches', () => {
             });
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'mainLine', contextName: 'README' },
@@ -141,7 +141,7 @@ describe('E2E multi discovery branches', () => {
             );
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'sharedName', contextName: 'README' },
@@ -167,7 +167,7 @@ describe('E2E multi discovery branches', () => {
             });
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             lumpName: 'releaseLine',
             waitFor: [{ lumpName: 'releaseLine', contextName: 'README' }],

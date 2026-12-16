@@ -1,0 +1,14 @@
+name: supervisor
+task: >-
+  The supervisor and the worker's launch path: startWorker (git >= 2.33, refuses
+  live 0.11 processes, writes state.json, launches the supervisor) used by
+  start, restart and setup, and nothing else launches the worker; the supervisor
+  keeps the orchestrator alive with a backoff and cleans in order (dead runs'
+  agents, stale worktrees, dead owners' private refs, discovery slots, local
+  branches); stop drains and restart restarts in order. --foreground goes.
+  Remove the per-daemon supervisor and its meta files. See the
+  orchestration-rearch requirements.md, decisions 1a, 6a, 10, 14 and 17.
+priority: 21
+dependsOn:
+  - orchestrator
+completedAt: '2026-12-16T04:27:51.125Z'

@@ -1,10 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { isProcessAlive, type Failure, type Logger, type Success } from '@lumpcode/core';
+import type { Failure, Logger, Success } from '@lumpcode/core';
 
 import { CLI_VERSION } from '../cliVersion';
-import { readProcessStartId } from '../processStartId';
+import { isOwnerProcessLive } from '../processStartId';
 import { workerLocksDirPath } from '../workerPaths';
 import {
     acquireWorkspaceFileLock,
@@ -126,19 +126,106 @@ export async function removeWorkerLocksHeldByDeadPid(input: WorkerLockInput & { 
 
 const LOCK_FILE_NAME = /^(\d+)\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+\.lock$/;
 
+/** A live holder of a worker lock: its owner (read from the file name) and the file's display content. */
+export type WorkerLockHolder = { pid: number; startId: string; content?: LockFileContent };
+
 /**
- * The pid of a live holder of the worker lock `locks/<name>/` (pid alive and the same start id,
- * read from the file names), if any. For display and for signalling a long-lived process.
+ * Every live file under `locks/<name>/` (pid alive and the same start id, read from the file
+ * names), with its content (the CLI version `worker-status` shows). For display and for
+ * signalling a long-lived process: a kill re-checks the start id first (`signalWorkerLockHolder`).
  */
-export async function readLiveWorkerLockPid(input: { globalConfigFolderPath: string; projectName: string; name: string }): Promise<number | undefined> {
-    const names = await fs.readdir(workerLocksDirPath(input)).catch(() => [] as string[]);
-    for (const fileName of names) {
+export async function listLiveWorkerLockHolders(input: { globalConfigFolderPath: string; projectName: string; name: string }): Promise<WorkerLockHolder[]> {
+    const dir = workerLocksDirPath(input);
+    const names = await fs.readdir(dir).catch(() => [] as string[]);
+    const holders: WorkerLockHolder[] = [];
+    for (const fileName of names.sort()) {
         const match = LOCK_FILE_NAME.exec(fileName);
         if (!match) continue;
-        const pid = Number(match[1]);
-        if (!isProcessAlive(pid, { onProbeError: 'alive' })) continue;
-        const startId = await readProcessStartId(pid);
-        if (startId === undefined || startId === match[2]) return pid;
+        const owner = { pid: Number(match[1]), startId: match[2]! };
+        if (!(await isOwnerProcessLive(owner))) continue;
+        const content = await fs
+            .readFile(path.join(dir, fileName), 'utf8')
+            .then((raw) => JSON.parse(raw) as LockFileContent)
+            .catch(() => undefined);
+        holders.push({ ...owner, ...(content ? { content } : {}) });
     }
-    return undefined;
+    return holders;
+}
+
+/** The live holders of `locks/supervisor/` or `locks/orchestrator/`. */
+export function listLiveWorkerProcessLockHolders(input: { globalConfigFolderPath: string; projectName: string; process: LongLivedProcess }): Promise<WorkerLockHolder[]> {
+    return listLiveWorkerLockHolders({ ...input, name: input.process });
+}
+
+/** Sends `signal` to a holder only while its pid still has the recorded start id (a reused pid is left alone). */
+export async function signalWorkerLockHolder(holder: { pid: number; startId: string }, signal: NodeJS.Signals): Promise<boolean> {
+    if (!(await isOwnerProcessLive(holder))) return false;
+    try {
+        process.kill(holder.pid, signal);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Stops processes the way every wait on a long-lived worker process does (decision 1a): SIGTERM,
+ * wait up to `waitMs` for each to exit, then SIGKILL the ones left (start id re-checked before
+ * each signal). Returns the pids that needed SIGKILL.
+ */
+export async function stopWorkerProcesses(input: {
+    owners: Array<{ pid: number; startId: string }>;
+    waitMs: number;
+    logger?: Logger;
+    label: string;
+}): Promise<{ killed: number[] }> {
+    const signalled = [];
+    for (const owner of input.owners) {
+        if (await signalWorkerLockHolder(owner, 'SIGTERM')) {
+            input.logger?.info(`sent SIGTERM to the ${input.label} (pid ${owner.pid})`);
+            signalled.push(owner);
+        }
+    }
+    const deadline = Date.now() + input.waitMs;
+    let alive = signalled;
+    while (alive.length > 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const still = [];
+        for (const owner of alive) if (await isOwnerProcessLive(owner)) still.push(owner);
+        alive = still;
+    }
+    const killed: number[] = [];
+    for (const owner of alive) {
+        if (await signalWorkerLockHolder(owner, 'SIGKILL')) {
+            input.logger?.warn(`the ${input.label} (pid ${owner.pid}) did not exit ${Math.round(input.waitMs / 1000)} s after SIGTERM: killed`);
+            killed.push(owner.pid);
+        }
+    }
+    for (const owner of alive) {
+        for (let i = 0; i < 100 && (await isOwnerProcessLive(owner)); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return { killed };
+}
+
+/** Deletes every file under `locks/` whose holder is dead (supervisor cleanup): a live holder's file is never touched. */
+export async function removeDeadWorkerLockFiles(input: WorkerLockInput): Promise<string[]> {
+    const root = workerLocksDirPath({ ...input, name: '' });
+    const removed: string[] = [];
+    async function walk(dir: string): Promise<void> {
+        const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                await walk(full);
+                continue;
+            }
+            const match = LOCK_FILE_NAME.exec(entry.name);
+            if (!match || (await isOwnerProcessLive({ pid: Number(match[1]), startId: match[2]! }))) continue;
+            await fs.rm(full, { force: true });
+            removed.push(path.relative(root, full));
+        }
+    }
+    await walk(root);
+    if (removed.length > 0) input.logger?.info(`removed dead lock files: ${removed.join(', ')}`);
+    return removed;
 }

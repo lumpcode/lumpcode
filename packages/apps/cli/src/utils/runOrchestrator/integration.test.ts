@@ -11,7 +11,9 @@ import type { ProcessOwner } from '../fileQueue';
 import { readLiveOrchestratorPid } from '../launchOrchestrator';
 import type { OrchestratorStatus } from '../orchestratorStatus';
 import { readProcessStartId } from '../processStartId';
+import { CLI_VERSION } from '../cliVersion';
 import { orchestratorStatusPath, workerLocksDirPath } from '../workerPaths';
+import { writeWorkerState } from '../workerState';
 import { runOrchestrator, type RunOrchestratorInput } from './main';
 
 const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
@@ -133,4 +135,68 @@ describe('runOrchestrator', () => {
             await fs.rm(script, { force: true });
         }
     });
+});
+
+describe('runOrchestrator capacity (state.json at start)', () => {
+    let project: OrchestratorProject;
+    let started: string[];
+    const running: Array<{ controller: AbortController; done: ReturnType<typeof runOrchestrator> }> = [];
+
+    beforeEach(async () => {
+        project = await createOrchestratorProject({ prefix: 'run-orchestrator-capacity-', localJson: { maxParallelRun: 1 } });
+        await project.group('g', { discoveryBranch: 'main', cron: '0 0 1 1 *' });
+        await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1], ['a2', 2], ['a3', 3], ['a4', 4]] }));
+        for (const cyclePosition of [0, 1, 2, 3]) await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a', cyclePosition }));
+        started = [];
+    });
+
+    afterEach(async () => {
+        for (const { controller, done } of running.splice(0)) {
+            controller.abort();
+            await done;
+        }
+        await project.cleanup();
+    });
+
+    function start() {
+        const controller = new AbortController();
+        const done = runOrchestrator({
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            signal: controller.signal,
+            tickIntervalMs: 60_000,
+            readyDelayMs: 10_000,
+            watchIntervalMs: 200,
+            runBranchDiscovery: (input) => discoverBranch({ ...input, slotWaitTimeoutMs: 30_000 }),
+            startExecutor: ({ lumpExecutionId }) => {
+                started.push(lumpExecutionId);
+                void readProcessStartId(process.pid).then((startId) => project.queue.claim(lumpExecutionId, { pid: process.pid, startId: startId ?? 'x' }));
+                return { pid: process.pid, exited: new Promise(() => undefined) };
+            },
+        });
+        running.push({ controller, done });
+    }
+
+    const slotCount = async () => {
+        const raw = await fs.readFile(orchestratorStatusPath({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }), 'utf8').catch(() => '{}');
+        return ((JSON.parse(raw) as Partial<OrchestratorStatus>).discoveryWorktreeSlots ?? []).length;
+    };
+
+    it.each([
+        ['state.json maxParallelRun 3 over local.json 1', 3],
+        ['no state.json: local.json\'s 1', 1],
+    ] as const)('%s: that many executors start and that many discovery slots are in the pool', async (_label, expected) => {
+        if (expected === 3) {
+            await writeWorkerState({
+                globalConfigFolderPath: project.globalConfigFolderPath,
+                projectName: EXECUTOR_TEST_PROJECT,
+                state: { version: 1, desired: 'running', projectRoot: project.projectRoot, maxParallelRun: 3, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION },
+            });
+        }
+        start();
+        await vi.waitFor(() => expect(started).toHaveLength(expected), { timeout: 30_000 });
+        await vi.waitFor(async () => expect(await slotCount()).toBe(expected), { timeout: 10_000 });
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        expect(started).toHaveLength(expected);
+    }, 60_000);
 });
