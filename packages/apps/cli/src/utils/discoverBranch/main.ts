@@ -53,7 +53,7 @@ async function readWorkerConfig(ctx: ChildContext): Promise<Success<ResolvedProj
     });
 }
 
-async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig, branch: string) {
+async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig, branch: string, poolSize?: number) {
     if (ctx.tree) {
         return success<DiscoveryWorktree>({ slot: 0, path: ctx.tree.path, sha: ctx.tree.sha, moved: false, release: async () => undefined });
     }
@@ -62,7 +62,7 @@ async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig,
         globalConfigFolderPath: ctx.globalConfigFolderPath,
         projectName: resolved.projectName,
         branch,
-        maxDiscoveryWorktrees: resolved.maxDiscoveryWorktrees ?? resolved.maxParallelRun ?? 1,
+        maxDiscoveryWorktrees: poolSize ?? resolved.maxDiscoveryWorktrees ?? resolved.maxParallelRun ?? 1,
         envFiles: resolved.envFiles ?? [],
         ...(resolved.refreshCommand ? { refreshCommand: resolved.refreshCommand } : {}),
         logger: ctx.logger,
@@ -165,7 +165,7 @@ export async function discoverBranch(
     if (!config.success) return config;
     const resolved = config.data;
 
-    const slot = await takeSlot(input, resolved, discovery.branch);
+    const slot = await takeSlot(input, resolved, discovery.branch, discovery.maxDiscoveryWorktrees);
     if (!slot.success) return success({ ok: false as const, branch: discovery.branch, ...slot.data });
     try {
         const result: BranchDiscoveryLines = { ok: true, branch: discovery.branch, sha: slot.data.sha, moved: slot.data.moved, lines: [] };

@@ -169,7 +169,7 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
                 projectRoot: ctx.projectRoot,
                 globalConfigFolderPath: ctx.globalConfigFolderPath,
                 logger: logger.child ? logger.child(`[${branch}]`) : logger,
-                discovery: { branch, lumps: [...lumps].sort().map((lumpName) => ({ lumpName, triggers: ['cron'] })) },
+                discovery: { branch, lumps: [...lumps].sort().map((lumpName) => ({ lumpName, triggers: ['cron'] })), maxDiscoveryWorktrees: poolSize },
             }).catch((error: unknown) => ({ success: false as const, data: String(error) })),
         };
         void child.promise.then((outcome) => {

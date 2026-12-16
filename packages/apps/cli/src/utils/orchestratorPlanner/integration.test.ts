@@ -133,6 +133,20 @@ describe('planBatch', () => {
         expect(project.worktrees().length).toBeLessThanOrEqual(2);
     });
 
+    it('start --maxParallelRun sizes the discovery pool of the children too, when local.json sets no maxDiscoveryWorktrees', async () => {
+        await setup({ localJson: { maxParallelRun: 1 } });
+        await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1]] }));
+        await project.push('feature/a', { '.lumpcode/lumps/f/config.ts': contextsLumpConfig({ contexts: [['f1', 1]], extra: `  discoveryBranch: 'feature/a',` }) });
+        await project.group('g', { discoveryBranch: 'main' });
+        await enqueue(project.dueItem({ lumpName: 'm', cyclePosition: 0 }), project.dueItem({ lumpName: 'f', cyclePosition: 1 }));
+
+        // The orchestrator was started with --maxParallelRun 2: two children read on two slots.
+        const result = await planBatch(await context({ maxParallelRun: 2 }));
+
+        expect(result.planned).toHaveLength(2);
+        expect(project.worktrees().map((worktree) => worktree.branch).sort()).toEqual(['feature/a', 'main']);
+    });
+
     it('maxDiscoveryWorktrees 1 plans with the main worktree alone, switching branches; project.json is read from origin/<primary>', async () => {
         await setup({ localJson: { maxParallelRun: 4, maxDiscoveryWorktrees: 1 }, projectJson: { maximumNumberOfConcurrentBranches: 1 } });
         await project.lump('m', contextsLumpConfig({ contexts: [['m1', 1]] }));
