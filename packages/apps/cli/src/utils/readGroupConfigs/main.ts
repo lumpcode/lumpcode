@@ -84,25 +84,28 @@ export type WatchedGroup = {
 };
 
 /**
- * Merges the groups of every watched branch (decision 13): the same id kept on two branches
- * marks every copy `duplicateId` and none runs; a `disabled` group is listed and does not fire;
+ * Merges the groups of every watched branch (decision 13): the same id kept on two branches,
+ * or in two files of one branch, marks every copy `duplicateId` and none runs; a `disabled` group is listed and does not fire;
  * an invalid file is listed as `invalidFile` with its error. Pass each branch's last successful
  * read, so a branch whose fetch failed keeps its groups. Sorted by id, then branch.
  */
 export function resolveWatchedGroups(reads: BranchGroupsRead[]): WatchedGroup[] {
     const kept = reads.flatMap((read) => read.groups.map((group) => ({ ...group, branch: read.branch })));
-    const branchesById = new Map<string, Set<string>>();
-    for (const group of kept) branchesById.set(group.id, (branchesById.get(group.id) ?? new Set()).add(group.branch));
+    const copiesById = new Map<string, Array<{ branch: string; path: string }>>();
+    for (const group of kept) copiesById.set(group.id, [...(copiesById.get(group.id) ?? []), { branch: group.branch, path: group.path }]);
     const groups: WatchedGroup[] = kept.map((group) => {
-        const branches = branchesById.get(group.id)!;
-        if (branches.size > 1) {
+        const copies = copiesById.get(group.id)!;
+        if (copies.length > 1) {
+            const branches = [...new Set(copies.map((copy) => copy.branch))].sort();
+            // Two branches, or two files of one branch (`g.json` and `g.yml`): they would share one cron state.
+            const where = branches.length > 1 ? `on ${branches.join(' and ')}` : `twice on ${branches[0]}, in ${copies.map((copy) => copy.path).sort().join(' and ')}`;
             return {
                 id: group.id,
                 discoveryBranch: group.branch,
                 path: group.path,
                 config: group.config,
                 state: 'duplicateId' as const,
-                error: `group "${group.id}" is defined on ${[...branches].sort().join(' and ')}: rename one`,
+                error: `group "${group.id}" is defined ${where}: ${branches.length > 1 ? 'rename one' : 'keep one'}`,
             };
         }
         return {
@@ -118,5 +121,5 @@ export function resolveWatchedGroups(reads: BranchGroupsRead[]): WatchedGroup[] 
             groups.push({ id: invalid.id, discoveryBranch: read.branch, path: invalid.path, state: 'invalidFile', error: invalid.error });
         }
     }
-    return groups.sort((a, b) => a.id.localeCompare(b.id) || a.discoveryBranch.localeCompare(b.discoveryBranch));
+    return groups.sort((a, b) => a.id.localeCompare(b.id) || a.discoveryBranch.localeCompare(b.discoveryBranch) || a.path.localeCompare(b.path));
 }

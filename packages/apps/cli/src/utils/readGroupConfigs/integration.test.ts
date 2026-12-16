@@ -74,6 +74,17 @@ describe('readBranchGroups and resolveWatchedGroups', () => {
         expect(merged[0]!.error).toContain('feature/x and main');
     });
 
+    it('g.json and g.yml on one branch mark both duplicateId, and neither runs', async () => {
+        await project.group('nightly', { discoveryBranch: 'main' });
+        await project.group('nightly', { discoveryBranch: 'main', cron: '0 * * * *' }, 'main', 'yml');
+        const merged = resolveWatchedGroups([await read('main')]);
+        expect(merged.map((group) => [group.id, group.path, group.state])).toEqual([
+            ['nightly', '.lumpcode/groups/nightly.json', 'duplicateId'],
+            ['nightly', '.lumpcode/groups/nightly.yml', 'duplicateId'],
+        ]);
+        expect(merged[0]!.error).toContain('nightly.json and .lumpcode/groups/nightly.yml');
+    });
+
     it('a disabled group is listed as disabled', async () => {
         await project.group('off', { discoveryBranch: 'main', disabled: true });
         expect(resolveWatchedGroups([await read('main')]).map((group) => group.state)).toEqual(['disabled']);
