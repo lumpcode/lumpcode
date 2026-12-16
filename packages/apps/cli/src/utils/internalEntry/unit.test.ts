@@ -90,6 +90,28 @@ process.stdin.on('end', () => {
         expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator, supervisor\)/);
     });
 
+    it('a branch discovery child whose read never ends exits on its own deadline, with no parent to stop it', async () => {
+        project = await createExecutorProject({ prefix: 'entry-read-deadline-' });
+        await project.writeLump('stuck', `export default {
+  getContextListFn: () => new Promise(() => undefined),
+  async workflow() {
+    return { message: 'noop' };
+  },
+};
+`);
+        const run = entryIo({
+            kind: 'discover',
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            slotWaitTimeoutMs: 5_000,
+            readDeadlineMs: 300,
+            discovery: { branch: 'main', lumps: [{ lumpName: 'stuck', triggers: ['run'] }] },
+        });
+        void runInternalEntry({ name: 'branch-discovery', ...run.io });
+        expect(await run.exited).toBe(124);
+        expect(run.errors.join('')).toContain('the read took more than 300 ms, exiting');
+    }, 30_000);
+
     it('the orchestrator entry refuses a folder that is not a Lumpcode project', async () => {
         const run = entryIo({ projectRoot: '/nonexistent-lumpcode-project' });
         await runInternalEntry({ name: 'orchestrator', ...run.io });
