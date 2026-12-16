@@ -117,6 +117,7 @@ export type RunContextListParams<
     | 'getKeepHistoryFilePathFn'
 >> & {
     contextList: ContextList;
+    workflowProjectRoot?: RunLumpInput<V, RV>['workflowProjectRoot'];
     /** Workflow deadline per context. Omitted: 2 hours. */
     timeoutMillis?: number;
     logger?: Logger;
@@ -139,6 +140,7 @@ export async function runContextList<
     gitPushFn,
     gitCommitMessageFn,
     projectRoot,
+    workflowProjectRoot,
     workflow,
     timeoutMillis,
     setupFn,
@@ -291,7 +293,7 @@ export async function runContextList<
                         context,
                         lumpVariables,
                         contextRunState,
-                        projectRoot,
+                        projectRoot: workflowProjectRoot ?? projectRoot,
                         workspacePath,
                         signal: runtime.signal,
                         agent: runtime.agent,
