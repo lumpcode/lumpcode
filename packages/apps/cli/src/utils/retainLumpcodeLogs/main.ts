@@ -4,11 +4,8 @@ import * as path from 'node:path';
 
 import { failure, nodeErrnoCode, success, type Failure, type Logger, type Success } from '@lumpcode/core';
 
-import { daemonSchedulerFiles, listDaemonIds } from '../daemonSchedulerFiles';
-import { daemonsDirPath } from '../daemonsDirPath';
 import { localConfigFolderPath } from '../localConfigFolderPath';
 import { lumpsDirPath } from '../lumpDirPath';
-import { supervisorLogPath } from '../supervisorPaths';
 import { workerLogFilePath, workerQueueDirPath } from '../workerPaths';
 
 export const DEFAULT_LOG_RETENTION_MAX_AGE_DAYS = 14;
@@ -80,42 +77,6 @@ async function deleteFileIfOlderThan(filePath: string, cutoffMs: number): Promis
         }
         throw error;
     }
-}
-
-function shouldKeepLogLine(line: string, cutoffMs: number): boolean {
-    const match = LEADING_ISO_TIMESTAMP_RE.exec(line);
-    if (!match) {
-        return true;
-    }
-    const timestampMs = Date.parse(match[1]!);
-    if (Number.isNaN(timestampMs)) {
-        return true;
-    }
-    return timestampMs >= cutoffMs;
-}
-
-async function trimLogInPlace(filePath: string, cutoffMs: number): Promise<void> {
-    let raw: string;
-    try {
-        raw = await fs.readFile(filePath, 'utf8');
-    } catch (error: unknown) {
-        if (nodeErrnoCode(error) === 'ENOENT') {
-            return;
-        }
-        throw error;
-    }
-    const lines = raw.split(/\r?\n/);
-    const hadTrailingNewline = lines.length > 0 && lines[lines.length - 1] === '';
-    const body = hadTrailingNewline ? lines.slice(0, -1) : lines;
-    const kept = body.filter((line) => shouldKeepLogLine(line, cutoffMs));
-    let next = kept.join('\n');
-    if (hadTrailingNewline) {
-        next += '\n';
-    }
-    if (next === raw) {
-        return;
-    }
-    await fs.writeFile(filePath, next, 'utf8');
 }
 
 async function firstLineTimestampMs(filePath: string): Promise<number | undefined> {
@@ -204,24 +165,6 @@ async function retainLumpcodeLogsBody(input: {
         }
     }
 
-    const daemonsDir = daemonsDirPath({ globalConfigFolderPath });
-    const idsResult = await listDaemonIds({
-        dir: daemonsDir,
-        projectName,
-        kind: 'log',
-    });
-    if (!idsResult.success) {
-        return idsResult;
-    }
-
-    const logPaths = [
-        ...idsResult.data.map(
-            (daemonId) =>
-                daemonSchedulerFiles({ daemonsDir, projectName, daemonId }).logFilePath,
-        ),
-        supervisorLogPath({ globalConfigFolderPath, projectName }),
-    ];
-
     if (input.worker) {
         const workerLog = workerLogFilePath({ globalConfigFolderPath, projectName });
         try {
@@ -242,20 +185,12 @@ async function retainLumpcodeLogsBody(input: {
         }
     }
 
-    for (const logFilePath of logPaths) {
-        try {
-            await trimLogInPlace(logFilePath, cutoffMs);
-        } catch (error: unknown) {
-            return failure(`Cannot trim log "${logFilePath}": ${errorMessage(error)}`);
-        }
-    }
-
     return success(undefined);
 }
 
 /**
- * Deletes old transcript/history files and trims this project's daemon and
- * supervisor logs in place. Omitted `maxAgeDays` is 14. `0` keeps everything.
+ * Deletes old transcript/history files; on a worker also rotates `worker.log` and trims both
+ * queues' `done/`. Omitted `maxAgeDays` is 14. `0` keeps everything.
  */
 export async function retainLumpcodeLogs(
     input: RetainLumpcodeLogsInput,

@@ -5,7 +5,7 @@ import { failure } from '@lumpcode/core';
 
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
-import { commandFailure, completeLogTail, followableTailOptionFields, getProjectName, workerLogFilePath } from '../../utils';
+import { commandFailure, completeLogTail, followableTailOptionFields, getProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, workerLogFilePath } from '../../utils';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
@@ -64,6 +64,11 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (input.options.process !== undefined && input.options.process.trim() === '') {
         return failure({ messages: ['--process needs a process name (supervisor, orchestrator, executor).'] });
     }
+
+    const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
+    const legacyWarning = localConfig.success ? await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data }) : undefined;
+    // stderr, before the tail, so followed and `--json` output stay clean.
+    if (legacyWarning) process.stderr.write(`Warning: ${legacyWarning}\n`);
 
     const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });
     const filter = workerLogLineFilter({ process: input.options.process, execution: input.options.execution });

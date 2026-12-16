@@ -14,7 +14,7 @@
     "projectName": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_-]+$",
-      "description": "Project identity for daemon filenames under ~/.lumpcode/daemons/. Letters, digits, underscore, and hyphen only."
+      "description": "Project identity: names the worker folder ~/.lumpcode/workers/<projectName>/. Letters, digits, underscore, and hyphen only."
     },
     "primaryBranch": {
       "type": "string",
@@ -28,7 +28,7 @@
         "minLength": 1
       },
       "uniqueItems": true,
-      "description": "Team default ordered primary-branch list for dedicated daemons. Local wins when both set.",
+      "description": "Team default ordered list of the branches a worker watches (exact names or globs; the first exact entry is the primary branch). Local wins when both set.",
       "examples": [["main"], ["dev", "feature/*"]]
     },
     "projectBaseBranch": {
@@ -61,7 +61,7 @@
     "refreshCommand": {
       "type": "string",
       "minLength": 1,
-      "description": "Dedicated daemon only: shell command run after each scan-branch checkout and before lump discovery (e.g. npm i). Local wins over project. Ignored in shared mode and by manual run. Frozen at daemon start; restart to pick up changes."
+      "description": "Dedicated mode: shell command that prepares a fresh worktree, run in every discovery worktree slot after it moves and in every execution worktree before the config loads and after its switch (install dependencies with `npm install`, not `npm ci`; build what the config imports). A worker reads it at origin/<primary>; restart it after pushing a change. Local wins over project. Ignored in shared mode."
     }
   }
 }

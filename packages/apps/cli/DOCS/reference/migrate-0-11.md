@@ -174,4 +174,4 @@ These still run in 0.11 and were removed in 0.12.0 ([Migrate to 0.12](migrate-0-
 
 0.10.2 changed how workspace locks are stored: each attempt writes its own lock file. 0.11.0 still writes the legacy `<hash>.lock.json` as well, so a 0.10.x process on the same machine sees the folder as busy.
 
-After you upgrade, stop every daemon on the machine with `lumpcode stop --all` in each project, then `lumpcode start` again, so none keeps running an older version. Do not delete lock files by hand. A later release stops writing the legacy file, and from then on 0.10.x and that release must not run at the same time on one machine.
+After upgrading to 0.11, every daemon on the machine had to be stopped (`lumpcode stop --all` in 0.11) and started again, so none kept running an older version. From 0.12.0, daemons are replaced by the worker: see [Daemons become groups](migrate-0-12.md#daemons-become-groups). Do not delete lock files by hand. A later release stops writing the legacy file, and from then on 0.10.x and that release must not run at the same time on one machine.

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { parseGroupConfigFile } from '../groupConfig';
 import { LUMPCODE_GITIGNORE_BODY, scaffoldLumpcodeProject } from './main';
 
 describe('scaffoldLumpcodeProject', () => {
@@ -61,7 +62,7 @@ describe('scaffoldLumpcodeProject', () => {
         const second = await scaffoldLumpcodeProject({
             projectRoot,
             project: { projectName: 'other', primaryBranch: 'develop' },
-            local: { mode: 'dedicated', workspaceStrategy: 'worktree' },
+            local: { mode: 'dedicated' },
         });
         expect(second.success).toBe(false);
         if (second.success) throw new Error('unreachable');
@@ -71,16 +72,33 @@ describe('scaffoldLumpcodeProject', () => {
         expect(JSON.parse(projectRaw)).toEqual({ projectName: 'my-app', primaryBranch: 'main' });
     });
 
-    it('writes workspaceStrategy only when the caller passed it', async () => {
+    it('writes the global group: the primary branch, every 5 minutes, the group schema', async () => {
         const result = await scaffoldLumpcodeProject({
             projectRoot,
             project: { projectName: 'my-app', primaryBranch: 'develop' },
-            local: { mode: 'dedicated', workspaceStrategy: 'worktree' },
+            local: { mode: 'dedicated' },
         });
         expect(result.success).toBe(true);
 
+        const groupRaw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8');
+        expect(groupRaw.endsWith('}\n')).toBe(true);
+        expect(JSON.parse(groupRaw)).toEqual({
+            $schema: 'https://lumpcode.com/schemas/groupConfig.schema.json',
+            discoveryBranch: 'develop',
+            cron: '*/5 * * * *',
+        });
+        const parsed = parseGroupConfigFile({ path: '.lumpcode/groups/global.json', text: groupRaw });
+        expect(parsed.success).toBe(true);
+
         const localRaw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8');
-        expect(JSON.parse(localRaw)).toEqual({ mode: 'dedicated', workspaceStrategy: 'worktree' });
+        expect(JSON.parse(localRaw)).toEqual({ mode: 'dedicated' });
+    });
+
+    it('the .gitignore body keeps discovery worktree slots and execution worktrees out of git', () => {
+        const lines = LUMPCODE_GITIGNORE_BODY.split('\n');
+        expect(lines).toContain('/discovery/');
+        expect(lines).toContain('/worktrees/');
+        expect(lines).toContain('/local.json');
     });
 
     it('writes maxParallelRun only when the caller passed a value other than 1', async () => {

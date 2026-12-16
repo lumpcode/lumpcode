@@ -79,12 +79,11 @@ describe('E2E run scenarios', () => {
         expectRunContextNames(second, []);
     });
 
-    it('RUN-S3 worktree-strategy with config.js command module', async () => {
+    it('RUN-S3 a dedicated run executes in its execution worktree, with a config.js command module', async () => {
         const lumpName = 'wtLump';
         const ctx = 'README';
         const commandModule = 'e2e-agent-wtLump';
         const project = await createProject({
-                localJson: { workspaceStrategy: 'worktree' },
                 lumps: [{
                     name: lumpName,
                     e2eCommandModule: commandModule,

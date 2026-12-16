@@ -92,7 +92,8 @@ export const localJsonConfigSchema = ignoredJsonSchemaKey(
     z
         .object({
             mode: z.enum(['shared', 'dedicated']),
-            workspaceStrategy: z.enum(['checkout', 'worktree']).optional(),
+            /** Removed in 0.12.0: accepted whatever its value, ignored with a warning (`readProjectLocalConfig`). */
+            workspaceStrategy: z.unknown().optional(),
             disabled: z.boolean().optional(),
             maxParallelRun: z
                 .number({ error: 'maxParallelRun must be a positive integer' })
@@ -137,7 +138,6 @@ export const resolvedProjectLocalConfigSchema = z
                     'projectName must use only letters, digits, underscores (_), and hyphens (-), with no spaces',
             }),
         mode: z.enum(['shared', 'dedicated']),
-        workspaceStrategy: z.enum(['checkout', 'worktree']),
         disabled: z.boolean().optional(),
         maxParallelRun: z
             .number()

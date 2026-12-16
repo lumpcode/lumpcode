@@ -137,7 +137,6 @@ export async function createE2eProject(input: {
         data: {
             mode: 'dedicated',
             primaryBranch: 'main',
-            workspaceStrategy: 'checkout',
             ...input.localJson,
         },
         pretty: true,

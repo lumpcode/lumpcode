@@ -30,7 +30,7 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
 
         const setupOut = await data.setupWorkspaceFn!(setupCall);
         expect(setupOut.workspacePath).toBe(branchWorktree('/wkspace'));
-        expect(setupOut.command).toContain('worktree add -B');
+        expect(setupOut.command).toContain('git switch -C');
         expect(setupOut.command.endsWith(` && ${atDirectory(branchWorktree('/wkspace'), 'npm i')}`)).toBe(
             true,
         );
@@ -113,7 +113,7 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
 
         const setupOut = await data.setupWorkspaceFn!(setupCall);
         expect(setupOut.command).not.toContain('npm i');
-        expect(setupOut.command).toContain('worktree add -B');
+        expect(setupOut.command).toContain('git switch -C');
     });
 
     it('resolves postTeardownWorkspaceFn from FilePath', async () => {

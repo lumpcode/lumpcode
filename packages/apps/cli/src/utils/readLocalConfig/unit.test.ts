@@ -25,7 +25,6 @@ describe('readLocalConfig', () => {
         expect(result.data).toEqual({
             mode: 'shared',
             primaryBranch: 'main',
-            workspaceStrategy: 'checkout',
         });
     });
 
@@ -55,7 +54,6 @@ describe('readLocalConfig', () => {
     /**
      * clean-local-project-json-config L*.
      * L1/L8: mode-only succeeds (primary validated on merge, not per-file).
-     * workspaceStrategy default is asserted on merge (M5); here we only require mode-only success.
      */
     describe('readLocalConfig (clean-local-project-json-config L*)', () => {
         it('L1/L8: mode-only succeeds without primary', async () => {
@@ -118,7 +116,6 @@ describe('readLocalConfig', () => {
             expect(result.data).toEqual({
                 mode: 'shared',
                 primaryBranch: 'main',
-                workspaceStrategy: 'checkout',
             });
             expect(result.data).not.toHaveProperty('$schema');
         });
@@ -283,27 +280,24 @@ describe('readLocalConfig', () => {
         expect(result.data).toMatch(/primaryBranches/i);
     });
 
-    it('defaults workspaceStrategy to checkout when omitted', async () => {
-        await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', primaryBranch: 'main' } });
-        const result = await readLocalConfig({ localConfigFolderPath: dir });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.workspaceStrategy).toBe('checkout');
-    });
-
-    it('accepts workspaceStrategy worktree', async () => {
+    it.each(['worktree', 'checkout', 'anything'])('accepts a removed workspaceStrategy (%s), strips it and reports it', async (value) => {
         await writeJsonFile({
             filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME),
-            data: {
-                mode: 'shared',
-                primaryBranch: 'main',
-                workspaceStrategy: 'worktree',
-            },
+            data: { mode: 'dedicated', primaryBranch: 'main', workspaceStrategy: value },
         });
-        const result = await readLocalConfig({ localConfigFolderPath: dir });
+        const ignored: string[] = [];
+        const result = await readLocalConfig({ localConfigFolderPath: dir, onIgnoredKey: (key) => ignored.push(key) });
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
-        expect(result.data.workspaceStrategy).toBe('worktree');
+        expect(result.data).toEqual({ mode: 'dedicated', primaryBranch: 'main' });
+        expect(ignored).toEqual(['workspaceStrategy']);
+    });
+
+    it('reports nothing without workspaceStrategy', async () => {
+        await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', primaryBranch: 'main' } });
+        const ignored: string[] = [];
+        expect((await readLocalConfig({ localConfigFolderPath: dir, onIgnoredKey: (key) => ignored.push(key) })).success).toBe(true);
+        expect(ignored).toEqual([]);
     });
 
     it('accepts disabled when true', async () => {
@@ -342,7 +336,6 @@ describe('readLocalConfig', () => {
                 data: {
                     mode: 'dedicated',
                     primaryBranch: 'main',
-                    workspaceStrategy: 'worktree',
                 },
             });
             const result = await readLocalConfig({ localConfigFolderPath: dir });
@@ -357,7 +350,6 @@ describe('readLocalConfig', () => {
                 data: {
                     mode: 'dedicated',
                     primaryBranch: 'main',
-                    workspaceStrategy: 'worktree',
                     maxParallelRun: 3,
                 },
             });

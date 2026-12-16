@@ -42,7 +42,7 @@ Setup is interactive. It checks git and your agents, then asks a few questions:
 - **Mode for this machine**: pick **shared** on your laptop. It means "rehearse here, never reset, never push".
 - **Format of the first lump**: **TypeScript** (the default) or JavaScript. Setup also writes `.lumpcode/tsconfig.json`, which gives your editor the types. It never installs packages.
 
-It writes `.lumpcode/` and a first lump at `.lumpcode/lumps/myFirstLump/`, then **pauses so you can edit the config**.
+It writes `.lumpcode/` (with the `global` [group](../config/groups.md) a worker will use later) and a first lump at `.lumpcode/lumps/myFirstLump/`, then **pauses so you can edit the config**.
 
 Point the lump at files that exist in this repo. Replace the config setup wrote with this one, which ports every component folder that has an `index.tsx` and a test:
 
@@ -86,6 +86,6 @@ lumpcode run myFirstLump
 
 ## Next: let a worker do it
 
-A laptop run is how you check a lump. A **worker** is how you use it: a second clone that runs every lump on a schedule and pushes one branch per run while you review. Make sure `.lumpcode/` is committed and pushed, then [leave a worker running](worker.md).
+A laptop run is how you check a lump. A **worker** is how you use it: a second clone that runs every lump on a schedule and pushes one branch per run while you review. Make sure `.lumpcode/` is committed and pushed, `.lumpcode/groups/global.json` included, then [leave a worker running](worker.md).
 
 Scripts and CI that cannot answer prompts use `lumpcode project-setup` (flags only) instead of `setup`. See [Commands](../reference/commands.md#lumpcode-project-setup).

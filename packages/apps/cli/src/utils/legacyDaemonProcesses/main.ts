@@ -1,13 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import type { Logger } from '@lumpcode/core';
+import { isProcessAlive, killProcessTree, type Logger } from '@lumpcode/core';
 
-import { DAEMON_IDLE_STOP_WAIT_MS } from '../../consts';
-import { daemonsDirPath } from '../daemonsDirPath';
-import { readDaemonPidIfAlive } from '../readDaemonPidIfAlive';
-import { stopSupervisor } from '../stopDaemon';
-import { supervisorLogPath, supervisorMetaPath, supervisorPidPath } from '../supervisorPaths';
+import { LEGACY_DAEMON_STOP_WAIT_MS } from '../../consts';
+import { pollUntil } from '../pollUntil';
 import { unlinkBestEffort } from '../unlinkBestEffort';
 
 /** A 0.11 process of this project (a start-daemon or the per-project supervisor), live or dead, with its files. */
@@ -27,6 +24,19 @@ type LegacyInput = { globalConfigFolderPath: string; projectName: string };
 
 const DAEMON_FILE = /^(.+)\.daemon\.(pid|meta\.json|log|desired\.json)$/;
 
+/** The pid a 0.11 pid file names while that process is alive (no start id in 0.11 files). */
+async function readLivePid(pidFilePath: string): Promise<number | undefined> {
+    const raw = await fs.readFile(pidFilePath, 'utf8').catch(() => undefined);
+    const pid = raw === undefined ? Number.NaN : Number.parseInt(raw.trim(), 10);
+    return Number.isInteger(pid) && pid > 0 && isProcessAlive(pid, { onProbeError: 'dead' }) ? pid : undefined;
+}
+
+/** True once `pid` exited within `waitMs`. */
+async function waitForExit(pid: number, waitMs: number): Promise<boolean> {
+    const dead = await pollUntil({ timeoutMs: waitMs, intervalMs: 50, poll: () => (isProcessAlive(pid, { onProbeError: 'dead' }) ? undefined : true) });
+    return dead === true;
+}
+
 /**
  * The 0.11 files of a project (decision 17), live or stale: daemons under
  * `<globalConfigFolderPath>/daemons/<project>.*` and the supervisor's
@@ -34,7 +44,7 @@ const DAEMON_FILE = /^(.+)\.daemon\.(pid|meta\.json|log|desired\.json)$/;
  */
 export async function listLegacyDaemonProcesses(input: LegacyInput): Promise<LegacyDaemonProcess[]> {
     const { globalConfigFolderPath, projectName } = input;
-    const daemonsDir = daemonsDirPath({ globalConfigFolderPath });
+    const daemonsDir = path.join(globalConfigFolderPath, 'daemons');
     const bases = new Map<string, string[]>();
     for (const fileName of await fs.readdir(daemonsDir).catch(() => [] as string[])) {
         const match = DAEMON_FILE.exec(fileName);
@@ -54,11 +64,8 @@ export async function listLegacyDaemonProcesses(input: LegacyInput): Promise<Leg
             files: files.sort(),
         });
     }
-    const supervisorFiles = [
-        supervisorPidPath({ globalConfigFolderPath, projectName }),
-        supervisorMetaPath({ globalConfigFolderPath, projectName }),
-        supervisorLogPath({ globalConfigFolderPath, projectName }),
-    ];
+    const supervisorDir = path.join(globalConfigFolderPath, 'supervisor');
+    const supervisorFiles = ['pid', 'meta.json', 'log'].map((extension) => path.join(supervisorDir, `${projectName}.${extension}`));
     const existing = [];
     for (const filePath of supervisorFiles) {
         if (await fs.stat(filePath).then(() => true, () => false)) existing.push(filePath);
@@ -67,8 +74,8 @@ export async function listLegacyDaemonProcesses(input: LegacyInput): Promise<Leg
         processes.push({ kind: 'supervisor', name: 'supervisor', pidFilePath: supervisorFiles[0]!, metaFilePath: supervisorFiles[1]!, files: existing });
     }
     for (const legacy of processes) {
-        const alive = await readDaemonPidIfAlive(legacy.pidFilePath);
-        if (alive.success && alive.data.status === 'alive') legacy.pid = alive.data.pid;
+        const pid = await readLivePid(legacy.pidFilePath);
+        if (pid !== undefined) legacy.pid = pid;
     }
     return processes;
 }
@@ -91,22 +98,27 @@ export async function removeStaleLegacyDaemonFiles(input: LegacyInput & { logger
 }
 
 /**
- * `stop`: SIGTERMs every live 0.11 process of the project with the 0.11 wait (`stopSupervisor`,
- * pid and meta files only), SIGKILLs one still alive after it, and removes every 0.11 file of
- * the project, dead ones included. Returns the processes that were alive.
+ * `stop`: SIGTERMs every live 0.11 process of the project with the 0.11 wait, kills the tree of
+ * one still alive after it, and removes every 0.11 file of the project, dead ones included.
+ * Returns the processes that were alive.
  */
 export async function stopLegacyDaemonProcesses(input: LegacyInput & { logger?: Logger; waitMs?: number }): Promise<LegacyDaemonProcess[]> {
-    const waitMs = input.waitMs ?? DAEMON_IDLE_STOP_WAIT_MS;
+    const waitMs = input.waitMs ?? LEGACY_DAEMON_STOP_WAIT_MS;
     const stopped: LegacyDaemonProcess[] = [];
     // The supervisor first: alive, it would respawn the daemons.
     const listed = (await listLegacyDaemonProcesses(input)).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'supervisor' ? -1 : 1));
     for (const legacy of listed) {
         if (legacy.pid !== undefined) {
-            const files = { pidFilePath: legacy.pidFilePath, metaFilePath: legacy.metaFilePath };
-            const graceful = await stopSupervisor({ ...files, force: false, waitMs });
-            if (graceful.status === 'failed') {
+            const pid = legacy.pid;
+            try {
+                process.kill(pid, 'SIGTERM');
+            } catch {
+                // Exited meanwhile.
+            }
+            if (!(await waitForExit(pid, waitMs))) {
                 input.logger?.warn(`${legacyProcessLabel(legacy)} did not stop on SIGTERM: killing it`);
-                await stopSupervisor({ ...files, force: true, waitMs });
+                await killProcessTree({ pid, graceMs: 0 });
+                await waitForExit(pid, waitMs);
             }
             input.logger?.info(`stopped the ${legacyProcessLabel(legacy)}`);
             stopped.push(legacy);

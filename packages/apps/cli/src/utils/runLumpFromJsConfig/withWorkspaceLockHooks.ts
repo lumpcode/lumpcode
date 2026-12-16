@@ -72,7 +72,6 @@ export function withWorkspaceLockHooks(input: {
     return async (setupInput) => {
         const branchWorkspacePathValue = branchWorkspacePath({
             executionWorkspacePath: ctx.executionWorkspacePath,
-            workspaceStrategy: 'worktree',
             branchName: setupInput.branchName,
             mode: ctx.mode,
         });

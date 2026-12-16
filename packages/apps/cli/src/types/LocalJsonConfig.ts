@@ -7,7 +7,6 @@ import type { ResolvedProjectLocalConfig } from './ResolvedProjectLocalConfig';
 export type LocalJsonConfig = Pick<
     ResolvedProjectLocalConfig,
     | 'mode'
-    | 'workspaceStrategy'
     | 'disabled'
     | 'maxParallelRun'
     | 'maxDiscoveryWorktrees'

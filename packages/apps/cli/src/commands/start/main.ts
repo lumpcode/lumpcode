@@ -9,25 +9,17 @@ import {
     commandFailure,
     createCliLogger,
     getProjectName,
+    legacyDaemonConfigWarning,
     readProjectLocalConfig,
+    REMOVED_CLI_OPTIONS,
     startWorker,
     workerLogFilePath,
     type StartWorkerOutput,
 } from '../../utils';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
-const COMMIT_A_GROUP = 'commit a group (`.lumpcode/groups/<id>.json`) and push it: groups choose the lumps and the schedule';
-
-/** Options removed in 0.12.0 and what replaces each; they fail, hidden from `--help`. */
-const REMOVED_OPTIONS = {
-    cronSetup: COMMIT_A_GROUP,
-    include: COMMIT_A_GROUP,
-    exclude: COMMIT_A_GROUP,
-    daemonId: COMMIT_A_GROUP,
-    lumpName: COMMIT_A_GROUP,
-    superviseOnly: '`lumpcode start` launches the worker\'s supervisor',
-    foreground: 'run `lumpcode start`, then `lumpcode worker-log` (it follows)',
-} as const;
+/** Options removed in 0.12.0 and what replaces each (`main` fails on them before parsing); hidden from `--help`. */
+const REMOVED_OPTIONS = REMOVED_CLI_OPTIONS.start!;
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
@@ -35,13 +27,13 @@ const inputSchema = z.object({
             .number()
             .optional()
             .describe('Override local.json maxParallelRun for this worker (kept by restart; stop then start without it to drop it)'),
-        cronSetup: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.cronSetup}`),
-        include: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.include}`),
-        exclude: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.exclude}`),
-        daemonId: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.daemonId}`),
-        lumpName: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS.lumpName}`),
-        superviseOnly: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS.superviseOnly}`),
-        foreground: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS.foreground}`),
+        cronSetup: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['cronSetup']}`),
+        include: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['include']}`),
+        exclude: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['exclude']}`),
+        daemonId: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['daemonId']}`),
+        lumpName: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['lumpName']}`),
+        superviseOnly: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS['superviseOnly']}`),
+        foreground: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS['foreground']}`),
     }),
     arguments: z.object({}),
 });
@@ -85,7 +77,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const projectName = nameResult.data;
     const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });
 
-    const removed = (Object.keys(REMOVED_OPTIONS) as Array<keyof typeof REMOVED_OPTIONS>).filter((key) => input.options[key] !== undefined);
+    const removed = Object.keys(REMOVED_OPTIONS).filter((key) => (input.options as Record<string, unknown>)[key] !== undefined);
     if (removed.length > 0) {
         return failure({ messages: removed.map((key) => `--${key} was removed in 0.12.0: ${REMOVED_OPTIONS[key]}.`) });
     }
@@ -113,10 +105,13 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!started.success) return commandFailure(started.data);
 
     const { status, pid } = started.data;
-    const messages =
+    const legacyWarning = await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfigResult.data });
+    const messages = [
+        ...(legacyWarning ? [`Warning: ${legacyWarning}`] : []),
         status === 'started'
-            ? [`The worker of "${projectName}" started (pid ${pid}). Follow it with \`lumpcode worker-status\` and \`lumpcode worker-log\` (${logFilePath}).`]
-            : [`The worker of "${projectName}" is already running (pid ${pid}).`];
+            ? `The worker of "${projectName}" started (pid ${pid}). Follow it with \`lumpcode worker-status\` and \`lumpcode worker-log\` (${logFilePath}).`
+            : `The worker of "${projectName}" is already running (pid ${pid}).`,
+    ];
     return success({ messages, data: { projectName, status, pid } });
 };
 
