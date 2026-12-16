@@ -273,12 +273,16 @@ describe('createFileQueue', () => {
         const onChange = vi.fn();
         const stop = watcher.watch(onChange);
         try {
+            // On macOS, fs.watch can miss a change made right as it starts (the periodic re-read
+            // covers that), and can lag under a loaded test run.
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            onChange.mockClear();
             await queue.enqueue(job('a'));
-            await vi.waitFor(() => expect(onChange).toHaveBeenCalled(), { timeout: 5_000 });
+            await vi.waitFor(() => expect(onChange).toHaveBeenCalled(), { timeout: 10_000 });
         } finally {
             stop();
         }
-    });
+    }, 15_000);
 
     it('watch re-reads periodically', async () => {
         const watcher = createFileQueue<Job, JobResult>({ queueDir, watchIntervalMs: 20 });
