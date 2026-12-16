@@ -246,6 +246,7 @@ async function execute(ctx: {
         trigger: lumpExecution.trigger,
         branchSuffix: lumpExecution.branchSuffix,
         executionWorktreePath: worktreePath,
+        mainWorktreePath: projectRoot,
         // Step 5, after the switch, outside the git lock: drop env files the base branch does
         // not ignore, then the second refreshCommand.
         afterExecutionWorktreeSwitch: async () => {

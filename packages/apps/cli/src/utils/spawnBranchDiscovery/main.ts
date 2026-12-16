@@ -44,11 +44,15 @@ const LEVEL_LINE = /^\[(error|warn|info|verbose)\] (.*)$/;
 function runChild<R>(input: SpawnOptions & { request: BranchDiscoveryEntryInput }): Promise<Success<R> | Failure<string>> {
     const { logger } = input;
     return new Promise((resolve) => {
+        const readTimeoutMs = input.readTimeoutMs ?? BRANCH_DISCOVERY_READ_TIMEOUT_MS;
+        const killGraceMs = input.killGraceMs ?? BRANCH_DISCOVERY_ABORT_GRACE_MS + 5_000;
         let child: ReturnType<typeof spawnInternalEntry>;
         try {
             child = spawnInternalEntry({
                 entry: 'branch-discovery',
-                input: input.request,
+                // The child's own deadline falls after this parent's SIGKILL: it only acts when
+                // this parent is gone.
+                input: { ...input.request, readDeadlineMs: readTimeoutMs + killGraceMs + 5_000 },
                 cwd: input.projectRoot,
                 pipeOutput: true,
                 ...(input.entryScript ? { entryScript: input.entryScript } : {}),
@@ -76,7 +80,6 @@ function runChild<R>(input: SpawnOptions & { request: BranchDiscoveryEntryInput 
         // Decoded as streams: a UTF-8 character split across two chunks stays whole.
         child.stdout?.setEncoding('utf8');
         child.stderr?.setEncoding('utf8');
-        const readTimeoutMs = input.readTimeoutMs ?? BRANCH_DISCOVERY_READ_TIMEOUT_MS;
         let readTimer: NodeJS.Timeout | undefined;
         let killTimer: NodeJS.Timeout | undefined;
         let readTimedOut = false;
@@ -85,7 +88,7 @@ function runChild<R>(input: SpawnOptions & { request: BranchDiscoveryEntryInput 
             logger.warn(`branch discovery: the read took more than ${readTimeoutMs} ms, stopping it`);
             child.kill('SIGTERM');
             // User code stuck in a loop never runs the child's signal handler.
-            killTimer = setTimeout(() => child.kill('SIGKILL'), input.killGraceMs ?? BRANCH_DISCOVERY_ABORT_GRACE_MS + 5_000);
+            killTimer = setTimeout(() => child.kill('SIGKILL'), killGraceMs);
         };
         child.stdout?.on('data', (chunk: string) => {
             stdout += chunk;

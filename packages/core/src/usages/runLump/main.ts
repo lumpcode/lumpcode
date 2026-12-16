@@ -26,6 +26,7 @@ Failure<RunLumpFailureData>
         gitPushFn = defaultGitPushFn,
         numberOfContextsPerBranch = 1,
         projectRoot,
+        workflowProjectRoot,
         workflow,
         setupFn = () => ({ contextRunState: {} }),
         setupWorkspaceFn = defaultSetupWorkspaceFn,
@@ -117,6 +118,7 @@ Failure<RunLumpFailureData>
         gitCommitMessageFn,
         gitPushFn,
         projectRoot,
+        ...(workflowProjectRoot !== undefined ? { workflowProjectRoot } : {}),
         workflow,
         timeoutMillis,
         setupFn,
@@ -149,6 +151,12 @@ export interface RunLumpInput<
     RV extends JsonObject = JsonObject,
 > {
     projectRoot: string;
+    /**
+     * `WorkflowInput.projectRoot`, when the run happens in another tree than the project's own
+     * (a worker's execution worktree): the main worktree, for its ignored local files. Omitted:
+     * `projectRoot`.
+     */
+    workflowProjectRoot?: string;
     baseBranch: string;
     branchFn: BranchFn<V>;
     getContextListFn: GetContextListFn<V>;
