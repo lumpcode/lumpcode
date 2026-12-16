@@ -32,6 +32,28 @@ describe('dueCronOccurrence', () => {
         expect(dueCronOccurrence({ cron: EVERY_5, lastFiredAt: occurrence.lastFiredAt, now: new Date('2026-12-13T12:07:30Z') }).due).toBeUndefined();
     });
 
+    it('a year of missed occurrences of a seconds cron is found at once, as the latest', () => {
+        const startedAt = Date.now();
+        const occurrence = dueCronOccurrence({
+            cron: { expression: '*/10 * * * * *', timezone: 'UTC' },
+            lastFiredAt: new Date('2025-12-01T00:00:00Z'),
+            now: new Date('2026-12-13T10:00:07Z'),
+        });
+        expect(Date.now() - startedAt).toBeLessThan(500);
+        expect(occurrence.due?.toISOString()).toBe('2026-12-13T10:00:00.000Z');
+        expect(occurrence.nextFireAt?.toISOString()).toBe('2026-12-13T10:00:10.000Z');
+    });
+
+    it('a sparse cron fires its latest occurrence within the missed span', () => {
+        // Every minute of 03:xx only; down from 01:00 to 04:30: the latest is 03:59.
+        const occurrence = dueCronOccurrence({
+            cron: { expression: '* 3 * * *', timezone: 'UTC' },
+            lastFiredAt: new Date('2026-12-13T01:00:00Z'),
+            now: new Date('2026-12-13T04:30:00Z'),
+        });
+        expect(occurrence.due?.toISOString()).toBe('2026-12-13T03:59:00.000Z');
+    });
+
     it('a new group starts at now and fires nothing', () => {
         const now = new Date('2026-12-13T10:07:00Z');
         const occurrence = dueCronOccurrence({ cron: EVERY_5, now });

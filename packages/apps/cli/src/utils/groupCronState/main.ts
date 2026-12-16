@@ -61,13 +61,29 @@ export function dueCronOccurrence(input: { cron: Required<GroupCron>; lastFiredA
         return { lastFiredAt: now, ...optionalNext(after(now)) };
     }
     const lastFiredAt = input.lastFiredAt.getTime() > now.getTime() ? now : input.lastFiredAt;
-    let cursor = new Date(Math.max(lastFiredAt.getTime(), now.getTime() - MAX_CATCH_UP_MS));
-    let due: Date | undefined;
-    for (let next = after(cursor); next !== undefined && next.getTime() <= now.getTime(); next = after(cursor)) {
-        due = next;
-        cursor = next;
-    }
+    const due = latestOccurrence({ after, from: Math.max(lastFiredAt.getTime(), now.getTime() - MAX_CATCH_UP_MS), now: now.getTime() });
     return { lastFiredAt: due ?? lastFiredAt, ...(due ? { due } : {}), ...optionalNext(after(due ?? now)) };
+}
+
+/**
+ * The latest occurrence in `(from, now]`, by binary search on the start point: `next(t) <= now`
+ * holds for every `t` before that occurrence and fails from it on. About 40 `nextRun` calls,
+ * where walking each missed occurrence froze the process (a seconds cron down a year: millions).
+ */
+function latestOccurrence(input: { after: (date: Date) => Date | undefined; from: number; now: number }): Date | undefined {
+    const firesBy = (t: number) => {
+        const next = input.after(new Date(t));
+        return next !== undefined && next.getTime() <= input.now;
+    };
+    if (!firesBy(input.from)) return undefined;
+    let low = input.from;
+    let high = input.now;
+    while (high - low > 1) {
+        const mid = Math.floor((low + high) / 2);
+        if (firesBy(mid)) low = mid;
+        else high = mid;
+    }
+    return input.after(new Date(low));
 }
 
 function optionalNext(next: Date | undefined): { nextFireAt?: Date } {
