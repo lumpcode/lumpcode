@@ -5,7 +5,7 @@ import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/exec
 import type { LumpExecution } from '../../types/LumpExecution';
 import type { ProcessOwner } from '../fileQueue';
 import { CLI_VERSION } from '../cliVersion';
-import { readProcessStartId } from '../processStartId';
+import { readProcessStartId, UNKNOWN_START_ID } from '../processStartId';
 import { writeWorkerState } from '../workerState';
 import { countWorkerRunningLumpExecutions, runDispatcherLoop, type DispatcherLoop, type ExecutorStarter } from './main';
 
@@ -81,6 +81,12 @@ describe('runDispatcherLoop', () => {
         await project.queue.complete('le-first00000000000', { status: 'pushed', finishedAt: new Date().toISOString() });
         exits.get('le-first00000000000')!(0);
         await vi.waitFor(() => expect(started).toEqual(['le-first00000000000', 'le-second0000000000', 'le-third00000000000']));
+    });
+
+    it('counts an executor whose start id could not be read when it claimed (UNKNOWN_START_ID) while it lives', async () => {
+        // On macOS, a `ps` that times out at the executor's start records the owner as 'x'.
+        await project.queue.enqueueClaimed(worker('le-unknownstart000', '2026-12-13T10:00:00.000Z'), { pid: process.pid, startId: UNKNOWN_START_ID });
+        expect((await countWorkerRunningLumpExecutions(project.queue)).count).toBe(1);
     });
 
     it('does not count a lumpcode run LumpExecution (no dueItemId) in running/', async () => {

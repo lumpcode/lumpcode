@@ -16,7 +16,7 @@ import type { OrchestratorGroupStatus, OrchestratorStatusHandle } from '../orche
 import { readBranchGroups, resolveWatchedGroups, type BranchGroupsRead, type WatchedGroup } from '../readGroupConfigs';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryBranches';
-import { workerQueueDirPath } from '../workerPaths';
+import { groupCronStatePath, workerQueueDirPath } from '../workerPaths';
 
 export type DueQueue = FileQueue<DueItemFile, DueItemResult>;
 
@@ -143,6 +143,28 @@ async function dueIdsOnDisk(queueDir: string): Promise<Set<string>> {
     return ids;
 }
 
+/**
+ * A group that cannot fire (`disabled`, invalid, `duplicateId`) has its `lastFiredAt` moved to
+ * now at each tick, and a group whose file is gone has its cron state deleted (decision 3): a
+ * group that is `ok` again fires at its next occurrence, never at once, after a restart too.
+ * Deletion waits for every watched branch to be read (unseen is not gone).
+ */
+async function advanceIdleGroups(input: { globalConfigFolderPath: string; projectName: string; state: TickState; now: Date; logger: Logger }): Promise<void> {
+    const { state, now } = input;
+    const ok = new Set(state.groups.filter((group) => group.state === 'ok').map((group) => group.id));
+    for (const id of new Set(state.groups.map((group) => group.id))) {
+        if (!ok.has(id)) await writeGroupCronState({ ...input, groupId: id, lastFiredAt: now.toISOString() });
+    }
+    if (!state.readComplete) return;
+    const known = new Set(state.groups.map((group) => group.id));
+    const groupsDir = path.dirname(groupCronStatePath({ ...input, groupId: 'x' }));
+    for (const name of await fs.readdir(groupsDir).catch(() => [] as string[])) {
+        if (!name.endsWith('.cron.json') || known.has(name.slice(0, -'.cron.json'.length))) continue;
+        await fs.rm(path.join(groupsDir, name), { force: true });
+        input.logger.info(`group ${name.slice(0, -'.cron.json'.length)}: file gone, its cron state deleted`);
+    }
+}
+
 /** Refreshes the watched branches whose sha changed, then reads their groups and lump names; no worktree. */
 async function readChangedBranches(input: {
     projectRoot: string;
@@ -213,8 +235,9 @@ async function readChangedBranches(input: {
  * their refs refreshed (5f), then their groups (`git show`) and lump names (`git ls-tree`) read.
  * No worktree, no slot move, no user code. Each due group either writes its cycle to the due
  * queue (one item per lump × weight, ids from the occurrence, ids already on disk skipped) then
- * its `lastFiredAt`, or, while it still has items queued or running, only advances
- * `lastFiredAt` (coalesced). Returns how many due items it wrote.
+ * its `lastFiredAt`, or, while it still has items queued or running, writes the missing
+ * positions of that half-written cycle, if any, and advances `lastFiredAt` (coalesced). A group
+ * that cannot fire starts at now (`advanceIdleGroups`). Returns how many due items it wrote.
  */
 export async function runOrchestratorTick(input: {
     projectRoot: string;
@@ -260,6 +283,8 @@ export async function runOrchestratorTick(input: {
     }
 
     const queueDir = workerQueueDirPath({ globalConfigFolderPath, projectName, queue: 'due' });
+    const cronInput = { globalConfigFolderPath, projectName };
+    await advanceIdleGroups({ ...cronInput, state, now, logger });
     let written = 0;
     const statuses: OrchestratorGroupStatus[] = [];
     for (const group of state.groups) {
@@ -274,56 +299,59 @@ export async function runOrchestratorTick(input: {
         statuses.push(groupStatus);
         if (group.state !== 'ok' || !group.config) continue;
 
-        const cronState = await readGroupCronState({ globalConfigFolderPath, projectName, groupId: group.id });
+        const cronState = await readGroupCronState({ ...cronInput, groupId: group.id });
         const lastFiredAt = cronState ? new Date(cronState.lastFiredAt) : undefined;
         const occurrence = dueCronOccurrence({ cron, now, ...(lastFiredAt ? { lastFiredAt } : {}) });
         if (occurrence.nextFireAt) groupStatus.nextFireAt = occurrence.nextFireAt.toISOString();
         groupStatus.lastFiredAt = occurrence.lastFiredAt.toISOString();
         if (!occurrence.due) {
             if (cronState?.lastFiredAt !== occurrence.lastFiredAt.toISOString()) {
-                await writeGroupCronState({ globalConfigFolderPath, projectName, groupId: group.id, lastFiredAt: occurrence.lastFiredAt.toISOString() });
+                await writeGroupCronState({ ...cronInput, groupId: group.id, lastFiredAt: occurrence.lastFiredAt.toISOString() });
             }
             continue;
         }
 
         const due = occurrence.due;
+        const covered = groupCoveredLumps(state, group);
+        const cycle = buildWeightedCycle(Object.fromEntries(covered.map((name) => [name, group.config!.weights[name] ?? 1])));
+        const write = async (dueAt: Date) => {
+            const existing = await dueIdsOnDisk(queueDir);
+            const ids: string[] = [];
+            for (const [cyclePosition, lumpName] of cycle.entries()) {
+                const id = dueItemId(group.id, dueAt, cyclePosition);
+                if (existing.has(id)) continue;
+                await dueQueue.enqueue({ version: 1, id, createdAt: now.toISOString(), trigger: 'cron', dueAt: dueAt.toISOString(), groupId: group.id, lumpName, cyclePosition });
+                ids.push(id);
+            }
+            written += ids.length;
+            return ids;
+        };
         // Items of this same occurrence are a cycle a crash cut short: completing it is not a new fire.
         const pending = [...(await dueQueue.list('queued')), ...(await dueQueue.list('running'))].filter(
             ({ item }) => item.groupId === group.id && item.dueAt !== due.toISOString(),
         );
         if (pending.length > 0) {
+            // A crash between the due items of the pending occurrence: its missing positions first, so no lump loses its turn.
+            // Half-written means its lastFiredAt was never written; a cycle that completed stays as written (a lump
+            // added since, or a new weight, waits for the next fire, and a sibling trimmed from done/ is not written again).
+            const unfinished = pending.map(({ item }) => item.dueAt).filter((dueAt) => !lastFiredAt || new Date(dueAt) > lastFiredAt);
+            for (const dueAt of new Set(unfinished)) {
+                const resumed = await write(new Date(dueAt));
+                if (resumed.length > 0) logger.info(`group ${group.id}: cycle of ${dueAt} was half-written, ${resumed.length} missing due item(s) written`);
+            }
             logger.info(`group ${group.id}: fire at ${due.toISOString()} coalesced (${pending.length} due item(s) of its last cycle still queued or running)`);
         } else {
-            const covered = groupCoveredLumps(state, group);
             for (const name of Object.keys(group.config.weights)) {
                 if (!covered.includes(name)) logger.warn(`group ${group.id}: weight for "${name}", a lump the group does not cover`);
             }
-            const cycle = buildWeightedCycle(Object.fromEntries(covered.map((name) => [name, group.config!.weights[name] ?? 1])));
-            const existing = await dueIdsOnDisk(queueDir);
-            const ids: string[] = [];
-            for (const [cyclePosition, lumpName] of cycle.entries()) {
-                const id = dueItemId(group.id, due, cyclePosition);
-                if (existing.has(id)) continue;
-                await dueQueue.enqueue({
-                    version: 1,
-                    id,
-                    createdAt: now.toISOString(),
-                    trigger: 'cron',
-                    dueAt: due.toISOString(),
-                    groupId: group.id,
-                    lumpName,
-                    cyclePosition,
-                });
-                ids.push(id);
-            }
-            written += ids.length;
+            const ids = await write(due);
             logger.info(
                 cycle.length === 0
                     ? `group ${group.id}: fired at ${due.toISOString()}, no lump to cover`
                     : `group ${group.id}: fired at ${due.toISOString()}, ${ids.length} due item(s) [${cycle.join(', ')}]${ids.length < cycle.length ? `, ${cycle.length - ids.length} already written` : ''}`,
             );
         }
-        await writeGroupCronState({ globalConfigFolderPath, projectName, groupId: group.id, lastFiredAt: due.toISOString() });
+        await writeGroupCronState({ ...cronInput, groupId: group.id, lastFiredAt: due.toISOString() });
         groupStatus.lastFiredAt = due.toISOString();
     }
 

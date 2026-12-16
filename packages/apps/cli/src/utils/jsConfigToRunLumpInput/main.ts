@@ -74,6 +74,7 @@ export async function jsConfigToRunLumpInput({
     trigger = 'run',
     branchSuffix,
     executionWorktreePath,
+    mainWorktreePath,
     afterExecutionWorktreeSwitch,
     logger = noopLogger,
     localConfig,
@@ -101,6 +102,8 @@ export async function jsConfigToRunLumpInput({
     branchSuffix?: string;
     /** The executor's worktree (created, detached): setup switches it in place, teardown leaves it. */
     executionWorktreePath?: string;
+    /** The main worktree, given to the workflow as `projectRoot` (decision 5d) when the config loads from another tree. */
+    mainWorktreePath?: string;
     /** Runs after the executor's switch, outside the git lock (second `refreshCommand`). */
     afterExecutionWorktreeSwitch?: () => Promise<void>;
     logger?: Logger;
@@ -352,6 +355,7 @@ export async function jsConfigToRunLumpInput({
         trigger,
         baseBranch,
         projectRoot,
+        ...(mainWorktreePath !== undefined ? { workflowProjectRoot: mainWorktreePath } : {}),
         branchFn: branchFnResult.data,
         getContextListFn: coreGetContextListFn,
         gitCommitMessageFn,

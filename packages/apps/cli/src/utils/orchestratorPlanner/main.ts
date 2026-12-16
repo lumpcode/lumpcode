@@ -32,18 +32,39 @@ export type BranchDiscoveryRunner = (input: {
 
 type ChildOutcome = Success<BranchDiscoveryResult> | Failure<string>;
 
-/** One branch discovery child; a late one outlives its batch (decision 4b). */
-type Child = { lumps: Set<string>; promise: Promise<ChildOutcome>; outcome?: ChildOutcome };
+/** One branch discovery child; a late one outlives its batch (decision 4b). `startedAt` (ms) tells whether its read is fresh. */
+type Child = { lumps: Set<string>; startedAt: number; promise: Promise<ChildOutcome>; outcome?: ChildOutcome };
 
 /**
  * Planner state kept across batches: children by branch, late ones included, and the lumps a
  * branch gave no line for (disabled, or not one of its discovery branches), by sha and local
  * config hash, so that branch is not read again for them until it moves.
  */
-export type PlannerState = { children: Map<string, Child>; noLine: Set<string> };
+export type PlannerState = {
+    children: Map<string, Child>;
+    noLine: Set<string>;
+    /**
+     * Per branch, the lumps a running child does not read: their due items stay in queued/
+     * (not claimed, so they hold no capacity) until that child ends; the next batch (at most
+     * the queue watch period later) claims them.
+     */
+    waiting: Map<string, Set<string>>;
+};
 
 export function createPlannerState(): PlannerState {
-    return { children: new Map(), noLine: new Set() };
+    return { children: new Map(), noLine: new Set(), waiting: new Map() };
+}
+
+/** True while a running child of some branch does not read this lump: its items wait unclaimed. */
+function waitsForRunningChild(state: PlannerState, lumpName: string): boolean {
+    for (const [branch, lumps] of state.waiting) {
+        if (state.children.get(branch)?.outcome !== undefined || !state.children.has(branch)) {
+            state.waiting.delete(branch);
+            continue;
+        }
+        if (lumps.has(lumpName)) return true;
+    }
+    return false;
 }
 
 function noLineKey(input: { branch: string; sha: string; lumpName: string; localConfig: ResolvedProjectLocalConfig }): string {
@@ -79,6 +100,8 @@ export type PlanBatchResult = {
     planned: string[];
     nothingToDo: number;
     cancelled: number;
+    /** Due items put back in `queued/`: their lump was not read by the branch's running child. */
+    waiting: number;
     notReadyBranches: string[];
 };
 
@@ -148,9 +171,17 @@ async function refreshSlotStatuses(ctx: PlannerContext, poolSize: number, moveEr
  * `maxDiscoveryWorktrees` children at once, a late child of an earlier batch included. Each is
  * awaited at most `readyDelayMs` from its start (a branch that cannot start a child within
  * `readyDelayMs` of the batch is not ready either). A late child is never stopped: the next
- * batch that needs its branch awaits it instead of starting a second one and uses its read.
+ * batch that needs its branch awaits it instead of starting a second one, and uses its read only
+ * when fresh: the child started after the tick's last `ls-remote` (it resolved the branch with a
+ * newer one), or read the sha that `ls-remote` lists. A stale read, a late child's or this
+ * batch's own (a tick listed a new sha while it read), is dropped (logged) and a new child reads
+ * the branch; past `readyDelayMs` of the batch, a stale own read leaves the branch not ready. A read serves only the lumps it read: a lump the late child did not
+ * read gets a second child once the first ends, else it is `unread` (its items wait).
  */
-async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<string>>): Promise<{ lines: DiscoveredLine[]; notReady: string[] }> {
+async function discoverBranches(
+    ctx: PlannerContext,
+    needs: Map<string, Set<string>>,
+): Promise<{ lines: DiscoveredLine[]; notReady: string[]; unread: Map<string, Set<string>> }> {
     const { state, logger } = ctx;
     const readyDelayMs = ctx.readyDelayMs ?? PASS_TWO_READY_DELAY_MS;
     const poolSize = Math.max(1, Math.floor(ctx.localConfig.maxDiscoveryWorktrees ?? ctx.maxParallelRun));
@@ -158,6 +189,7 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
     const batchStart = Date.now();
     const lines: DiscoveredLine[] = [];
     const notReady: string[] = [];
+    const unread = new Map<string, Set<string>>();
     const moveErrors = new Map<string, string>();
     let wake: () => void = () => undefined;
     const running = () => [...state.children.values()].filter((child) => child.outcome === undefined).length;
@@ -165,6 +197,7 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
     const startChild = (branch: string, lumps: Set<string>): Child => {
         const child: Child = {
             lumps,
+            startedAt: Date.now(),
             promise: runner({
                 projectRoot: ctx.projectRoot,
                 globalConfigFolderPath: ctx.globalConfigFolderPath,
@@ -180,6 +213,12 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
         state.children.set(branch, child);
         void refreshSlotStatuses(ctx, poolSize, moveErrors).catch(() => undefined);
         return child;
+    };
+
+    const isFresh = (branch: string, child: Child, outcome: ChildOutcome): boolean => {
+        const { lsRemoteAt, remoteShas } = ctx.tickState;
+        if (lsRemoteAt === undefined || child.startedAt > lsRemoteAt) return true;
+        return outcome.success && outcome.data.ok && outcome.data.sha === remoteShas.get(branch);
     };
 
     const collect = (branch: string, child: Child, outcome: ChildOutcome | undefined, wanted: Set<string>) => {
@@ -209,48 +248,88 @@ async function discoverBranches(ctx: PlannerContext, needs: Map<string, Set<stri
             state.noLine.add(noLineKey({ branch, sha: outcome.data.sha, lumpName: skipped.lumpName, localConfig: ctx.localConfig }));
             if (wanted.has(skipped.lumpName)) logger.verbose(skipped.message);
         }
-        const missing = [...wanted].filter((lumpName) => !child.lumps.has(lumpName));
-        if (missing.length > 0) logger.info(`branch ${branch}: lumps ${missing.join(', ')} not read by the running child; skipped this batch`);
+    };
+
+    const markUnread = (branch: string, lumps: string[], runningChild?: Child) => {
+        if (lumps.length === 0) return;
+        unread.set(branch, new Set([...(unread.get(branch) ?? []), ...lumps]));
+        if (runningChild && runningChild.outcome === undefined && state.children.get(branch) === runningChild) {
+            state.waiting.set(branch, new Set([...(state.waiting.get(branch) ?? []), ...lumps]));
+        }
+        logger.info(`branch ${branch}: lumps ${lumps.join(', ')} not read by the running child; their due items wait`);
     };
 
     await Promise.all(
         [...needs].map(async ([branch, wanted]) => {
-            let child = state.children.get(branch);
-            while (!child) {
-                if (ctx.signal?.aborted) return;
-                if (running() < poolSize) {
-                    child = startChild(branch, wanted);
-                    break;
+            // The lumps still to read on this branch: a late child may have read only some of them.
+            let toRead = new Set(wanted);
+            while (toRead.size > 0) {
+                let child = state.children.get(branch);
+                const own = child === undefined;
+                while (!child) {
+                    if (ctx.signal?.aborted) return;
+                    if (running() < poolSize) {
+                        child = startChild(branch, toRead);
+                        break;
+                    }
+                    const left = batchStart + readyDelayMs - Date.now();
+                    if (left <= 0) {
+                        notReady.push(branch);
+                        logger.warn(`branch ${branch} not ready: no discovery worktree slot free within ${Math.round(readyDelayMs / 1000)} s`);
+                        if (toRead.size < wanted.size) markUnread(branch, [...toRead]);
+                        return;
+                    }
+                    await new Promise<void>((resolve) => {
+                        const timer = setTimeout(resolve, left);
+                        const previous = wake;
+                        wake = () => {
+                            clearTimeout(timer);
+                            previous();
+                            resolve();
+                        };
+                    });
+                    child = state.children.get(branch);
                 }
-                const left = batchStart + readyDelayMs - Date.now();
-                if (left <= 0) {
-                    notReady.push(branch);
-                    logger.warn(`branch ${branch} not ready: no discovery worktree slot free within ${Math.round(readyDelayMs / 1000)} s`);
+                const reads = [...toRead].filter((lumpName) => child.lumps.has(lumpName));
+                const notRead = [...toRead].filter((lumpName) => !child.lumps.has(lumpName));
+                if (child.outcome === undefined && reads.length === 0) {
+                    // The running child reads none of these lumps: waiting on it gains nothing.
+                    markUnread(branch, notRead, child);
                     return;
                 }
-                await new Promise<void>((resolve) => {
-                    const timer = setTimeout(resolve, left);
-                    const previous = wake;
-                    wake = () => {
-                        clearTimeout(timer);
-                        previous();
-                        resolve();
-                    };
-                });
-                child = state.children.get(branch);
+                if (child.outcome === undefined) {
+                    let settled = false;
+                    await Promise.race([child.promise.then(() => (settled = true)), sleep(readyDelayMs, ctx.signal)]);
+                    if (!settled) {
+                        markUnread(branch, notRead, child);
+                        if (reads.length > 0) collect(branch, child, undefined, new Set(reads));
+                        return;
+                    }
+                }
+                const outcome = child.outcome!;
+                const read = outcome.success && outcome.data.ok ? outcome.data : undefined;
+                // A late child of an earlier batch, or this batch's own child when a tick listed a new sha while it read
+                // (a failed own child is not a read: it stays not ready).
+                if ((!own || read) && !isFresh(branch, child, outcome)) {
+                    if (state.children.get(branch) === child) state.children.delete(branch);
+                    if (own && Date.now() - batchStart >= readyDelayMs) {
+                        notReady.push(branch);
+                        logger.warn(`branch ${branch} not ready: it moved while read (${read!.sha.slice(0, 12)} is older than the last ls-remote)`);
+                        return;
+                    }
+                    logger.info(`branch ${branch}: the ${own ? '' : 'late '}child's read (${read ? read.sha.slice(0, 12) : 'no sha'}) is older than the last ls-remote; dropped, read again`);
+                    continue;
+                }
+                collect(branch, child, outcome, new Set(reads));
+                toRead = new Set(notRead);
+                if (toRead.size > 0) logger.info(`branch ${branch}: lumps ${notRead.join(', ')} not read by the late child; a new child reads them`);
             }
-            if (child.outcome === undefined) {
-                let settled = false;
-                await Promise.race([child.promise.then(() => (settled = true)), sleep(readyDelayMs, ctx.signal)]);
-                if (!settled) return collect(branch, child, undefined, wanted);
-            }
-            collect(branch, child, child.outcome, wanted);
         }),
     );
     // A late child's read is for the next batch that needs its branch; older reads are dropped.
     for (const [branch, child] of state.children) if (child.outcome !== undefined && !needs.has(branch)) state.children.delete(branch);
     await refreshSlotStatuses(ctx, poolSize, moveErrors).catch(() => undefined);
-    return { lines, notReady };
+    return { lines, notReady, unread };
 }
 
 /** A due item whose planning stopped midway: `planned` when its LumpExecution exists, else back to `queued/`. */
@@ -302,12 +381,14 @@ async function workerExecutionCount(queue: ExecutionQueue): Promise<number> {
  * of their lumps (the watched branches where the lump folder exists); then, under the context
  * reservation lock only, recovers the execution queue's orphans, excludes reserved contexts,
  * builds one planning queue per lump and fills: each due item in order takes the next entry of
- * its lump's queue as a LumpExecution (`dueItemId`, `branchSuffix`), else ends `nothingToDo`;
- * one whose group is gone, disabled or no longer covers its lump ends `cancelled`.
+ * its lump's queue as a LumpExecution (`dueItemId`, `branchSuffix`), else ends `nothingToDo`
+ * (or goes back to `queued/` when a running child did not read its lump); right before that
+ * write, one whose group (tick's last read) is gone, disabled or no longer covers its lump ends
+ * `cancelled` and takes no contexts.
  */
 export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
     const { dueQueue, executionQueue, tickState, logger } = ctx;
-    const result: PlanBatchResult = { claimed: 0, planned: [], nothingToDo: 0, cancelled: 0, notReadyBranches: [] };
+    const result: PlanBatchResult = { claimed: 0, planned: [], nothingToDo: 0, cancelled: 0, waiting: 0, notReadyBranches: [] };
     if (tickState.lsRemoteAt === undefined) return result;
 
     await recoverDueOrphans(ctx);
@@ -320,6 +401,8 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
         // Until every watched branch is read, an item whose group or lump is not seen waits:
         // it may only be unread, never cancel it for that.
         if (!tickState.readComplete && groupCancellation(tickState, item) !== undefined) continue;
+        // Its lump is not read by a branch's running child: it waits unclaimed, holding no capacity.
+        if (waitsForRunningChild(ctx.state, item.lumpName)) continue;
         if (await dueQueue.claim(item.id, ctx.owner)) batch.push(item);
     }
     result.claimed = batch.length;
@@ -339,17 +422,8 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
     const { dueQueue, executionQueue, tickState, logger } = ctx;
     const complete = (item: DueItemFile, done: Omit<DueItemResult, 'finishedAt'>) => dueQueue.complete(item.id, { ...done, finishedAt: nowIso() });
 
-    const live: DueItemFile[] = [];
-    for (const item of batch) {
-        const reason = groupCancellation(tickState, item);
-        if (reason === undefined) {
-            live.push(item);
-            continue;
-        }
-        await complete(item, { status: 'cancelled', message: reason });
-        result.cancelled++;
-        logger.info(`due item ${item.id} cancelled: ${reason}`);
-    }
+    // The group is checked at the fill, right before each LumpExecution is written (decision 4).
+    const live = batch;
 
     // Candidate branches per lump: the watched branches where its folder exists (ls-tree, cached by sha).
     const needs = new Map<string, Set<string>>();
@@ -363,7 +437,7 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
         candidates.set(lumpName, branches);
         for (const branch of branches) needs.set(branch, (needs.get(branch) ?? new Set()).add(lumpName));
     }
-    const discovered = live.length > 0 ? await discoverBranches(ctx, needs) : { lines: [], notReady: [] };
+    const discovered = await discoverBranches(ctx, needs);
     result.notReadyBranches = discovered.notReady;
 
     if (ctx.signal?.aborted) {
@@ -412,7 +486,27 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
         const queues = buildPlanningQueues({ lines: discovered.lines, reserved, openBranches, demand, onCap: (lumpName) => capped.add(lumpName) });
 
         for (const item of live) {
+            // The tick's last read, at most one tick old: a group changed during branch discovery is seen here.
+            const reason = groupCancellation(tickState, item);
+            if (reason !== undefined) {
+                if (!tickState.readComplete) {
+                    await dueQueue.requeue(item.id, item);
+                    continue;
+                }
+                // Its planning queue entry is not taken: those contexts stay free for the next item of the lump.
+                await complete(item, { status: 'cancelled', message: reason });
+                result.cancelled++;
+                logger.info(`due item ${item.id} cancelled: ${reason}`);
+                continue;
+            }
             const entry = queues.get(item.lumpName)?.shift();
+            const notReadBy = (candidates.get(item.lumpName) ?? []).filter((branch) => discovered.unread.get(branch)?.has(item.lumpName));
+            if (!entry && notReadBy.length > 0) {
+                await dueQueue.requeue(item.id, item);
+                result.waiting++;
+                logger.info(`due item ${item.id}: not ready, lump ${item.lumpName} not read by the running child (${notReadBy.join(', ')}); back in queued/`);
+                continue;
+            }
             if (!entry) {
                 const lumpLines = discovered.lines.filter((line) => line.lumpName === item.lumpName);
                 const notReady = (candidates.get(item.lumpName) ?? []).filter((branch) => discovered.notReady.includes(branch));

@@ -240,4 +240,85 @@ describe('runOrchestratorTick', () => {
         expect(() => execGit('rev-parse --verify -q origin/feature/x', project.projectRoot)).toThrow();
         expect(execGit("for-each-ref '--format=%(upstream:track)' refs/heads/feature/x", project.projectRoot)).toBe('[gone]');
     });
+
+    it('a crash between the due items of a cycle, then a tick after the next occurrence: the missing position is written, the new occurrence coalesces', async () => {
+        await project.lump('a', LUMP);
+        await project.lump('b', LUMP);
+        await project.lump('c', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 3 });
+        // The crash: positions 0 and 1 were written, 2 and lastFiredAt were not; position 0 is even planned since.
+        const queueDir = path.join(project.globalConfigFolderPath, 'workers', EXECUTOR_TEST_PROJECT, 'queues', 'due', 'queued');
+        await fs.rm(path.join(queueDir, 'cron-g-20261213T100500Z-2.json'));
+        await writeGroupCronState({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT, groupId: 'g', lastFiredAt: '2026-12-13T10:02:00.000Z' });
+        expect(await project.dueQueue.claim('cron-g-20261213T100500Z-0', OWNER)).toBe(true);
+        await project.dueQueue.complete('cron-g-20261213T100500Z-0', { status: 'planned', finishedAt: new Date().toISOString() });
+
+        expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 1 });
+        expect(await queuedIds()).toEqual(['cron-g-20261213T100500Z-1', 'cron-g-20261213T100500Z-2']);
+        const cycle = [...(await project.dueQueue.list('queued')), ...(await project.dueQueue.list('done'))].map(({ item }) => item.lumpName).sort();
+        expect(cycle).toEqual(['a', 'b', 'c']);
+        // The 10:10 occurrence coalesced: nothing of it is written.
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:10:00.000Z' });
+    });
+
+    it('a cycle that was written whole is not extended at the next occurrence: a lump added since waits for the next fire', async () => {
+        await project.lump('a', LUMP);
+        await project.lump('b', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 2 });
+        await project.lump('c', LUMP);
+
+        // Its two items are still queued: the 10:10 occurrence coalesces and writes nothing for 10:05.
+        expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 0 });
+        expect(await queuedIds()).toEqual(['cron-g-20261213T100500Z-0', 'cron-g-20261213T100500Z-1']);
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:10:00.000Z' });
+    });
+
+    it('a group disabled for a while then ok again fires nothing at once, after a restart too, and fires at its next occurrence', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        await project.group('g', { discoveryBranch: 'main', disabled: true });
+        expect(await tick('2026-12-13T10:03:00Z')).toEqual({ written: 0 });
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:03:00.000Z' });
+        // Disabled across the 10:05 occurrence: lastFiredAt follows now.
+        expect(await tick('2026-12-13T10:07:00Z')).toEqual({ written: 0 });
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:07:00.000Z' });
+
+        await project.group('g', { discoveryBranch: 'main' });
+        // A restart: the tick state is new, the cron state on disk is kept.
+        state = createTickState();
+        expect(await tick('2026-12-13T10:08:00Z')).toEqual({ written: 0 });
+        expect(await queuedIds()).toEqual([]);
+        expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 1 });
+        expect(await queuedIds()).toEqual(['cron-g-20261213T101000Z-0']);
+    });
+
+    it('an invalid group file moves lastFiredAt to now too', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        await project.push('main', { '.lumpcode/groups/g.json': '{ not json' });
+        await tick('2026-12-13T10:07:00Z');
+        expect(state.groups.map((group) => group.state)).toEqual(['invalidFile']);
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:07:00.000Z' });
+    });
+
+    it('a group file deleted then restored starts as a new group', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        await tick('2026-12-13T10:02:00Z');
+        await project.push('main', { '.lumpcode/groups/g.json': null });
+        await tick('2026-12-13T10:03:00Z');
+        expect(await cron()).toBeUndefined();
+
+        await project.group('g', { discoveryBranch: 'main' });
+        // Past the 10:05 occurrence: a new group starts at now and fires nothing.
+        expect(await tick('2026-12-13T10:06:00Z')).toEqual({ written: 0 });
+        expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:06:00.000Z' });
+        expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 1 });
+    });
 });
