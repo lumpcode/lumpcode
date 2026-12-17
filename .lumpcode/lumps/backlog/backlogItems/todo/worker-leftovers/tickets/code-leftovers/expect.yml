@@ -1,0 +1,95 @@
+desc: "Production side of code-leftovers: the lock busy message and the pollUntilPathExists timeout name no daemon, setup returns startedWorker, daemon comments describe the worker processes, the Azure VM script prose says worker, and the daemon-era exports with no caller (lumpLine, installProcessShutdown, isRunLumpLockWaitTimeoutFailure) are deleted. Test helpers and test files are in expect-test.yml."
+files:
+  # --- printed strings --------------------------------------------------------------
+  packages/apps/cli/src/utils/workspaceFileLock/main.ts:
+    desc: "formatBusyMessage, both branches: 'Wait for it to finish or stop the worker before running again.'; heldTokens and removeWorkspaceFileLocksHeldByDeadPid comments speak of one process's concurrent acquisitions and a dead process, not daemon lines."
+    "-": 6
+    "+": 6
+    symbols:
+      formatBusyMessage: update
+  packages/apps/cli/src/utils/pollUntil/main.ts:
+    desc: "pollUntilPathExists timeout: 'Timed out waiting for <label> at <path>' (no 'daemon')."
+    "-": 1
+    "+": 1
+    symbols:
+      pollUntilPathExists: update
+  # --- setup result -----------------------------------------------------------------
+  packages/apps/cli/src/commands/setup/main.ts:
+    desc: "maybeStartDedicatedDaemon becomes maybeStartDedicatedWorker; startedDaemon becomes startedWorker in its success and in the Output data type. lean-api agent-config and contexts-migrate edit this file later."
+    "-": 6
+    "+": 6
+  # --- dead daemon-era exports -------------------------------------------------------
+  packages/apps/cli/src/utils/lumpLine/main.ts:
+    desc: "Deleted: LumpLine and DedicatedLumpLine have no caller since the daemon tick went."
+    "-": 9
+    "+": 0
+  packages/apps/cli/src/utils/lumpLine/index.ts:
+    desc: "Deleted with the util."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/utils/installProcessShutdown/main.ts:
+    desc: "Deleted: the foreground daemon's and supervise's shutdown handler; worker processes install their own signal handling in internalEntry and runWorkerSupervisor."
+    "-": 63
+    "+": 0
+  packages/apps/cli/src/utils/installProcessShutdown/index.ts:
+    desc: "Deleted with the util."
+    "-": 1
+    "+": 0
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Drop the lumpLine and installProcessShutdown barrel lines. lean-api contexts edits this file later."
+    "-": 2
+    "+": 0
+  packages/apps/cli/src/utils/runLumpFromJsConfig/failures.ts:
+    desc: "Delete isRunLumpLockWaitTimeoutFailure (the daemon's catch-up predicate); the failure type and the other helpers stay."
+    "-": 8
+    "+": 0
+    symbols:
+      isRunLumpLockWaitTimeoutFailure: delete
+  packages/apps/cli/src/utils/runLumpFromJsConfig/main.ts:
+    desc: "Drop isRunLumpLockWaitTimeoutFailure from the re-export list."
+    "-": 1
+    "+": 0
+  # --- comments -----------------------------------------------------------------------
+  packages/apps/cli/src/consts.ts:
+    desc: "DISCOVERY_SCAN_LOCK_HOLDER: lock-holder label for discovery worktree moves and the supervisor's git maintenance; REFRESH_COMMAND_TIMEOUT_MS: one discovery worktree move or executor refresh. LEGACY_DAEMON_STOP_WAIT_MS stays."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/utils/refreshRemoteTrackingRefs/main.ts:
+    desc: "Comment: concurrent refreshes of one process share its pid (no daemon lines)."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/lumpAuthoringPackages/main.ts:
+    desc: "warnedDaemonLumps becomes warnedLumps; the doc comment says once per lump per long-lived process (orchestrator, executor)."
+    "-": 4
+    "+": 4
+    symbols:
+      authoringVersionWarningsOncePerProcess: update
+  packages/apps/cli/src/utils/transpileTypeScriptToCachedMjs/main.ts:
+    desc: "Comment: read by lump-plan, run and the worker processes."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/resolveAuthoringPackage/main.ts:
+    desc: "Comment: inherited by the worker processes and every child."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/coerceResolvedProjectLocalConfig/main.ts:
+    desc: "Comment: an already-resolved config is used as-is (read once at a worker process start), not 'daemon freeze'."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/writeJsonFile/main.ts:
+    desc: "Comment: worker state and queue files are read fail-closed; an in-place truncate would make that read invalid."
+    "-": 1
+    "+": 1
+  packages/apps/cli-meta/bin/lumpcode.js:
+    desc: "Comment: the worker processes and every child inherit LUMPCODE_LIBRARY_DIR."
+    "-": 1
+    "+": 1
+  packages/core/src/utils/liveStepIsolation/main.ts:
+    desc: "Comment: the executor lists these boxes in its running/ queue file (ExecutorLeftovers) so killExecutionLeftovers can reach them; no daemon meta."
+    "-": 1
+    "+": 1
+  # --- VM script prose ----------------------------------------------------------------
+  scripts/azure-daemon-vm/deploy.mjs:
+    desc: "Header, usage and final log line say worker host / start the worker / lumpcode start (the worker runs the committed groups), as the Hetzner script does. Folder, npm script and the lumpcode-daemon resource defaults stay."
+    "-": 4
+    "+": 4
