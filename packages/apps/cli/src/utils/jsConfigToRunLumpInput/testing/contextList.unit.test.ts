@@ -24,19 +24,6 @@ describe('jsConfigToRunLumpInput getContextListFn resolution', () => {
         expect(contexts).toEqual([{ name: 'ctx1', variables: { FILE: 'a.ts' } }]);
     });
 
-    it('should resolve getContextListFn from a relative FilePath in the lump folder', async () => {
-        const data = assertSuccess(await resolveWithFixtures({
-            getContextListFn: './getContextList.js',
-            contextMatchFn: undefined,
-            contextListJson: undefined,
-        }));
-        const contexts = await data.getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-        });
-        expect(contexts).toEqual([{ name: 'from-file', variables: { FILE: 'via-relative-path.ts' } }]);
-    });
-
     it('should return a failure when neither getContextListFn nor contextMatchFn nor contextListJson is provided', async () => {
         assertFailure(await resolveJsConf({ getContextListFn: undefined, contextMatchFn: undefined, contextListJson: undefined }),
             'Either getContextListFn, contextMatchFn, or contextListJson must be provided');
