@@ -127,7 +127,6 @@ function planOk(
         baseBranch: 'main',
         executionWorkspacePath: projectRoot,
         mode: 'shared',
-        workspaceStrategy: 'checkout',
         contexts,
         todoContextNames: contexts.map((context) => context.name),
     });
@@ -240,6 +239,7 @@ describe('setup command', () => {
             expect(committed.split('\n')).not.toContain('.gitignore');
             expect(committed).toMatch(/\.lumpcode\/project\.json/);
             expect(committed).toMatch(/\.lumpcode\/lumps\//);
+            expect(committed.split('\n')).toContain('.lumpcode/groups/global.json');
             expect(committed).not.toMatch(/local\.json/);
             expect(committed).not.toMatch(/unrelated\.txt/);
             expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('Add Lumpcode setup and myFirstLump');
@@ -390,6 +390,80 @@ describe('setup command', () => {
             if (!result.success) throw new Error('unreachable');
             expect(firstRun).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump', projectRoot, signal: expect.any(AbortSignal) }));
             expect(runSpy).not.toHaveBeenCalled();
+            expect(result.data.data?.branchName).toBe('lump/myFirstLump/README');
+        });
+
+        it('scaffolds the global group and says to commit and push it', async () => {
+            const result = await runSetup();
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            const group = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8'));
+            expect(group).toMatchObject({ discoveryBranch: 'main', cron: '*/5 * * * *' });
+            expect(execGit('show origin/main:.lumpcode/groups/global.json', projectRoot)).toContain('"discoveryBranch": "main"');
+            const text = result.data.messages.join('\n');
+            expect(text).toContain('.lumpcode/groups/global.json');
+            expect(text).toMatch(/commit and push/i);
+            expect(await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8')).toContain('/discovery/');
+        });
+
+        it('dedicated asks no workspace strategy and writes none', async () => {
+            const selects: string[] = [];
+            const inputs: string[] = [];
+            const result = await runSetup(
+                defaultPrompter({
+                    select: async ({ message, choices }) => {
+                        selects.push(message);
+                        return /mode/i.test(message) ? 'dedicated' : choices[0]!.value;
+                    },
+                    input: async ({ message, defaultValue }) => {
+                        inputs.push(message);
+                        return defaultValue ?? '';
+                    },
+                }),
+            );
+            expect(result.success).toBe(true);
+            expect(selects.some((message) => /strategy/i.test(message))).toBe(false);
+            expect(inputs.some((message) => /maxParallelRun/i.test(message))).toBe(false);
+            const local = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8'));
+            expect(local).toEqual({ mode: 'dedicated' });
+        });
+
+        it('dedicated: an edit made after "Plan has no contexts" is pushed before the first run, which runs the edited lump; the main worktree keeps no uncommitted edit', async () => {
+            planSpy
+                .mockResolvedValueOnce(planOk(projectRoot, []))
+                .mockResolvedValueOnce(planOk(projectRoot, [README_CONTEXT]));
+            const EDIT = '// edited after an empty plan\n';
+            const notes: string[] = [];
+            let pauses = 0;
+            const atFirstRun: { status?: string; pushedConfig?: string } = {};
+            const firstRun = pushedFirstRun();
+            firstRun.mockImplementationOnce(async (input) => {
+                atFirstRun.status = execGit('status --porcelain -- .lumpcode', projectRoot);
+                atFirstRun.pushedConfig = execGit('show origin/main:.lumpcode/lumps/myFirstLump/config.ts', projectRoot);
+                return pushedFirstRun()(input);
+            });
+            const result = await makeHandler({
+                globalConfigFolderPath,
+                entryScript: WORKER_PROCESS_FIXTURE,
+                runIndependentLumpExecution: firstRun,
+                prompter: defaultPrompter({
+                    select: async ({ message, choices }) => (/mode/i.test(message) ? 'dedicated' : choices[0]!.value),
+                    pause: async ({ message }) => {
+                        pauses += 1;
+                        notes.push(message);
+                        // The second pause follows "Plan has no contexts": the user edits the lump there.
+                        if (pauses === 2) await fs.appendFile(stubPath('config.ts'), EDIT);
+                    },
+                }),
+            })({ options: { projectPath: projectRoot }, arguments: {} });
+
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.messages.join('\n')).toContain('Plan has no contexts');
+            expect(firstRun).toHaveBeenCalledTimes(1);
+            expect(atFirstRun.pushedConfig).toContain(EDIT.trim());
+            expect(atFirstRun.status).toBe('');
+            expect(execGit('log -1 --pretty=%s origin/main', projectRoot)).toBe('Edit myFirstLump');
             expect(result.data.data?.branchName).toBe('lump/myFirstLump/README');
         });
 

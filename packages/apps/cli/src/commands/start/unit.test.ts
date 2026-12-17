@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeLocalJson, writeMinimalLump } from '../../testing';
 import { killFixtures, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
-import { createTempTestDirs, initBareRemoteAndCheckout, removeTempTestDirs, sharedModeNoWorkerMessage, writeJsonFile } from '../../utils';
+import { createTempTestDirs, execGit, initBareRemoteAndCheckout, MIGRATE_DAEMONS_TO_GROUPS_URL, removeTempTestDirs, sharedModeNoWorkerMessage, writeJsonFile } from '../../utils';
 import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
 import { readWorkerState } from '../../utils/workerState';
 import { command } from './main';
@@ -150,7 +150,7 @@ describe('start command', () => {
         [{ exclude: 'beta' }, '--exclude', 'commit a group'],
         [{ cronSetup: '0 * * * *' }, '--cronSetup', 'commit a group'],
         [{ lumpName: 'alpha' }, '--lumpName', 'commit a group'],
-        [{ superviseOnly: true }, '--superviseOnly', '`lumpcode start`'],
+        [{ superviseOnly: true }, '--superviseOnly', 'commit a group'],
         [{ foreground: true }, '--foreground', '`lumpcode worker-log`'],
     ])('%o fails naming its replacement and launches nothing', async (options, flag, replacement) => {
         await writeDedicatedLocalJson();
@@ -160,6 +160,39 @@ describe('start command', () => {
         expect(result.data.messages[0]).toContain(`${flag} was removed in 0.12.0`);
         expect(result.data.messages[0]).toContain(replacement);
         await expectNothingLaunched();
+    });
+
+    it('daemon files and no group on origin/<primary>: start warns once with the migrate-0-12 link, and still starts', async () => {
+        await writeDedicatedLocalJson();
+        await fs.mkdir(path.join(projectRoot, '.lumpcode', 'daemons'), { recursive: true });
+        await fs.writeFile(path.join(projectRoot, '.lumpcode', 'daemons', 'main.json'), '{ "discoveryBranch": "main" }\n');
+        execGit('add .lumpcode/daemons', projectRoot);
+        execGit('commit -m daemons', projectRoot);
+        execGit('push origin main', projectRoot);
+
+        const result = await start();
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        const warnings = result.data.messages.filter((message) => message.includes(MIGRATE_DAEMONS_TO_GROUPS_URL));
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain('.lumpcode/daemons/');
+        expect(result.data.data?.status).toBe('started');
+    });
+
+    it('a committed group: start prints no daemon warning', async () => {
+        await writeDedicatedLocalJson();
+        for (const [file, body] of [['daemons/main.json', '{}\n'], ['groups/main.json', '{ "discoveryBranch": "main" }\n']] as const) {
+            await fs.mkdir(path.dirname(path.join(projectRoot, '.lumpcode', file)), { recursive: true });
+            await fs.writeFile(path.join(projectRoot, '.lumpcode', file), body);
+        }
+        execGit('add .lumpcode/daemons .lumpcode/groups', projectRoot);
+        execGit('commit -m groups', projectRoot);
+        execGit('push origin main', projectRoot);
+
+        const result = await start();
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.messages.join('\n')).not.toContain(MIGRATE_DAEMONS_TO_GROUPS_URL);
     });
 
     it('fails when the merged primary branch is missing', async () => {

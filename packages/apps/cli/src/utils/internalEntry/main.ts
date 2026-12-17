@@ -9,6 +9,7 @@ import type { BranchDiscoveryInput, BranchInspectInput } from '../../types/Branc
 import { discoverBranch, inspectBranch } from '../discoverBranch';
 import { ignoreClosedOutputPipes } from '../ignoreClosedOutputPipes';
 import { runExecutor } from '../runExecutor';
+import { silenceConfigWarningsOnStderr } from '../readProjectLocalConfig';
 import { runOrchestrator } from '../runOrchestrator';
 import { runWorkerSupervisor } from '../runWorkerSupervisor';
 import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
@@ -308,6 +309,8 @@ export async function runInternalEntry(input: { name: string } & EntryIo): Promi
     };
     // Children (agent calls, refreshCommand) must run the real CLI if they call `lumpcode`.
     delete process.env[INTERNAL_ENTRY_ENV];
+    // Its stderr lands unprefixed in worker.log: config warnings go through a logger only.
+    silenceConfigWarningsOnStderr();
     const entry = ENTRIES[input.name as InternalEntryName];
     if (!entry) {
         io.writeError(`unknown internal entry "${input.name}" (known: ${Object.keys(ENTRIES).join(', ')})\n`);

@@ -7,7 +7,6 @@ import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalC
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { lumpImportBasePath } from '../lumpDirPath';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
-import type { DaemonRunTelemetry } from '../jsConfigToRunLumpInput';
 import {
     runLumpFromJsConfig,
     toRunLumpMessageFailure,
@@ -35,8 +34,6 @@ export async function runLumpFromLumpName(input: {
     discoveryBranchOpt?: string;
     /** When aborted, in-flight commands are killed and the lump run stops. */
     signal?: AbortSignal;
-    /** Daemon tick only: report the active context on the in-flight lump line. */
-    daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
     liveStepWrite?: (text: string) => void;
     /** Run this context. Depends-on still applies. Priority does not. */
@@ -52,7 +49,6 @@ export async function runLumpFromLumpName(input: {
         localConfig: providedLocalConfig,
         discoveryBranchOpt,
         signal: providedSignal,
-        daemonRunTelemetry,
         liveStepWrite,
         contextName,
     } = input;
@@ -116,7 +112,6 @@ export async function runLumpFromLumpName(input: {
         logger,
         localConfig,
         signal,
-        daemonRunTelemetry,
         liveStepWrite,
         contextName,
     });

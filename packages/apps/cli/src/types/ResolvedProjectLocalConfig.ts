@@ -6,7 +6,6 @@
 export type ResolvedProjectLocalConfig = {
     projectName: string;
     mode: 'shared' | 'dedicated';
-    workspaceStrategy: 'checkout' | 'worktree';
     disabled?: boolean | undefined;
     maxParallelRun?: number | undefined;
     maxDiscoveryWorktrees?: number | undefined;

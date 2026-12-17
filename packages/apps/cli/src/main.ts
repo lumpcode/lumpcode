@@ -7,6 +7,8 @@ import { CommandHandlerMaker } from "./types";
 import { addCommand } from "./utils/addCommand/main";
 import { INTERNAL_ENTRY_ENV, runInternalEntry } from "./utils/internalEntry/main";
 import { getProjectName } from "./utils/getProjectName";
+import { cliLog } from "./utils/cliLog";
+import { removedCliNameMessage } from "./utils/removedCliNames";
 import { workerNotRunningWarning } from "./utils/workerNotRunningWarning";
 import pkg from "../package.json";
 
@@ -73,6 +75,14 @@ export async function main() {
     const internalEntry = process.env[INTERNAL_ENTRY_ENV];
     if (internalEntry) {
         await runInternalEntry({ name: internalEntry });
+        return;
+    }
+    // A command or option removed in 0.12.0 fails naming its replacement, not "unknown command".
+    const argv = process.argv.slice(2);
+    const removed = removedCliNameMessage(argv);
+    if (removed !== undefined) {
+        cliLog({ messages: removed.split('\n') }, argv.includes('--json'), true);
+        process.exitCode = 1;
         return;
     }
     const localConfigFolderPath = path.join(process.cwd(), '.lumpcode');

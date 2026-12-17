@@ -83,7 +83,6 @@ describe('setup resume and dedicated worker', () => {
                 baseBranch: 'main',
                 executionWorkspacePath: projectRoot,
                 mode: 'shared',
-                workspaceStrategy: 'checkout',
                 contexts: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
                 todoContextNames: ['KEEP'],
             }),
@@ -227,7 +226,7 @@ describe('setup resume and dedicated worker', () => {
         expect(selects.some((m) => /commit|push/i.test(m))).toBe(false);
         expect(inputs.some((m) => /lump name/i.test(m))).toBe(false);
         expect(confirms.some((m) => /reset|wipe|this checkout/i.test(m))).toBe(true);
-        expect(selects.some((m) => /strategy/i.test(m))).toBe(true);
+        expect(selects.some((m) => /strategy/i.test(m))).toBe(false);
         expect(confirms.some((m) => /worker|running/i.test(m))).toBe(true);
         expect(runSpy).not.toHaveBeenCalled();
         const workers = await workerSnapshot(globalConfigFolderPath);

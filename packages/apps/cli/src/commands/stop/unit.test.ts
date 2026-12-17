@@ -12,7 +12,6 @@ import { CLI_VERSION } from '../../utils/cliVersion';
 import { openExecutionQueue } from '../../utils/executionQueue';
 import { readProcessStartId } from '../../utils/processStartId';
 import { runWorkerSupervisor } from '../../utils/runWorkerSupervisor';
-import { supervisorMetaPath, supervisorPidPath } from '../../utils/supervisorPaths';
 import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
 import { readWorkerState, writeWorkerState } from '../../utils/workerState';
 import { removeTempTestDirs } from '../../utils';
@@ -204,7 +203,7 @@ describe('stop command', () => {
         expect(result.data.messages.join(' ')).toContain(`(pid ${legacyDaemon.pid})`);
         expect(isProcessAlive(legacySupervisor.pid, { onProbeError: 'dead' })).toBe(false);
         expect(isProcessAlive(legacyDaemon.pid, { onProbeError: 'dead' })).toBe(false);
-        for (const file of [supervisorPidPath(worker()), supervisorMetaPath(worker())]) {
+        for (const file of ['pid', 'meta.json'].map((extension) => `${globalConfigFolderPath}/supervisor/${projectName}.${extension}`)) {
             expect(await fs.access(file).then(() => true, () => false)).toBe(false);
         }
         expect((await fs.readdir(`${globalConfigFolderPath}/daemons`)).filter((name) => name.startsWith(`${projectName}.`))).toEqual([]);

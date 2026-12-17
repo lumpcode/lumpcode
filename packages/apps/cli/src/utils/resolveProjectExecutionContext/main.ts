@@ -2,7 +2,6 @@ import { failure, type Failure, success, type Success } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
-import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { getExecutionWorkspacePath } from '../getExecutionWorkspacePath';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
@@ -19,7 +18,6 @@ export interface ResolveProjectExecutionContextOutput {
     executionWorkspacePath: string;
     projectBaseBranch: string;
     mode: Mode;
-    workspaceStrategy: WorkspaceStrategy;
 }
 
 /**
@@ -35,7 +33,7 @@ export async function resolveProjectExecutionContext(
         ? success(input.localConfig)
         : await readProjectLocalConfig({ localConfigFolderPath });
     if (!resolvedResult.success) return resolvedResult;
-    const { mode, workspaceStrategy, projectName } = resolvedResult.data;
+    const { mode, projectName } = resolvedResult.data;
     const projectBaseBranch = resolvePrimaryBranch(resolvedResult.data);
 
     const executionWorkspacePath = getExecutionWorkspacePath({
@@ -49,6 +47,5 @@ export async function resolveProjectExecutionContext(
         executionWorkspacePath,
         projectBaseBranch,
         mode,
-        workspaceStrategy,
     });
 }

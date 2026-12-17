@@ -90,7 +90,8 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
         const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [primary], gitLock, signal });
         if (signal.aborted) return success(undefined);
         if (!refreshed.success) logger.warn(`ref refresh of ${primary} failed, reading the last origin/${primary}: ${refreshed.data}`);
-        const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
+        // With its logger: the worker's one `workspaceStrategy` warning, prefixed in worker.log.
+        const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary', logger });
         if (!config.success) return config;
         const localConfig = config.data;
         if (!stateRead.success) logger.warn(`${stateRead.data}: local.json applies`);

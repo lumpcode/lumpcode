@@ -170,7 +170,7 @@ export const command = defineCommand(({ prompt }) => {
 })
 ```
 
-The agent `cwd` is the **branch workspace** (`workspacePath`). `projectRoot` is the source checkout that contains `.lumpcode/`. On a laptop `run` those are the same folder. On a worker they differ when `workspaceStrategy` is `worktree`.
+The agent `cwd` is the **branch workspace** (`workspacePath`). `projectRoot` is the main checkout that contains `.lumpcode/`. On a laptop `run` those are the same folder. On a worker clone, the agent works in the run's execution worktree and `projectRoot` is the clone's main worktree ([The worker's worktrees](../start/run.md#the-workers-worktrees)).
 
 Signatures: [types](../config/types.md).
 

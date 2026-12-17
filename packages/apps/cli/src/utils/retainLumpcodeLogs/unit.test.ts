@@ -3,12 +3,9 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
-import { daemonSchedulerFiles } from '../daemonSchedulerFiles';
-import { daemonsDirPath } from '../daemonsDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { lumpTranscriptFilePath } from '../lumpTranscriptFilePath';
 import { noopLogger } from '../noopLogger';
-import { supervisorLogPath } from '../supervisorPaths';
 import { workerLogFilePath } from '../workerPaths';
 import { retainLumpcodeLogs } from './main';
 
@@ -144,65 +141,21 @@ describe('retainLumpcodeLogs', () => {
             contextName: 'ctx',
             ageDays: 40,
         });
-        const daemonsDir = daemonsDirPath({ globalConfigFolderPath });
-        const { logFilePath } = daemonSchedulerFiles({
-            daemonsDir,
-            projectName: PROJECT_NAME,
-            daemonId: 'global',
-        });
-        await fs.mkdir(daemonsDir, { recursive: true });
+        const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName: PROJECT_NAME });
+        await fs.mkdir(path.dirname(logFilePath), { recursive: true });
         const oldLog = '2020-01-01T00:00:00.000Z ancient\n';
         await fs.writeFile(logFilePath, oldLog, 'utf8');
 
-        const result = await retainLumpcodeLogs(input({ maxAgeDays: 0 }));
+        const result = await retainLumpcodeLogs({ ...input({ maxAgeDays: 0 }), worker: true });
         expect(result.success).toBe(true);
         await expect(fs.access(oldTranscript)).resolves.toBeUndefined();
         await expect(fs.access(oldHistory)).resolves.toBeUndefined();
         expect(await fs.readFile(logFilePath, 'utf8')).toBe(oldLog);
     });
 
-    it('succeeds when transcripts, history, and daemon dirs are missing', async () => {
+    it('succeeds when transcripts, history and the worker folder are missing', async () => {
         const result = await retainLumpcodeLogs(input({ maxAgeDays: 7 }));
         expect(result.success).toBe(true);
-    });
-
-    it('trims daemon and supervisor logs in place without unlinking', async () => {
-        const daemonsDir = daemonsDirPath({ globalConfigFolderPath });
-        const { logFilePath } = daemonSchedulerFiles({
-            daemonsDir,
-            projectName: PROJECT_NAME,
-            daemonId: 'global',
-        });
-        const supervisorPath = supervisorLogPath({
-            globalConfigFolderPath,
-            projectName: PROJECT_NAME,
-        });
-        await fs.mkdir(daemonsDir, { recursive: true });
-        await fs.mkdir(path.dirname(supervisorPath), { recursive: true });
-
-        const contents = [
-            '2020-01-01T00:00:00.000Z old line',
-            'untimestamped stays',
-            `${new Date().toISOString()} recent line`,
-            '',
-        ].join('\n');
-        await fs.writeFile(logFilePath, contents, 'utf8');
-        await fs.writeFile(supervisorPath, contents, 'utf8');
-        const before = await fs.stat(logFilePath);
-
-        const result = await retainLumpcodeLogs(input({ maxAgeDays: 14 }));
-        expect(result.success).toBe(true);
-
-        const after = await fs.stat(logFilePath);
-        expect(after.ino).toBe(before.ino);
-        await expect(fs.access(logFilePath)).resolves.toBeUndefined();
-        await expect(fs.access(supervisorPath)).resolves.toBeUndefined();
-
-        const kept = await fs.readFile(logFilePath, 'utf8');
-        expect(kept).not.toContain('old line');
-        expect(kept).toContain('untimestamped stays');
-        expect(kept).toContain('recent line');
-        expect(await fs.readFile(supervisorPath, 'utf8')).toBe(kept);
     });
 
     it('worker: rotates worker.log, and a live writer\'s next lines land in worker.log, where worker-log reads', async () => {
@@ -233,19 +186,14 @@ describe('retainLumpcodeLogs', () => {
         expect(await fs.readFile(workerLog, 'utf8')).toContain('new line');
     });
 
-    it('does not trim another project\'s daemon log', async () => {
-        const daemonsDir = daemonsDirPath({ globalConfigFolderPath });
-        const otherLog = daemonSchedulerFiles({
-            daemonsDir,
-            projectName: 'other',
-            daemonId: 'global',
-        }).logFilePath;
-        await fs.mkdir(daemonsDir, { recursive: true });
-        const otherContents = '2020-01-01T00:00:00.000Z other-old\n';
-        await fs.writeFile(otherLog, otherContents, 'utf8');
+    it('leaves 0.11 daemon and supervisor logs alone (stop removes them)', async () => {
+        const daemonLog = path.join(globalConfigFolderPath, 'daemons', `${PROJECT_NAME}.global.daemon.log`);
+        await fs.mkdir(path.dirname(daemonLog), { recursive: true });
+        const contents = '2020-01-01T00:00:00.000Z old line\n';
+        await fs.writeFile(daemonLog, contents, 'utf8');
 
-        const result = await retainLumpcodeLogs(input({ maxAgeDays: 1 }));
+        const result = await retainLumpcodeLogs({ ...input({ maxAgeDays: 1 }), worker: true });
         expect(result.success).toBe(true);
-        expect(await fs.readFile(otherLog, 'utf8')).toBe(otherContents);
+        expect(await fs.readFile(daemonLog, 'utf8')).toBe(contents);
     });
 });

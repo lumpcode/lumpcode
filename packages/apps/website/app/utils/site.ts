@@ -19,7 +19,7 @@ export const docs = {
   lumpConfig: '/docs/config/lump',
   types: '/docs/config/types',
   localConfig: '/docs/config/local',
-  daemons: '/docs/config/daemons',
+  groups: '/docs/config/groups',
   examples: '/docs/examples/overview',
   observe: '/docs/start/observe',
   backlog: '/docs/author/backlog',
@@ -281,7 +281,7 @@ export const workerLead =
 export const workerBranches = [
   { name: 'lump/bugfixes/missing-base-branch', state: 'open', label: 'pushed' },
   { name: 'lump/polisher/2026-11-16', state: 'open', label: 'pushed' },
-  { name: 'lump/backlog/daemon-config-files', state: 'running', label: 'running' },
+  { name: 'lump/backlog/group-config-files', state: 'running', label: 'running' },
 ] as const
 
 export const workerBranchesFooter = 'Overnight, from three different lumps.'

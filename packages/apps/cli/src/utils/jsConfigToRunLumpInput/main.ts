@@ -55,14 +55,8 @@ import { newLumpExecutionId } from '../executionQueue';
 import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
-import type { LumpLine } from '../lumpLine';
 import { createCliAgent } from '../createCliAgent';
 import { WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
-
-/** CLI-only reporter: set / clear `contextName` on the active daemon lump line. */
-export type DaemonRunTelemetry = {
-    setContextName: (input: LumpLine & { contextName: string | null }) => void | Promise<void>;
-};
 
 export async function jsConfigToRunLumpInput({
     config,
@@ -81,7 +75,6 @@ export async function jsConfigToRunLumpInput({
     effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
     gitLock,
     skipPostWorkspaceHooks = false,
-    daemonRunTelemetry,
     liveStepWrite,
 }: {
     config: LumpJsConfig;
@@ -118,8 +111,6 @@ export async function jsConfigToRunLumpInput({
     gitLock?: GitCommonDirLockContext;
     /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
     skipPostWorkspaceHooks?: boolean;
-    /** Daemon tick only: report the active context on the in-flight lump line. */
-    daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
     liveStepWrite?: (text: string) => void;
 }): Promise<Success<RunLumpInput> | Failure<string>> {
@@ -241,9 +232,7 @@ export async function jsConfigToRunLumpInput({
     const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
     const mode = localConfig?.mode;
     let { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
-        executionWorkspacePath: resolvedExecutionWorkspacePath, // TODO : why need path.resolve ?
-        projectBaseBranch,
-        lumpBaseBranch: baseBranch,
+        executionWorkspacePath: resolvedExecutionWorkspacePath,
         gitLock,
         mode,
         ...(executionWorktreePath !== undefined ? { executionWorktreePath } : {}),
@@ -294,7 +283,7 @@ export async function jsConfigToRunLumpInput({
         logger,
     };
 
-    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, daemon launch)
+    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, an executor)
     // rather than at the first agent call. Other commands still load on first use.
     if (typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)) {
         try {
@@ -337,13 +326,8 @@ export async function jsConfigToRunLumpInput({
         projectRoot,
     });
 
-    const { setupFn, teardownFn } = withDaemonContextTelemetry({
-        setupFn: composeSetupFn({ userSetupFn: resolvedUserSetupFn }),
-        teardownFn: composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules }),
-        daemonRunTelemetry,
-        lumpName,
-        effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
-    });
+    const setupFn = composeSetupFn({ userSetupFn: resolvedUserSetupFn });
+    const teardownFn = composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules });
 
     const liveStep = liveStepWrite
         ? createLiveStepOutput({ lumpName, write: liveStepWrite, logger })
@@ -517,47 +501,6 @@ function composeTeardownFn({
             }
         }
         await userTeardownFn?.(params);
-    };
-}
-
-function withDaemonContextTelemetry({
-    setupFn,
-    teardownFn,
-    daemonRunTelemetry,
-    lumpName,
-    effectiveDiscoveryBranch,
-}: {
-    setupFn: SetupFn;
-    teardownFn: TeardownFn;
-    daemonRunTelemetry: DaemonRunTelemetry | undefined;
-    lumpName: string;
-    effectiveDiscoveryBranch?: string;
-}): { setupFn: SetupFn; teardownFn: TeardownFn } {
-    if (daemonRunTelemetry === undefined) {
-        return { setupFn, teardownFn };
-    }
-    const line: LumpLine = {
-        lumpName,
-        ...(effectiveDiscoveryBranch !== undefined ? { effectiveDiscoveryBranch } : {}),
-    };
-    const reportContextName = async (contextName: string | null) => {
-        await daemonRunTelemetry.setContextName({ ...line, contextName });
-    };
-    return {
-        setupFn: async (params) => {
-            const contextName = params.contextList[params.currentContextIndex]?.name;
-            if (contextName !== undefined) {
-                await reportContextName(contextName);
-            }
-            return setupFn(params);
-        },
-        teardownFn: async (params) => {
-            try {
-                await teardownFn(params);
-            } finally {
-                await reportContextName(null);
-            }
-        },
     };
 }
 

@@ -2,24 +2,24 @@
 
 Every `lumpcode` subcommand, grouped by job. Flags are camelCase and arguments come before options.
 
-Run `lumpcode` from the repo root that contains `.lumpcode/` and a git checkout (`.git/` or a linked-worktree `.git` file). Commands that need a project fail if `.lumpcode/` is missing or `git rev-parse --git-dir` fails. Boolean flags are presence-only. `--help` works on every command. PowerShell: quote cron as `--cronSetup '*/10 * * * *'`.
+Run `lumpcode` from the repo root that contains `.lumpcode/` and a git checkout (`.git/` or a linked-worktree `.git` file). Commands that need a project fail if `.lumpcode/` is missing or `git rev-parse --git-dir` fails. Boolean flags are presence-only. `--help` works on every command.
 
 **`--json`** — one envelope: `{ "messages": ["…"], "data": { } }`. Success on stdout, failure on stderr (non-zero exit). Operational `info` / `warn` / `verbose` are suppressed; operational `error` still prints.
 
-**`--verbose`** — extra engine detail on `run` / `start` (OR-merged with lump `verbose`). Tick summaries and lock waits still print at `info` without the flag. `lumpcode dashboard` uses it to log failed status reads. Other commands accept the flag and ignore it.
+**`--verbose`** — extra engine detail on `run` / `start` (OR-merged with lump `verbose`). `start --verbose` applies to every worker process until the next `stop`. `lumpcode dashboard` uses it to log failed status reads. Other commands accept the flag and ignore it.
 
 ## Everyday
 
 ### `lumpcode run <lumpName>`
 
-One tick for one lump: load, discover todos, run the workflow for each context of the batch. On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. A dedicated worker still commits and pushes `lump/…` unless the lump sets `skipCommitAndPush`, and restores the checkout.
+One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs one LumpExecution in its own execution worktree, then commits and pushes `lump/…` unless the lump sets `skipCommitAndPush`. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
 
 | Option | Role |
 | --- | --- |
 | `--discoveryBranch` | Concrete discovery branch. Required when the lump’s rules are pattern-only. Ignored by `run` in shared mode (warned). |
 | `--contextName` | Run this context. It still has to be `toDo`, and its `dependsOnContexts` still have to be `finished`. Priority and `numberOfContextsPerBranch` do not pick a different context. |
 
-Success includes a skipped run (`disabled`, or too many open `lump/<name>/*` branches on a dedicated worker). Busy workspace: fails with `workspacePathBusy`. After a dedicated manual run, the checkout is switched back to the branch you were on. Shared `run` stays on this checkout and does not auto-push `lump/…`.
+Success includes a skipped run (`disabled`, or nothing to do). On a worker clone, it fails when the lump already has `maximumNumberOfConcurrentBranches` open branches, naming them; a context held by a run the worker left queued is skipped, and the message names `lumpcode cancel`. A shared `run` fails with `workspacePathBusy` when another run holds this checkout, stays on it, and does not push.
 
 ### `lumpcode lump-plan <lumpName>`
 
@@ -43,7 +43,7 @@ Recompute `contextStatusRecord.json` from remote git. `--lumpName` optional (all
 
 ### `lumpcode setup`
 
-Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.lumpcode/` or resume a hole. It asks for TypeScript (default) or JavaScript; JSON is not offered. The first lump it writes is a [workflow](../author/workflows.md) stub: one context per file with the confirmed suffix, one `agent.prompt` per context, and the agent you picked as `command`. It writes `.lumpcode/tsconfig.json` when missing, for [editor types](packages.md#editor-types), and never installs packages. Already valid `local.json` plus a lump is a no-op. Resume keeps `project.json`, writes this machine’s `local.json` when missing (extra keys stay), and skips the lump stub, edit, and run when a config already exists. Shared never starts a daemon. Dedicated can start the unfiltered `global` worker when `local.json` was the hole. Does not open a pull request. Needs a TTY; `--json` fails. Scripts should use `project-setup`, which still refuses an existing `.lumpcode/`.
+Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.lumpcode/` (with the [`global` group](../config/groups.md)) or resume a hole. It asks for TypeScript (default) or JavaScript; JSON is not offered. The first lump it writes is a [workflow](../author/workflows.md) stub: one context per file with the confirmed suffix, one `agent.prompt` per context, and the agent you picked as `command`. It writes `.lumpcode/tsconfig.json` when missing, for [editor types](packages.md#editor-types), and never installs packages. Already valid `local.json` plus a lump is a no-op. Resume keeps `project.json`, writes this machine’s `local.json` when missing (extra keys stay), and skips the lump stub, edit, and run when a config already exists. Shared never starts a worker. Dedicated asks whether to leave a worker running when `local.json` was the hole; `.lumpcode/groups/global.json` must be committed and pushed for the worker to see it. Does not open a pull request. Needs a TTY; `--json` fails. Scripts should use `project-setup`, which still refuses an existing `.lumpcode/`.
 
 | Option | Default |
 | --- | --- |
@@ -51,7 +51,7 @@ Interactive first-run drive: preflight, optional skill, then scaffold a fresh `.
 
 ### `lumpcode project-setup`
 
-Creates `.lumpcode/` (`project.json`, `local.json`, empty `lumps/` and `commands/`, gitignore entries). Fails if `.lumpcode/` already exists, the path is not a directory, or it is not a git work tree. Flags only.
+Creates `.lumpcode/` (`project.json`, `local.json`, the `global` group in `groups/global.json`, empty `lumps/` and `commands/`, gitignore entries). Commit and push the group for a worker to see it. Fails if `.lumpcode/` already exists, the path is not a directory, or it is not a git work tree. Flags only.
 
 | Option | Default |
 | --- | --- |
@@ -66,75 +66,70 @@ Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path patter
 
 ## Worker
 
-These start and inspect **daemons** on a [worker](../start/worker.md) (the dedicated clone). Process files live under `~/.lumpcode/daemons/<project>.<id>.*`. The default id is `global` (unfiltered). Committed recipes: [daemon files](../config/daemons.md).
+These run on a [worker](../start/worker.md) clone (`mode: "dedicated"`). The worker is the project's background processes; committed [groups](../config/groups.md) choose which lumps it runs and when. Only `start`, `restart` and `setup` launch it. Its files live in `~/.lumpcode/workers/<projectName>/`, its log in `worker.log` there.
 
 ### `lumpcode start`
 
-Detach a daemon (omit `--foreground` to background). Dedicated-only (`sharedModeNoDaemon` if `local.json` `mode` is `shared`). Discovers loadable lumps each cron fire.
+Starts the worker, detached. Already running: says so and does nothing. Dedicated-only (`sharedModeNoWorker` in `shared` mode). Needs git 2.33 or newer. Refuses while the project's 0.11 background processes are alive: run `lumpcode stop` once ([Migrate to 0.12](migrate-0-12.md#stop-the-011-daemons-once)).
 
 | Option | Role |
 | --- | --- |
-| `--foreground` | Stay in this terminal. |
-| `--cronSetup` | Cron expression. Default `*/5 * * * *`. |
-| `--include` / `--exclude` | Comma-separated names or `*` globs. |
-| `--daemonId` | `[a-zA-Z0-9_-]+`. Unfiltered default `global`. `--daemonId=global` with any filter fails. |
-| `--maxParallelRun` | Worktree only. Overrides `local.json`. |
-| `--superviseOnly` | Start or adopt the project supervisor and exit. No daemon spawn, no `desired.json`. On a dedicated worker, committed [`.lumpcode/daemons/`](../config/daemons.md) files can then start those daemons. Cannot combine with `--include`, `--exclude`, `--daemonId`, `--cronSetup`, `--maxParallelRun`, `--lumpName`, or `--foreground`. |
+| `--maxParallelRun` | How many LumpExecutions run at once. Overrides `local.json`; `restart` keeps it, `stop` then `start` without it drops it. |
+| `--verbose` | Extra detail from every worker process. |
 
-Project and local config are frozen at start; restart to pick up edits. `daemon-status` sets `localConfigStale` when those files changed. Empty include match still stays up. Overlapping filtered daemons are allowed; locks coordinate. Start fails if that id is already running or a peer has corrupt meta.
-
-A cron fire that lands while a tick is running is not dropped; one catch-up tick runs when that tick ends. A lump that times out waiting on a workspace lock is retried every minute until the next scheduled fire.
-
-A single exact `--include=myLump` auto-ids as `myLump` (then `myLump-2`, …). Several names or globs get `d-` plus 6 hex.
+The worker reads `project.json` (from your git remote's primary branch) and `local.json` once, when it starts: run `restart` after a change. Lumps and groups are read from git as they change. There is no foreground mode: run `start`, then `worker-log`, which follows.
 
 ### `lumpcode stop`
 
+Drains: no new LumpExecution starts, running ones finish (push included), then the worker stops. With runs in progress it returns at once (`draining`); `worker-status` follows the drain, and a `start` during it cancels the drain. Never touches a `lumpcode run`. Also stops the project's 0.11 background processes and removes their files.
+
 | Option | Role |
 | --- | --- |
-| `--daemonId` | Default `global`. |
-| `--all` | Every daemon for this project, then the supervisor. |
-| `--force` | Kill the daemon immediately, along with processes its running calls left behind. Does not need readable meta. |
+| `--force` | Also stop the running LumpExecutions: agents stopped, nothing pushed, worktrees removed, contexts back to `toDo`. One that does not stop in time is killed; the next `start` cleans it up. |
 
-Idle stop: SIGTERM, wait 5s, remove pid/meta/desired. Mid-run graceful stop **refuses** (`daemonBusy`). Corrupt meta without `--force` also refuses. `--all` is the only way to stop the supervisor `start` launched; you do not run that process yourself. With `--all`, a daemon still running after the 5s SIGTERM wait, or mid-run, is waited for (up to 15 min) before the supervisor stops; `--force` skips the wait.
+Queued LumpExecutions stay queued for the next `start`; `cancel` removes them.
 
-### `lumpcode restart [--daemonId]`
+### `lumpcode restart`
 
-Stop then start from `desired.json`. Mid-run still refuses unless you force-stop first. Missing desired + unreadable meta: live pid fails closed; stale pid is cleaned. Readable desired with bad meta uses `stop --force` then start.
+Restarts the worker's long-lived processes, one after the other, so a new CLI version or a `local.json` edit applies. Running LumpExecutions go on. Keeps the stored `--maxParallelRun` unless given a new one. Use it after `npm i -g lumpcode`.
 
-### `lumpcode daemon-status [--daemonId]`
+### `lumpcode worker-status`
 
-No flags: list daemons plus whether the supervisor is running. With id: one daemon’s paths, cron, filters, and live snapshot (`metaStatus` when corrupt).
+The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its processes with pid and CLI version, its capacity (LumpExecutions running out of `maxParallelRun`; `lumpcode run` ones apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the due queue (group turns waiting to be planned, oldest first) and the execution queue (LumpExecutions queued and running, with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
 
-When `running: true` and meta is valid, `--json` always includes `inFlightRuns` (empty when idle). Each row is a lump line: `lumpName`, optional discovery branch, optional `contextName` while that context runs (omitted before the first context or between contexts).
+With no group, it says the worker schedules nothing and only `lumpcode run` starts work.
 
-| Field | Meaning |
+### `lumpcode worker-log`
+
+Prints the worker log and follows it live. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, or `executor <id>`, and quotes the LumpExecution or turn id it is about.
+
+| Option | Role |
 | --- | --- |
-| `inFlightRuns` | In-flight lump lines. Always present when running. |
-| `nextTickAt` | Next cron fire, ISO-8601 UTC, when the daemon wrote it. Not derived from `cronSetup` on read. |
-| `tickPhase` | `running` during a tick, `idle` while waiting. |
-| `localConfigStale` | `true` when merged `project.json` / `local.json` changed since this daemon started. Restart to apply. |
-| `snapshotIncomplete` | `true` when an older CLI reported in-flight work as a count only. `inFlightRuns` is then `[]`; names are not invented. |
+| `--process` | Keep one process's lines. `orchestrator` matches its three loops, `executor` every executor. |
+| `--execution` | Keep the lines that quote this LumpExecution or turn id. |
+| `--noFollow` | Print and exit. |
+| `--lines` | Lines to print first. Omitted is 10; `0` is the whole file. |
 
-Human output names each line (`backlog / ctx-a`, or `backlog (no context yet)`). Stopped daemons and invalid/missing meta omit the snapshot keys.
-
-### `lumpcode daemon-log`
-
-Follows the operational log by default. `--noFollow` prints and exits. `--lines` omitted is last 10; `--lines 0` is the whole file. `--daemonId` default `global`. `--json` with `--noFollow` prints `{ logFilePath, lines, … }`. Fails if the log file is missing. Use `lumpcode transcript` for the agent's output from a daemon tick.
-
-> [!NOTE]
-> Verbose lump logs can grow without bound. `stop --all` deletes them as part of teardown.
-
-### `lumpcode supervisor-log`
-
-Reads this project's supervisor log (`~/.lumpcode/supervisor/<project>.log`): when the supervisor starts or adopts daemons, and why it skips or rejects a committed [daemon file](../config/daemons.md). Same flags as `daemon-log` without `--daemonId`: follows by default, `--noFollow` prints and exits, `--lines` omitted is last 10 and `--lines 0` is the whole file, `--json` with `--noFollow` prints `{ logFilePath, lines, projectName }`. Fails when the supervisor never ran for this project; start it with `lumpcode start` or `lumpcode start --superviseOnly`.
+`--json` with `--noFollow` prints `{ logFilePath, lines }`. The agent's output is in `transcript`, not here.
 
 ### `lumpcode transcript`
 
-Print or follow a daemon session file, not the operational log. `--lumpName` is required unless `--list`. Follows live by default (last 10 lines, then live). `--noFollow` prints and exits. `--lines` omitted is 10; `0` is the whole file. `--json` print requires `--noFollow`. `--list` catalogs stamps and discovery branches, newest stamp first (`<stamp>  <lumpName>  <discoveryBranch>`). `--json --list` is allowed. `--list` cannot combine with `--stamp`, `--lines`, or `--noFollow`. Same newest stamp on two branches needs `--discoveryBranch`. Empty catalog is success. Missing file fails and points at `--list`.
+Prints and follows the agent transcript of one LumpExecution: `--execution <id>` (a unique prefix is enough), or the latest of `--lumpName`. `--list` lists LumpExecutions (id, lump, contexts, branch, result), newest first; with `--lumpName`, only that lump's. `--noFollow` and `--lines` work as on `worker-log`. With `writeTranscripts: false` there is no transcript, and it says so.
+
+### `lumpcode cancel [id]`
+
+Cancels a queued or running LumpExecution, or a group turn still queued, by its id from `worker-status` (a unique prefix is enough). A queued one is dropped and its contexts are free again. A running one stops its agent, pushes nothing, removes its worktree, and its contexts go back to `toDo`; one already pushing finishes the push.
+
+| Option | Role |
+| --- | --- |
+| `--lumpName` | Cancel every queued turn and every queued or running LumpExecution of this lump. |
+| `--force` | Kill a running executor that does not stop in time. |
+
+Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `context-status --setToFinished`.
 
 ### `lumpcode dashboard`
 
-One read-only page of the list-all `daemon-status` snapshot for this project. Dedicated-only (`sharedModeNoDaemon` on a shared checkout). Stays in the foreground until Ctrl+C or SIGTERM. Does not open a browser.
+One read-only page of what `worker-status` prints. Dedicated-only (`sharedModeNoWorker` on a shared checkout). Stays in the foreground until Ctrl+C or SIGTERM. Does not open a browser.
 
 | Option | Default | Role |
 | --- | --- | --- |
@@ -143,9 +138,13 @@ One read-only page of the list-all `daemon-status` snapshot for this project. De
 
 Prints `Dashboard: http://<bind>:<port>` (IPv6 hosts are bracketed). Loopback binds (`127.0.0.1`, `::1`, `[::1]`, `localhost`) do not warn. Any other bind prints that the page has no authentication, then still serves.
 
-The page shows this project's daemons, the supervisor, in-flight lump lines, and the next tick. It refreshes about every 5 seconds from the same list-all snapshot as `daemon-status` with no flags. A failed read keeps the last good snapshot. A snapshot at least 30 seconds old shows a warning. Nothing on the page stops, starts, or restarts a daemon.
+The page refreshes about every 5 seconds. A failed read keeps the last good snapshot. A snapshot at least 30 seconds old shows a warning. Nothing on the page starts, stops, or cancels anything.
 
 With `--json`, startup is one object that includes `url` and, when the warning applies, `bindWarning`. Refreshes do not print another JSON line. `--verbose` logs failed status reads.
+
+### Removed in 0.12.0
+
+The 0.11 status and log commands, and the `start` and `stop` options that picked lumps and schedules, fail and name their replacement. See [Migrate to 0.12](migrate-0-12.md#removed-commands-and-options).
 
 ## Repair
 
@@ -167,6 +166,6 @@ Do not mix these up with the three **context** states (`toDo`, `branchPushed`, `
 
 | Command | Answers |
 | --- | --- |
-| `daemon-status` | Is that daemon up? In-flight lump lines, next tick, stale `local.json`. |
+| `worker-status` | Is the worker up? Its groups, what is queued and running. |
 | `lump-status` | Per-context git status for a lump. |
 | `context-status` | One context row; optional force-finished. |
