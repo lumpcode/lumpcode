@@ -16,7 +16,8 @@ export type QueueFolder = 'queued' | 'running' | 'done';
 /** `orphan`: the process that claimed it died; the owner is the recoverer handling it (`recoverOrphans`). */
 export type QueueListEntry<T, R> = { item: T & { result?: R }; owner?: ProcessOwner; orphan?: true };
 
-export type OrphanPolicy<T, R> = (item: T, owner: ProcessOwner) => Promise<{ requeue: true } | { result: R }>;
+/** `cancelRequested`: `requestCancel` was called for the item before its owner died. */
+export type OrphanPolicy<T, R> = (item: T, owner: ProcessOwner, info: { cancelRequested: boolean }) => Promise<{ requeue: true } | { result: R }>;
 
 /**
  * A crash-safe job queue on disk: `queued/<id>.json`, `running/<id>.<pid>.<startId>.json` (the
@@ -43,6 +44,12 @@ export type FileQueue<T extends { id: string }, R> = {
     watch(onChange: () => void): () => void;
     /** Resolves `running/` files whose owner is dead or has another start id. */
     recoverOrphans(policy: OrphanPolicy<T, R>): Promise<void>;
+    /**
+     * Records on disk that a running item is being cancelled, before its owner is killed, so
+     * whichever process recovers the orphan knows it (`OrphanPolicy`'s `cancelRequested`).
+     * Removed when the item finishes.
+     */
+    requestCancel(id: string): Promise<void>;
 };
 
 const SAFE_NAME = /^[A-Za-z0-9_-]+$/;
@@ -144,6 +151,7 @@ export function createFileQueue<T extends { id: string }, R>(input: {
     const queuedPath = (id: string) => path.join(dir('queued'), `${id}.json`);
     const donePath = (id: string) => path.join(dir('done'), `${id}.json`);
     const runningPath = (fileName: string) => path.join(dir('running'), fileName);
+    const cancelRequestPath = (id: string) => path.join(queueDir, 'cancel-requested', id);
 
     let ready: Promise<void> | undefined;
     const ensureDirs = () =>
@@ -162,6 +170,7 @@ export function createFileQueue<T extends { id: string }, R>(input: {
     async function finishRunning(fileName: string, item: T, result: R): Promise<void> {
         await createAtomic(donePath(item.id), { ...item, result });
         await unlinkRunning(fileName);
+        await fs.unlink(cancelRequestPath(item.id)).catch(() => undefined);
     }
 
     return {
@@ -271,6 +280,12 @@ export function createFileQueue<T extends { id: string }, R>(input: {
             };
         },
 
+        async requestCancel(id) {
+            assertSafeName('id', id);
+            await fs.mkdir(path.dirname(cancelRequestPath(id)), { recursive: true });
+            await fs.writeFile(cancelRequestPath(id), '');
+        },
+
         recoverOrphans(policy) {
             // Two recoverers in one process (the orchestrator's planner and dispatcher) adopt an
             // orphan under the same name, and on macOS both renames of one file can succeed: one
@@ -316,7 +331,7 @@ export function createFileQueue<T extends { id: string }, R>(input: {
             if (item === undefined) continue;
             let decision: Awaited<ReturnType<OrphanPolicy<T, R>>>;
             try {
-                decision = await policy(item, owner);
+                decision = await policy(item, owner, { cancelRequested: await exists(cancelRequestPath(id)) });
             } catch (error) {
                 await fs.rename(runningPath(adopted), runningPath(fileName)).catch(() => undefined);
                 throw error;
@@ -324,6 +339,7 @@ export function createFileQueue<T extends { id: string }, R>(input: {
             if ('requeue' in decision) {
                 await writeAtomic(queuedPath(id), item);
                 await unlinkRunning(adopted);
+                await fs.unlink(cancelRequestPath(id)).catch(() => undefined);
             } else {
                 await finishRunning(adopted, item, decision.result);
             }

@@ -25,12 +25,13 @@ vi.mock('../../utils/executionQueue', async (importOriginal) => {
     };
 });
 
-import { isProcessAlive } from '@lumpcode/core';
+import { isProcessAlive, type Logger } from '@lumpcode/core';
 
 import { createDaemonCommandTestProject } from '../../testing';
 import { killFixtures } from '../../testing/workerProcessFixture';
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { openDueQueue, openExecutionQueue, removeTempTestDirs } from '../../utils';
+import { recoverExecutionOrphans } from '../../utils/lumpExecutionPlanning';
 import { readProcessStartId } from '../../utils/processStartId';
 import { command, STOP_FOR_GOOD_MESSAGE } from './main';
 
@@ -186,6 +187,27 @@ describe('cancel command', () => {
         if (!result.success) throw new Error('unreachable');
         expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'killed' });
         expect(await agentExited).toBe('SIGKILL');
+        expect(await queue.list('running')).toEqual([]);
+        expect((await queue.list('done'))[0]!.item.result).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('an executor that dies after cancel ends cancelled, whichever process recovers it (the worker\'s dispatcher here)', async () => {
+        // Cancel signals E; E dies without completing its file; the worker, not cancel, recovers it.
+        const executor = await runningExecutor('le-diesoncancel01');
+        const exited = exitSignal(executor);
+        const queue = openExecutionQueue(worker());
+
+        const result = await cancel({ id: 'le-diesoncancel01' });
+        expect(result.success).toBe(true);
+        expect(await exited).toBe('SIGTERM');
+        const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} } as unknown as Logger;
+        await recoverExecutionOrphans({
+            queue,
+            projectRoot,
+            gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'worker', lockMode: 'wait', projectName, logger },
+            logger,
+        });
+
         expect(await queue.list('running')).toEqual([]);
         expect((await queue.list('done'))[0]!.item.result).toMatchObject({ status: 'cancelled' });
     });

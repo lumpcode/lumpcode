@@ -173,10 +173,19 @@ describe('createFileQueue', () => {
             await queue.claim('a', DEAD);
             const policy = vi.fn(async () => ({ requeue: true }) as const);
             await queue.recoverOrphans(policy);
-            expect(policy).toHaveBeenCalledWith(job('a'), DEAD);
+            expect(policy).toHaveBeenCalledWith(job('a'), DEAD, { cancelRequested: false });
             expect(await files('running')).toEqual([]);
             expect(await files('queued')).toEqual(['a.json']);
             expect(await queue.claim('a', self)).toBe(true);
+        });
+
+        it('a cancel requested before the owner died reaches the policy', async () => {
+            await queue.enqueue(job('a'));
+            await queue.claim('a', DEAD);
+            await queue.requestCancel('a');
+            const policy = vi.fn(async (_item: Job, _owner: ProcessOwner, info: { cancelRequested: boolean }) => ({ result: { status: info.cancelRequested ? 'cancelled' : 'orphaned' } as JobResult }));
+            await queue.recoverOrphans(policy);
+            expect((await queue.list('done'))[0]!.item.result).toEqual({ status: 'cancelled' });
         });
 
         it.runIf(startIdSupported)('treats a live pid with another start id as an orphan', async () => {
@@ -184,7 +193,7 @@ describe('createFileQueue', () => {
             await queue.enqueueClaimed(job('a'), reused);
             const policy = vi.fn(async () => ({ result: { status: 'orphaned' } as JobResult }));
             await queue.recoverOrphans(policy);
-            expect(policy).toHaveBeenCalledWith(job('a'), reused);
+            expect(policy).toHaveBeenCalledWith(job('a'), reused, { cancelRequested: false });
             expect(await queue.list('done')).toEqual([{ item: { ...job('a'), result: { status: 'orphaned' } } }]);
         });
 
