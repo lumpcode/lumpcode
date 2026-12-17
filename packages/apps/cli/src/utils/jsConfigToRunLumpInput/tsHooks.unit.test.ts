@@ -44,7 +44,6 @@ async function resolveWithFixtures(
         globalConfigFolderPath: await seedGlobalConfigFixture(),
         projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
         executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
-        workspaceStrategy: 'checkout',
     });
 }
 

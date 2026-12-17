@@ -21,7 +21,7 @@ import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import type { DedicatedLumpLine } from '../lumpLine';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
-import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 
 export type LineScore =
@@ -157,7 +157,7 @@ export async function snapshotDedicatedLumpLine(
             globalConfigFolderPath,
             projectBaseBranch,
             executionWorkspacePath,
-            workspaceStrategy: localConfig.workspaceStrategy ?? 'checkout',
+            trigger: 'cron',
             logger,
             localConfig,
             effectiveDiscoveryBranch,
@@ -194,6 +194,7 @@ export async function snapshotDedicatedLumpLine(
         const contextList = await runInput.getContextListFn({
             codeBasePaths: codeBasePathsResult.data,
             lumpVariables,
+            trigger: 'cron',
         });
 
         return {
@@ -289,8 +290,7 @@ export async function scoreDedicatedLumpLineSnapshots(input: {
             ...(projectName !== undefined ? { projectName } : {}),
             logger,
         };
-        const lockedRefresh = makeLockedRefreshRemoteTrackingRefsFn({ gitLock });
-        const refreshResult = await lockedRefresh({ projectRoot: ready.projectRoot });
+        const refreshResult = await refreshRemoteTrackingRefs({ projectRoot: ready.projectRoot, gitLock });
         if (!refreshResult.success) {
             refreshRemoteTrackingRefsFn = async () => refreshResult;
         }

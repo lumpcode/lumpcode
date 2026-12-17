@@ -116,7 +116,6 @@ export async function runLumpFromJsConfig(input: {
         const localConfig = resolvedResult.data;
 
         const projectBaseBranch = resolvePrimaryBranch(localConfig, logger);
-        const workspaceStrategy = localConfig.workspaceStrategy;
 
         const projectNameResult = await getProjectName({
             localConfigFolderPath,
@@ -148,7 +147,8 @@ export async function runLumpFromJsConfig(input: {
             globalConfigFolderPath,
             projectBaseBranch,
             executionWorkspacePath: tentativeExecutionWorkspacePath,
-            workspaceStrategy,
+            // The daemon's ticks are cron fires; every other caller is `lumpcode run`.
+            trigger: daemonRunTelemetry ? 'cron' : 'run',
             logger,
             localConfig,
             effectiveDiscoveryBranch,
@@ -194,7 +194,6 @@ export async function runLumpFromJsConfig(input: {
                 session,
                 ctx: {
                     mode: localConfig.mode,
-                    workspaceStrategy,
                     executionWorkspacePath: tentativeExecutionWorkspacePath,
                     globalConfigFolderPath,
                     lumpName,

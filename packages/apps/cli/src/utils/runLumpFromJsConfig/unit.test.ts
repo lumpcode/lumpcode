@@ -215,7 +215,7 @@ describe('runLumpFromJsConfig', () => {
     });
 
     it('fails immediately when branch workspace lock is held (fail mode, worktree)', async () => {
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main', workspaceStrategy: 'worktree' } });
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
         const branchWorkspacePath = path.join(
             projectRoot,
             '.lumpcode',
@@ -333,7 +333,7 @@ describe('runLumpFromJsConfig', () => {
         expect(lockFiles.filter((f) => f.endsWith('.lock'))).toHaveLength(0);
     });
 
-    it('checkout dedicated uses path lock for full run', async () => {
+    it('dedicated runs the worktree flavor and releases its path locks after the run', async () => {
         mockRunLumpInvokingSetup();
 
         const result = await callRunLumpFromJsConfig(makeJsConfig({}));
@@ -538,7 +538,7 @@ describe('runLumpFromJsConfig', () => {
     });
 
     it('worktree dedicated releases execution lock after setup while branch lock stays held', async () => {
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main', workspaceStrategy: 'worktree' } });
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
 
         const branchWorkspacePath = path.join(
             projectRoot,

@@ -46,7 +46,6 @@ describe('withWorkspaceLockHooks', () => {
     function makeCtx(overrides: Partial<Parameters<typeof withWorkspaceLockHooks>[0]['ctx']> = {}) {
         return {
             mode: 'dedicated' as const,
-            workspaceStrategy: 'checkout' as const,
             executionWorkspacePath,
             globalConfigFolderPath,
             lumpName: 'my-lump',
@@ -57,7 +56,7 @@ describe('withWorkspaceLockHooks', () => {
         };
     }
 
-    it('acquires execution path lock and runs preflight before inner setup (dedicated checkout)', async () => {
+    it('acquires the execution path lock and runs preflight before inner setup, then holds the branch path lock (dedicated)', async () => {
         const preflightSpy = vi.fn(async () => success(undefined));
         const session = createWorkspaceLockSession();
         const wrapped = withWorkspaceLockHooks({
@@ -69,8 +68,8 @@ describe('withWorkspaceLockHooks', () => {
         await wrapped(setupInput);
 
         expect(preflightSpy).toHaveBeenCalledOnce();
-        expect(session.releaseExecutionPathLock).toBeTypeOf('function');
-        expect(session.releaseBranchPathLock).toBeUndefined();
+        expect(session.releaseExecutionPathLock).toBeUndefined();
+        expect(session.releaseBranchPathLock).toBeTypeOf('function');
 
         await releaseWorkspaceLockSession(session);
     });
@@ -94,7 +93,9 @@ describe('withWorkspaceLockHooks', () => {
         });
 
         await wrapped(setupInput);
-        expect(session.releaseExecutionPathLock).toBe(acquired.data);
+        // The handed-over lock is released once setup returns; the branch path lock stays.
+        expect(session.releaseExecutionPathLock).toBeUndefined();
+        expect(session.releaseBranchPathLock).toBeTypeOf('function');
 
         const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
         const lockFiles = await fs.readdir(locksDir);
@@ -140,7 +141,7 @@ describe('withWorkspaceLockHooks', () => {
         const wrapped = withWorkspaceLockHooks({
             setupWorkspaceFn: makeInnerSetup(),
             session,
-            ctx: makeCtx({ mode: 'shared', workspaceStrategy: 'worktree' }),
+            ctx: makeCtx({ mode: 'shared' }),
         });
 
         await expect(
@@ -179,7 +180,7 @@ describe('withWorkspaceLockHooks', () => {
         const wrapped = withWorkspaceLockHooks({
             setupWorkspaceFn: innerSetup,
             session,
-            ctx: makeCtx({ workspaceStrategy: 'worktree' }),
+            ctx: makeCtx(),
         });
 
         const setup = await wrapped(setupInput);
@@ -216,7 +217,7 @@ describe('withWorkspaceLockHooks', () => {
                 workspacePath: branchWorkspacePath,
             }),
             session,
-            ctx: makeCtx({ workspaceStrategy: 'worktree' }),
+            ctx: makeCtx(),
         });
 
         const setup = await wrapped(setupInput);
@@ -284,14 +285,14 @@ describe('withWorkspaceLockHooks', () => {
             ctx: makeCtx(),
         });
         await wrapped(setupInput);
-        expect(session.releaseExecutionPathLock).toBeTypeOf('function');
+        expect(session.releaseBranchPathLock).toBeTypeOf('function');
 
         releaseWorkspaceLockSessionSync(session);
-        expect(session.releaseExecutionPathLock).toBeUndefined();
+        expect(session.releaseBranchPathLock).toBeUndefined();
 
         const reacquired = await acquireWorkspacePathLock({
             globalConfigFolderPath,
-            workspacePath: executionWorkspacePath,
+            workspacePath: path.join(executionWorkspacePath, '.lumpcode', 'worktrees', 'lump', 'my-lump', 'ctx1'),
             lumpName: 'after-sync',
             mode: 'fail',
         });

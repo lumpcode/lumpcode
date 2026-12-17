@@ -21,6 +21,7 @@ const SHARED_KEYS = [
     'keepHistory',
     'writeTranscripts',
     'refreshCommand',
+    'envFiles',
 ] as const satisfies ReadonlyArray<keyof ProjectJsonConfig & keyof LocalJsonConfig>;
 
 /**

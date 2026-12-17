@@ -33,6 +33,18 @@ describe('lumpTranscriptFilePath', () => {
         ));
     });
 
+    it('names the log by its LumpExecution id under the discovery branch segments', () => {
+        const result = lumpTranscriptFilePath({
+            projectRoot: '/tmp/project',
+            lumpName: 'myLump',
+            discoveryBranch: 'feature/foo',
+            lumpExecutionId: 'le-abc123',
+        });
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        expect(result.data).toBe(path.join('/tmp/project', '.lumpcode', 'lumps', 'myLump', 'transcripts', 'feature', 'foo', 'le-abc123.log'));
+    });
+
     it.each(['.', '..', 'feature//foo', 'feature/', '/feature'])(
         'rejects branch %j',
         (discoveryBranch) => {

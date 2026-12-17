@@ -272,5 +272,22 @@ describe('getToDoContextList', () => {
         if (result.success) return;
         expect(result.data.message).toBe('Context "missing" is not in the context list.');
     });
-});
 
+    it('passes trigger to getContextListFn (default run)', async () => {
+        const triggers: string[] = [];
+        const getContextListFn = vi.fn(async ({ trigger }: { trigger: string }) => {
+            triggers.push(trigger);
+            return [{ name: 'a', variables: {} }];
+        });
+        await getToDoContextList({ getContextListFn, lumpVariables: {}, gitCommitMessageFn, projectRoot, baseBranch });
+        await getToDoContextList({
+            getContextListFn,
+            lumpVariables: {},
+            gitCommitMessageFn,
+            projectRoot,
+            baseBranch,
+            trigger: 'cron',
+        });
+        expect(triggers).toEqual(['run', 'cron']);
+    });
+});

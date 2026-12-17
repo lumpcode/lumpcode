@@ -5,7 +5,7 @@ import {
 
 import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants/globalConfigFolderPath';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
-import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import type { ContextStatusRecordItem } from '../../types';
 
 export async function getContextStatuses(input: {
@@ -24,16 +24,10 @@ export async function getContextStatuses(input: {
     const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
 
     if (!skipRefresh) {
-        const refreshRemoteTrackingRefsFn = makeLockedRefreshRemoteTrackingRefsFn({
-            gitLock: {
-                globalConfigFolderPath: defaultGlobalConfigFolderPath,
-                gitCwd: projectRoot,
-                lumpName,
-                lockMode: 'wait',
-            },
+        const refreshResult = await refreshRemoteTrackingRefs({
+            projectRoot,
+            gitLock: { globalConfigFolderPath: defaultGlobalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' },
         });
-
-        const refreshResult = await refreshRemoteTrackingRefsFn({ projectRoot });
         if (!refreshResult.success) {
             return new Map(uniqueNames.map((name) => [name, 'toDo' as const]));
         }

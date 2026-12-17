@@ -1,7 +1,7 @@
 import type { Failure, Logger, Success } from '@lumpcode/core';
-import { execBinary, failure, success } from '@lumpcode/core';
+import { failure, success } from '@lumpcode/core';
 
-import { DISCOVERY_SCAN_LOCK_HOLDER, REFRESH_COMMAND_TIMEOUT_MS } from '../../consts';
+import { DISCOVERY_SCAN_LOCK_HOLDER } from '../../consts';
 import type { LocalConfig } from '../../types/LocalConfig';
 import { discoverLoadableLumps, type LoadableLump } from '../discoverLoadableLumpNames';
 import { preflightDiscoveryBranchWithLock } from '../preflightDiscoveryBranchWithLock';
@@ -10,6 +10,7 @@ import {
     normalizeDiscoveryRules,
 } from '../resolveLumpBranches';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
+import { runRefreshCommand } from '../runRefreshCommand';
 import { isWorkspacePathBusyError } from '../workspacePathLock';
 
 export async function discoverDedicatedLumpsForScanBranch(input: {
@@ -52,21 +53,16 @@ export async function discoverDedicatedLumpsForScanBranch(input: {
         holdForRun: false,
         fn: async () => {
             if (refreshCommand) {
-                logger.info(`refreshCommand on "${scanBranch}": ${refreshCommand}`);
-                const isWin = process.platform === 'win32';
-                const refreshResult = await execBinary({
-                    binaryPath: isWin ? 'cmd.exe' : '/bin/sh',
-                    args: isWin ? ['/d', '/s', '/c', refreshCommand] : ['-c', refreshCommand],
+                const refreshResult = await runRefreshCommand({
                     cwd: sourceProjectRoot,
-                    timeoutMillis: REFRESH_COMMAND_TIMEOUT_MS,
-                    stdio: 'ignore',
+                    command: refreshCommand,
+                    projectRoot: sourceProjectRoot,
+                    logger,
+                    label: `on "${scanBranch}"`,
                 });
                 if (!refreshResult.success) {
-                    return failure(
-                        `refreshCommand failed on "${scanBranch}": ${refreshResult.data.message}`,
-                    );
+                    return failure(`refreshCommand failed on "${scanBranch}": ${refreshResult.data}`);
                 }
-                logger.info(`refreshCommand on "${scanBranch}": ok`);
             }
 
             let primaryBranch: string;

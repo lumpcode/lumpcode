@@ -35,7 +35,7 @@ export function createLumpWorkBranch(input: {
         push = true,
         checkoutMain = true,
     } = input;
-    const branch = lumpBranchName({ lumpName, contextList: [{ name: contextName }] });
+    const branch = lumpBranchName({ lumpName, branchSuffix: contextName });
     const subject = useMarkerMessage
         ? getGitCommitMessage({ lumpName, contextName })
         : message;

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -48,7 +47,7 @@ describe('jsConfigToRunLumpInput', () => {
     });
 
     describe('auto-generated setupWorkspaceFn / teardownWorkspaceFn', () => {
-        it('returns branch workspace equal to execution workspace (checkout) and builds the per-lump git command from baseBranch + branchName', async () => {
+        it('dedicated (legacy path) returns the lump branch worktree and builds the per-lump git command from baseBranch + branchName', async () => {
             const data = assertSuccess(
                 await resolveJsConf({}, { executionWorkspacePath: '/wkspace', projectBaseBranch: 'main' }),
             );
@@ -58,14 +57,15 @@ describe('jsConfigToRunLumpInput', () => {
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
             });
-            expect(setupOut.workspacePath).toBe(path.resolve('/wkspace'));
+            expect(setupOut.workspacePath).toBe(
+                path.join(path.resolve('/wkspace'), '.lumpcode', 'worktrees', 'lump', 'foo', 'ctx'),
+            );
             expect(setupOut.command).toContain(`cd '/wkspace'`);
             expect(setupOut.command).toContain(`git fetch --no-write-fetch-head origin ${shellSingleQuote('main')}`);
-            expect(setupOut.command).toContain(`git switch ${shellSingleQuote('main')}`);
-            expect(setupOut.command).toContain('git reset --hard origin/main');
             expect(setupOut.command).not.toContain('git pull origin');
             expect(setupOut.command).toContain(shellBestEffort(`git branch -D ${shellSingleQuote('lump/foo/ctx')}`));
-            expect(setupOut.command).toContain(`git switch -c ${shellSingleQuote('lump/foo/ctx')}`);
+            expect(setupOut.command).toContain(`worktree add -B ${shellSingleQuote('lump/foo/ctx')}`);
+            expect(setupOut.command).toContain(shellSingleQuote('origin/main'));
         });
 
         it('teardown switches to lump resolved baseBranch (not projectBaseBranch)', async () => {
@@ -98,28 +98,32 @@ describe('jsConfigToRunLumpInput', () => {
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
             });
-            expect(setupOut.workspacePath).toBe(path.resolve('/wkspace'));
             expect(setupOut.command).toContain(
                 `git fetch --no-write-fetch-head origin ${shellSingleQuote('release/2.0')}`,
             );
+            expect(setupOut.command).toContain(shellSingleQuote('origin/release/2.0'));
             expect(setupOut.command).not.toContain('git pull origin');
         });
 
-        it('worktree strategy returns worktree path and worktree add command', async () => {
+        it('executionWorktreePath switches the executor\'s existing worktree in place and teardown leaves it', async () => {
+            const worktree = '/wkspace/.lumpcode/worktrees/lump/foo/ctx';
             const data = assertSuccess(
-                await resolveJsConf({}, { executionWorkspacePath: '/wkspace', workspaceStrategy: 'worktree' }),
+                await resolveJsConf({}, { executionWorkspacePath: worktree, executionWorktreePath: worktree }),
             );
             const setupOut = await data.setupWorkspaceFn!({
                 baseBranch: 'main',
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
             });
-            expect(setupOut.workspacePath).toBe(
-                path.join(path.resolve('/wkspace'), '.lumpcode', 'worktrees', 'lump', 'foo', 'ctx'),
-            );
-            expect(setupOut.command).toContain(`cd '/wkspace'`);
-            expect(setupOut.command).toContain(`worktree add -B ${shellSingleQuote('lump/foo/ctx')}`);
-            expect(setupOut.command).toContain(shellSingleQuote('origin/main'));
+            expect(setupOut.workspacePath).toBe(path.resolve(worktree));
+            expect(setupOut.command).toContain(`git switch -C ${shellSingleQuote('lump/foo/ctx')} ${shellSingleQuote('origin/main')}`);
+            expect(setupOut.command).not.toContain('worktree add');
+            expect(await data.teardownWorkspaceFn!({
+                baseBranch: 'main',
+                branchName: 'lump/foo/ctx',
+                contextList: [{ name: 'ctx', variables: {} }],
+                workspacePath: worktree,
+            })).toBe('');
         });
     });
 
@@ -180,20 +184,24 @@ describe('jsConfigToRunLumpInput', () => {
             expect(await data.branchFn(branchFnInput('header'))).toBe(`${LUMP_BRANCH_PREFIX}refactor/header`);
         });
 
-        it('should use a stable hash suffix when multiple contexts share one branch', async () => {
+        it('without branchSuffix (legacy path), names a multi-context branch with 8 characters of a fresh LumpExecution id, no hash', async () => {
             const data = assertSuccess(await resolveJsConf({}, { lumpName: 'refactor' }));
-            const names = ['header', 'footer'];
-            const hash = createHash('sha256').update([...names].sort().join('\0')).digest('hex').slice(0, 12);
             const multiContextInput = {
-                contextList: names.map((name) => ({ name, variables: {} })),
+                contextList: ['header', 'footer'].map((name) => ({ name, variables: {} })),
                 contextRunStateList: [{}, {}],
                 lumpVariables: {},
             };
-            expect(await data.branchFn(multiContextInput)).toBe(`${LUMP_BRANCH_PREFIX}refactor/${hash}`);
+            expect(await data.branchFn(multiContextInput)).toMatch(new RegExp(`^${LUMP_BRANCH_PREFIX}refactor/[a-z0-9]{8}$`));
+        });
+
+        it('with branchSuffix, returns lump/<lump>/<branchSuffix> whatever the context list', async () => {
+            const data = assertSuccess(await resolveJsConf({}, { lumpName: 'refactor', branchSuffix: 'abcd1234' }));
+            expect(await data.branchFn(branchFnInput('header'))).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
             expect(await data.branchFn({
-                ...multiContextInput,
-                contextList: [...multiContextInput.contextList].reverse(),
-            })).toBe(`${LUMP_BRANCH_PREFIX}refactor/${hash}`);
+                contextList: ['a', 'b', 'c'].map((name) => ({ name, variables: {} })),
+                contextRunStateList: [{}, {}, {}],
+                lumpVariables: {},
+            })).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
         });
     });
 
@@ -215,7 +223,6 @@ describe('jsConfigToRunLumpInput', () => {
                 globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
                 projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                 executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
-                workspaceStrategy: 'checkout',
                 gitLock: {
                     globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
                     gitCwd: DEFAULT_TEST_WORKSPACE,
@@ -295,7 +302,7 @@ describe('jsConfigToRunLumpInput', () => {
                 branchName,
                 contextList: [context],
             });
-            expect(setupOut.command).toContain(`git switch -c ${shellSingleQuote(branchName)}`);
+            expect(setupOut.command).toContain(`worktree add -B ${shellSingleQuote(branchName)}`);
         });
 
         it('false without a git lock omits both functions, matching omit', async () => {
@@ -338,7 +345,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: { mode: 'dedicated', primaryBranch: 'main' },
                     gitLock: gitLock(),
                 }));
@@ -356,7 +362,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: { mode: 'dedicated', primaryBranch: 'main' },
                     gitLock: gitLock(),
                 }));
@@ -382,7 +387,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: { mode: 'shared', primaryBranch: 'main' },
                     gitLock: gitLock(),
                 }));
@@ -485,7 +489,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: sharedLocal,
                     gitLock: {
                         globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
