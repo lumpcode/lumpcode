@@ -1,6 +1,7 @@
 import { execAsync, Failure, failure, shellSingleQuote, Success, success } from "@lumpcode/core";
 
 import { getGitCommitMessage } from "../getGitCommitMessage";
+import { withGitCommonDirLock, type GitCommonDirLockContext } from "../gitCommonDirLock";
 import { getContextStatus } from "../getContextStatus";
 
 export async function setContextToFinishedStatus(input: {
@@ -8,6 +9,8 @@ export async function setContextToFinishedStatus(input: {
     contextName: string;
     lumpName: string;
     baseBranch: string;
+    /** Dedicated mode: the push runs under the git lock (5e), like every push beside the worker. */
+    gitLock?: GitCommonDirLockContext;
 }): Promise<Success<void> | Failure<string>> {
     const { projectRoot, contextName, lumpName, baseBranch } = input;
 
@@ -48,10 +51,18 @@ export async function setContextToFinishedStatus(input: {
         return failure(`Failed to create marker commit "${commitMessage}": empty commit id`);
     }
 
-    const pushResult = await execAsync(
-        `git push origin ${shellSingleQuote(`${commitSha}:refs/heads/${baseBranch}`)}`,
-        { cwd: projectRoot },
-    );
+    const push = () =>
+        execAsync(`git push origin ${shellSingleQuote(`${commitSha}:refs/heads/${baseBranch}`)}`, { cwd: projectRoot });
+    let pushResult: Awaited<ReturnType<typeof push>>;
+    if (input.gitLock) {
+        const locked = await withGitCommonDirLock({ lock: { ...input.gitLock, gitCwd: projectRoot }, fn: push });
+        if (!locked.success) {
+            return failure(`Failed to push base branch "${baseBranch}": git lock: ${typeof locked.data === 'string' ? locked.data : locked.data.message}`);
+        }
+        pushResult = locked.data;
+    } else {
+        pushResult = await push();
+    }
     if (!pushResult.success) {
         return failure(`Failed to push base branch "${baseBranch}": ${pushResult.data.message}`);
     }

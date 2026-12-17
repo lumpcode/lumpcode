@@ -9,7 +9,7 @@ import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Mode } from '../../types/Mode';
 import { commandFailure } from '../../utils/commandFailure';
 import { resolveInferredProjectName } from '../../utils/getProjectName';
-import { scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
+import { GLOBAL_GROUP_RELATIVE_PATH, scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
 
 const DEFAULT_MODE: Mode = 'shared';
 const DEFAULT_PRIMARY_BRANCH = 'main';
@@ -24,7 +24,7 @@ const inputSchema = z.object({
         mode: z
             .enum(['shared', 'dedicated'])
             .optional()
-            .describe('Initial `mode` written to .lumpcode/local.json (default: shared). Use `dedicated` on a daemon machine.'),
+            .describe('Initial `mode` written to .lumpcode/local.json (default: shared). Use `dedicated` on a clone that runs a worker.'),
         primaryBranch: z
             .string()
             .optional()
@@ -91,7 +91,10 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = () => async
     if (!scaffoldResult.success) return commandFailure(scaffoldResult.data);
 
     return success({
-        messages: [`Initialized Lumpcode project "${projectName}" at ${scaffoldResult.data.lumpcodeDir}`],
+        messages: [
+            `Initialized Lumpcode project "${projectName}" at ${scaffoldResult.data.lumpcodeDir}`,
+            `${GLOBAL_GROUP_RELATIVE_PATH} runs every lump every 5 minutes on a worker: commit and push it for a worker to see it.`,
+        ],
         data: { projectRoot, projectName, lumpcodeDir: scaffoldResult.data.lumpcodeDir },
     });
 };

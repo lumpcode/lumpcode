@@ -12,7 +12,6 @@ import {
     removeTempTestDirs,
 } from '../../../utils';
 import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { ContextMatchFn } from '../../../types';
@@ -21,6 +20,7 @@ import {
     createFakeLumpcodeLibrary,
     withLumpcodeLibraryDir,
 } from '../../../testing/authoringLibraryFixtures';
+import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
 import { command, type Injections, type SetupPrompter } from '../main';
 
 const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
@@ -86,7 +86,6 @@ function planOk(
         baseBranch: 'main',
         executionWorkspacePath: projectRoot,
         mode: 'shared',
-        workspaceStrategy: 'checkout',
         contexts: [README_CONTEXT],
         todoContextNames: [README_CONTEXT.name],
     });
@@ -121,6 +120,7 @@ describe('setup command — js/ts stubs', () => {
     let remoteDir: string;
     let npmInstallOk: boolean;
     let execAsyncSpy: MockInstance<typeof core.execAsync>;
+    let globalConfigFolderPath: string;
 
     beforeEach(async () => {
         ({ projectRoot, remoteDir } = await createTempTestDirs({
@@ -145,9 +145,7 @@ describe('setup command — js/ts stubs', () => {
                 },
             }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
         );
-        vi.spyOn(launchStartDaemonModule, 'launchStartDaemon').mockRejectedValue(
-            new Error('setup must not call launchStartDaemon'),
-        );
+        globalConfigFolderPath = await fs.mkdtemp(path.join(path.dirname(projectRoot), 'lump-setup-js-ts-global-'));
         vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
 
         npmInstallOk = true;
@@ -173,11 +171,16 @@ describe('setup command — js/ts stubs', () => {
     afterEach(async () => {
         process.env.PATH = ORIGINAL_PATH;
         vi.restoreAllMocks();
+        // No launch: these stubs never leave a worker (no supervisor lock holder, no state.json).
+        const workers = await workerSnapshot(globalConfigFolderPath);
+        await killWorkerFixtures(globalConfigFolderPath);
+        await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         await removeTempTestDirs({ projectRoot, remoteDir });
+        expect(workers).toEqual([]);
     });
 
     async function runSetup(prompter: SetupPrompter) {
-        return makeHandler({ prompter })({
+        return makeHandler({ prompter, globalConfigFolderPath, entryScript: WORKER_PROCESS_FIXTURE })({
             options: { projectPath: projectRoot },
             arguments: {},
         });

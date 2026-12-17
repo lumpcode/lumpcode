@@ -1,10 +1,10 @@
-import * as path from 'node:path';
-
 import { LUMP_BRANCH_PREFIX } from '../../consts';
+import { executionWorktreePath } from '../executionWorktree';
 
 /**
  * Absolute path for a lump branch worktree under `.lumpcode/worktrees/`,
  * mirroring branch segments (e.g. `lump/foo/ctx` → `.../worktrees/lump/foo/ctx`).
+ * The legacy dedicated path's name for `executionWorktreePath`.
  */
 export function lumpWorktreePath({
     executionWorkspacePath,
@@ -16,6 +16,5 @@ export function lumpWorktreePath({
     if (!branchName.startsWith(LUMP_BRANCH_PREFIX)) {
         throw new Error(`branchName must start with "${LUMP_BRANCH_PREFIX}", got: ${branchName}`);
     }
-    const segments = branchName.split('/');
-    return path.join(executionWorkspacePath, '.lumpcode', 'worktrees', ...segments);
+    return executionWorktreePath({ projectRoot: executionWorkspacePath, branch: branchName });
 }

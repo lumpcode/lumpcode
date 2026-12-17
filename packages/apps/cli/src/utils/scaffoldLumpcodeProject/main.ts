@@ -3,8 +3,8 @@ import * as path from 'node:path';
 
 import { failure, pathExists, success, type Failure, type Success } from '@lumpcode/core';
 
+import { DEFAULT_GROUP_CRON } from '../../consts';
 import type { Mode } from '../../types/Mode';
-import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { localConfigFolderPath } from '../localConfigFolderPath';
 import { lumpsDirPath } from '../lumpDirPath';
 import { projectJsonPath } from '../projectJsonPath';
@@ -16,10 +16,20 @@ export type ScaffoldLumpcodeProjectInput = {
     project: { projectName: string; primaryBranch: string };
     local: {
         mode: Mode;
-        workspaceStrategy?: WorkspaceStrategy;
         maxParallelRun?: number;
     };
 };
+
+/** The scaffolded group, committed with the project: every lump, every 5 minutes. */
+export const GLOBAL_GROUP_RELATIVE_PATH = '.lumpcode/groups/global.json';
+
+export function globalGroupConfig(input: { primaryBranch: string }) {
+    return {
+        $schema: 'https://lumpcode.com/schemas/groupConfig.schema.json',
+        discoveryBranch: input.primaryBranch,
+        cron: DEFAULT_GROUP_CRON,
+    };
+}
 
 /** `.lumpcode/.gitignore` body. Written once by setup and project-setup. */
 export const LUMPCODE_GITIGNORE_BODY = `# This file is written once.
@@ -28,13 +38,15 @@ export const LUMPCODE_GITIGNORE_BODY = `# This file is written once.
 /.cache/
 /.types/
 /worktrees/
+/discovery/
 **/contextStatusRecord.json
 **/history/
 **/transcripts/
 `;
 
 /**
- * Create-only `.lumpcode/` write path. Fails when the tree already exists.
+ * Create-only `.lumpcode/` write path: project.json, local.json, `.gitignore`, the `lumps/` and
+ * `commands/` folders and the `global` group. Fails when the tree already exists.
  */
 export async function scaffoldLumpcodeProject(
     input: ScaffoldLumpcodeProjectInput,
@@ -45,21 +57,15 @@ export async function scaffoldLumpcodeProject(
         return failure(`A Lumpcode project already exists at ${lumpcodeDir}`);
     }
 
-    const localConfig: {
-        mode: Mode;
-        workspaceStrategy?: WorkspaceStrategy;
-        maxParallelRun?: number;
-    } = { mode: input.local.mode };
-    if (input.local.workspaceStrategy !== undefined) {
-        localConfig.workspaceStrategy = input.local.workspaceStrategy;
-    }
+    const localConfig: { mode: Mode; maxParallelRun?: number } = { mode: input.local.mode };
     if (input.local.maxParallelRun !== undefined && input.local.maxParallelRun !== 1) {
         localConfig.maxParallelRun = input.local.maxParallelRun;
     }
 
     try {
         await fs.mkdir(lumpcodeDir, { recursive: true });
-        const [, , projectWrite, localWrite] = await Promise.all([
+        await fs.mkdir(path.join(lumpcodeDir, 'groups'));
+        const [, , projectWrite, localWrite, groupWrite] = await Promise.all([
             fs.mkdir(lumpsDirPath({ localConfigFolderPath: lumpcodeDir })),
             fs.mkdir(path.join(lumpcodeDir, 'commands')),
             writeJsonFile({
@@ -74,10 +80,17 @@ export async function scaffoldLumpcodeProject(
                 pretty: true,
                 trailingNewline: true,
             }),
+            writeJsonFile({
+                filePath: path.join(input.projectRoot, GLOBAL_GROUP_RELATIVE_PATH),
+                data: globalGroupConfig({ primaryBranch: input.project.primaryBranch }),
+                pretty: true,
+                trailingNewline: true,
+            }),
             fs.writeFile(path.join(lumpcodeDir, '.gitignore'), LUMPCODE_GITIGNORE_BODY, 'utf-8'),
         ]);
         if (!projectWrite.success) throw new Error(projectWrite.data);
         if (!localWrite.success) throw new Error(localWrite.data);
+        if (!groupWrite.success) throw new Error(groupWrite.data);
     } catch (error) {
         return failure(`Failed to initialize Lumpcode project: ${error}`);
     }

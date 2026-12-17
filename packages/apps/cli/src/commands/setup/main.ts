@@ -17,20 +17,19 @@ import {
 } from '@lumpcode/core';
 
 import { globalConfigFolderPath } from '../../constants';
-import { DEFAULT_DAEMON_CRON_SETUP, DISCOVERY_GIT_TIMEOUT_MS } from '../../consts';
+import { DISCOVERY_GIT_TIMEOUT_MS } from '../../consts';
 import { Command, CommandHandlerMaker } from '../../types';
 import type { Mode } from '../../types/Mode';
-import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
-import { RESERVED_DAEMON_ID } from '../../utils/daemonFileBaseName';
 import { discoverLumpNames } from '../../utils/discoverLoadableLumpNames';
 import { getCommandPath } from '../../utils/getCommandPath';
 import { getProjectName, isValidProjectName, resolveInferredProjectName } from '../../utils/getProjectName';
 import { installRunAbortHandlers } from '../../utils/installRunAbortHandlers';
 import { assertValidLumpName } from '../../utils/isValidLumpName';
-import { launchStartDaemon } from '../../utils/launchStartDaemon';
+import { startWorker } from '../../utils/startWorker';
+import { workerLogFilePath } from '../../utils/workerPaths';
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpDirPath } from '../../utils/lumpDirPath';
@@ -38,10 +37,10 @@ import { planLumpFromJsConfig } from '../../utils/planLumpFromJsConfig';
 import { readJsonFile } from '../../utils/readJsonFile';
 import { LOCAL_CONFIG_FILE_NAME, readLocalConfig } from '../../utils/readLocalConfig';
 import { readProjectJson } from '../../utils/readProjectJson';
-import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { runLumpFromJsConfigFailureMessage } from '../../utils/runLumpFromJsConfig';
 import { runLumpFromLumpName } from '../../utils/runLumpFromLumpName';
-import { scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
+import { runIndependentLumpExecution, type RunIndependentLumpExecutionFn } from '../../utils/runIndependentLumpExecution';
+import { GLOBAL_GROUP_RELATIVE_PATH, scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
 import {
     ensureLumpcodeTsconfig,
     STUB_LUMP_CONFIG_TYPE_IMPORT,
@@ -73,10 +72,16 @@ export type SetupPrompter = {
 export interface Injections {
     isInteractive?: () => boolean;
     prompter?: SetupPrompter;
+    /** Dedicated mode's first run (unit tests inject a fake). */
+    runIndependentLumpExecution?: RunIndependentLumpExecutionFn;
+    /** Tests: the worker folder (default `~/.lumpcode`) and the script the supervisor launch runs (the unit suite has no CLI bundle). */
+    globalConfigFolderPath?: string;
+    entryScript?: string;
 }
 
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const WORKER_NEXT_STEP = 'Next: leave a worker running on a clone you never edit.';
+const GLOBAL_GROUP_NOTE = `Group: ${GLOBAL_GROUP_RELATIVE_PATH} runs every lump every 5 minutes on a worker. Commit and push it (setup offers to) for a worker to see it.`;
 const AGENTS_DOCS_URL = 'https://www.lumpcode.com/docs/author/agents';
 const DEFAULT_LUMP_NAME = 'myFirstLump';
 const CONFIG_FILE_NAMES = ['config.js', 'config.ts'] as const;
@@ -92,6 +97,7 @@ const COMMIT_ALLOWLIST = [
     '.lumpcode/tsconfig.json',
     '.lumpcode/lumps/',
     '.lumpcode/commands/',
+    '.lumpcode/groups/',
 ] as const;
 const AGENT_PRESETS = [
     { bin: 'cursor-agent', tag: 'cursor', label: 'Cursor CLI' },
@@ -206,20 +212,17 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     } else {
         const localConfigResult = await promptLocalConfig({ projectRoot, prompter });
         if (!localConfigResult.success) return commandFailure(localConfigResult.data);
-        const { primaryBranch, workspaceStrategy, maxParallelRun } = localConfigResult.data;
+        const { primaryBranch } = localConfigResult.data;
         projectName = localConfigResult.data.projectName;
         mode = localConfigResult.data.mode;
 
         const scaffoldResult = await scaffoldLumpcodeProject({
             projectRoot,
             project: { projectName, primaryBranch },
-            local: {
-                mode,
-                ...(workspaceStrategy !== undefined ? { workspaceStrategy } : {}),
-                ...(maxParallelRun !== undefined ? { maxParallelRun } : {}),
-            },
+            local: { mode },
         });
         if (!scaffoldResult.success) return commandFailure(scaffoldResult.data);
+        note(GLOBAL_GROUP_NOTE);
     }
 
     if (!skipStub) {
@@ -259,6 +262,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             note,
             logger,
             verbose: !!input.options.verbose,
+            globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath,
+            ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
         });
         if (!startResult.success) return startResult;
         return success({ messages, data: { projectRoot, lumpName, ...startResult.data }, printed: printedLive });
@@ -278,6 +283,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         prompter,
         note,
         logger,
+        runIndependent: injections.runIndependentLumpExecution ?? runIndependentLumpExecution,
     });
     if (!runResult.success) return runResult;
 
@@ -289,6 +295,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         note,
         logger,
         verbose: !!input.options.verbose,
+        globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath,
+        ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
     });
     if (!startResult.success) return startResult;
     return success({ messages, data: { ...runResult.data, ...startResult.data }, printed: printedLive });
@@ -304,6 +312,7 @@ export const command = {
 function noteWorkerNextStep(note: (line: string) => void): void {
     note('');
     note(WORKER_NEXT_STEP);
+    note('There, `lumpcode start` runs the groups committed in .lumpcode/groups/; `lumpcode worker-status` shows them.');
     note(WORKER_URL);
     note('');
 }
@@ -422,8 +431,6 @@ async function promptLocalConfig(input: {
           projectName: string;
           primaryBranch: string;
           mode: Mode;
-          workspaceStrategy?: WorkspaceStrategy;
-          maxParallelRun?: number;
       }>
     | Failure<string>
 > {
@@ -475,48 +482,26 @@ async function promptLocalConfig(input: {
 async function promptModeAndDedicated(input: {
     prompter: SetupPrompter;
     currentMode?: Mode;
-}): Promise<
-    | Success<{ mode: Mode; workspaceStrategy?: WorkspaceStrategy; maxParallelRun?: number }>
-    | Failure<string>
-> {
+}): Promise<Success<{ mode: Mode }> | Failure<string>> {
     const { prompter, currentMode } = input;
     const sharedChoice = { value: 'shared', label: 'shared (rehearse on this branch)' };
-    const dedicatedChoice = { value: 'dedicated', label: 'dedicated (worker checkout; run resets it)' };
+    const dedicatedChoice = { value: 'dedicated', label: 'dedicated (a worker owns this checkout)' };
     const mode = (await prompter.select({
         message: 'Which mode should this machine use?',
         choices: currentMode === 'dedicated' ? [dedicatedChoice, sharedChoice] : [sharedChoice, dedicatedChoice],
     })) as Mode;
 
-    let workspaceStrategy: WorkspaceStrategy | undefined;
-    let maxParallelRun: number | undefined;
     if (mode === 'dedicated') {
-        workspaceStrategy = (await prompter.select({
-            message: 'Workspace strategy',
-            choices: [
-                { value: 'checkout', label: 'checkout (default)' },
-                { value: 'worktree', label: 'worktree' },
-            ],
-        })) as WorkspaceStrategy;
-        if (workspaceStrategy === 'checkout') {
-            workspaceStrategy = undefined;
-        }
-        if (workspaceStrategy === 'worktree') {
-            const raw = (await prompter.input({ message: 'maxParallelRun', defaultValue: '1' })).trim();
-            const parsed = Number(raw);
-            if (Number.isInteger(parsed) && parsed > 1) {
-                maxParallelRun = parsed;
-            }
-        }
         const wipeOk = await prompter.confirm({
-            message: 'Dedicated mode: lumpcode run resets this checkout. Continue?',
+            message: 'Dedicated mode: a worker owns this checkout and discards any change in it. Continue?',
             defaultValue: true,
         });
         if (!wipeOk) {
-            return failure('Dedicated run resets this checkout. Aborting setup.');
+            return failure('A dedicated checkout belongs to the worker. Aborting setup.');
         }
     }
 
-    return success({ mode, workspaceStrategy, maxParallelRun });
+    return success({ mode });
 }
 
 async function inferPrimaryBranch(projectRoot: string): Promise<string> {
@@ -741,12 +726,14 @@ async function commitPush(input: {
     lumpName: string;
     prompter: SetupPrompter;
     note: (line: string) => void;
+    /** Default: `Add Lumpcode setup and <lump>`. */
+    subject?: string;
 }): Promise<Success<void> | Failure<string>> {
     const existing: string[] = [];
     for (const rel of COMMIT_ALLOWLIST) {
         if (await pathExists(path.join(input.projectRoot, rel))) existing.push(rel);
     }
-    const subject = `Add Lumpcode setup and ${input.lumpName}`;
+    const subject = input.subject ?? `Add Lumpcode setup and ${input.lumpName}`;
     const addCmd = existing.length > 0
         ? `git add -- ${existing.map((rel) => shellSingleQuote(rel)).join(' ')}`
         : undefined;
@@ -789,6 +776,7 @@ async function planAndRun(input: {
     prompter: SetupPrompter;
     note: (line: string) => void;
     logger: ReturnType<typeof createCliLogger>;
+    runIndependent: RunIndependentLumpExecutionFn;
 }): Promise<Success<{ projectRoot: string; lumpName: string; branchName?: string }> | Failure<Output>> {
     while (true) {
         const plan = await planLumpFromJsConfig({
@@ -805,6 +793,18 @@ async function planAndRun(input: {
             await input.prompter.pause({
                 message: `Edit ${input.relConfigPath}, then press Enter`,
             });
+            if (input.mode === 'dedicated') {
+                // The first run plans from origin like `lumpcode run`, and a slot move discards
+                // what the main worktree holds: push the edit before planning again.
+                const pushed = await commitPush({
+                    projectRoot: input.projectRoot,
+                    lumpName: input.lumpName,
+                    prompter: input.prompter,
+                    note: input.note,
+                    subject: `Edit ${input.lumpName}`,
+                });
+                if (!pushed.success) return commandFailure(pushed.data);
+            }
             continue;
         }
         input.note(`Contexts: ${contexts.map((context) => context.name).join(', ')}`);
@@ -822,6 +822,33 @@ async function planAndRun(input: {
     const abortController = new AbortController();
     const disposeAbortHandlers = installRunAbortHandlers({ abortController, logger: input.logger });
     try {
+        if (input.mode === 'dedicated') {
+            // Same flow as `lumpcode run`: branch discovery in a child, then one LumpExecution.
+            const ran = await input.runIndependent({
+                lumpName: input.lumpName,
+                projectRoot: input.projectRoot,
+                globalConfigFolderPath,
+                logger: input.logger,
+                signal: abortController.signal,
+                liveStepWrite: (text) => {
+                    process.stdout.write(text);
+                },
+            });
+            if (!ran.success) return commandFailure(ran.data);
+            if (ran.data.kind !== 'executed') {
+                input.note(ran.data.message);
+                noteWorkerNextStep(input.note);
+                return success({ projectRoot: input.projectRoot, lumpName: input.lumpName });
+            }
+            const { result } = ran.data;
+            if (result.status !== 'pushed' && result.status !== 'nothingToDo') {
+                return commandFailure(`First run ${result.status}${result.message ? `: ${result.message}` : ''}`);
+            }
+            const branchName = result.status === 'pushed' ? result.branch : undefined;
+            if (branchName) input.note(`Pushed ${branchName}.`);
+            noteWorkerNextStep(input.note);
+            return success({ projectRoot: input.projectRoot, lumpName: input.lumpName, ...(branchName ? { branchName } : {}) });
+        }
         const runLumpRes = await runLumpFromLumpName({
             lumpName: input.lumpName,
             localConfigFolderPath: input.lumpcodeDir,
@@ -838,15 +865,9 @@ async function planAndRun(input: {
             noteWorkerNextStep(input.note);
             return success({ projectRoot: input.projectRoot, lumpName: input.lumpName });
         }
-        let branchName: string | undefined;
-        if (input.mode === 'shared') {
-            const head = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.projectRoot });
-            branchName = head.success ? head.data.stdout.trim() : undefined;
-            if (branchName) input.note(`Ran on branch ${branchName}.`);
-        } else {
-            branchName = runLumpRes.data.result.branchName;
-            if (branchName) input.note(`Pushed ${branchName}.`);
-        }
+        const head = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.projectRoot });
+        const branchName = head.success ? head.data.stdout.trim() : undefined;
+        if (branchName) input.note(`Ran on branch ${branchName}.`);
         noteWorkerNextStep(input.note);
         return success({ projectRoot: input.projectRoot, lumpName: input.lumpName, branchName });
     } finally {
@@ -865,21 +886,11 @@ async function writeMergedLocalJson(input: {
     lumpcodeDir: string;
     existing: Record<string, unknown>;
     mode: Mode;
-    workspaceStrategy?: WorkspaceStrategy;
-    maxParallelRun?: number;
 }): Promise<Success<void> | Failure<string>> {
-    const data: Record<string, unknown> = { ...input.existing, mode: input.mode };
-    if (input.mode === 'shared') {
-        delete data.workspaceStrategy;
-        delete data.maxParallelRun;
-    } else if (input.workspaceStrategy !== undefined) {
-        data.workspaceStrategy = input.workspaceStrategy;
-        if (input.maxParallelRun !== undefined) data.maxParallelRun = input.maxParallelRun;
-        else delete data.maxParallelRun;
-    } else {
-        delete data.workspaceStrategy;
-        delete data.maxParallelRun;
-    }
+    // workspaceStrategy was removed in 0.12.0: a resumed setup drops it.
+    const { workspaceStrategy: _removed, ...kept } = input.existing;
+    const data: Record<string, unknown> = { ...kept, mode: input.mode };
+    if (input.mode === 'shared') delete data.maxParallelRun;
     return writeJsonFile({
         filePath: path.join(input.lumpcodeDir, LOCAL_CONFIG_FILE_NAME),
         data,
@@ -909,42 +920,34 @@ async function maybeStartDedicatedDaemon(input: {
     note: (line: string) => void;
     logger: ReturnType<typeof createCliLogger>;
     verbose: boolean;
+    globalConfigFolderPath: string;
+    entryScript?: string;
 }): Promise<Success<{ startedDaemon?: boolean }> | Failure<Output>> {
     if (input.mode !== 'dedicated') return success({});
-    const startWorker = await input.prompter.confirm({
+    const leaveWorker = await input.prompter.confirm({
         message: 'Leave a worker running?',
         defaultValue: true,
     });
-    if (!startWorker) return success({});
+    if (!leaveWorker) return success({});
 
-    const frozen = await readProjectLocalConfig({ localConfigFolderPath: input.lumpcodeDir });
-    if (!frozen.success) return commandFailure(frozen.data);
     const nameResult = await getProjectName({
         localConfigFolderPath: input.lumpcodeDir,
         projectRoot: input.projectRoot,
     });
     if (!nameResult.success) return commandFailure(nameResult.data);
 
-    const launched = await launchStartDaemon({
-        recipe: {
-            projectRoot: input.projectRoot,
-            daemonId: RESERVED_DAEMON_ID,
-            cronSetup: DEFAULT_DAEMON_CRON_SETUP,
-            workspaceStrategy: frozen.data.workspaceStrategy,
-        },
-        frozenLocalConfig: frozen.data,
-        localConfigFolderPath: input.lumpcodeDir,
-        globalConfigFolderPath,
+    const started = await startWorker({
+        projectRoot: input.projectRoot,
+        globalConfigFolderPath: input.globalConfigFolderPath,
         projectName: nameResult.data,
-        json: false,
-        cliVerbose: input.verbose,
-        foreground: false,
         logger: input.logger,
+        ...(input.verbose ? { verbose: true } : {}),
+        ...(input.entryScript ? { entryScript: input.entryScript } : {}),
     });
-    if (!launched.success) {
-        return failure({ messages: launched.data.messages });
-    }
-    for (const line of launched.data.messages) input.note(line);
-    input.note('Later: lumpcode daemon-status, lumpcode daemon-log, lumpcode stop.');
+    if (!started.success) return commandFailure(started.data);
+    const logPath = workerLogFilePath({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: nameResult.data });
+    input.note(
+        `${started.data.status === 'started' ? 'Worker started' : 'Worker already running'} (pid ${started.data.pid}). Follow it with lumpcode worker-status and lumpcode worker-log (${logPath}); stop it with lumpcode stop.`,
+    );
     return success({ startedDaemon: true });
 }

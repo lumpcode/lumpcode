@@ -19,7 +19,7 @@ export function remoteHasBranch(input: { remoteDir: string; branch: string }): b
 
 /** Default lump work-branch name for a single context (`lump/<lumpName>/<contextName>`). */
 export function lumpBranchName(lumpName: string, contextName: string): string {
-    return lumpBranchNameUtil({ lumpName, contextList: [{ name: contextName }] });
+    return lumpBranchNameUtil({ lumpName, branchSuffix: contextName });
 }
 
 /** Asserts the lump context tracking commit message appears on the branch in the bare remote. */
@@ -51,7 +51,7 @@ export function seedFinishedContextOnMain(input: {
 /** Lists branch names under `lump/<lumpName>/` in a bare remote repository. */
 export function listRemoteLumpBranches(remoteDir: string, lumpName: string): string[] {
     const prefix = `${LUMP_BRANCH_PREFIX}${lumpName}/`;
-    const out = git(`for-each-ref --format='%(refname:short)' refs/heads/${prefix}`, remoteDir);
+    const out = git(`for-each-ref --format="%(refname:short)" refs/heads/${prefix}`, remoteDir);
     return out ? out.split('\n').filter((b) => b.startsWith(prefix)) : [];
 }
 
@@ -91,4 +91,30 @@ export function e2eWorktreeCwdProbePath(lumpName: string): string {
 /** Case-insensitive check that a cwd probe path is under `.lumpcode/worktrees` (Windows-safe). */
 export function e2ePathIncludesWorktreeSegment(cwd: string): boolean {
     return cwd.replaceAll('\\', '/').toLowerCase().includes('.lumpcode/worktrees');
+}
+
+/**
+ * Rewrites `branch` on the bare remote as another machine would: a scratch clone, `mutate` on a
+ * commit that replaces the tip (amend), then `push --force`. Returns the new remote sha.
+ */
+export function forcePushBranch(input: { remoteDir: string; scratchDir: string; branch: string; mutate: (clone: string) => void }): string {
+    const clone = `${input.scratchDir}/force-push-${Date.now()}`;
+    git(`clone -q -b ${input.branch} ${input.remoteDir} ${clone}`, input.scratchDir);
+    git('config user.email e2e@t.com', clone);
+    git('config user.name E2E', clone);
+    input.mutate(clone);
+    git('add -A', clone);
+    git('commit -q --amend -m "rewritten by force-push"', clone);
+    git(`push -q -f origin ${input.branch}`, clone);
+    return git(`rev-parse ${input.branch}`, input.remoteDir);
+}
+
+/** Deletes `branch` on the bare remote. */
+export function deleteRemoteBranch(input: { remoteDir: string; branch: string }): void {
+    git(`branch -D ${input.branch}`, input.remoteDir);
+}
+
+/** Local branch names of a checkout (`refs/heads/*`, optionally under a prefix). */
+export function listLocalBranches(projectRoot: string, prefix = ''): string[] {
+    return git(`for-each-ref '--format=%(refname:short)' refs/heads/${prefix}`, projectRoot).split('\n').filter(Boolean);
 }

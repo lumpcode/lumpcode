@@ -14,6 +14,7 @@ import type {
   RunLumpFailureData,
   GetContextListFn,
   GetContextListFnInput,
+  LumpTrigger,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitCommitMessageFnInput,
@@ -147,6 +148,12 @@ describe('dynamic-discovery-branch core type guards (G3t/G4t)', () => {
     type Input = GetContextListFnInput<V>;
     // @ts-expect-error discoveryBranch must not exist on core GetContextListFnInput
     type _NoDiscovery = Input['discoveryBranch'];
+  });
+
+  it('G5t: core GetContextListFnInput carries trigger: cron | run', () => {
+    type Input = GetContextListFnInput<V>;
+    expectTypeOf<Input['trigger']>().toEqualTypeOf<LumpTrigger>();
+    expectTypeOf<LumpTrigger>().toEqualTypeOf<'cron' | 'run'>();
   });
 
   it('G4t: core RunLumpInput.baseBranch remains string (dynamic-discovery-branch)', () => {

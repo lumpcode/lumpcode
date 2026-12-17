@@ -49,7 +49,6 @@
     "knip": "knip"
   },
   "dependencies": {
-    "ignore": "^7.0.5",
     "js-yaml": "^5.0.0"
   },
   "devDependencies": {

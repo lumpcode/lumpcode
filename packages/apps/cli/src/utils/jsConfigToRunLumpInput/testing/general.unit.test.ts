@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { shellSingleQuote, type RunLumpInput, type SetupFn, type TeardownFn } from '@lumpcode/core';
 
-import { shellBestEffort } from '../../shellBestEffort';
+import { atDirectory } from '../../atDirectory';
 import { LUMP_BRANCH_PREFIX, LUMP_COMMIT_PREFIX } from '../../../consts';
 import { jsConfigToRunLumpInput } from '../main';
 import { createTempTestDirs, removeTempTestDirs } from '../../createTempTestDirs';
@@ -19,7 +18,6 @@ import {
     makeConfig,
     resolveJsConf,
     stubWorkflow,
-    type DaemonRunTelemetry,
 } from './testHelpers';
 
 describe('jsConfigToRunLumpInput', () => {
@@ -48,78 +46,47 @@ describe('jsConfigToRunLumpInput', () => {
     });
 
     describe('auto-generated setupWorkspaceFn / teardownWorkspaceFn', () => {
-        it('returns branch workspace equal to execution workspace (checkout) and builds the per-lump git command from baseBranch + branchName', async () => {
+        it('dedicated without an execution worktree (lump-plan) shows the executor\'s switch in the worktree fixed for the branch', async () => {
             const data = assertSuccess(
-                await resolveJsConf({}, { executionWorkspacePath: '/wkspace', projectBaseBranch: 'main' }),
+                await resolveJsConf({ baseBranch: 'release/2.0' }, { executionWorkspacePath: '/wkspace', projectBaseBranch: 'main' }),
             );
 
-            const setupOut = await data.setupWorkspaceFn!({
-                baseBranch: 'main',
-                branchName: 'lump/foo/ctx',
-                contextList: [{ name: 'ctx', variables: {} }],
-            });
-            expect(setupOut.workspacePath).toBe(path.resolve('/wkspace'));
-            expect(setupOut.command).toContain(`cd '/wkspace'`);
-            expect(setupOut.command).toContain(`git fetch --no-write-fetch-head origin ${shellSingleQuote('main')}`);
-            expect(setupOut.command).toContain(`git switch ${shellSingleQuote('main')}`);
-            expect(setupOut.command).toContain('git reset --hard origin/main');
-            expect(setupOut.command).not.toContain('git pull origin');
-            expect(setupOut.command).toContain(shellBestEffort(`git branch -D ${shellSingleQuote('lump/foo/ctx')}`));
-            expect(setupOut.command).toContain(`git switch -c ${shellSingleQuote('lump/foo/ctx')}`);
-        });
-
-        it('teardown switches to lump resolved baseBranch (not projectBaseBranch)', async () => {
-            const data = assertSuccess(
-                await resolveJsConf(
-                    { baseBranch: 'release/2.0' },
-                    { projectBaseBranch: 'main', executionWorkspacePath: '/wkspace' },
-                ),
-            );
-            const teardownCmd = await data.teardownWorkspaceFn!({
-                baseBranch: 'release/2.0',
-                branchName: 'lump/foo/ctx',
-                contextList: [{ name: 'ctx', variables: {} }],
-                workspacePath: '/wkspace',
-            });
-            expect(teardownCmd).toContain(`cd '/wkspace'`);
-            expect(teardownCmd).toContain(`git switch ${shellSingleQuote('release/2.0')}`);
-            expect(teardownCmd).not.toContain(`git switch ${shellSingleQuote('main')}`);
-        });
-
-        it('setup uses the lump-level baseBranch in its git commands', async () => {
-            const data = assertSuccess(
-                await resolveJsConf(
-                    { baseBranch: 'release/2.0' },
-                    { projectBaseBranch: 'main', executionWorkspacePath: '/wkspace' },
-                ),
-            );
             const setupOut = await data.setupWorkspaceFn!({
                 baseBranch: 'release/2.0',
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
             });
-            expect(setupOut.workspacePath).toBe(path.resolve('/wkspace'));
-            expect(setupOut.command).toContain(
-                `git fetch --no-write-fetch-head origin ${shellSingleQuote('release/2.0')}`,
-            );
-            expect(setupOut.command).not.toContain('git pull origin');
+            const worktree = path.join(path.resolve('/wkspace'), '.lumpcode', 'worktrees', 'lump', 'foo', 'ctx');
+            expect(setupOut.workspacePath).toBe(worktree);
+            expect(setupOut.command).toBe(atDirectory(worktree, `git switch -C ${shellSingleQuote('lump/foo/ctx')} ${shellSingleQuote('origin/release/2.0')}`));
+            expect(setupOut.command).not.toContain('worktree add');
+            expect(await data.teardownWorkspaceFn!({
+                baseBranch: 'release/2.0',
+                branchName: 'lump/foo/ctx',
+                contextList: [{ name: 'ctx', variables: {} }],
+                workspacePath: worktree,
+            })).toBe('');
         });
 
-        it('worktree strategy returns worktree path and worktree add command', async () => {
+        it('executionWorktreePath switches the executor\'s existing worktree in place and teardown leaves it', async () => {
+            const worktree = '/wkspace/.lumpcode/worktrees/lump/foo/ctx';
             const data = assertSuccess(
-                await resolveJsConf({}, { executionWorkspacePath: '/wkspace', workspaceStrategy: 'worktree' }),
+                await resolveJsConf({}, { executionWorkspacePath: worktree, executionWorktreePath: worktree }),
             );
             const setupOut = await data.setupWorkspaceFn!({
                 baseBranch: 'main',
                 branchName: 'lump/foo/ctx',
                 contextList: [{ name: 'ctx', variables: {} }],
             });
-            expect(setupOut.workspacePath).toBe(
-                path.join(path.resolve('/wkspace'), '.lumpcode', 'worktrees', 'lump', 'foo', 'ctx'),
-            );
-            expect(setupOut.command).toContain(`cd '/wkspace'`);
-            expect(setupOut.command).toContain(`worktree add -B ${shellSingleQuote('lump/foo/ctx')}`);
-            expect(setupOut.command).toContain(shellSingleQuote('origin/main'));
+            expect(setupOut.workspacePath).toBe(path.resolve(worktree));
+            expect(setupOut.command).toContain(`git switch -C ${shellSingleQuote('lump/foo/ctx')} ${shellSingleQuote('origin/main')}`);
+            expect(setupOut.command).not.toContain('worktree add');
+            expect(await data.teardownWorkspaceFn!({
+                baseBranch: 'main',
+                branchName: 'lump/foo/ctx',
+                contextList: [{ name: 'ctx', variables: {} }],
+                workspacePath: worktree,
+            })).toBe('');
         });
     });
 
@@ -180,20 +147,24 @@ describe('jsConfigToRunLumpInput', () => {
             expect(await data.branchFn(branchFnInput('header'))).toBe(`${LUMP_BRANCH_PREFIX}refactor/header`);
         });
 
-        it('should use a stable hash suffix when multiple contexts share one branch', async () => {
+        it('without branchSuffix (legacy path), names a multi-context branch with 8 characters of a fresh LumpExecution id, no hash', async () => {
             const data = assertSuccess(await resolveJsConf({}, { lumpName: 'refactor' }));
-            const names = ['header', 'footer'];
-            const hash = createHash('sha256').update([...names].sort().join('\0')).digest('hex').slice(0, 12);
             const multiContextInput = {
-                contextList: names.map((name) => ({ name, variables: {} })),
+                contextList: ['header', 'footer'].map((name) => ({ name, variables: {} })),
                 contextRunStateList: [{}, {}],
                 lumpVariables: {},
             };
-            expect(await data.branchFn(multiContextInput)).toBe(`${LUMP_BRANCH_PREFIX}refactor/${hash}`);
+            expect(await data.branchFn(multiContextInput)).toMatch(new RegExp(`^${LUMP_BRANCH_PREFIX}refactor/[a-z0-9]{8}$`));
+        });
+
+        it('with branchSuffix, returns lump/<lump>/<branchSuffix> whatever the context list', async () => {
+            const data = assertSuccess(await resolveJsConf({}, { lumpName: 'refactor', branchSuffix: 'abcd1234' }));
+            expect(await data.branchFn(branchFnInput('header'))).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
             expect(await data.branchFn({
-                ...multiContextInput,
-                contextList: [...multiContextInput.contextList].reverse(),
-            })).toBe(`${LUMP_BRANCH_PREFIX}refactor/${hash}`);
+                contextList: ['a', 'b', 'c'].map((name) => ({ name, variables: {} })),
+                contextRunStateList: [{}, {}, {}],
+                lumpVariables: {},
+            })).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
         });
     });
 
@@ -215,7 +186,6 @@ describe('jsConfigToRunLumpInput', () => {
                 globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
                 projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                 executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
-                workspaceStrategy: 'checkout',
                 gitLock: {
                     globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
                     gitCwd: DEFAULT_TEST_WORKSPACE,
@@ -295,7 +265,7 @@ describe('jsConfigToRunLumpInput', () => {
                 branchName,
                 contextList: [context],
             });
-            expect(setupOut.command).toContain(`git switch -c ${shellSingleQuote(branchName)}`);
+            expect(setupOut.command).toContain(`git switch -C ${shellSingleQuote(branchName)}`);
         });
 
         it('false without a git lock omits both functions, matching omit', async () => {
@@ -338,7 +308,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: { mode: 'dedicated', primaryBranch: 'main' },
                     gitLock: gitLock(),
                 }));
@@ -356,7 +325,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: { mode: 'dedicated', primaryBranch: 'main' },
                     gitLock: gitLock(),
                 }));
@@ -382,7 +350,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: { mode: 'shared', primaryBranch: 'main' },
                     gitLock: gitLock(),
                 }));
@@ -485,7 +452,6 @@ describe('jsConfigToRunLumpInput', () => {
                     globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
                     projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
                     executionWorkspacePath: projectRoot,
-                    workspaceStrategy: 'checkout',
                     localConfig: sharedLocal,
                     gitLock: {
                         globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
@@ -521,82 +487,6 @@ describe('jsConfigToRunLumpInput', () => {
             expect(pushResult.data).toBeUndefined();
 
             expect(execGit('log -1 --pretty=%s', projectRoot)).not.toBe('LUMP:my-lump - ctx');
-        });
-    });
-
-    /**
-     * daemon-live-meta-context: unskip when jsConfigToRunLumpInput wraps context walk
-     * start/end with optional daemonRunTelemetry.setContextName.
-     */
-    describe('daemonRunTelemetry context walk hooks', () => {
-        const contextList = [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
-        const setupInput = {
-            contextList,
-            lumpVariables: {},
-            currentContextIndex: 0,
-        };
-        const teardownInput = {
-            ...setupInput,
-            contextRunState: {},
-        };
-
-        it('sets contextName at setupFn start and clears it after user teardownFn', async () => {
-            const order: string[] = [];
-            const setContextName = vi.fn(
-                async (input: Parameters<DaemonRunTelemetry['setContextName']>[0]) => {
-                    order.push(input.contextName ?? 'clear');
-                },
-            );
-            const userSetupFn: SetupFn = async () => {
-                order.push('user-setup');
-                return { contextRunState: { userKey: 'ok' } };
-            };
-            const userTeardownFn: TeardownFn = async () => {
-                order.push('user-teardown');
-            };
-            const data = assertSuccess(
-                await resolveJsConf(
-                    { setupFn: userSetupFn, teardownFn: userTeardownFn },
-                    {
-                        lumpName: 'my-lump',
-                        effectiveDiscoveryBranch: 'main',
-                        daemonRunTelemetry: { setContextName },
-                    },
-                ),
-            );
-
-            const setupResult = await data.setupFn!(setupInput);
-            expect(setupResult?.contextRunState).toEqual({ userKey: 'ok' });
-            await data.teardownFn!(teardownInput);
-
-            expect(order).toEqual(['ctx1', 'user-setup', 'user-teardown', 'clear']);
-            expect(setContextName).toHaveBeenNthCalledWith(1, {
-                lumpName: 'my-lump',
-                effectiveDiscoveryBranch: 'main',
-                contextName: 'ctx1',
-            });
-            expect(setContextName).toHaveBeenNthCalledWith(2, {
-                lumpName: 'my-lump',
-                effectiveDiscoveryBranch: 'main',
-                contextName: null,
-            });
-        });
-
-        it('omits effectiveDiscoveryBranch on the reporter when the lump line has none', async () => {
-            const setContextName = vi.fn(async () => undefined);
-            const data = assertSuccess(
-                await resolveJsConf({}, { daemonRunTelemetry: { setContextName } }),
-            );
-            await data.setupFn!(setupInput);
-            await data.teardownFn!(teardownInput);
-            expect(setContextName.mock.calls[0]?.[0]).toEqual({
-                lumpName: 'my-lump',
-                contextName: 'ctx1',
-            });
-            expect(setContextName.mock.calls[1]?.[0]).toEqual({
-                lumpName: 'my-lump',
-                contextName: null,
-            });
         });
     });
 });

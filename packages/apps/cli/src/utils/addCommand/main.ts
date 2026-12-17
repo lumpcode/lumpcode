@@ -1,10 +1,13 @@
 import * as z from 'zod';
-import { Command, Argument } from "commander";
+import { Command, Argument, Option } from "commander";
 
 import { CommandOutput } from '../../types';
 import { cliLog } from '../cliLog';
 import { CommandHandler } from '../../types/CommandHandler';
 import { CommandInputSchema } from '../../types/CommandInputSchema';
+
+/** An option whose description starts with this is hidden from `--help`: its handler fails naming the replacement. */
+export const REMOVED_OPTION_PREFIX = 'Removed:';
 
 export type AddCommandDeps = {
     exit?: (code: number) => never;
@@ -48,9 +51,10 @@ export function addCommand<
         const argTokens: string[] = [];
 
         for (const [key, value] of Object.entries(argumentsSchema)) {
-            if (value instanceof z.ZodString || value instanceof z.ZodNumber || value instanceof z.ZodBoolean) {
-                const argumentType = value.type;
-                const isOptional = value.safeParse(undefined).success;
+            const inner = value instanceof z.ZodOptional ? value.unwrap() : value;
+            if (inner instanceof z.ZodString || inner instanceof z.ZodNumber || inner instanceof z.ZodBoolean) {
+                const argumentType = inner.type;
+                const isOptional = (value as z.ZodType).safeParse(undefined).success;
                 argOrder.push(key);
                 const argKey = isOptional ? `[${key}]` : `<${key}>`;
                 argTokens.push(argKey);
@@ -78,7 +82,13 @@ export function addCommand<
                 }
 
 
-                if (inner instanceof z.ZodBoolean && isOptional) {
+                const description = (value as z.ZodType).description ?? inner.description ?? '';
+                if (description.startsWith(REMOVED_OPTION_PREFIX)) {
+                    // A removed option stays parseable (its handler names the replacement) but is not listed.
+                    const flags = inner instanceof z.ZodBoolean ? `--${key}` : `--${key} <${optionType}>`;
+                    command.addOption(new Option(flags, description).hideHelp());
+                }
+                else if (inner instanceof z.ZodBoolean && isOptional) {
                     command.option(`--${key}`, inner.description ?? '');
                 }
                 else {

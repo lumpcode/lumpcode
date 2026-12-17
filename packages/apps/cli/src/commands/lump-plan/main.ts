@@ -18,6 +18,10 @@ import {
     type PlanLumpOutput,
 } from '../../utils/planLumpFromJsConfig';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { createCliLogger } from '../../utils/createCliLogger';
+import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
+import { resolvePrimaryBranch } from '../../utils/resolvePrimaryBranches';
+import { inspectLumpOnDiscoveryBranch, type BranchInspectionRunner } from '../../utils/spawnBranchDiscovery';
 import { globalConfigFolderPath, localConfigFolderPath } from '../../constants';
 
 const inputSchema = z.object({
@@ -64,6 +68,8 @@ export interface Injections {
     projectRoot: string;
     localConfigFolderPath: string;
     globalConfigFolderPath: string;
+    /** Dedicated mode's branch discovery inspection (unit tests inject a fake). */
+    runBranchInspection?: BranchInspectionRunner;
 }
 
 function resolveDepth(options: Input['options']): LumpPlanDepth {
@@ -133,20 +139,56 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     const typesResult = await writeAuthoringTypes({ projectRoot });
     const typesWarnings = typesResult.success ? [] : [`Editor types not written: ${typesResult.data}`];
 
-    const planResult = await planLumpFromJsConfig({
-        lumpName,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-        projectRoot,
-        depth,
-        todoOnly: input.options.todoOnly,
-        contextName: input.options.contextName?.trim() || undefined,
-        discoveryBranchOpt: input.options.discoveryBranch?.trim() || undefined,
-    });
+    const contextName = input.options.contextName?.trim() || undefined;
+    const discoveryBranchOpt = input.options.discoveryBranch?.trim() || undefined;
+    const configResult = await readProjectLocalConfig({ localConfigFolderPath });
+    if (!configResult.success) return commandFailure(configResult.data);
+
+    let planResult: Awaited<ReturnType<typeof planLumpFromJsConfig>>;
+    /** Dedicated mode: the child loaded the config, so it reports which authoring packages it imported. */
+    let childAuthoringPackages: AuthoringPackageEntry[] | undefined;
+    if (configResult.data.mode === 'dedicated') {
+        // Dedicated mode: read on a discovery worktree slot at the lump's discovery branch, in
+        // the branch discovery child, never from the main worktree's tree (decision 7).
+        let primaryBranch: string;
+        try {
+            primaryBranch = resolvePrimaryBranch(configResult.data);
+        } catch (error) {
+            return commandFailure(error instanceof Error ? error.message : String(error));
+        }
+        const inspected = await inspectLumpOnDiscoveryBranch({
+            ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
+            projectRoot,
+            globalConfigFolderPath,
+            logger: createCliLogger({ json: !!input.options.json }),
+            primaryBranch,
+            ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
+            lumpName,
+            read: {
+                kind: 'plan',
+                depth,
+                ...(input.options.todoOnly !== undefined ? { todoOnly: input.options.todoOnly } : {}),
+                ...(contextName !== undefined ? { contextName } : {}),
+            },
+        });
+        planResult = inspected.success ? { success: true, data: inspected.data.plan as PlanLumpOutput } : inspected;
+        if (inspected.success) childAuthoringPackages = inspected.data.authoringPackages ?? [];
+    } else {
+        planResult = await planLumpFromJsConfig({
+            lumpName,
+            localConfigFolderPath,
+            globalConfigFolderPath,
+            projectRoot,
+            depth,
+            todoOnly: input.options.todoOnly,
+            contextName,
+            discoveryBranchOpt,
+        });
+    }
 
     if (!planResult.success) return commandFailure(planResult.data);
 
-    const authoringPackages = lumpAuthoringPackages({ localConfigFolderPath, lumpName });
+    const authoringPackages = childAuthoringPackages ?? lumpAuthoringPackages({ localConfigFolderPath, lumpName });
     const data = { ...planResult.data, authoringPackages };
     const warnings = [...authoringVersionWarnings(authoringPackages), ...typesWarnings];
     const messages = input.options.json

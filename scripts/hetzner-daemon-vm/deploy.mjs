@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Provision (or reuse) a Hetzner Cloud server for a dedicated Lumpcode daemon host.
+ * Provision (or reuse) a Hetzner Cloud server for a dedicated Lumpcode worker host.
+ * The folder, state dir, default server name and label keep their old names, so existing VMs and
+ * config are reused.
  *
  * Bootstrap scope (this script only):
  *   - ensure local SSH keypair exists (generate if missing)
@@ -141,7 +143,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Hetzner daemon VM deploy (bootstrap: server + SSH only)
+  console.log(`Hetzner worker VM deploy (bootstrap: server + SSH only)
 
 What it does
   1. Ensures a local ed25519 SSH keypair (creates one if missing)
@@ -150,7 +152,7 @@ What it does
   4. Resizes in place when config serverType differs from the live server
   5. Regenerates scripts/hetzner-daemon-vm/connect.sh with the current public IP
   6. Prints an ssh command using the private key under your home dir
-  It does not clone Lumpcode or start the daemon yet.
+  It does not clone Lumpcode or start the worker yet.
 
 Default size is cx43 (8 vCPU / 16 GB / 160 GB) for maxParallelRun: 2.
 Location cannot be changed in place — pick fsn1 / nbg1 / hel1 before first create.
@@ -722,7 +724,7 @@ function printConnectHelp(config, vm) {
   }
   console.log("");
   console.log(
-    "Next (not in this bootstrap): clone Lumpcode on the VM, project-setup dedicated mode, start daemon.",
+    "Next (not in this bootstrap): clone Lumpcode on the VM, project-setup dedicated mode, lumpcode start (the worker runs the committed groups).",
   );
 }
 

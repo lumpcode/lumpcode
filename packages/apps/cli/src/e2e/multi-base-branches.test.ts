@@ -11,7 +11,8 @@ import {
     pushIntegrationBranch,
     remoteHasBranch,
     runE2eCli,
-    runForegroundUntilMarkers,
+    readExecutionQueue,
+    runWorkerUntilMarkers,
     sharedModeCopyPath,
     useE2eProjects,
     writeE2eLumpFixture,
@@ -22,10 +23,33 @@ const releaseLineConfig = {
     baseBranch: 'ver/0.0.9',
 } as const;
 
+/** One lump on main and ver/0.0.9: one context per line, its priority set per branch; the workflow writes the e2e marker. */
+function rankLumpConfigTs(input: { lumpName: string; mainPriority: number }): string {
+    const marker = JSON.stringify(`.lumpcode/e2e-markers/${input.lumpName}/`);
+    return `export default {
+  discoveryBranches: ['ver/0.0.9', 'main'],
+  baseBranch: 'main',
+  numberOfContextsPerBranch: 1,
+  getContextListFn: ({ discoveryBranch }) => [{
+    name: 'ctx-' + discoveryBranch.replace(/\\W/g, '-'),
+    variables: {},
+    options: { priority: discoveryBranch === 'main' ? ${input.mainPriority} : 5 },
+  }],
+  async workflow({ context, shell }) {
+    await shell({
+      executable: process.env.LUMPCODE_E2E_NODE || 'node',
+      args: ['-e', 'const fs=require("node:fs"); const path=require("node:path"); const file=process.env.MARKER; fs.mkdirSync(path.dirname(file),{recursive:true}); fs.writeFileSync(file,"");'],
+    }, { env: { MARKER: ${marker} + context.name + '.done' } });
+    return { message: 'ranked' };
+  },
+};
+`;
+}
+
 describe('E2E multi discovery branches', () => {
-    const { createProject } = useE2eProjects({ stopDaemonOnTeardown: true });
+    const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 
-    it('DAEMON-MDB-S1 dedicated global daemon runs lumps on main and ver/0.0.9', async () => {
+    it('WORKER-MDB-S1 one worker round with a group runs lumps on main and ver/0.0.9', async () => {
         const project = await createProject({
             localJson: {
                 mode: 'dedicated',
@@ -42,7 +66,7 @@ describe('E2E multi discovery branches', () => {
             });
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'mainLine', contextName: 'README' },
@@ -53,49 +77,25 @@ describe('E2E multi discovery branches', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName: 'releaseLine', contextName: 'README' });
     });
 
-    it('DAEMON-MDB-S2 tick order follows primaryBranches array (ver/0.0.9 before main)', async () => {
+    it.each([
+        ['equal priorities: the first discoveryBranches entry (ver/0.0.9) is planned first', 5, 'ver/0.0.9'],
+        ['a better priority on main wins over the discoveryBranches order', 1, 'main'],
+    ])('WORKER-MDB-S2 lines rank by priority, then by discoveryBranches order (decision 12): %s', async (_title, mainPriority, firstBranch) => {
+        const lumpName = 'rankLump';
         const project = await createProject({
-            localJson: {
-                mode: 'dedicated',
-                primaryBranches: ['ver/0.0.9', 'main'],
-            },
-            lumps: [{ name: 'mainLine', discoveryBranch: 'main' }],
+            localJson: { mode: 'dedicated', primaryBranches: ['main', 'ver/0.0.9'], maxParallelRun: 1 },
+            lumps: [{ name: lumpName, useE2eAgent: false, configTs: rankLumpConfigTs({ lumpName, mainPriority }) }],
         });
-        await pushIntegrationBranch(project, 'ver/0.0.9', async (root) => {
-            await writeE2eLumpFixture({
-                projectRoot: root,
-                lumpName: 'releaseLine',
-                configOverrides: releaseLineConfig,
-            });
-            await fs.writeFile(
-                path.join(root, '.lumpcode', 'e2e-tick-order.txt'),
-                '',
-                'utf-8',
-            );
-        });
+        git('push -q origin main:ver/0.0.9', project.projectRoot);
 
-        await runForegroundUntilMarkers({
-            project,
-            waitFor: [
-                { lumpName: 'releaseLine', contextName: 'README' },
-                { lumpName: 'mainLine', contextName: 'README' },
-            ],
-        });
+        await runWorkerUntilMarkers({ project, waitFor: [{ lumpName, contextName: `ctx-${firstBranch.replace(/\W/g, '-')}` }] });
 
-        const orderLog = path.join(project.projectRoot, '.lumpcode', 'e2e-daemon-tick-order.log');
-        try {
-            const raw = await fs.readFile(orderLog, 'utf-8');
-            const releaseIdx = raw.indexOf('releaseLine');
-            const mainIdx = raw.indexOf('mainLine');
-            if (releaseIdx >= 0 && mainIdx >= 0) {
-                expect(releaseIdx).toBeLessThan(mainIdx);
-            }
-        } catch {
-            // Order log is optional until daemon writes it; marker wait above is the primary assertion.
-        }
-    });
+        const done = readExecutionQueue(project, 'done').filter((item) => item.lumpName === lumpName);
+        done.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+        expect(done[0]?.discoveryBranch).toBe(firstBranch);
+    }, 240_000);
 
-    it('DAEMON-MDB-S5 branch-only releaseLine on ver/0.0.9 is discovered from main checkout', async () => {
+    it('WORKER-MDB-S5 a lump that exists only on ver/0.0.9 runs from the worker', async () => {
         const project = await createProject({
             localJson: {
                 mode: 'dedicated',
@@ -112,7 +112,7 @@ describe('E2E multi discovery branches', () => {
             });
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'mainLine', contextName: 'README' },
@@ -123,7 +123,7 @@ describe('E2E multi discovery branches', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName: 'releaseLine', contextName: 'README' });
     });
 
-    it('DAEMON-MDB-S3 cross-branch same lumpName launch succeeds and both run', async () => {
+    it('WORKER-MDB-S3 the same lump name on two branches: the worker runs it', async () => {
         const project = await createProject({
             localJson: {
                 mode: 'dedicated',
@@ -141,7 +141,7 @@ describe('E2E multi discovery branches', () => {
             );
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
             waitFor: [
                 { lumpName: 'sharedName', contextName: 'README' },
@@ -150,7 +150,7 @@ describe('E2E multi discovery branches', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName: 'sharedName', contextName: 'README' });
     });
 
-    it('DAEMON-MDB-S4 start --lumpName releaseLine runs only that lump', async () => {
+    it('WORKER-MDB-S4 a group including releaseLine runs only that lump', async () => {
         const project = await createProject({
             localJson: {
                 mode: 'dedicated',
@@ -158,16 +158,18 @@ describe('E2E multi discovery branches', () => {
             },
             lumps: [{ name: 'mainLine', discoveryBranch: 'main' }],
         });
-        await pushIntegrationBranch(project, 'ver/0.0.9', async () => {});
-        await writeE2eLumpFixture({
-            projectRoot: project.projectRoot,
-            lumpName: 'releaseLine',
-            configOverrides: releaseLineConfig,
+        // The worker reads lumps committed on origin only: releaseLine lives on ver/0.0.9.
+        await pushIntegrationBranch(project, 'ver/0.0.9', async (root) => {
+            await writeE2eLumpFixture({
+                projectRoot: root,
+                lumpName: 'releaseLine',
+                configOverrides: releaseLineConfig,
+            });
         });
 
-        await runForegroundUntilMarkers({
+        await runWorkerUntilMarkers({
             project,
-            lumpName: 'releaseLine',
+            include: 'releaseLine',
             waitFor: [{ lumpName: 'releaseLine', contextName: 'README' }],
         });
         expect(
@@ -186,12 +188,15 @@ describe('E2E multi discovery branches', () => {
             },
             lumps: [],
         });
-        await pushIntegrationBranch(project, 'ver/0.0.9', async () => {});
-        await writeE2eLumpFixture({
-            projectRoot: project.projectRoot,
-            lumpName: 'releaseLine',
-            configOverrides: releaseLineConfig,
+        // The lump is committed on its discovery branch only: run reads it there, never from the main worktree's tree.
+        await pushIntegrationBranch(project, 'ver/0.0.9', async (root) => {
+            await writeE2eLumpFixture({
+                projectRoot: root,
+                lumpName: 'releaseLine',
+                configOverrides: releaseLineConfig,
+            });
         });
+        expect(git('rev-parse --abbrev-ref HEAD', project.projectRoot)).toBe('main');
 
         expectCliOk(
             await runE2eCli({ project, args: ['run', 'releaseLine', '--json'] }),

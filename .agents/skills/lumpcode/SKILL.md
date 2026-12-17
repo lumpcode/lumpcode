@@ -3,7 +3,7 @@ name: lumpcode
 description: >-
   Give the agent current Lumpcode docs and help the user author, validate, and
   operate lumps. Use when the user mentions Lumpcode, lumps, lumpcode config,
-  lump-create, lump-plan, run, or the daemon.
+  lump-create, lump-plan, run, the worker, or groups.
 ---
 
 # Lumpcode
@@ -36,8 +36,8 @@ Canonical docs (GitHub). Fetch the page that matches the question:
 | [start/terms.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/terms.md) | Vocabulary, status, modes |
 | [start/run.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/run.md) | One run step by step, `run` vs `start`, branches, worktrees, locks |
 | [start/first-pr.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/first-pr.md) | First-time setup through first `lumpcode run` |
-| [start/worker.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/worker.md) | Leaving a worker running (`lumpcode start`) |
-| [start/observe.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/observe.md) | Dashboard, transcripts, daemon logs, status |
+| [start/worker.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/worker.md) | Leaving a worker running (`lumpcode start`), the `global` group |
+| [start/observe.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/observe.md) | Dashboard, transcripts, `worker-status`, `worker-log`, `cancel` |
 | [examples/overview.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/examples/overview.md) | Pick a lump shape by job (migrations, issue queues, backlogs, pipelines, building blocks) |
 | [author/write-a-lump.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/write-a-lump.md) | The two required pieces of a lump, end to end |
 | [author/workflows.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md) | **Write a workflow**: `agent`, `shell`, return values, time limits, the kit (`retryUntilGreen`, `requireArtifact`, `mustSucceed`) |
@@ -47,13 +47,13 @@ Canonical docs (GitHub). Fetch the page that matches the question:
 | [author/backlog.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md) | Folder of tickets: scaffold, one `desc.yml`, preview, run |
 | [config/lump.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/lump.md) | Every lump config field |
 | [config/local.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/local.md) | Per-machine `.lumpcode/local.json` |
-| [config/project.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/project.md) | `.lumpcode/project.json` |
-| [config/daemons.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/daemons.md) | Committed `.lumpcode/daemons/` files |
+| [config/project.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/project.md) | `.lumpcode/project.json`, including `envFiles` and `refreshCommand` that prepare every worker worktree |
+| [config/groups.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/groups.md) | Committed `.lumpcode/groups/` files: which lumps the worker runs, on which cron, with which weights |
 | [config/advanced.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/advanced.md) | Hook order, `contextRunState`, failure modes |
 | [config/types.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/types.md) | Hook and context type shapes |
 | [reference/commands.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/commands.md) | Subcommands and flags |
 | [reference/packages.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/packages.md) | Where `lumpcode` and `@lumpcode/*` imports come from, pinning a version, editor types |
-| [reference/troubleshooting.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/troubleshooting.md) | Status surprises, busy workspaces, skipped lumps, import errors |
+| [reference/troubleshooting.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/troubleshooting.md) | Status surprises, busy workspaces, skipped lumps, a group that never fires, import errors |
 
 ## Operate an existing lump
 
@@ -63,10 +63,11 @@ Do not run a lump unless the user asks. Preview and inspect first:
 lumpcode lump-plan <lumpName>    # load config, discover contexts, report config problems (non-destructive)
 lumpcode lump-status             # context status from remote marker commits
 lumpcode run <lumpName>          # execute one campaign (invokes the agent; costs tokens)
-lumpcode start                   # detached daemon; ticks lumps on a cron
+lumpcode start                   # detached worker (worker clone only): runs the lumps of the committed groups on their crons
+lumpcode worker-status           # is the worker running, its groups, what is queued and running
 ```
 
-`lump-plan` does **not** run the agent, branch, or push. Full flags: [commands.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/commands.md).
+`lump-plan` does **not** run the agent, branch, or push. The worker schedules nothing without a committed group under `.lumpcode/groups/` (`setup` and `project-setup` write `global.json`: every lump, every five minutes); to change what runs when, edit a group and push, see [groups.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/groups.md). Full flags: [commands.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/commands.md).
 
 ## Use case: create or edit a lump
 
@@ -89,7 +90,7 @@ The lump lives at `.lumpcode/lumps/<lumpName>/`. If `.lumpcode/` does not exist 
 lumpcode project-setup
 ```
 
-This creates `.lumpcode/project.json` (committed) and `.lumpcode/local.json` (per-machine, gitignored, holds `mode` + `primaryBranch`). Details: [first-pr.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/first-pr.md#3-run-setup) · [local.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/local.md).
+This creates `.lumpcode/project.json` (committed), `.lumpcode/groups/global.json` (committed: the worker's schedule), and `.lumpcode/local.json` (per-machine, gitignored, holds `mode`). Details: [first-pr.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/first-pr.md#3-run-setup) · [local.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/local.md).
 
 ### Step 2: Gather requirements
 
@@ -216,60 +217,34 @@ Stop here: the config is ready for the user to run whenever they choose.
 
 ## A shared defineLump for your repo
 
-When the user wants every lump to share a command, a model, worktree preparation, and optional PR opening, put the factory at `.lumpcode/templates/main.ts` (or `.js`).
+When the user wants every lump to share a command, a model, and optional PR opening, put the factory at `.lumpcode/templates/main.ts` (or `.js`). Worktree preparation does not belong here: a worker loads the lump config in fresh worktrees before any hook runs, so `.env` copies go in `envFiles` and dependency installs in `refreshCommand` (`npm install`, not `npm ci`) in `.lumpcode/project.json` ([project.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/project.md#prepare-every-worktree)):
+
+```json .lumpcode/project.json
+{
+  "projectName": "my-app",
+  "primaryBranch": "main",
+  "envFiles": [".env", ".env.*", "**/.env"],
+  "refreshCommand": "npm install"
+}
+```
 
 ```ts config.ts
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-
 import {
   defineConfig,
   openPrPostTeardown,
+  type JsonObject,
   type LumpJsConfig,
   type LumpVariables,
-  type PostSetupWorkspaceFn,
-  type StepVariables,
 } from 'lumpcode'
 
 const COMMAND = 'cursor'
 const MODEL: string | undefined = undefined
-const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true
-
-function copyEnvFiles(projectRoot: string, workspacePath: string): void {
-  const skip = new Set(['node_modules', '.git', '.worktrees', '.lumpcode'])
-  const walk = (relative: string): void => {
-    for (const entry of readdirSync(join(projectRoot, relative), { withFileTypes: true })) {
-      if (skip.has(entry.name)) continue
-      const child = relative === '' ? entry.name : `${relative}/${entry.name}`
-      if (entry.isDirectory()) {
-        walk(child)
-        continue
-      }
-      if (entry.name !== '.env' && !entry.name.startsWith('.env.')) continue
-      const destination = join(workspacePath, child)
-      if (existsSync(destination)) continue
-      mkdirSync(dirname(destination), { recursive: true })
-      copyFileSync(join(projectRoot, child), destination)
-    }
-  }
-  walk('')
-}
-
-const prepareWorktree: PostSetupWorkspaceFn = (input) => {
-  if (input.workspaceStrategy !== 'worktree') return
-  copyEnvFiles(input.projectRoot, input.workspacePath)
-  return INSTALL_COMMAND === '' ? undefined : { command: INSTALL_COMMAND }
-}
 
 export function defineLump<
   V extends LumpVariables = LumpVariables,
-  SV extends StepVariables = StepVariables,
->(config: LumpJsConfig<V, SV>): LumpJsConfig<V, SV> {
-  const setup =
-    config.postSetupWorkspaceCommand !== undefined
-      ? {}
-      : { postSetupWorkspaceFn: config.postSetupWorkspaceFn ?? prepareWorktree }
+  RV extends JsonObject = JsonObject,
+>(config: LumpJsConfig<V, RV>): LumpJsConfig<V, RV> {
   const teardown =
     config.postTeardownWorkspaceCommand !== undefined
       ? {}
@@ -278,14 +253,13 @@ export function defineLump<
             config.postTeardownWorkspaceFn ??
             (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
         }
-  return defineConfig<V, SV>({
+  return defineConfig<V, RV>({
     command: COMMAND,
     ...config,
     lumpVariables: {
       ...(MODEL === undefined ? {} : { model: MODEL }),
       ...((config.lumpVariables ?? {}) as Record<string, unknown>),
     } as unknown as V,
-    ...setup,
     ...teardown,
   })
 }
@@ -311,7 +285,7 @@ export default defineLump({
 })
 ```
 
-Worktree selection is `.lumpcode/local.json`. The hook only prepares a worktree the CLI has already created, and it does not run git. Opening the pull request needs `gh`. A lump can still use plain `defineConfig`. The factory does not add a validation loop.
+A lump's own `postSetupWorkspaceFn` passes through unchanged; keep it for preparation only its workflow needs (seed data, generated files), never git commands. Opening the pull request needs `gh`. A lump can still use plain `defineConfig`. The factory does not add a validation loop.
 
 ### Propose validation
 

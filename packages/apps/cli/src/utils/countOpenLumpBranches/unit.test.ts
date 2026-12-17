@@ -10,7 +10,7 @@ import { execGit } from '../execGit';
 import { getGitCommitMessage } from '../getGitCommitMessage';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
-import { countOpenLumpBranches } from './main';
+import { countOpenLumpBranches, listOpenLumpBranches } from './main';
 
 describe('countOpenLumpBranches', () => {
     let projectRoot: string;
@@ -322,5 +322,37 @@ describe('countOpenLumpBranches', () => {
         } finally {
             await fs.rm(cloneRoot, { recursive: true, force: true });
         }
+    });
+
+    describe('extra branch names (queued, running and recently pushed LumpExecutions)', () => {
+        it('join the count by name', async () => {
+            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
+            const count = await countOpenLumpBranches({
+                executionWorkspacePath: projectRoot,
+                lumpName: 'my-lump',
+                extraBranchNames: ['lump/my-lump/ctx-b', 'lump/my-lump/ctx-c'],
+            });
+            expect(count).toBe(3);
+        });
+
+        it('never count twice a branch already on the remote, or a name given twice', async () => {
+            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
+            const names = await listOpenLumpBranches({
+                executionWorkspacePath: projectRoot,
+                lumpName: 'my-lump',
+                extraBranchNames: ['lump/my-lump/ctx-a', 'lump/my-lump/ctx-b', 'lump/my-lump/ctx-b'],
+            });
+            expect(names).toEqual(['lump/my-lump/ctx-a', 'lump/my-lump/ctx-b']);
+        });
+
+        it('still count when ls-remote fails', async () => {
+            execGit('remote remove origin', projectRoot);
+            const count = await countOpenLumpBranches({
+                executionWorkspacePath: projectRoot,
+                lumpName: 'my-lump',
+                extraBranchNames: ['lump/my-lump/ctx-b'],
+            });
+            expect(count).toBe(1);
+        });
     });
 });

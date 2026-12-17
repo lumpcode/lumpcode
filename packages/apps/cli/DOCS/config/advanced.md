@@ -8,7 +8,7 @@ Every `*Fn` is an inline function in `config.js` / `config.ts`, or a string path
 
 After Lumpcode has a todo list and a branch workspace:
 
-1. `postSetupWorkspaceFn` / `postSetupWorkspaceCommand` once (for example `npm ci`).
+1. `postSetupWorkspaceFn` / `postSetupWorkspaceCommand` once, for preparation only the workflow needs (for example seeding a database). On a worker, dependency installs belong in [`refreshCommand`](project.md#prepare-every-worktree), which runs before the lump config loads.
 2. For each context: lump `setupFn`, then each command module `setup`.
 3. Run the `workflow`.
 4. Command module `teardown`, then lump `teardownFn`.
@@ -46,7 +46,7 @@ Covered with examples on [contexts](../author/contexts.md). Short gotchas:
 
 ## Custom commands
 
-See [agents](../author/agents.md) for presets and a minimal module. Order of `setup`: lump `setupFn`, then each command `setup`. Teardown is the reverse. Worktree strategy releases the execution-path lock after setup returns; git mutations stay under the git-common-dir lock.
+See [agents](../author/agents.md) for presets and a minimal module. Order of `setup`: lump `setupFn`, then each command `setup`. Teardown is the reverse. Git mutations stay under the git-common-dir lock; hooks run outside it.
 
 ## Failure modes worth knowing
 

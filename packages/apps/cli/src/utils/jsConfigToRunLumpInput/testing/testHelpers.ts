@@ -22,15 +22,6 @@ export const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', ar
 export const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 export const stubWorkflow: WorkflowFn = async () => ({ message: 'done' });
 
-/** CLI-only reporter forwarded into jsConfigToRunLumpInput (daemon-live-meta-context). */
-export type DaemonRunTelemetry = {
-    setContextName: (input: {
-        lumpName: string;
-        effectiveDiscoveryBranch?: string;
-        contextName: string | null;
-    }) => void | Promise<void>;
-};
-
 export function initTestGitRepo(projectRoot: string) {
     execSync(
         'git init && git config user.email "test@test.com" && git config user.name "Test" && git commit --allow-empty -m "init"',
@@ -54,21 +45,20 @@ export function resolveJsConf(
         globalConfigFolderPath?: string;
         projectBaseBranch?: string;
         executionWorkspacePath?: string;
-        workspaceStrategy?: 'checkout' | 'worktree';
+        trigger?: 'cron' | 'run';
+        branchSuffix?: string;
+        executionWorktreePath?: string;
         /** Post-impl: concrete discovery branch bound before author context source + baseBranch resolve. */
         effectiveDiscoveryBranch?: string;
         /** Post-impl: plan path skips composing post workspace hooks. */
         skipPostWorkspaceHooks?: boolean;
         localConfig?: LocalConfig;
-        /** Post-impl: daemon context-walk reporter (set / clear contextName). */
-        daemonRunTelemetry?: DaemonRunTelemetry;
     } = {},
 ) {
     const {
         effectiveDiscoveryBranch,
         skipPostWorkspaceHooks,
         localConfig,
-        daemonRunTelemetry,
         ...restOpts
     } = opts;
     return jsConfigToRunLumpInput({
@@ -78,15 +68,15 @@ export function resolveJsConf(
         globalConfigFolderPath: restOpts.globalConfigFolderPath ?? DEFAULT_TEST_GLOBAL_CONFIG,
         projectBaseBranch: restOpts.projectBaseBranch ?? DEFAULT_TEST_PROJECT_BASE_BRANCH,
         executionWorkspacePath: restOpts.executionWorkspacePath ?? DEFAULT_TEST_WORKSPACE,
-        workspaceStrategy: restOpts.workspaceStrategy ?? 'checkout',
+        ...(restOpts.trigger !== undefined ? { trigger: restOpts.trigger } : {}),
+        ...(restOpts.branchSuffix !== undefined ? { branchSuffix: restOpts.branchSuffix } : {}),
+        ...(restOpts.executionWorktreePath !== undefined ? { executionWorktreePath: restOpts.executionWorktreePath } : {}),
         ...(effectiveDiscoveryBranch !== undefined ? { effectiveDiscoveryBranch } : {}),
         ...(skipPostWorkspaceHooks !== undefined ? { skipPostWorkspaceHooks } : {}),
         ...(localConfig !== undefined ? { localConfig } : {}),
-        ...(daemonRunTelemetry !== undefined ? { daemonRunTelemetry } : {}),
     } as Parameters<typeof jsConfigToRunLumpInput>[0] & {
         effectiveDiscoveryBranch?: string;
         skipPostWorkspaceHooks?: boolean;
-        daemonRunTelemetry?: DaemonRunTelemetry;
     });
 }
 

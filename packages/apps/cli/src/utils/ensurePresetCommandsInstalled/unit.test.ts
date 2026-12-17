@@ -41,7 +41,6 @@ function resolveJsConf(
         globalConfigFolderPath?: string;
         projectBaseBranch?: string;
         executionWorkspacePath?: string;
-        workspaceStrategy?: 'checkout' | 'worktree';
     } = {},
 ) {
     return jsConfigToRunLumpInput({
@@ -51,7 +50,6 @@ function resolveJsConf(
         globalConfigFolderPath: opts.globalConfigFolderPath ?? DEFAULT_TEST_GLOBAL_CONFIG,
         projectBaseBranch: opts.projectBaseBranch ?? DEFAULT_TEST_PROJECT_BASE_BRANCH,
         executionWorkspacePath: opts.executionWorkspacePath ?? DEFAULT_TEST_WORKSPACE,
-        workspaceStrategy: opts.workspaceStrategy ?? 'checkout',
     });
 }
 

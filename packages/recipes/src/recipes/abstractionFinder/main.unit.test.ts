@@ -141,6 +141,7 @@ function list(config: { getContextListFn?: unknown }) {
         codeBasePaths: [],
         lumpVariables: {},
         discoveryBranch: 'dev',
+        trigger: 'run',
     }) as Promise<unknown[]>;
 }
 

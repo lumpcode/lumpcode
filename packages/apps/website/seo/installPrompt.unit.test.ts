@@ -47,12 +47,15 @@ describe('install prompt asset', () => {
       'gh auth status',
       '**Agent tag.**',
       '**Model.**',
-      '**Workspace strategy.**',
       '**GitHub PRs.**',
       '**Worker path.**',
       '**Real first lump.**',
       '**Validation.**',
       'lumpcode project-setup',
+      '.lumpcode/groups/global.json',
+      'groupConfig.schema.json',
+      '"refreshCommand": "<REFRESH_COMMAND>"',
+      '"envFiles": [".env", ".env.*", "**/.env"]',
       'export function defineLump',
       'postSetupWorkspaceFn',
       'openPrPostTeardown',
@@ -72,12 +75,11 @@ describe('install prompt asset', () => {
       'git cat-file -e origin/<primary>:.lumpcode/lumps/<name>/config.ts',
       'Never use `git add -A`',
       '"mode": "dedicated"',
-      '"workspaceStrategy": "worktree"',
       '"maxParallelRun": 1',
       'lumpcode run <name> --json',
       'git push origin --delete lumpcode/setup',
       'lumpcode start',
-      'lumpcode daemon-status',
+      'lumpcode worker-status',
       'lumpcode dashboard',
       'lumpcode transcript --lumpName <name>',
       'async workflow(',
@@ -91,6 +93,15 @@ describe('install prompt asset', () => {
     for (const phrase of required) {
       expect(prompt, phrase).toContain(phrase)
     }
+  })
+
+  it('prepares worktrees in project.json and starts a worker that has a group', () => {
+    expect(prompt).not.toContain('workspaceStrategy')
+    expect(prompt).not.toContain('daemon')
+    expect(prompt).not.toContain('copyEnvFiles')
+    const start = section(prompt, '## Step 11:', '## Step 12:')
+    expect(start).toContain('.lumpcode/groups/')
+    expect(start.indexOf('.lumpcode/groups/')).toBeLessThan(start.indexOf('lumpcode start'))
   })
 
   it('wraps the real lump in its validation loop', () => {

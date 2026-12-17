@@ -103,7 +103,7 @@ describe('getToDoContextList', () => {
         expect(result.success).toBe(false);
         if (result.success) return;
         expect(result.data.message).toContain('Failed to get code base paths');
-        expect(result.data.message).toContain(`Cannot read directory ${missingRoot}`);
+        expect(result.data.message).toContain(`Failed to list files with git in ${missingRoot}`);
     });
 
     it('soft-falls to all toDo when refreshRemoteTrackingRefsFn fails', async () => {
@@ -272,5 +272,22 @@ describe('getToDoContextList', () => {
         if (result.success) return;
         expect(result.data.message).toBe('Context "missing" is not in the context list.');
     });
-});
 
+    it('passes trigger to getContextListFn (default run)', async () => {
+        const triggers: string[] = [];
+        const getContextListFn = vi.fn(async ({ trigger }: { trigger: string }) => {
+            triggers.push(trigger);
+            return [{ name: 'a', variables: {} }];
+        });
+        await getToDoContextList({ getContextListFn, lumpVariables: {}, gitCommitMessageFn, projectRoot, baseBranch });
+        await getToDoContextList({
+            getContextListFn,
+            lumpVariables: {},
+            gitCommitMessageFn,
+            projectRoot,
+            baseBranch,
+            trigger: 'cron',
+        });
+        expect(triggers).toEqual(['run', 'cron']);
+    });
+});

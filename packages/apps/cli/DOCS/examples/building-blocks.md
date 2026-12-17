@@ -33,7 +33,6 @@ import { defineConfig, retryUntilGreen } from 'lumpcode'
 export default defineConfig({
   command: 'cursor',
   contextListJson: { FILE: 'src/utils/{NAME}.ts' },
-  postSetupWorkspaceCommand: 'npm ci',
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
     const green = await retryUntilGreen({
@@ -53,7 +52,7 @@ export default defineConfig({
 
 Returning `succeeded: false` still pushes the branch, marked as failing, so you can finish it by hand (and `openPrPostTeardown` opens it as a draft). Return `{ push: false }` instead when a red branch is not worth reviewing: nothing is pushed and the context stays to do. See [Decide what happens to the branch](../author/workflows.md#decide-what-happens-to-the-branch).
 
-`postSetupWorkspaceCommand` installs dependencies once per branch workspace, before the workflow runs. Lint the one file, typecheck one package, or run one test folder when the full suite is slow: `check` is a plain string, so `` check: `npx eslint ${context.variables.FILE}` `` works.
+On a worker, the checks need installed dependencies in each worktree: set `"refreshCommand": "npm install"` in [project config](../config/project.md#prepare-every-worktree). Lint the one file, typecheck one package, or run one test folder when the full suite is slow: `check` is a plain string, so `` check: `npx eslint ${context.variables.FILE}` `` works.
 
 ### Retry until green, by hand
 
@@ -206,26 +205,25 @@ To pause by hand, set `"disabled": true`, push, and merge. The worker keeps runn
 
 ## Different schedules per lump
 
-Commit one file per daemon under `.lumpcode/daemons/` and the worker starts them from git: here, a daily triage and everything else every five minutes.
+Commit one [group](../config/groups.md) per schedule under `.lumpcode/groups/`: here, a daily triage and everything else every five minutes. The main group excludes `triage`, or triage would also run every five minutes.
 
-```json .lumpcode/daemons/main.json
+```json .lumpcode/groups/main.json
 {
   "discoveryBranch": "main",
-  "exclude": ["triage"]
+  "exclude": ["triage"],
+  "cron": "*/5 * * * *"
 }
 ```
 
-```json .lumpcode/daemons/triage.json
+```json .lumpcode/groups/triage.json
 {
   "discoveryBranch": "main",
   "include": ["triage"],
-  "cronSetup": "0 7 * * *"
+  "cron": { "expression": "0 7 * * *", "timezone": "Europe/Paris" }
 }
 ```
 
-A daily daemon that is busy or blocked at its fire time catches up the same day; it does not wait for tomorrow.
-
-On the worker, run `lumpcode start --superviseOnly` once so only these files start daemons. Change a file, push, and the worker restarts that daemon. Details: [Daemon files](../config/daemons.md).
+These two replace the scaffolded `global.json`: delete it, or it runs every lump a second time. Push, and the worker applies the change on its next check of the remote; no restart. If the worker was stopped at 07:00, the triage fires once when it starts again.
 
 ## Keep secrets out of git
 
@@ -237,4 +235,4 @@ import fs from 'node:fs'
 if (fs.existsSync('.lumpcode/.env')) process.loadEnvFile('.lumpcode/.env')
 ```
 
-Add `.lumpcode/.env` to `.gitignore`. The token then lives only on the machines that need it.
+Add `.lumpcode/.env` to `.gitignore`. The token then lives only on the machines that need it. On a worker, the config loads in fresh worktrees: add `".lumpcode/.env"` to [`envFiles`](../config/project.md#prepare-every-worktree) so each one gets a copy.

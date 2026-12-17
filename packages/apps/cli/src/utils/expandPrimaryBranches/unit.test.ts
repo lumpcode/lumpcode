@@ -18,7 +18,6 @@ function expandTestLocalConfig(
     config: Pick<LocalConfig, 'mode' | 'primaryBranches'>,
 ): LocalConfig {
     return {
-        workspaceStrategy: 'checkout',
         ...config,
     };
 }

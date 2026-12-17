@@ -57,7 +57,6 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
                 mode: 'dedicated',
                 primaryBranch: 'main',
                 primaryBranches: ['main', 'feature/*'],
-                workspaceStrategy: 'checkout',
             },
             logger: createSpyLogger(),
         });
@@ -86,7 +85,6 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
                 mode: 'dedicated',
                 primaryBranch: 'main',
                 primaryBranches: ['main', 'feature/*'],
-                workspaceStrategy: 'checkout',
             },
             logger: createSpyLogger(),
         });
@@ -114,7 +112,6 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
                 mode: 'dedicated',
                 primaryBranch: 'main',
                 primaryBranches: ['main', 'feature/*'],
-                workspaceStrategy: 'checkout',
             },
             logger: createSpyLogger(),
         });
@@ -142,7 +139,6 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
                 mode: 'dedicated',
                 primaryBranch: 'main',
                 primaryBranches: ['main', 'feature/*'],
-                workspaceStrategy: 'checkout',
             },
             logger: createSpyLogger(),
         });
@@ -171,7 +167,6 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
                 mode: 'dedicated',
                 primaryBranch: 'main',
                 primaryBranches: ['main', 'feature/*'],
-                workspaceStrategy: 'checkout',
             },
             logger: createSpyLogger(),
         });
@@ -192,7 +187,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
             discoveryBranchOpt: 'feature/a',
             lumpName: 'sharedLump',
             localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main', workspaceStrategy: 'checkout' },
+            localConfig: { mode: 'shared', primaryBranch: 'main' },
             logger,
             warnSharedDiscoveryBranchIgnored: true,
         });
@@ -222,7 +217,6 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
                 mode: 'dedicated',
                 primaryBranch: 'main',
                 primaryBranches: ['main', 'feature/*'],
-                workspaceStrategy: 'checkout',
             },
             logger: createSpyLogger(),
         });
@@ -246,7 +240,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
             discoveryBranchOpt: 'feature/a',
             lumpName: 'multi',
             localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main', workspaceStrategy: 'checkout' },
+            localConfig: { mode: 'shared', primaryBranch: 'main' },
             honorDiscoveryBranchOptInShared: true,
         });
 
@@ -269,7 +263,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
             discoveryBranchOpt: 'feature/*',
             lumpName: 'multi',
             localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main', workspaceStrategy: 'checkout' },
+            localConfig: { mode: 'shared', primaryBranch: 'main' },
             honorDiscoveryBranchOptInShared: true,
         });
 
@@ -292,7 +286,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
             discoveryBranchOpt: 'main',
             lumpName: 'featureOnly',
             localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main', workspaceStrategy: 'checkout' },
+            localConfig: { mode: 'shared', primaryBranch: 'main' },
             honorDiscoveryBranchOptInShared: true,
         });
 

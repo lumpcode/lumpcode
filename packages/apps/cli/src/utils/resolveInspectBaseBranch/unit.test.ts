@@ -10,14 +10,12 @@ function dedicated(primaryBranches: string[]): LocalConfig {
         mode: 'dedicated',
         primaryBranch: 'main',
         primaryBranches,
-        workspaceStrategy: 'checkout',
     };
 }
 
 const shared: LocalConfig = {
     mode: 'shared',
     primaryBranch: 'main',
-    workspaceStrategy: 'checkout',
 };
 
 describe('resolveInspectBaseBranch', () => {

@@ -148,7 +148,7 @@ export type FollowupFn<CV, LV, RV> = (input: FollowupInput<CV, LV, RV>) => Promi
 
 ## Open questions
 
-1. **Checkout strategy.** Settled by `orchestration-rearch`: on a worker every LumpRun has its own execution worktree (the main worktree is a discovery slot), so the hand-over is always a worktree. Left for a shared-mode `run` only, which still uses the current checkout.
+1. **Checkout strategy.** Settled by `orchestration-rearch`: on a worker every LumpExecution has its own execution worktree (the main worktree is a discovery slot), so the hand-over is always a worktree. Left for a shared-mode `run` only, which still uses the current checkout.
 2. **Closed-detection cost.** One host per branch polling the remote makes N `ls-remote` calls and N ref refreshes (fetches run outside the git lock, each transaction takes it briefly). Proposed: the supervisor checks all registered branches in one pass and signals the hosts. Interval to decide in `followup-host`.
 3. **Lumps that do not push** (shared mode, `--no-push`): proposed, no followup is started (there is no branch to close). Confirm in `followup-api`.
 4. **Hook name.** Keep `postTeardownWorkspaceFn` / `Command` or rename to `teardownWorkspace` now that it runs once, right before removal. Decide in `workspace-handover`.

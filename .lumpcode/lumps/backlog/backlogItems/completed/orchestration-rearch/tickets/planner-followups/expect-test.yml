@@ -1,0 +1,10 @@
+desc: "Tests for planner-followups, written first (testImpl), skipped until impl: each asserts what lands in the queues (LumpExecutions written, due items' results) on real temporary repos, never which function ran."
+files:
+  packages/apps/cli/src/utils/orchestratorPlanner/integration.test.ts:
+    desc: "Created by orchestrator: a group disabled while discovery runs (a runner that waits on a promise the test resolves after updating the tick state) ends its item cancelled with no LumpExecution; a late child's read at an old sha is not used, and a context added by the new commit is planned; a lump the running child did not read is not ended nothingToDo and is planned once read."
+    "-": 0
+    "+": 150
+  packages/apps/cli/src/utils/orchestratorTick/integration.test.ts:
+    desc: "Created by orchestrator: two of three positions of a cycle written, then a tick after the next occurrence: the third is written, the new occurrence coalesces, and the cycle has every position; a group disabled for a while then ok again fires nothing at once, also after a restart of the tick state, and fires at its next occurrence; a group file deleted then restored starts as a new group."
+    "-": 0
+    "+": 90

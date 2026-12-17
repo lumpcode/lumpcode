@@ -6,9 +6,9 @@
 export type ResolvedProjectLocalConfig = {
     projectName: string;
     mode: 'shared' | 'dedicated';
-    workspaceStrategy: 'checkout' | 'worktree';
     disabled?: boolean | undefined;
     maxParallelRun?: number | undefined;
+    maxDiscoveryWorktrees?: number | undefined;
     primaryBranch?: string | undefined;
     projectBaseBranch?: string | undefined;
     primaryBranches?: string[] | undefined;
@@ -17,6 +17,7 @@ export type ResolvedProjectLocalConfig = {
     keepHistory?: boolean | undefined;
     writeTranscripts?: boolean | undefined;
     refreshCommand?: string | undefined;
+    envFiles?: string[] | undefined;
     verbose?: boolean | undefined;
     logRetention?:
         | {

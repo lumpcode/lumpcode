@@ -1,0 +1,282 @@
+desc: "Daemons become groups for users: worker commands warn when daemon files remain without a group, removed commands and options name their replacement, workspaceStrategy is warned and ignored, setup writes a global group; every doc, schema, website page, skill and this repo's .lumpcode describe the worker as built, and the migrate-0-12 page carries the conversion and its agent prompt. Assumes worker-commands and the earlier tickets landed. Tests are in expect-test.yml."
+files:
+  # --- CLI: migration warnings and refusals (decision 17) -----------------------------
+  packages/apps/cli/src/utils/legacyDaemonConfigWarning/main.ts:
+    desc: "New: when origin/<primary> has a non-empty .lumpcode/daemons/ and no group (git ls-tree, never the main worktree), returns one warning linking the 'Daemons become groups' section of migrate-0-12."
+    "-": 0
+    "+": 45
+    symbols:
+      legacyDaemonConfigWarning: create
+      MIGRATE_DAEMONS_TO_GROUPS_URL: create
+  packages/apps/cli/src/utils/legacyDaemonConfigWarning/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/removedCliNames/main.ts:
+    desc: "New: daemon-status -> worker-status, daemon-log and supervisor-log -> worker-log, supervise -> start, start --include / --exclude / --daemonId / --cronSetup / --superviseOnly and stop --all / --daemonId -> 'commit a group' (link), start --foreground -> 'start, then worker-log'; removedCliNameMessage(argv) returns the message or undefined. No aliases."
+    "-": 0
+    "+": 50
+    symbols:
+      removedCliNameMessage: create
+  packages/apps/cli/src/utils/removedCliNames/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/main.ts:
+    desc: "Checks removedCliNameMessage before program.parse: prints it and exits 1."
+    "-": 0
+    "+": 8
+    symbols:
+      main: update
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export legacyDaemonConfigWarning, removedCliNames; drop the 0.11 helpers deleted below."
+    "-": 8
+    "+": 2
+  packages/apps/cli/src/commands/start/main.ts:
+    desc: "Created by supervisor and worker-commands (update). Prints legacyDaemonConfigWarning (the refusal of live 0.11 processes is the supervisor ticket's)."
+    "-": 0
+    "+": 5
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/worker-status/main.ts:
+    desc: "Created by worker-commands (update). Prints legacyDaemonConfigWarning."
+    "-": 0
+    "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/worker-log/main.ts:
+    desc: "Created by worker-commands (update). Prints legacyDaemonConfigWarning."
+    "-": 0
+    "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/consts.ts:
+    desc: "DEFAULT_GROUP_CRON ('*/5 * * * *') and LEGACY_DAEMON_STOP_WAIT_MS replace DEFAULT_DAEMON_CRON_SETUP and the DAEMON_* stop waits."
+    "-": 9
+    "+": 4
+    symbols:
+      DEFAULT_DAEMON_CRON_SETUP: delete
+      DAEMON_IDLE_STOP_WAIT_MS: delete
+      DAEMON_FORCE_STOP_WAIT_MS: delete
+      DEFAULT_GROUP_CRON: create
+      LEGACY_DAEMON_STOP_WAIT_MS: create
+  # --- CLI: workspaceStrategy removed with a warning ----------------------------------
+  packages/apps/cli/src/utils/projectLocalConfigSchema/main.ts:
+    desc: "local.json workspaceStrategy, whatever its value, is accepted and stripped; resolved config has no workspaceStrategy. Skip whatever the executor ticket already removed."
+    "-": 3
+    "+": 3
+    symbols:
+      localJsonConfigSchema: update
+      resolvedProjectLocalConfigSchema: update
+  packages/apps/cli/src/utils/readProjectLocalConfig/main.ts:
+    desc: "Warns once when local.json sets workspaceStrategy: removed in 0.12.0, every worker LumpExecution has its own worktree; link to migrate-0-12."
+    "-": 3
+    "+": 12
+    symbols:
+      mergeProjectAndLocalConfig: update
+      readProjectLocalConfig: update
+  # --- CLI: scaffold and setup (17.3) --------------------------------------------------
+  packages/apps/cli/src/utils/scaffoldLumpcodeProject/main.ts:
+    desc: "Writes .lumpcode/groups/global.json ({ discoveryBranch: <primary>, cron: DEFAULT_GROUP_CRON }); /discovery/ in the .gitignore body; no workspaceStrategy input."
+    "-": 6
+    "+": 14
+    symbols:
+      scaffoldLumpcodeProject: update
+      ScaffoldLumpcodeProjectInput: update
+      LUMPCODE_GITIGNORE_BODY: update
+  packages/apps/cli/src/commands/setup/main.ts:
+    desc: "No workspace strategy prompt; says .lumpcode/groups/global.json must be committed and pushed for a worker to see it. Dedicated mode: an edit made at 'Plan has no contexts. Edit the lump config' is committed and pushed again (commitPush) before the next plan, so the first run, which plans from origin like lumpcode run, sees it and no slot move discards it; the main worktree holds no uncommitted edit when runIndependentLumpExecution starts."
+    "-": 25
+    "+": 20
+    symbols:
+      promptModeAndDedicated: update
+      noteWorkerNextStep: update
+  packages/apps/cli/src/commands/project-setup/main.ts:
+    desc: "Message names the global group to commit and push; --mode description says worker instead of daemon machine."
+    "-": 1
+    "+": 3
+  # --- CLI: schemas (editors read them) ------------------------------------------------
+  packages/apps/cli/src/schemas/daemonConfig.schema.json:
+    desc: "Deleted (retired; groupConfig.schema.json from the orchestrator ticket replaces it)."
+    "-": 52
+    "+": 0
+  packages/apps/cli/src/schemas/localConfig.schema.json:
+    desc: "No workspaceStrategy; descriptions of disabled, maxParallelRun, primaryBranches speak of the worker; envFiles and maxDiscoveryWorktrees described as built."
+    "-": 12
+    "+": 10
+  packages/apps/cli/src/schemas/projectConfig.schema.json:
+    desc: "Descriptions say worker instead of daemon; refreshCommand runs in every discovery worktree slot and execution worktree and installs dependencies."
+    "-": 4
+    "+": 4
+  # --- Docs: DOCS/ (follow .agents/memory/writing/) ------------------------------------
+  packages/apps/cli/DOCS/reference/migrate-0-12.md:
+    desc: "Section 'Daemons become groups': mechanical conversion (move to .lumpcode/groups/, cronSetup -> cron, default */5, maxParallelRun dropped, a group covers its lumps on every discovery branch), the global group equivalent, a ready-to-paste agent prompt; workspaceStrategy removed (warned, ignored); repos without linked worktrees cannot run a worker; legacy unlocked worktrees removed by the supervisor's first cleanup pass; main worktree dedicated (changes discarded), maxDiscoveryWorktrees for small disks; template preparation moves to project.json (envFiles, refreshCommand with npm install, not npm ci); removed commands and their replacements; stop once after npm i -g for old daemons."
+    "-": 0
+    "+": 110
+  packages/apps/cli/DOCS/config/groups.md:
+    desc: "New page 'Groups': file shape (.lumpcode/groups/<id>.{json,yml,yaml}, discoveryBranch, include, exclude, weights, cron (a string or { expression, timezone }; omitted = every 5 minutes), disabled, $schema groupConfig), where groups are read, weights as a share of LumpExecutions, the scaffolded global group, pausing a group."
+    "-": 0
+    "+": 70
+  packages/apps/cli/DOCS/config/daemons.md:
+    desc: "Deleted, replaced by config/groups.md (website redirect)."
+    "-": 44
+    "+": 0
+  packages/apps/cli/DOCS/reference/commands.md:
+    desc: "Worker section: start (--maxParallelRun, --verbose; only start, restart and setup launch the worker), stop (drain, --force), restart, worker-status, worker-log (--process, --execution), transcript (--execution, --list), cancel, dashboard on the worker-status view; daemon commands and options gone."
+    "-": 75
+    "+": 70
+  packages/apps/cli/DOCS/start/worker.md:
+    desc: "Setup without a workspace strategy; commit the global group; envFiles and refreshCommand prepare every worktree; main worktree dedicated; check with worker-status; link to groups.md instead of daemon files."
+    "-": 25
+    "+": 30
+  packages/apps/cli/DOCS/start/run.md:
+    desc: "run or start: groups decide what fires; 'Checkout or worktree' becomes the worker's worktrees (discovery worktree slots, one execution worktree per LumpExecution, maxParallelRun, maxDiscoveryWorktrees); the files-read rules (5d) as the canonical section; run independent of the worker."
+    "-": 15
+    "+": 40
+  packages/apps/cli/DOCS/start/terms.md:
+    desc: "Worker, group, discovery worktree (pool), LumpExecution, supervisor; no daemon."
+    "-": 3
+    "+": 8
+  packages/apps/cli/DOCS/start/observe.md:
+    desc: "worker-status, worker-log (--process, --execution), transcript --execution / --list, cancel; the dashboard shows the worker-status view."
+    "-": 20
+    "+": 22
+  packages/apps/cli/DOCS/config/local.md:
+    desc: "No workspaceStrategy; maxParallelRun per project; maxDiscoveryWorktrees; envFiles override; restart after a local.json edit; groups instead of daemon files."
+    "-": 8
+    "+": 12
+  packages/apps/cli/DOCS/config/project.md:
+    desc: "envFiles and refreshCommand (installs dependencies, npm install not npm ci) read at origin/<primary> on a worker; projectName names the worker folder."
+    "-": 2
+    "+": 10
+  packages/apps/cli/DOCS/config/lump.md:
+    desc: "Transcripts named by LumpExecution id; writeTranscripts on the worker; the npm ci postSetupWorkspaceCommand example becomes work the workflow needs only."
+    "-": 4
+    "+": 4
+  packages/apps/cli/DOCS/config/advanced.md:
+    desc: "Dependency installs belong in refreshCommand on a worker; postSetupWorkspace keeps workflow-only preparation."
+    "-": 1
+    "+": 3
+  packages/apps/cli/DOCS/config/types.md:
+    desc: "PostSetupWorkspaceFn input: workspaceStrategy is always 'worktree' on a worker until lean-api."
+    "-": 1
+    "+": 1
+  packages/apps/cli/DOCS/author/agents.md:
+    desc: "Agent cwd on a worker is the execution worktree; projectRoot is the main worktree."
+    "-": 1
+    "+": 1
+  packages/apps/cli/DOCS/examples/building-blocks.md:
+    desc: "'Different schedules per lump' with two committed groups (main every 5 minutes, a daily triage) instead of daemon files and --superviseOnly; npm ci example moved to refreshCommand."
+    "-": 12
+    "+": 12
+  packages/apps/cli/DOCS/examples/pipelines.md:
+    desc: "The daily triage is a group excluded from the main group."
+    "-": 3
+    "+": 3
+  packages/apps/cli/DOCS/reference/troubleshooting.md:
+    desc: "lump-status versus worker-status; config changes need restart; 'A group never fires' replaces 'Committed daemon file never starts' (invalid file, duplicate id, discoveryBranch mismatch, disabled); worker-log greps by LumpExecution id."
+    "-": 20
+    "+": 22
+  packages/apps/cli/DOCS/README.md:
+    desc: "Index links Groups instead of Daemon files."
+    "-": 1
+    "+": 1
+  packages/apps/cli/README.md:
+    desc: "Worker quick start: commit the global group, start, worker-status, dashboard, transcript."
+    "-": 4
+    "+": 6
+  packages/apps/cli/cli-types/README.md:
+    desc: "Package table: CLI: project setup, run, worker, status."
+    "-": 1
+    "+": 1
+  packages/core/README.md:
+    desc: "Worker scheduling instead of daemon in the scope notes and the scheduler pointer; package table row."
+    "-": 4
+    "+": 4
+  # --- Website -------------------------------------------------------------------------
+  packages/apps/website/nuxt.config.ts:
+    desc: "Publishes groupConfig.schema.json instead of daemonConfig.schema.json."
+    "-": 1
+    "+": 1
+  packages/apps/website/app/utils/docsNav.ts:
+    desc: "Nav 'Groups' at /docs/config/groups; redirect /docs/config/daemons -> /docs/config/groups."
+    "-": 1
+    "+": 2
+  packages/apps/website/app/utils/site.ts:
+    desc: "docLinks.groups replaces docLinks.daemons; the sample branch label drops daemon."
+    "-": 2
+    "+": 2
+  packages/apps/website/app/utils/docsSearch.ts:
+    desc: "Synonyms: worker -> group, worker-status, worker-log; daemon kept only as a search alias to worker and groups."
+    "-": 4
+    "+": 4
+  packages/apps/website/app/assets/install-prompt.md:
+    desc: "Worker steps: commit the global group, start, verify with worker-status; watch with worker-status, dashboard, transcript."
+    "-": 3
+    "+": 4
+  packages/apps/website/seo/generateSeoFiles.ts:
+    desc: "llms.txt worker fact: commit a group, lumpcode start on a dedicated clone."
+    "-": 1
+    "+": 1
+  packages/apps/website/README.md:
+    desc: "Published schemas list groupConfig instead of daemonConfig."
+    "-": 1
+    "+": 1
+  .github/workflows/deploy-website.yml:
+    desc: "Path filter on groupConfig.schema.json instead of daemonConfig.schema.json."
+    "-": 1
+    "+": 1
+  # --- Skill ------------------------------------------------------------------------------
+  .agents/skills/lumpcode/SKILL.md:
+    desc: "Description and doc table speak of the worker and groups (config/groups.md); start example and commands; the worktree preparation example moves to envFiles / refreshCommand."
+    "-": 12
+    "+": 12
+  # --- This repo's .lumpcode (goal 7) ---------------------------------------------------
+  .lumpcode/daemons/main.json:
+    desc: "Deleted, converted to .lumpcode/groups/main.json."
+    "-": 7
+    "+": 0
+  .lumpcode/groups/main.json:
+    desc: "New group: discoveryBranch dev, include backlog and bugfixes, cron */5 * * * *."
+    "-": 0
+    "+": 9
+  .lumpcode/project.json:
+    desc: "envFiles ['.env', '.env.*', '**/.env']; refreshCommand 'npm install && npm run build && npm cache verify'."
+    "-": 1
+    "+": 3
+  .lumpcode/templates/main.ts:
+    desc: "copyEnvFiles, prepareWorktree and INSTALL_COMMAND (npm ci) removed; defineLump keeps command, model, permissions and the PR hook."
+    "-": 32
+    "+": 2
+    symbols:
+      defineLump: update
+  .lumpcode/.gitignore:
+    desc: "Adds /discovery/ (and /.types/ as scaffolded)."
+    "-": 0
+    "+": 2
+  # --- 0.11 leftovers (kept by supervisor and worker-commands for the 0.11 stop) -----------
+  packages/apps/cli/src/utils/stopDaemon/main.ts:
+    desc: "Deleted with its folder once no caller is left (legacyDaemonProcesses inlines the SIGTERM and wait it needs), with supervisorPaths, readDaemonMeta, readDaemonPidIfAlive, resolveDaemonPaths, killDaemonLeftovers and the dead code daemonRunTelemetry; evaluateTooManyOpenBranchesSkip goes from runLumpFromJsConfig (shared mode only, always returns early there). List each folder deleted in the PR."
+    "-": 600
+    "+": 0
+  packages/apps/cli/src/utils/daemonSchedulerFiles/main.ts:
+    desc: "Deleted with its folder, with startDaemonDesired, listRunningProjectDaemons, resolveDaemonCommandScope and daemonFileBaseName once worker-commands removed their last callers (daemon-status, daemon-log), and withDaemonContextTelemetry and the DaemonRunTelemetry type (jsConfigToRunLumpInput, runLumpFromJsConfig, runLumpFromLumpName). The e2e harness drops its daemonSchedulerFiles use. List each folder deleted in the PR."
+    "-": 400
+    "+": 0
+  packages/apps/cli/src/utils/retainLumpcodeLogs/main.ts:
+    desc: "Drops the per-daemon log trimming (daemonSchedulerFiles, supervisorPaths); keeps worker.log rotation and transcripts. Must compile once supervisorPaths is deleted."
+    "-": 30
+    "+": 0
+  packages/apps/cli/src/utils/makeLumpWorkspaceFns/main.ts:
+    desc: "makeWorktreeWorkspaceFns deleted (0.11 git switch and worktree add in the main worktree; nothing reaches it on a worker). lump-plan in dedicated mode plans with the execution-worktree setup, so the setup command it prints is the one an executor runs."
+    "-": 60
+    "+": 5
+  packages/apps/website/nuxt.config.ts:
+    desc: "schemaCopies: publish groupConfig.schema.json with the other schemas the website serves (the orchestrator ticket added the schema, not its copy); daemonConfig.schema.json leaves the list."
+    "-": 0
+    "+": 2
+  # --- VM script ----------------------------------------------------------------------------
+  scripts/hetzner-daemon-vm/deploy.mjs:
+    desc: "Help text and comments speak of a worker host; folder, state dir and default server name kept so existing VMs and config are reused."
+    "-": 4
+    "+": 4

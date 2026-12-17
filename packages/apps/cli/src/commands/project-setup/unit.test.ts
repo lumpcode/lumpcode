@@ -54,6 +54,28 @@ describe('project-setup command', () => {
         }
     });
 
+    it('writes the global group (primary branch, every 5 minutes) and names it to commit and push', async () => {
+        const prev = process.cwd();
+        process.chdir(projectRoot);
+        try {
+            const result = await makeHandler()({ options: { projectName: 'my-app', primaryBranch: 'dev' }, arguments: {} });
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            const group = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8'));
+            expect(group).toEqual({
+                $schema: 'https://lumpcode.com/schemas/groupConfig.schema.json',
+                discoveryBranch: 'dev',
+                cron: '*/5 * * * *',
+            });
+            const text = result.data.messages.join('\n');
+            expect(text).toContain('.lumpcode/groups/global.json');
+            expect(text).toMatch(/commit and push/);
+            expect(await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8')).toContain('/discovery/');
+        } finally {
+            process.chdir(prev);
+        }
+    });
+
     /**
      * clean-local-project-json-config S* — primary on project.json; local mode-only.
      */

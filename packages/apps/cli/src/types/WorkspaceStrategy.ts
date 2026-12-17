@@ -1,7 +1,5 @@
 /**
- * How Lumpcode prepares the per-lump git workspace inside the preflight repo root.
- *
- * - `checkout`: switch the main worktree to a fresh lump branch (default).
- * - `worktree`: add a linked worktree under `.lumpcode/worktrees/<branch>/`.
+ * The `workspaceStrategy` a `postSetupWorkspace*` hook receives: always `'worktree'` on a worker
+ * (each LumpExecution has its own execution worktree). The `local.json` key was removed in 0.12.0.
  */
 export type WorkspaceStrategy = 'checkout' | 'worktree';

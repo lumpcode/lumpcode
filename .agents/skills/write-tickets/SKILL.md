@@ -11,7 +11,7 @@ Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet ver
 
 - The work is too big for a single `requirements.md`.
 - There are clearly separable vertical slices or gated hand-offs.
-- You want the Lump daemon (`featureBacklog`, `backlog`, etc.) to pick up the items automatically.
+- You want the worker (`featureBacklog`, `backlog`, etc.) to pick up the items automatically.
 
 If the work is a single, fully-decided feature, use `write-requirements` instead.
 

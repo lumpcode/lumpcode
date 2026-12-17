@@ -1,35 +1,37 @@
-import * as path from 'node:path';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
-import { spawn as nodeSpawn } from 'node:child_process';
+import * as path from 'node:path';
+
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import {
-    aliveDaemonSpawnFn,
-    createDaemonCommandTestProject,
-    waitForAliveDaemonChildMeta,
-    waitForDaemonPidFile,
-    writeDaemonMetaSticky,
-    writeLocalJson,
-} from '../../testing';
-import { command as startCommand } from '../start/main';
+import { isProcessAlive } from '@lumpcode/core';
+
+import { createDaemonCommandTestProject, writeLocalJson } from '../../testing';
+import { killFixtures, spawnWorkerProcessFixture, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
+import { CLI_VERSION } from '../../utils/cliVersion';
+import { openExecutionQueue } from '../../utils/executionQueue';
+import { readProcessStartId } from '../../utils/processStartId';
+import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
+import { workerQueueDirPath } from '../../utils/workerPaths';
+import { readWorkerState, writeWorkerState } from '../../utils/workerState';
 import { command as restartCommand } from './main';
-import { SHARED_MODE_NO_DAEMON_MESSAGE, createTempTestDirs, removeTempTestDirs } from '../../utils';
+import { createTempTestDirs, removeTempTestDirs, sharedModeNoWorkerMessage } from '../../utils';
 
 describe('restart command', () => {
     let projectRoot: string;
     let globalConfigFolderPath: string;
     let localConfigFolderPath: string;
     const projectName = 'restart-test-project';
-    const pidPath = () => path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.pid`);
-    const metaPath = () => path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.meta.json`);
-    const desiredPath = () =>
-        path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.desired.json`);
+    const pids: number[] = [];
 
     beforeEach(async () => {
         ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-restart-', projectName }));
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
 
     afterEach(async () => {
+        vi.restoreAllMocks();
+        killFixtures([...pids.splice(0), ...(await holders('supervisor')).map((holder) => holder.pid), ...(await holders('orchestrator')).map((holder) => holder.pid)]);
         await removeTempTestDirs({ projectRoot, globalConfigFolderPath });
     });
 
@@ -40,21 +42,24 @@ describe('restart command', () => {
             projectRoot,
             localConfigFolderPath,
             globalConfigFolderPath,
-            skipEnsureSupervisor: true,
+            entryScript: WORKER_PROCESS_FIXTURE,
+            processExitWaitMs: 2_000,
+            lockWaitMs: 3_000,
             ...overrides,
         });
     }
 
-    async function runStart(spawnFn: typeof aliveDaemonSpawnFn, options: { cronSetup?: string } = {}) {
-        const handle = startCommand.handlerMaker({
-            projectRoot,
-            localConfigFolderPath,
-            globalConfigFolderPath,
-            spawnFn,
-            skipEnsureSupervisor: true,
-        });
-        const result = await handle({ options, arguments: {} });
-        expect(result.success).toBe(true);
+    const worker = () => ({ globalConfigFolderPath, projectName });
+    const holders = (process: 'supervisor' | 'orchestrator') => listLiveWorkerProcessLockHolders({ ...worker(), process });
+    const writeState = (extra: { maxParallelRun?: number; verbose?: boolean } = {}) =>
+        writeWorkerState({ ...worker(), state: { version: 1, desired: 'running', projectRoot, ...extra, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION } });
+
+    /** A running worker: a fixture supervisor and a fixture orchestrator holding their locks. */
+    async function runningWorker(mode: 'stay' | 'ignore-term' = 'stay') {
+        const supervisor = await spawnWorkerProcessFixture({ process: 'supervisor', ...worker(), mode, detached: true });
+        const orchestrator = await spawnWorkerProcessFixture({ process: 'orchestrator', ...worker(), mode, detached: true });
+        pids.push(supervisor.pid, orchestrator.pid);
+        return { supervisor, orchestrator };
     }
 
     it('fails when not a Lumpcode project root', async () => {
@@ -74,157 +79,77 @@ describe('restart command', () => {
         }
     });
 
-    it('fails when no daemon is running (stop fails before start is attempted)', async () => {
-        const spawnFn = vi.fn() as unknown as typeof nodeSpawn;
-        const result = await makeRestartHandler({ spawnFn })({ options: {}, arguments: {} });
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toContain('No daemon PID file');
-        expect(spawnFn).not.toHaveBeenCalled();
-    });
-
-    it('fails sharedModeNoDaemon when local.json mode is shared (shared-mode-no-daemon)', async () => {
+    it('fails sharedModeNoWorker when local.json mode is shared', async () => {
         await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
-        const spawnFn = vi.fn() as unknown as typeof nodeSpawn;
-        const result = await makeRestartHandler({ spawnFn })({ options: {}, arguments: {} });
+        const { supervisor } = await runningWorker();
+        const result = await makeRestartHandler()({ options: {}, arguments: {} });
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toBe(SHARED_MODE_NO_DAEMON_MESSAGE);
-        expect(JSON.stringify(result.data)).toContain('sharedModeNoDaemon');
-        expect(spawnFn).not.toHaveBeenCalled();
+        expect(result.data.messages[0]).toBe(sharedModeNoWorkerMessage('restart'));
+        expect(JSON.stringify(result.data)).toContain('sharedModeNoWorker');
+        expect((await holders('supervisor')).map((holder) => holder.pid)).toEqual([supervisor.pid]);
     });
 
-    it('stops the running daemon and starts a new one, preserving the previous cron schedule', async () => {
-        const originalCron = '*/7 * * * *';
-        await runStart(aliveDaemonSpawnFn, { cronSetup: originalCron });
-        await waitForDaemonPidFile(pidPath());
-        await waitForAliveDaemonChildMeta(metaPath());
+    it('the old supervisor and orchestrator exit before the new supervisor starts; no orchestrator is relaunched meanwhile; a running executor is untouched', async () => {
+        await writeState();
+        const old = await runningWorker();
+        const executor = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
+        executor.unref();
+        pids.push(executor.pid!);
+        const queue = openExecutionQueue(worker());
+        await queue.enqueueClaimed(
+            { version: 1, id: 'le-running00000000', createdAt: new Date().toISOString(), dueItemId: 'cron-g-x', trigger: 'cron', lumpName: 'alpha', discoveryBranch: 'main', plannedSha: 'abc', baseBranch: 'main', contextNames: ['c'], branchSuffix: 'c' },
+            { pid: executor.pid!, startId: (await readProcessStartId(executor.pid!)) ?? 'x' },
+        );
+        const runningDir = path.join(workerQueueDirPath({ ...worker(), queue: 'execution' }), 'running');
+        const runningBefore = Object.fromEntries(await Promise.all((await fs.readdir(runningDir)).map(async (name) => [name, await fs.readFile(path.join(runningDir, name), 'utf8')])));
 
-        const initialRaw = await fs.readFile(pidPath(), 'utf8');
-        const initialPid = Number.parseInt(initialRaw.trim(), 10);
-        expect(Number.isNaN(initialPid)).toBe(false);
-
-        const initialMeta = JSON.parse(await fs.readFile(metaPath(), 'utf8')) as { cronSetup: string };
-        expect(initialMeta.cronSetup).toBe(originalCron);
-
-        const restartSpawnFn = vi.fn(
-            (command: string, args?: readonly string[] | Record<string, unknown>, options?: Parameters<typeof nodeSpawn>[2]) => {
-                expect(Array.isArray(args)).toBe(true);
-                const argList = args as readonly string[];
-                expect(argList).toContain('start');
-                expect(argList).toContain('--cronSetup');
-                expect(argList).toContain(originalCron);
-                return aliveDaemonSpawnFn(command, argList, options ?? {});
-            },
-        ) as unknown as typeof nodeSpawn;
-
-        const result = await makeRestartHandler({ spawnFn: restartSpawnFn })({
-            options: {},
-            arguments: {},
-        });
+        const result = await makeRestartHandler()({ options: {}, arguments: {} });
 
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
-        expect(result.data.messages.some((m) => m.includes('Stopped Lumpcode daemon'))).toBe(true);
-        expect(result.data.messages.some((m) => m.includes('Lumpcode daemon started'))).toBe(true);
-        expect(result.data.data?.cronSetup).toBe(originalCron);
-        expect(restartSpawnFn).toHaveBeenCalledOnce();
-
-        await waitForDaemonPidFile(pidPath());
-        await waitForAliveDaemonChildMeta(metaPath());
-        const finalPid = Number.parseInt((await fs.readFile(pidPath(), 'utf8')).trim(), 10);
-        expect(Number.isNaN(finalPid)).toBe(false);
-        expect(finalPid).not.toBe(initialPid);
-
-        const finalMeta = JSON.parse(await fs.readFile(metaPath(), 'utf8')) as { cronSetup: string };
-        expect(finalMeta.cronSetup).toBe(originalCron);
-
-        try {
-            process.kill(initialPid, 0);
-            throw new Error('expected original child to be dead');
-        } catch (e) {
-            expect(e).toMatchObject({ code: 'ESRCH' });
-        }
+        expect(isProcessAlive(old.supervisor.pid, { onProbeError: 'dead' })).toBe(false);
+        expect(isProcessAlive(old.orchestrator.pid, { onProbeError: 'dead' })).toBe(false);
+        const supervisors = await holders('supervisor');
+        expect(supervisors).toHaveLength(1);
+        expect(supervisors[0]!.pid).not.toBe(old.supervisor.pid);
+        expect(result.data.data).toEqual({ projectName, status: 'started', pid: supervisors[0]!.pid });
+        expect(await holders('orchestrator')).toEqual([]);
+        expect(isProcessAlive(executor.pid!)).toBe(true);
+        const runningAfter = Object.fromEntries(await Promise.all((await fs.readdir(runningDir)).map(async (name) => [name, await fs.readFile(path.join(runningDir, name), 'utf8')])));
+        expect(runningAfter).toEqual(runningBefore);
     });
 
-    it('preserves cron from desired.json when meta is missing', async () => {
-        await runStart(aliveDaemonSpawnFn, { cronSetup: '*/9 * * * *' });
-        await waitForDaemonPidFile(pidPath());
-        await waitForAliveDaemonChildMeta(metaPath());
+    it('keeps the stored maxParallelRun and verbose; new ones replace them', async () => {
+        await writeState({ maxParallelRun: 3, verbose: true });
+        await runningWorker();
 
-        await fs.unlink(metaPath());
+        expect((await makeRestartHandler()({ options: {}, arguments: {} })).success).toBe(true);
+        expect((await readWorkerState(worker())).data).toMatchObject({ desired: 'running', maxParallelRun: 3, verbose: true });
 
-        const restartSpawnFn = vi.fn(
-            (command: string, args?: readonly string[] | Record<string, unknown>, options?: Parameters<typeof nodeSpawn>[2]) => {
-                const argList = args as readonly string[];
-                const cronIdx = argList.indexOf('--cronSetup');
-                expect(cronIdx).toBeGreaterThanOrEqual(0);
-                expect(argList[cronIdx + 1]).toBe('*/9 * * * *');
-                return aliveDaemonSpawnFn(command, argList, options ?? {});
-            },
-        ) as unknown as typeof nodeSpawn;
+        expect((await makeRestartHandler()({ options: { maxParallelRun: 5 }, arguments: {} })).success).toBe(true);
+        expect((await readWorkerState(worker())).data).toMatchObject({ desired: 'running', maxParallelRun: 5, verbose: true });
+    });
 
-        const result = await makeRestartHandler({ spawnFn: restartSpawnFn })({
-            options: {},
-            arguments: {},
-        });
+    it('launches the worker when none was running', async () => {
+        const result = await makeRestartHandler()({ options: {}, arguments: {} });
+        expect(result.success).toBe(true);
+        expect(await holders('supervisor')).toHaveLength(1);
+        expect((await readWorkerState(worker())).data?.desired).toBe('running');
+    });
+
+    it('kills a process that ignores SIGTERM after the wait, then starts the new one', async () => {
+        await writeState();
+        const old = await runningWorker('ignore-term');
+        const startedAt = Date.now();
+
+        const result = await makeRestartHandler({ processExitWaitMs: 300 })({ options: {}, arguments: {} });
 
         expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.data?.cronSetup).toBe('*/9 * * * *');
-    });
-
-    it('unlinks a stale pid file when there is no recipe to restart', async () => {
-        await fs.mkdir(path.dirname(pidPath()), { recursive: true });
-        await fs.writeFile(pidPath(), '999999999', 'utf8');
-        const spawnFn = vi.fn() as unknown as typeof nodeSpawn;
-        const result = await makeRestartHandler({ spawnFn })({ options: {}, arguments: {} });
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toMatch(/Invalid PID|stale/);
-        expect(spawnFn).not.toHaveBeenCalled();
-        await expect(fs.access(pidPath())).rejects.toMatchObject({ code: 'ENOENT' });
-    });
-
-    it('fails when desired.json and meta are both missing', async () => {
-        await runStart(aliveDaemonSpawnFn, { cronSetup: '*/9 * * * *' });
-        await waitForDaemonPidFile(pidPath());
-        await waitForAliveDaemonChildMeta(metaPath());
-        await fs.unlink(metaPath());
-        await fs.unlink(desiredPath());
-
-        const spawnFn = vi.fn() as unknown as typeof nodeSpawn;
-        const result = await makeRestartHandler({ spawnFn })({ options: {}, arguments: {} });
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toMatch(/desired\.json is missing and daemon meta is unreadable/);
-        expect(spawnFn).not.toHaveBeenCalled();
-    });
-
-    it('K5: restart while mid-run fails via stop refuse (parallel-global-daemon-worktree)', async () => {
-        await runStart(aliveDaemonSpawnFn);
-        await waitForDaemonPidFile(pidPath());
-        const pid = Number.parseInt((await fs.readFile(pidPath(), 'utf8')).trim(), 10);
-        expect(Number.isNaN(pid)).toBe(false);
-
-        await writeDaemonMetaSticky({
-            filePath: metaPath(),
-            data: {
-                cronSetup: '*/5 * * * *',
-                workspaceStrategy: 'checkout',
-                inFlightLumpCount: 2,
-            },
-        });
-
-        const spawnFn = vi.fn() as unknown as typeof nodeSpawn;
-        const result = await makeRestartHandler({ spawnFn })({ options: {}, arguments: {} });
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages.join(' ')).toMatch(/busy|--force|daemonBusy/i);
-        expect(JSON.stringify(result.data)).toMatch(/daemonBusy/);
-        expect(spawnFn).not.toHaveBeenCalled();
-        expect(() => process.kill(pid, 0)).not.toThrow();
-        await expect(fs.access(pidPath())).resolves.toBeUndefined();
+        expect(Date.now() - startedAt).toBeLessThan(10_000);
+        expect(isProcessAlive(old.supervisor.pid, { onProbeError: 'dead' })).toBe(false);
+        expect(isProcessAlive(old.orchestrator.pid, { onProbeError: 'dead' })).toBe(false);
+        expect((await holders('supervisor')).map((holder) => holder.pid)).not.toContain(old.supervisor.pid);
+        expect(await holders('supervisor')).toHaveLength(1);
     });
 });

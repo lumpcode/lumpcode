@@ -1,7 +1,0 @@
-{
-  "discoveryBranch": "dev",
-  "include": [
-    "backlog",
-    "bugfixes"
-  ]
-}
