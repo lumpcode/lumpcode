@@ -32,7 +32,7 @@ jobs:
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$changed"
-          pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.github/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$)'
+          pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$)'
           if echo "$changed" | grep -Eq "$pattern"; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
