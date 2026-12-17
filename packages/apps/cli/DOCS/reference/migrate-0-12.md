@@ -179,17 +179,6 @@ Most configs passed only `V`; they need no change. Drop a second argument that w
 
 - `runLump` requires `workflow`. `steps`, `Step`, `Steps`, `PromptFn`, `PostCommandExecFn` and `ExecuteSteps*` are removed.
 - `ExecuteStepsFailureData` is `RunLumpFailureData` and `ExecuteStepsFailureReason` is `RunLumpFailureReason`. The abort and timeout reason `stepWalkFailed` is `aborted`.
-p='reference/migrate-0-12.md'
-s=open(p).read()
-old_intro="0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone. A lump that already uses `workflow` in `config.ts` or `config.js` runs with no change."
-new_intro="0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone. A lump that already uses `workflow` in `config.ts` or `config.js` runs with no change. On a worker, daemons are replaced by committed groups: see [Daemons become groups](#daemons-become-groups)."
-assert old_intro in s
-s=s.replace(old_intro,new_intro)
-old="The project, local and daemon JSON files are unchanged."
-assert old in s
-s=s.replace(old,"`project.json` and `local.json` stay JSON; daemon files become [groups](#daemons-become-groups).")
-s=s.rstrip('\n')+'\n'+open('/dev/stdin').read()
-open(p,'w').write(s)
 
 ## Daemons become groups
 
@@ -213,7 +202,7 @@ Files under `.lumpcode/daemons/` are no longer read. While your primary branch h
 The conversion is mechanical. For each `.lumpcode/daemons/<id>.json` (or `.yml`, `.yaml`):
 
 1. Move it to `.lumpcode/groups/<id>.json`, same name and format.
-2. Rename `cronSetup` to `cron`. A file without `cronSetup` needs nothing: a group also fires every five minutes by default.
+2. Rename `cronSetup` to `cron`. A file without `cronSetup` needs nothing: a group also fires every five minutes by default. A `cron` string runs in UTC, where 0.11 ran `cronSetup` in the worker host's local time: on a host not set to UTC, a cron at fixed hours (`0 7 * * *`) becomes `{ "expression": "0 7 * * *", "timezone": "Europe/Paris" }` with the host's time zone, or it fires at another hour. A cron with no fixed hour (`*/5 * * * *`) needs no time zone.
 3. Keep `discoveryBranch`, `include`, `exclude` and `disabled` as they are.
 4. Delete `maxParallelRun`. Concurrency is per project now: `maxParallelRun` in each worker's [local config](../config/local.md), or `lumpcode start --maxParallelRun`.
 5. Delete `maxRunsPerTrigger`. It is ignored with a warning; [weights](../config/groups.md#weights) share runs between lumps instead.
@@ -261,7 +250,7 @@ Convert this repo's Lumpcode daemon files to groups (Lumpcode 0.12). Follow http
 For every file in .lumpcode/daemons/ (.json, .yml, .yaml):
 1. Write .lumpcode/groups/<same file name>, in the same format.
 2. Copy discoveryBranch, include, exclude and disabled unchanged.
-3. Rename cronSetup to cron, same value. Without cronSetup, leave cron out.
+3. Rename cronSetup to cron, same value. Without cronSetup, leave cron out. Lumpcode 0.11 ran cronSetup in the worker host's local time and 0.12 runs a cron string in UTC: when the cron has fixed hours, ask me the workers' time zone and, unless it is UTC, write cron as { "expression": <the value>, "timezone": <that IANA time zone> }.
 4. Drop maxParallelRun and maxRunsPerTrigger. Name every dropped value in your summary.
 5. In a JSON file, set "$schema" to "https://lumpcode.com/schemas/groupConfig.schema.json".
 6. Delete the daemon file, then .lumpcode/daemons/ once it is empty.
@@ -284,7 +273,7 @@ They fail with a message naming the replacement. There are no aliases.
 | `daemon-status` | `worker-status` |
 | `daemon-log`, `supervisor-log` | `worker-log` (`--process supervisor` for the supervisor's lines) |
 | `supervise` | `start` |
-| `start --include`, `--exclude`, `--daemonId`, `--cronSetup`, `--superviseOnly` | Commit a [group](../config/groups.md) |
+| `start --include`, `--exclude`, `--lumpName`, `--daemonId`, `--cronSetup`, `--superviseOnly` | Commit a [group](../config/groups.md) |
 | `start --foreground` | `start`, then `worker-log`, which follows the log |
 | `stop --all`, `stop --daemonId` | `stop` stops the whole worker. To stop one schedule, set `"disabled": true` in its group and push. |
 

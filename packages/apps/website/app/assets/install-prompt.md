@@ -321,7 +321,7 @@ Rewrite the worker clone's `.lumpcode/local.json` for `dedicated` mode:
 
 `maxParallelRun` stays `1` for the first runs. The user can raise it later. From now on the worker owns this clone: it moves its checkout between branches and discards any change in it. Each run works in its own worktree under `.lumpcode/worktrees/`.
 
-In the worker clone, run `lumpcode start`. Verify with `lumpcode worker-status`: the worker is running and lists the `global` group. Report that status. If `start` fails, report the exact error and the command to retry. Within five minutes the group fires, the worker runs the lump, pushes a `lump/<name>/…` branch, and opens a pull request when pull requests are on.
+In the worker clone, run `lumpcode start`. Verify with `lumpcode worker-status`: the worker is running and lists the `global` group. Report that status. If `start` fails, report the exact error and the command to retry. Within five minutes the group fires, the worker runs the lump, pushes a `lump/<name>/…` branch, and the template's hook opens a pull request when pull requests are on.
 
 If `lumpcode/setup` is still on `origin` after the merge, delete it with `git push origin --delete lumpcode/setup`.
 
