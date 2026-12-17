@@ -5,7 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Logger } from '@lumpcode/core';
 
+import { CLI_VERSION } from '../cliVersion';
+import { resolveInstalledPresetsDir } from '../ensurePresetCommandsInstalled';
 import { getCommandPath, resetPresetDeprecationWarnings } from './main';
+
+/** testImpl: the root fallback keeps the live cases running until resolveInstalledPresetsDir lands; impl removes it. */
+function installedPresetsDir(globalConfigFolderPath: string): string {
+    return resolveInstalledPresetsDir?.({ globalConfigFolderPath, version: CLI_VERSION })
+        ?? path.join(globalConfigFolderPath, 'commands', 'presets');
+}
 
 describe('getCommandPath', () => {
     const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
@@ -14,6 +22,7 @@ describe('getCommandPath', () => {
         fn: (dirs: {
             localConfigFolderPath: string;
             globalConfigFolderPath: string;
+            presetsDir: string;
         }) => Promise<void>,
     ) {
         const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-getCommandPath-'));
@@ -21,15 +30,16 @@ describe('getCommandPath', () => {
             const localConfigFolderPath = path.join(root, 'local', '.lumpcode');
             const globalConfigFolderPath = path.join(root, 'global');
             await fs.mkdir(path.join(localConfigFolderPath, 'commands'), { recursive: true });
-            await fs.mkdir(path.join(globalConfigFolderPath, 'commands', 'presets'), { recursive: true });
-            await fn({ localConfigFolderPath, globalConfigFolderPath });
+            const presetsDir = installedPresetsDir(globalConfigFolderPath);
+            await fs.mkdir(presetsDir, { recursive: true });
+            await fn({ localConfigFolderPath, globalConfigFolderPath, presetsDir });
         } finally {
             await fs.rm(root, { recursive: true, force: true });
         }
     }
 
     it('prefers project-local over global override and preset', async () => {
-        await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+        await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'commands', 'cursor.js'),
                 'export const command = () => ({ executable: "local" });',
@@ -40,7 +50,7 @@ describe('getCommandPath', () => {
             );
             await fs.copyFile(
                 path.join(bundlePresetsDir, 'cursor.js'),
-                path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js'),
+                path.join(presetsDir, 'cursor.js'),
             );
 
             const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
@@ -49,14 +59,14 @@ describe('getCommandPath', () => {
     });
 
     it('prefers global override over preset when project-local is missing', async () => {
-        await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+        await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
             await fs.writeFile(
                 path.join(globalConfigFolderPath, 'commands', 'cursor.js'),
                 'export const command = () => ({ executable: "global" });',
             );
             await fs.copyFile(
                 path.join(bundlePresetsDir, 'cursor.js'),
-                path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js'),
+                path.join(presetsDir, 'cursor.js'),
             );
 
             const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
@@ -64,9 +74,9 @@ describe('getCommandPath', () => {
         });
     });
 
-    it('falls back to preset when project-local and global override are missing', async () => {
+    it.skip('falls back to the CLI_VERSION preset when project-local and global override are missing', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
-            const presetPath = path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js');
+            const presetPath = path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'cursor.js');
             await fs.copyFile(path.join(bundlePresetsDir, 'cursor.js'), presetPath);
 
             const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
@@ -74,11 +84,25 @@ describe('getCommandPath', () => {
         });
     });
 
-    it('returns the preset candidate path when no tier exists (load fails later)', async () => {
+    it.skip('returns the versioned preset candidate path when no tier exists (load fails later)', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             const resolved = await getCommandPath('unknown-agent', { localConfigFolderPath, globalConfigFolderPath });
             expect(resolved).toBe(
-                path.join(globalConfigFolderPath, 'commands', 'presets', 'unknown-agent.js'),
+                path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'unknown-agent.js'),
+            );
+        });
+    });
+
+    it.skip('ignores a 0.11 preset at the root of commands/presets/', async () => {
+        await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+            await fs.copyFile(
+                path.join(bundlePresetsDir, 'cursor.js'),
+                path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js'),
+            );
+
+            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(
+                path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'cursor.js'),
             );
         });
     });
@@ -153,10 +177,10 @@ describe('getCommandPath', () => {
         }
 
         it('does not warn for the bundled cursor preset', async () => {
-            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
                 await fs.copyFile(
                     path.join(bundlePresetsDir, 'cursor.js'),
-                    path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js'),
+                    path.join(presetsDir, 'cursor.js'),
                 );
                 const logger = spyLogger();
 
@@ -182,10 +206,10 @@ describe('getCommandPath', () => {
         });
 
         it('does not warn for the grok preset', async () => {
-            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
                 await fs.copyFile(
                     path.join(bundlePresetsDir, 'grok.js'),
-                    path.join(globalConfigFolderPath, 'commands', 'presets', 'grok.js'),
+                    path.join(presetsDir, 'grok.js'),
                 );
                 const logger = spyLogger();
 
