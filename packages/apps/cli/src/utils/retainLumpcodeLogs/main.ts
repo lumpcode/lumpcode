@@ -103,10 +103,9 @@ async function firstLineTimestampMs(filePath: string): Promise<number | undefine
 
 /**
  * `worker.log` is appended to by several live processes (some through inherited file
- * descriptors), so it is never rewritten in place: once its first line is older than the
- * cutoff it is renamed to `worker.log.1`, and `worker.log.1` is deleted once its last write
- * is older than the cutoff. A process still holding the old file keeps writing to
- * `worker.log.1`, so no line is lost; the log covers at most twice the retention.
+ * descriptors): once its first line is older than the cutoff it is copied to `worker.log.1`
+ * and truncated, and `worker.log.1` is deleted once it is older than the cutoff. The log
+ * covers at most twice the retention.
  */
 async function rotateWorkerLog(filePath: string, cutoffMs: number): Promise<void> {
     const rotated = `${filePath}.1`;
