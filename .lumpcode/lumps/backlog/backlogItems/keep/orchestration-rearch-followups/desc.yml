@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: orchestration-rearch-followups
+stages: [manualReq, impl]
+task: >-
+  Non-blocking gaps found by the completion audit of orchestration-rearch
+  (0.12.0 worker): a few readers and tests that do not fully match the
+  contract yet, missing tests for secondary rules, and spec or doc wording.
+  None changes the design. Pick the items worth doing, split them if needed.
+  The list, with file pointers: memo.md. The open questions and follow-ups of
+  the rearch contract itself stay in
+  completed/orchestration-rearch/requirements.md.
+priority: 60
