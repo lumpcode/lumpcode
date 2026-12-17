@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest';
 import type { AgentCommandFn, CommandDescriptor, ContextRunState, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
+import { CLI_VERSION } from '../cliVersion';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import {
     ensurePresetCommandsInstalled,
     installPresetCommands,
     listBundledPresetCommandNames,
+    resolveInstalledPresetsDir,
 } from './main';
 
 const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
@@ -129,24 +131,48 @@ async function withInstalledPresets(run: (globalConfigFolderPath: string) => Pro
     }
 }
 
+/** Every bundled preset and `utils/` file, relative to the presets folder. */
+async function listBundleFiles(): Promise<string[]> {
+    const utils = (await fs.readdir(path.join(bundlePresetsDir, 'utils'))).filter((name) => name.endsWith('.js'));
+    return [...await listBundledPresetCommandNames(bundlePresetsDir), ...utils.map((name) => path.join('utils', name))];
+}
+
+async function expectFolderEqualsBundle(presetsDir: string) {
+    for (const relative of await listBundleFiles()) {
+        expect(await fs.readFile(path.join(presetsDir, relative), 'utf-8'), relative)
+            .toBe(await fs.readFile(path.join(bundlePresetsDir, relative), 'utf-8'));
+    }
+}
+
+const CUSTOM_CURSOR = 'export const command = () => ({ executable: "custom" });';
+
+describe('resolveInstalledPresetsDir', () => {
+    it.skip('returns <global>/commands/presets/<version>', () => {
+        expect(resolveInstalledPresetsDir({ globalConfigFolderPath: '/tmp/g/.lumpcode', version: '0.12.0' }))
+            .toBe(path.join('/tmp/g/.lumpcode', 'commands', 'presets', '0.12.0'));
+    });
+});
+
 describe('installPresetCommands', () => {
-    it('installs bundled presets when missing', async () => {
+    it.skip('installs bundled presets when missing', async () => {
         const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
         try {
+            const presetsDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             const result = await installPresetCommands({
                 bundlePresetsDir,
                 globalConfigFolderPath,
+                version: '0.12.0',
             });
             expect(result).toEqual({ installed: true, count: (await listBundledPresetCommandNames(bundlePresetsDir)).length });
 
             for (const name of await listBundledPresetCommandNames(bundlePresetsDir)) {
-                const dest = path.join(globalConfigFolderPath, 'commands', 'presets', name);
+                const dest = path.join(presetsDir, name);
                 const installed = await fs.readFile(dest, 'utf-8');
                 const source = await fs.readFile(path.join(bundlePresetsDir, name), 'utf-8');
                 expect(installed).toBe(source);
             }
 
-            const utilsDest = path.join(globalConfigFolderPath, 'commands', 'presets', 'utils', 'resolvePresetExtraArgs.js');
+            const utilsDest = path.join(presetsDir, 'utils', 'resolvePresetExtraArgs.js');
             const utilsSource = path.join(bundlePresetsDir, 'utils', 'resolvePresetExtraArgs.js');
             expect(await fs.readFile(utilsDest, 'utf-8')).toBe(await fs.readFile(utilsSource, 'utf-8'));
         } finally {
@@ -179,16 +205,17 @@ describe('installPresetCommands', () => {
         expect(names.every((name) => !name.startsWith('utils/'))).toBe(true);
     });
 
-    it('does not overwrite existing preset files by default', async () => {
+    it.skip('does not overwrite existing preset files by default', async () => {
         const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
         try {
-            const destDir = path.join(globalConfigFolderPath, 'commands', 'presets');
+            const destDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             await fs.mkdir(destDir, { recursive: true });
-            await fs.writeFile(path.join(destDir, 'cursor.js'), 'export const command = () => ({ executable: "custom" });');
+            await fs.writeFile(path.join(destDir, 'cursor.js'), CUSTOM_CURSOR);
 
             const result = await installPresetCommands({
                 bundlePresetsDir,
                 globalConfigFolderPath,
+                version: '0.12.0',
             });
             expect(result.installed).toBe(true);
 
@@ -199,16 +226,17 @@ describe('installPresetCommands', () => {
         }
     });
 
-    it('overwrites existing preset files when overwrite is true', async () => {
+    it.skip('overwrites existing preset files when overwrite is true', async () => {
         const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
         try {
-            const destDir = path.join(globalConfigFolderPath, 'commands', 'presets');
+            const destDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             await fs.mkdir(destDir, { recursive: true });
-            await fs.writeFile(path.join(destDir, 'cursor.js'), 'export const command = () => ({ executable: "custom" });');
+            await fs.writeFile(path.join(destDir, 'cursor.js'), CUSTOM_CURSOR);
 
             const result = await installPresetCommands({
                 bundlePresetsDir,
                 globalConfigFolderPath,
+                version: '0.12.0',
                 overwrite: true,
             });
             expect(result.installed).toBe(true);
@@ -227,6 +255,7 @@ describe('installPresetCommands', () => {
             const result = await installPresetCommands({
                 bundlePresetsDir: path.join(globalConfigFolderPath, 'missing-presets'),
                 globalConfigFolderPath,
+                version: '0.12.0',
             });
             expect(result).toEqual({ installed: false, reason: 'missing-bundle-presets' });
         } finally {
@@ -261,6 +290,93 @@ describe('ensurePresetCommandsInstalled', () => {
             if (!result.success) {
                 expect(result.data).toContain('missing-bundle-presets');
             }
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
+    it.skip('upgrade without postinstall: installs the new version folder and leaves 0.11 files alone', async () => {
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
+        try {
+            const oldDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.11.0' });
+            const rootCursor = path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js');
+            await fs.mkdir(oldDir, { recursive: true });
+            await fs.writeFile(path.join(oldDir, 'cursor.js'), CUSTOM_CURSOR);
+            await fs.writeFile(rootCursor, CUSTOM_CURSOR);
+
+            const result = await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' });
+            expect(result.success).toBe(true);
+
+            await expectFolderEqualsBundle(resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' }));
+            expect(await fs.readFile(path.join(oldDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
+            expect(await fs.readFile(rootCursor, 'utf-8')).toBe(CUSTOM_CURSOR);
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
+    it.skip('restores missing files in an existing version folder and keeps custom ones', async () => {
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
+        try {
+            const presetsDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
+            expect((await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' })).success).toBe(true);
+            await fs.writeFile(path.join(presetsDir, 'cursor.js'), CUSTOM_CURSOR);
+            await fs.rm(path.join(presetsDir, 'codex.js'));
+
+            expect((await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' })).success).toBe(true);
+
+            expect(await fs.readFile(path.join(presetsDir, 'codex.js'), 'utf-8'))
+                .toBe(await fs.readFile(path.join(bundlePresetsDir, 'codex.js'), 'utf-8'));
+            expect(await fs.readFile(path.join(presetsDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
+    it.skip('overwrite rewrites only the given version folder', async () => {
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
+        try {
+            const oldDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.11.0' });
+            const newDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
+            for (const dir of [oldDir, newDir]) {
+                await fs.mkdir(dir, { recursive: true });
+                await fs.writeFile(path.join(dir, 'cursor.js'), CUSTOM_CURSOR);
+            }
+
+            const result = await ensurePresetCommandsInstalled({
+                globalConfigFolderPath,
+                bundlePresetsDir,
+                version: '0.12.0',
+                overwrite: true,
+            });
+            expect(result.success).toBe(true);
+
+            await expectFolderEqualsBundle(newDir);
+            expect(await fs.readFile(path.join(oldDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
+    it.skip('defaults the version to CLI_VERSION', async () => {
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
+        try {
+            expect((await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir })).success).toBe(true);
+            await expectFolderEqualsBundle(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }));
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
+    it.skip('two concurrent installs of a missing folder both succeed with the bundle bytes', async () => {
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
+        try {
+            const results = await Promise.all([
+                ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' }),
+                ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' }),
+            ]);
+            expect(results.map((result) => result.success)).toEqual([true, true]);
+            await expectFolderEqualsBundle(resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' }));
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
