@@ -280,6 +280,26 @@ describe('setup command', () => {
             expect(await readStub()).toContain('command: "my-agent",');
         });
 
+        it('accepts a shipped preset tag as custom tag before any config load installed the versioned presets folder', async () => {
+            const emptyBins = path.join(projectRoot, '.empty-bins');
+            await writeToolShims(emptyBins, ['git', 'node']);
+            process.env.PATH = emptyBins;
+            let tagAsks = 0;
+            const result = await runSetup(
+                defaultPrompter({
+                    input: async ({ message, defaultValue }) => {
+                        if (!/command|tag|agent/i.test(message)) return defaultValue ?? '';
+                        tagAsks += 1;
+                        if (tagAsks > 1) throw new Error('shipped preset tag was rejected');
+                        return 'cursor';
+                    },
+                }),
+            );
+            expect(result.success).toBe(true);
+            expect(tagAsks).toBe(1);
+            expect(await readStub()).toContain('command: "cursor",');
+        });
+
         it('selects among several PATH presets instead of silently taking the first', async () => {
             await writeFakeBin(binDir, 'copilot');
             await writeFakeBin(binDir, 'claude');

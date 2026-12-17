@@ -158,7 +158,7 @@ One row after refresh. `--discoveryBranch` as on `lump-plan`. `--setToFinished` 
 
 ### `lumpcode reset-presets`
 
-Overwrite `~/.lumpcode/commands/presets/` with shipped modules. No project required.
+Overwrite `~/.lumpcode/commands/presets/<version>/` (the running CLI's version) with shipped modules. Other versions' folders are left alone. No project required.
 
 ## Three commands named “status”
 
