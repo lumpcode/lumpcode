@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** When set, the next `cancelQueued` of that id loses the race: an executor claims the file first. */
@@ -158,6 +159,35 @@ describe('cancel command', () => {
         expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'killed' });
         expect(await exited).toBe('SIGKILL');
         expect(isProcessAlive(executor.pid!, { onProbeError: 'dead' })).toBe(false);
+    });
+
+    it('--force then stops the killed executor\'s agents and ends its LumpExecution cancelled, without waiting for the worker', async () => {
+        const executor = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: 'ignore' });
+        // The agent the executor started: its own process group, recorded in leftovers.
+        const agent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true });
+        pids.push(executor.pid!, agent.pid!);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const queue = openExecutionQueue(worker());
+        await queue.enqueueClaimed(
+            {
+                ...fixtureLumpExecution('le-withagent00001', { worker: true }),
+                leftovers: {
+                    worktreePath: path.join(projectRoot, '.lumpcode', 'worktrees', 'lump', 'gone'),
+                    calls: [{ pgid: agent.pid!, startId: (await readProcessStartId(agent.pid!)) ?? 'x' }],
+                },
+            },
+            { pid: executor.pid!, startId: (await readProcessStartId(executor.pid!)) ?? 'x' },
+        );
+        const agentExited = exitSignal(agent);
+
+        const result = await cancel({ id: 'le-withagent00001' }, { force: true });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'killed' });
+        expect(await agentExited).toBe('SIGKILL');
+        expect(await queue.list('running')).toEqual([]);
+        expect((await queue.list('done'))[0]!.item.result).toMatchObject({ status: 'cancelled' });
     });
 
     it('a unique prefix is enough; an ambiguous one fails naming the matches; an unknown id fails', async () => {
