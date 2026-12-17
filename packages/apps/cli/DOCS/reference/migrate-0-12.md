@@ -2,6 +2,23 @@
 
 0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone. A lump that already uses `workflow` in `config.ts` or `config.js` runs with no change. On a worker, daemons are replaced by committed groups: see [Daemons become groups](#daemons-become-groups).
 
+Each section below is one change, with its before and after. To migrate a repo in one pass, give this prompt to your coding agent:
+
+```text prompt
+Migrate this repo's Lumpcode setup to 0.12. Follow https://www.lumpcode.com/docs/reference/migrate-0-12.md: read the whole page first, then apply each section that matches something in this repo.
+
+Look through .lumpcode/ (lumps, templates, commands, daemons) and project.json, and convert:
+1. A lump config with steps, prompt or registerCommands: write its work as one workflow ("Steps become a workflow"). Keep the agent calls, their order, their models and their sessions.
+2. A lump with only config.json: rewrite it as config.ts ("JSON configs become config.ts").
+3. A custom command module: type it AgentCommandModule and use the 0.12 input ("Command modules become AgentCommandModule"); move permissions to options.permissions.
+4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Keep in postSetupWorkspaceFn only what the workflow alone needs.
+5. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
+
+Then run `lumpcode lump-plan <lumpName>` for every lump and fix what fails to load.
+
+Do not commit, push, or open a pull request. Show me the diff and a summary: what you converted, and every value you dropped.
+```
+
 ## Steps become a workflow
 
 `steps`, `prompt` and `registerCommands` are no longer part of the lump config. When a config still sets one, `run`, `lump-plan` and the worker print a warning and ignore the field:
