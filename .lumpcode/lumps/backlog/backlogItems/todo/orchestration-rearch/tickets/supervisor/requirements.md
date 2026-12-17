@@ -14,12 +14,12 @@ Today each daemon has its own supervisor and meta files. The worker needs one ti
 
 ## Goals
 
-Implement parent decisions 1a, 6a and 10 (supervisor side):
+Implement parent decisions [1a](../../requirements.md#d1a), [6a](../../requirements.md#d6a) and [10](../../requirements.md#d10) (supervisor side):
 
 1. `state.json` (`WorkerState`): written only by `start` / `stop` / `restart`; any command relaunches a dead supervisor only when `desired` is `running`.
 2. Launched detached by `start` (`--foreground` for debugging); `git --version` at start, refusing below the minimum.
 3. Keeps the orchestrator alive through the process lock; restarts a crash-looping orchestrator with a backoff; at start, stops long-lived processes left by an earlier supervisor (live but not its child) and waits for them to exit.
-4. Cleanup on each pass, in order: `killRunLeftovers` for every execution `running/` file whose owner is dead (worker or `run` executors); then stale execution worktrees (found only through `git worktree list --porcelain`, lock reason unquoted; owner dead and no followup record, or unlocked), read and removed in one git-lock section; then dead owners' mirror refs; then local branch pruning (parent 6a): delete every local branch checked out in no worktree that is `lump/*` or whose upstream is gone; never a branch without upstream or checked out somewhere.
+4. Cleanup on each pass, in order: `killExecutionLeftovers` for every execution `running/` file whose owner is dead (worker or `run` executors); then stale execution worktrees (found only through `git worktree list --porcelain`, lock reason unquoted; owner dead and no followup record, or unlocked), read and removed in one git-lock section; then dead owners' mirror refs; then local branch pruning (parent [6a](../../requirements.md#d6a)): delete every local branch checked out in no worktree that is `lump/*` or whose upstream is gone; never a branch without upstream or checked out somewhere.
 5. Drain: stops the orchestrator once `desired` is `stopped` and no worker executor is alive.
 
 ## Non-goals
@@ -34,7 +34,7 @@ A util listed here that code from a later ticket still imports stays until the t
 
 ## Testing strategy
 
-Integration tests: kill -9 the orchestrator, it comes back; two commands relaunching a dead supervisor at once leave one; a dead executor's agent group is killed before its worktree is removed; a worktree whose lock names a live LumpRun is never touched; a `lump/*` branch left by a killed executor is deleted; a discovery branch deleted on the remote loses its local branch; a local branch without upstream, and a branch checked out in a slot or an execution worktree, are kept.
+Integration tests: kill -9 the orchestrator, it comes back; two commands relaunching a dead supervisor at once leave one; a dead executor's agent group is killed before its worktree is removed; a worktree whose lock names a live LumpExecution is never touched; a `lump/*` branch left by a killed executor is deleted; a discovery branch deleted on the remote loses its local branch; a local branch without upstream, and a branch checked out in a slot or an execution worktree, are kept.
 
 ## Acceptance criteria
 

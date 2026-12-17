@@ -51,11 +51,11 @@ files:
     "-": 84
     "+": 0
   packages/apps/cli/src/e2e/worker-lifecycle.test.ts:
-    desc: "New: a committed group fires and pushes; kill -9 of the supervisor, then of the orchestrator: restarted, no context runs twice, no request lost, leftovers cleaned; an executor killed mid-run: its agent processes die, its worktree is removed, its contexts run in a later round; stop drains (the running LumpRun pushes), start resumes the queue; stop --force cancels (contexts stay toDo); restart while an executor runs, with a newer CLI entry (simulated npm i -g): the executor finishes, worker-status shows the new cliVersion; cancel of a queued and of a running LumpRun; start twice is a no-op; worker-log --process / --run filter."
+    desc: "New: a committed group fires and pushes; kill -9 of the supervisor, then of the orchestrator: restarted, no context runs twice, no due item lost, leftovers cleaned; an executor killed mid-run: its agent processes die, its worktree is removed, its contexts run in a later round; stop drains (the running LumpExecution pushes), start resumes the queue; stop --force cancels (contexts stay toDo); restart while an executor runs, with a newer CLI entry (simulated npm i -g): the executor finishes, worker-status shows the new cliVersion; cancel of a queued and of a running LumpExecution; start twice is a no-op; worker-log --process / --execution filter."
     "-": 0
     "+": 380
   packages/apps/cli/src/e2e/worker-network.test.ts:
-    desc: "New: remote made unreachable then restored: runs fail cleanly (cannot read the remote state), nothing stuck in running/, work resumes; a force-push on a discovery branch: the pool slot follows it (worker-status slot refreshedSha equals the new remote sha)."
+    desc: "New: remote made unreachable then restored: runs fail cleanly (cannot read the remote state), nothing stuck in running/, work resumes; a force-push on a discovery branch: the discovery worktree slot follows it (worker-status slot refreshedSha equals the new remote sha)."
     "-": 0
     "+": 180
   packages/apps/cli/src/e2e/worker-pool.test.ts:
@@ -63,7 +63,7 @@ files:
     "-": 0
     "+": 400
   packages/apps/cli/src/e2e/worker-concurrency.test.ts:
-    desc: "New: two lumpcode run of the same lump at once, and a run while the worker runs: no context runs twice; worker-status capacity counts only the worker's LumpRuns against maxParallelRun, the run listed apart; maximumNumberOfConcurrentBranches reached: the worker plans nothing more for that lump and run exits with an error naming the cap."
+    desc: "New: two lumpcode run of the same lump at once, and a run while the worker runs: no context runs twice; worker-status capacity counts only the worker's LumpExecutions against maxParallelRun, the run listed apart; maximumNumberOfConcurrentBranches reached: the worker plans nothing more for that lump and run exits with an error naming the cap."
     "-": 0
     "+": 260
   packages/apps/cli/src/e2e/workflow-scenarios.test.ts:
@@ -112,7 +112,7 @@ files:
     "-": 0
     "+": 140
   packages/apps/cli/src/commands/stop/unit.test.ts:
-    desc: "Rewritten: drain writes desired stopped and leaves queued files; --force signals only the worker's executors (a run LumpRun untouched), SIGKILL after the wait; stop with the worker stopped says so."
+    desc: "Rewritten: drain writes desired stopped and leaves queued files; --force signals only the worker's executors (a run LumpExecution untouched), SIGKILL after the wait; stop with the worker stopped says so."
     "-": 985
     "+": 200
   packages/apps/cli/src/commands/restart/unit.test.ts:
@@ -133,7 +133,7 @@ files:
     "-": 136
     "+": 0
   packages/apps/cli/src/utils/readWorkerStatus/unit.test.ts:
-    desc: "New: built from fixture worker folders: processes up / down, capacity excludes run LumpRuns, groups with invalidFile and duplicateId, slots held / free with lastMoveError, queued positions, no group says only lumpcode run starts work."
+    desc: "New: built from fixture worker folders: processes up / down, capacity excludes run LumpExecutions, groups with invalidFile and duplicateId, slots held / free with lastMoveError, queued positions, no group says only lumpcode run starts work."
     "-": 0
     "+": 180
   packages/apps/cli/src/commands/worker-status/unit.test.ts:
@@ -141,7 +141,7 @@ files:
     "-": 0
     "+": 100
   packages/apps/cli/src/commands/worker-log/unit.test.ts:
-    desc: "New: --noFollow --lines; --process orchestrator keeps orchestrator:* lines; --process executor; --run keeps the lines quoting the id; missing log message; --json."
+    desc: "New: --noFollow --lines; --process orchestrator keeps orchestrator:* lines; --process executor; --execution keeps the lines quoting the id; missing log message; --json."
     "-": 0
     "+": 140
   packages/apps/cli/src/utils/completeLogTail/unit.test.ts:
@@ -149,15 +149,15 @@ files:
     "-": 0
     "+": 25
   packages/apps/cli/src/commands/transcript/unit.test.ts:
-    desc: "--run opens a LumpRun's transcript; default is the latest of --lumpName; --list lists LumpRuns with result; writeTranscripts false: says none was written."
+    desc: "--execution opens a LumpExecution's transcript; default is the latest of --lumpName; --list lists LumpExecutions with result; writeTranscripts false: says none was written."
     "-": 90
     "+": 100
   packages/apps/cli/src/utils/lumpTranscriptFilePath/unit.test.ts:
-    desc: "Lookup by LumpRun id instead of stamp."
+    desc: "Lookup by LumpExecution id instead of stamp."
     "-": 40
     "+": 40
   packages/apps/cli/src/commands/cancel/unit.test.ts:
-    desc: "New: a queued LumpRun goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued and running LumpRun of the lump; a running discovery request is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
+    desc: "New: a queued LumpExecution goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued due item and every queued and running LumpExecution of the lump; a running due item is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
     "-": 0
     "+": 220
   # --- Unit: dashboard and shared gate ------------------------------------------------------

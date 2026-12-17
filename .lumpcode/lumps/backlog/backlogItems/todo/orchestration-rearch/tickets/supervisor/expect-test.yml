@@ -18,7 +18,7 @@ files:
     "-": 0
     "+": 160
   packages/apps/cli/src/utils/removeStaleExecutionWorktrees/integration.test.ts:
-    desc: "New: a worktree whose lock reason names a live LumpRun owner is never touched; a dead owner's locked worktree and an unlocked one under .lumpcode/worktrees/ are removed; a lock reason with quotes and spaces (C-quoted by git) is unquoted; discovery slots and the main worktree are ignored."
+    desc: "New: a worktree whose lock reason names a live LumpExecution owner is never touched; a dead owner's locked worktree and an unlocked one under .lumpcode/worktrees/ are removed; a lock reason with quotes and spaces (C-quoted by git) is unquoted; discovery worktree slots and the main worktree are ignored."
     "-": 0
     "+": 130
   packages/apps/cli/src/utils/pruneLocalBranches/integration.test.ts:

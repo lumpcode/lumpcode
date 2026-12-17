@@ -2,7 +2,7 @@
 name: worker-commands
 task: >-
   start, stop (drain, --force), restart, worker-status (--json),
-  worker-log (--process, --run), transcript (--run, --list), cancel, and the
+  worker-log (--process, --execution), transcript (--execution, --list), cancel, and the
   dashboard reading worker-status. Rewrite start, stop and restart for the worker;
   remove daemon-status, daemon-log, supervisor-log and supervise, the
   per-daemon options (--daemonId, --include,
