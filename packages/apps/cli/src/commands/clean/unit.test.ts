@@ -277,7 +277,7 @@ describe('clean command', () => {
         // A commit pushed from elsewhere: origin/main has to move.
         const other = await fs.mkdtemp(path.join(os.tmpdir(), 'clean-other-'));
         try {
-            execGit(`clone -q ${bareDir} ${other}`, os.tmpdir());
+            execGit(`clone -q -b main ${bareDir} ${other}`, os.tmpdir());
             execGit('-c user.email=t@t -c user.name=t commit -q --allow-empty -m moved', other);
             execGit('push -q origin HEAD:main', other);
             const remoteSha = execGit('rev-parse HEAD', other);
