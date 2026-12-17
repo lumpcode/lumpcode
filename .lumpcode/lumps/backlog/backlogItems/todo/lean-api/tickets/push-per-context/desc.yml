@@ -1,12 +1,9 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: push-per-context
 task: >-
-  push and succeeded concern only their context. Today push: false on one
-  context stops the whole branch (workflowNotPushed in
-  executeStepsForContextList) and drops the push of contexts that succeeded.
-  After this, push: false discards that context's changes (reset to the
-  previous context's commit), keeps it toDo, and the other contexts of the
-  branch run and are pushed; contextResults and openPrPostTeardown show it as
-  notPushed. A throw or an abort still stops the branch. See the lean-api
-  requirements.md, decision 11.
+  push and succeeded concern only their context: on a worker, push: false
+  discards that context's changes and keeps it toDo while the other contexts
+  of the branch are pushed (today it stops the branch, workflowNotPushed in
+  runContextList); in shared mode push is ignored and the review prompt lists
+  each context's message. See the lean-api requirements.md, decision 11.
 priority: 26

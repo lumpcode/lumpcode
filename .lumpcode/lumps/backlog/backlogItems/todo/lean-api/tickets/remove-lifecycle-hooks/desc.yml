@@ -5,9 +5,14 @@ task: >-
   the workflow input. The workflow result's variables become the context's
   only trace wherever contextRunState was read: RunLumpOutput drops
   contextRunStateList (contextResults carries result.variables), history
-  entries store variables instead of contextRunState, command-module session
-  state (createCliAgent's <command>Setup keys) moves to the command module,
-  worker telemetry (withDaemonContextTelemetry today, as orchestration-rearch
-  left it) uses an internal CLI hook. See
-  the lean-api requirements.md, decision 8.
+  entries store variables instead of contextRunState. Remove the command
+  module's setup and teardown exports (every built-in setup duplicates its
+  createSession, every teardown is empty): createSession alone creates
+  sessions, the default agent.prompt() session included, and createCliAgent
+  stops writing the <command>Setup key; the command module loader rejects a
+  module that still exports them, naming createSession. Add setupFn and
+  teardownFn to REMOVED_IN_0_12. See the lean-api requirements.md, decisions 8
+  and 16.
 priority: 25
+dependsOn:
+  - removed-fields

@@ -17,5 +17,4 @@ dependsOn:
   - remove-lifecycle-hooks
   - workflow-once
   - push-per-context
-  - remove-file-path-fields
-  - no-push-option
+  - removed-fields

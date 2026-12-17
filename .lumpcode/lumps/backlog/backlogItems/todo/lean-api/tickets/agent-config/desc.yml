@@ -12,5 +12,9 @@ task: >-
   resolved agent. The module side (AgentCommandModule<Options>, its input
   with model, extraArgs and options) comes from agent-command-module; this
   ticket only changes where the CLI reads those values. See the lean-api
-  requirements.md, decision 6.
+  requirements.md, decision 6. Add command to REMOVED_IN_0_12; the preset
+  keys of lumpVariables are only no longer read, never checked (decision
+  15).
 priority: 24
+dependsOn:
+  - removed-fields
