@@ -29,7 +29,7 @@ describe('reset-presets command', () => {
         }
     });
 
-    it.skip('rewrites the CLI_VERSION folder, leaves another version alone, and names the folder', async () => {
+    it('rewrites the CLI_VERSION folder, leaves another version alone, and names the folder', async () => {
         const globalConfigFolderPath = await makeGlobalConfigFolder();
         const currentDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION });
         const otherDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.0.1-other' });
@@ -49,7 +49,7 @@ describe('reset-presets command', () => {
         expect(await fs.readFile(path.join(otherDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
     });
 
-    it.skip('describes the versioned folder', () => {
+    it('describes the versioned folder', () => {
         expect(resetPresetsCommand.description).toContain('~/.lumpcode/commands/presets/<version>/');
     });
 });

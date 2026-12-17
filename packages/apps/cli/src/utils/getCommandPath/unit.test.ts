@@ -9,10 +9,8 @@ import { CLI_VERSION } from '../cliVersion';
 import { resolveInstalledPresetsDir } from '../ensurePresetCommandsInstalled';
 import { getCommandPath, resetPresetDeprecationWarnings } from './main';
 
-/** testImpl: the root fallback keeps the live cases running until resolveInstalledPresetsDir lands; impl removes it. */
 function installedPresetsDir(globalConfigFolderPath: string): string {
-    return resolveInstalledPresetsDir?.({ globalConfigFolderPath, version: CLI_VERSION })
-        ?? path.join(globalConfigFolderPath, 'commands', 'presets');
+    return resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION });
 }
 
 describe('getCommandPath', () => {
@@ -74,7 +72,7 @@ describe('getCommandPath', () => {
         });
     });
 
-    it.skip('falls back to the CLI_VERSION preset when project-local and global override are missing', async () => {
+    it('falls back to the CLI_VERSION preset when project-local and global override are missing', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             const presetPath = path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'cursor.js');
             await fs.copyFile(path.join(bundlePresetsDir, 'cursor.js'), presetPath);
@@ -84,7 +82,7 @@ describe('getCommandPath', () => {
         });
     });
 
-    it.skip('returns the versioned preset candidate path when no tier exists (load fails later)', async () => {
+    it('returns the versioned preset candidate path when no tier exists (load fails later)', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             const resolved = await getCommandPath('unknown-agent', { localConfigFolderPath, globalConfigFolderPath });
             expect(resolved).toBe(
@@ -93,7 +91,7 @@ describe('getCommandPath', () => {
         });
     });
 
-    it.skip('ignores a 0.11 preset at the root of commands/presets/', async () => {
+    it('ignores a 0.11 preset at the root of commands/presets/', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             await fs.copyFile(
                 path.join(bundlePresetsDir, 'cursor.js'),
