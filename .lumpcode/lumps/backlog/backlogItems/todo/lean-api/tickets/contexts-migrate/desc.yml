@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: contexts-migrate
+task: >-
+  Contract step of contexts: move the recipes and kit, the setup and
+  lump-create scaffolds (contextsStubSource), this repo's lumps and template to
+  contexts, written before workflow. Then delete getContextListFn,
+  contextMatchFn, contextListJson, contextOptionsFn, their types and define
+  helpers, and the CLI's internal conversion of them; add them to
+  REMOVED_IN_0_12 and make contexts required (CONTEXTS_REQUIRED; when
+  it is missing, the error names the old sourcing field it finds). See the
+  lean-api requirements.md, decisions 1, 3 and 15.
+priority: 28
+dependsOn:
+  - contexts

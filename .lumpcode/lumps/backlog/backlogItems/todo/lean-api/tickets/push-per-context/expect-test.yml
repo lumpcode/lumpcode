@@ -1,0 +1,49 @@
+desc: "Tests for push-per-context, written first (testImpl, skipped until impl): real git repos under os.tmpdir() for core's default discard, the executor on a worktree with a bare remote and the shared run; unit tests for makeGatedGitFns, promptSharedRunReview, openPrPostTeardown and the run wiring; the workflowNotPushed tests are rewritten."
+files:
+  # --- core ----------------------------------------------------------------------------
+  packages/core/src/helpers/runContextList/testing/pushPerContext.integration.test.ts:
+    desc: "New, real repo and bare remote under os.tmpdir(), core's default git functions. Cases: (1) contexts a, b, c, b returns push: false after editing a tracked file, adding an untracked file and writing a gitignored file: a and c committed with their markers, b has none, b's tracked edit and untracked file are gone when c runs, the ignored file is still there, one push, contextResults outcomes pushed / notPushed / pushed, success; (2) every context returns push: false: success, no commit, no push, every outcome notPushed; (3) b throws: c never runs, no push, reason workflowThrew; (4) a gitDiscardFn returning failure('x'): reason gitDiscardFailed, message names the context, c never runs, no push."
+    "-": 0
+    "+": 170
+  packages/core/src/helpers/runContextList/testing/teardownOnFailure.unit.test.ts:
+    desc: "N1 rewritten: push false runs the discard (events workflow, gitDiscard, teardownWorkspaceFn), success, outcome notPushed, no add+commit, no push. New case: discard failure still runs workspace teardown, reason gitDiscardFailed."
+    "-": 14
+    "+": 30
+  packages/core/src/helpers/runContextList/testing/testHelpers.ts:
+    desc: "Stub and recording gitDiscardFn next to stubGitAddCommit / stubGitPush."
+    "-": 0
+    "+": 8
+  packages/core/src/usages/runLump/workflow.unit.test.ts:
+    desc: "'does not commit or push when push is false' becomes success with outcome notPushed, the discard called once, no gitAddCommit, no gitPush, context still toDo; a second case with two contexts per branch where the first returns push: false: the second is committed and pushed."
+    "-": 12
+    "+": 30
+  # --- CLI -----------------------------------------------------------------------------
+  packages/apps/cli/src/utils/makeGatedGitFns/unit.test.ts:
+    desc: "gitDiscardFn on a real repo under os.tmpdir(): resets a tracked edit, removes an untracked file and directory, keeps a gitignored file, returns success(undefined), runs under the git lock; returns failure (no throw) outside a git repo."
+    "-": 0
+    "+": 45
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/general.unit.test.ts:
+    desc: "'spreads gitAddCommitFn + gitPushFn when gitLock is set' also expects gitDiscardFn; 'omits gated git hooks when gitLock is unset' expects it undefined; shared mode: gitDiscardFn returns success(undefined) and leaves a dirty tree dirty."
+    "-": 2
+    "+": 20
+  packages/apps/cli/src/utils/runExecutor/integration.test.ts:
+    desc: "New cases with a lump of contexts a, b, c (numberOfContextsPerBranch 3), b returns push: false with message 'not ready' after writing b.txt, an untracked dir and a gitignored file: the remote branch has a.txt and c.txt, not b.txt; markers for a and c only, b still toDo; c's workflow saw the ignored file; done status pushed. Every context push: false (messages 'x' and 'y'): no remote branch, done status nothingToDo, message 'x; y', contexts toDo; without messages: message 'every context returned push: false'."
+    "-": 0
+    "+": 70
+  packages/apps/cli/src/utils/runLumpFromLumpName/workflow.integration.test.ts:
+    desc: "New shared-mode case, three contexts, b returns push: false with a message: the three ran, b's file is still in the tree (nothing reset), contextResults pushed / notPushed / pushed, no commit and no push."
+    "-": 0
+    "+": 40
+  packages/apps/cli/src/utils/promptSharedRunReview/unit.test.ts:
+    desc: "Prints 'Contexts run:' then '  a', '  b: not ready', '  c' before the porcelain header; an empty message prints the name alone; a multi-line message prints on one line; --json and non-TTY print nothing (existing case extended)."
+    "-": 4
+    "+": 35
+  packages/apps/cli/src/commands/run/unit.test.ts:
+    desc: "Shared run review: promptSharedRunReview receives the run's contextResults; [c] still commits every context's marker, a notPushed one included. Dedicated: a nothingToDo result carrying the push: false messages exits 0 and prints them in the summary."
+    "-": 2
+    "+": 30
+  # --- recipes kit -----------------------------------------------------------------------
+  packages/recipes/src/kit/openPrPostTeardown/unit.test.ts:
+    desc: "Body: a pushed context 'a' with message 'done' and a notPushed 'b' with message 'left out' give '### a', 'done', '### b', 'left out', then '### Not pushed (still toDo)' and '- b'; a notPushed context without a message is listed only under the section; no section when every context is pushed; no message and nothing notPushed keeps 'LUMP contexts: <names>'. Title names the pushed contexts only. draft still ignores notPushed contexts."
+    "-": 4
+    "+": 45

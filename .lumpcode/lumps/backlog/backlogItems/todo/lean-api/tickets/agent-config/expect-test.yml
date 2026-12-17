@@ -1,0 +1,99 @@
+desc: "Tests for agent-config, written first (testImpl, skipped until impl): agent layering in resolveAgentCallSettings and createCliAgent, the guard that preset keys in lumpVariables reach no agent setting, local / project command filling in agent.command, the removed command field and the agent shape errors, typed options, lump-plan showing the resolved agent, integration on temporary config folders with a preset tag and an imported module; plus moving every test that sets the lump's command or the preset lumpVariables keys to agent."
+files:
+  # --- layering ---------------------------------------------------------------------------
+  packages/apps/cli/src/utils/resolveAgentCallSettings/unit.test.ts:
+    desc: "Rewritten on the lump layer: call over session over lump for model and extraArgs; options per top-level key (a call setting only outputDetail keeps the lump's permissions); no layer -> { options: {} }; a non-array extraArgs throws; the input has no lumpVariables."
+    "-": 40
+    "+": 40
+  packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
+    desc: "Factory takes agent instead of defaultCommand: agent.command is the default for agent.prompt() and agent.session(); agent.model / extraArgs / options reach runAgentCall under the session and call layers; createSession gets agent.model; guard: lumpVariables { model, extraArgs, agentPermissions, outputDetail } and no agent give the command input no model, no extraArgs, options {}, createSession no model, and lumpVariables unchanged as plain data; no agent.command and no explicit command throws the existing 'no default command' error."
+    "-": 30
+    "+": 55
+  packages/apps/cli/src/utils/applyLumpConfigDefaults/unit.test.ts:
+    desc: "D1/D2 on agent.command: project command fills agent.command when the lump has no agent; local wins over project; the lump's agent.command (tag or module) wins; a lump agent with only model gets the command filled and keeps model, extraArgs, options; the result has no top-level command; the input is not mutated."
+    "-": 10
+    "+": 35
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/unit.test.ts:
+    desc: "command: 'claude' fails with the removed-fields line naming 'command (agent: { command })'; agent.command './agents/x.js' fails with AGENT_COMMAND_FILE_PATH; invalidAgentMessage for agent 'x', command 3, command a bare function, model 1, extraArgs '--a', options []; agent with a tag, a module object or no command passes; lumpVariables { model, agentPermissions } passes with no message."
+    "-": 2
+    "+": 45
+  # --- integration ------------------------------------------------------------------------
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/workflowAgentSessions.integration.test.ts:
+    desc: "Configs use agent: { command: 'alpha' }; the tiered case sets agent.options.permissions (was lumpVariables.agentPermissions) and a call override per key; new: lumpVariables.agentPermissions alone reaches the module as {} options; an imported module object as agent.command runs with its typed options; agent.session('./x.js') throws AGENT_COMMAND_FILE_PATH."
+    "-": 6
+    "+": 55
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/fileReferences.unit.test.ts:
+    desc: "The command file cases become: agent.command './agents/file-agent.js' fails with AGENT_COMMAND_FILE_PATH; the same module imported and passed as agent.command runs."
+    "-": 12
+    "+": 14
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/unit.test.ts:
+    desc: "Configs set agent: { command: 'cursor' | 'copilot' | 'unknown-agent' }; cursorConfigDir moves to agent.options.permissions."
+    "-": 10
+    "+": 10
+  # --- lump-plan --------------------------------------------------------------------------
+  packages/apps/cli/src/utils/planLumpFromJsConfig/unit.test.ts:
+    desc: "W2 inherits agent.command from project; new: agent { command, model } from the lump -> plan.agent equal; project command plus lump model -> both; an imported module -> { module: true } and no command; no agent anywhere -> no agent key; options and extraArgs copied as JSON."
+    "-": 10
+    "+": 45
+  packages/apps/cli/src/commands/lump-plan/unit.test.ts:
+    desc: "Real lump folder under os.tmpdir(): text output has 'agent: cursor (model m)' after disabled, 'agent: imported module' for a module; --json data.agent matches; a lump with command fails with the removed-fields line."
+    "-": 0
+    "+": 45
+  # --- types ------------------------------------------------------------------------------
+  packages/apps/cli/src/types/LumpAgentConfig.types.test.ts:
+    desc: "New: defineConfig with agent.command 'claude-code' accepts permissionMode 'bypassPermissions' and rejects 'bogus' and an unknown options key; 'cursor' types options.permissions.cursorConfigDir; an imported AgentCommandModule<{ tier: 'a' | 'b' }> types options.tier; a custom tag gives JsonObject; top-level command is a type error."
+    "-": 0
+    "+": 70
+  packages/apps/cli/src/types/AgentCommandModule.types.test.ts:
+    desc: "'LumpJsConfig.command takes a module or its command' becomes LumpJsConfig.agent.command takes a module."
+    "-": 5
+    "+": 5
+  packages/apps/cli/src/types/typedVariables.types.test.ts:
+    desc: "The command function field case moves to agent.command with a module."
+    "-": 3
+    "+": 3
+  packages/apps/cli/cli-utils/src/presets/presetVariables.types.test.ts:
+    desc: "Drop the *PresetLumpVariables and PresetExtraArgsVariables cases (P4, P6, P9, P10, T3, T5, T8, the extraArgs cases, the lump half of P7, P8, T6, T7 and the JsonObject case); the permissions and options cases stay; new: the types imported from the lumpcode root equal the cli-types ones."
+    "-": 180
+    "+": 15
+  # --- fixtures that set the lump's command ---------------------------------------------
+  packages/apps/cli/src/utils/getJsConfigFromLumpName/unit.test.ts:
+    desc: "Lump config sources use agent: { command: 'claude' }."
+    "-": 7
+    "+": 7
+  packages/apps/cli/src/utils/defineConfig/unit.test.ts:
+    desc: "command -> agent.command."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/commands/lump-status/unit.test.ts:
+    desc: "Mock lump configs use agent: { command: 'claude' }."
+    "-": 3
+    "+": 3
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/workflowConfig.unit.test.ts:
+    desc: "The WORKFLOW_REQUIRED case sets agent instead of command."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/commands/setup/testing/jsTsStubs.unit.test.ts:
+    desc: "The stub contains agent: { command: \"cursor\" } and the loaded config has agent.command 'cursor'."
+    "-": 2
+    "+": 2
+  packages/apps/cli/src/commands/lump-create/unit.test.ts:
+    desc: "The stub contains agent: { command: \"<DEFAULT_STUB_COMMAND>\" }; no agent when project.json sets command."
+    "-": 1
+    "+": 3
+  packages/apps/cli/src/e2e/ts-config-scenarios.test.ts:
+    desc: "Inline lump sources use agent: { command: 'e2e-agent' }."
+    "-": 3
+    "+": 3
+  packages/apps/cli/src/e2e/run-scenarios.test.ts:
+    desc: "Inline lump sources use agent: { command }."
+    "-": 2
+    "+": 2
+  packages/apps/website/seo/installPromptDryRun.unit.test.ts:
+    desc: "Stays green on the moved template: the injection cases read config.agent (command 'cursor', no model by default; a caller agent { command: 'copilot', model: 'other' } wins) and lumpVariables passes through unchanged; the lump-plan dry run passes."
+    "-": 12
+    "+": 12
+  scripts/repo-template.unit.test.mjs:
+    desc: "On the moved template: assertions read config.agent (command 'claude-code' with the template's model) instead of config.command; lumpVariables pass through untouched (no TEMPLATE_AGENT_VARIABLES); a caller agent { command: 'copilot', model: 'other' } wins over the template's."
+    "-": 8
+    "+": 8

@@ -4,6 +4,12 @@ task: >-
   push and succeeded concern only their context: on a worker, push: false
   discards that context's changes and keeps it toDo while the other contexts
   of the branch are pushed (today it stops the branch, workflowNotPushed in
-  runContextList); in shared mode push is ignored and the review prompt lists
-  each context's message. See the lean-api requirements.md, decision 11.
-priority: 26
+  runContextList); push defaults to true; a batch where every context returns
+  push: false pushes nothing and ends nothingToDo, not failed. In shared mode
+  push is ignored and the review prompt lists each context's message.
+  openPrPostTeardown titles the PR with the pushed contexts and its body lists
+  every context's message, then a "Not pushed (still toDo)" section. See the
+  lean-api requirements.md, decision 11.
+priority: 30
+dependsOn:
+  - agent-config

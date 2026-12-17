@@ -4,17 +4,16 @@ task: >-
   Add agent: { command, model, extraArgs, options } to the lump config and
   remove command and the preset keys of lumpVariables (model, extraArgs,
   agentPermissions, outputDetail). command is a preset tag or an imported
-  command module; options is typed by the preset or module and holds the
-  preset-specific keys. Local and project config override agent.command as
-  they override command today. The agent (agent.session, agent.prompt) reads
-  its defaults from agent. Migrate the built-in presets, this repo's template
-  and lumps, recipes and scaffolds. Decide whether lump-plan --json shows the
-  resolved agent. The module side (AgentCommandModule<Options>, its input
-  with model, extraArgs and options) comes from agent-command-module; this
-  ticket only changes where the CLI reads those values. See the lean-api
-  requirements.md, decision 6. Add command to REMOVED_IN_0_12; the preset
-  keys of lumpVariables are only no longer read, never checked (decision
-  15).
-priority: 24
+  command module only (no file path, no bare function); options is typed by
+  the preset or module. Local and project config fill in agent.command when
+  the lump leaves it out (lump, then local, then project). createCliAgent and
+  createSession read their defaults from agent; lump-plan --json shows the
+  resolved agent. Delete the *PresetLumpVariables and PresetExtraArgsVariables
+  types, add a guard test that agent settings never come from lumpVariables,
+  and move this repo's template and lumps and the scaffolds to agent. Add
+  command to REMOVED_IN_0_12. Typing the default agent.prompt() options is
+  agent-prompt-options. See the lean-api requirements.md, decisions 6, 7 and
+  15.
+priority: 29
 dependsOn:
-  - removed-fields
+  - contexts-migrate

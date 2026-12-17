@@ -1,0 +1,33 @@
+desc: "Installed presets live in ~/.lumpcode/commands/presets/<cliVersion>/ through one path helper, resolveInstalledPresetsDir; install (postinstall, config load, reset-presets) and preset tag resolution use the running CLI's folder. No .version file, no temp files, no pruning."
+files:
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/installPresetCommands.mjs:
+    desc: "New resolveInstalledPresetsDir({ globalConfigFolderPath, version }) -> <global>/commands/presets/<version>. installPresetCommands takes a required version and installs into that folder (copy-missing logic unchanged)."
+    "-": 2
+    "+": 14
+    symbols:
+      resolveInstalledPresetsDir: create
+      installPresetCommands: update
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/installPresetCommands.d.ts:
+    desc: "Declare resolveInstalledPresetsDir and the version input."
+    "-": 0
+    "+": 3
+  packages/apps/cli/src/utils/ensurePresetCommandsInstalled/main.ts:
+    desc: "version input (default CLI_VERSION) passed to installPresetCommands; re-export resolveInstalledPresetsDir."
+    "-": 1
+    "+": 4
+    symbols:
+      ensurePresetCommandsInstalled: update
+  packages/apps/cli/src/utils/getCommandPath/main.ts:
+    desc: "Preset tier path from resolveInstalledPresetsDir with CLI_VERSION."
+    "-": 1
+    "+": 3
+    symbols:
+      getCommandPath: update
+  packages/apps/cli/src/commands/reset-presets/main.ts:
+    desc: "Message names the rewritten folder (resolveInstalledPresetsDir with CLI_VERSION); description says ~/.lumpcode/commands/presets/<version>/."
+    "-": 2
+    "+": 4
+  packages/apps/cli/scripts/postinstall.mjs:
+    desc: "Read version from <pkgRoot>/package.json and pass it to installPresetCommands."
+    "-": 0
+    "+": 3

@@ -4,7 +4,7 @@
 | --- | --- |
 | **Backlog** | `lean-api` · priority **24** · umbrella |
 | **Order** | `remove-steps` → `agent-command-module` → `orchestration-rearch` → **`lean-api`** → `lump-sessions` → `followup` (decided 2026-12-14: the worker re-architecture first) |
-| **Decided** | 2026-12-05/07, grilled; 2026-12-17 regrilled after `orchestration-rearch` (decisions 2, 8 to 11, 13, 15, 16) |
+| **Decided** | 2026-12-05/07, grilled; 2026-12-17 regrilled after `orchestration-rearch` (decisions 2, 8 to 11, 13, 15 to 19) |
 | **Packages** | `@lumpcode/core` (`RunLumpInput`, workflow input, context results), `@lumpcode/cli` (config load, `lump-plan`, local and project layers, the shared-mode review prompt, the worker code from `orchestration-rearch`), `cli-types` / `cli-utils` (`LumpJsConfig`, `defineConfig`, context helpers), `@lumpcode/recipes` (recipes and kit on the new fields), this repo's `.lumpcode/` (template and lumps) |
 
 This file is the **canonical contract** for the tickets under `tickets/`. A ticket's own `requirements.md` says which part it delivers and how; it does not restate these types. `lump-sessions` (named sessions) and `followup` add the session and workspace lifetime rules on top of this contract.
@@ -66,7 +66,7 @@ defineConfig({
 
 | Field | Replacement | Ticket |
 | --- | --- | --- |
-| `getContextListFn`, `contextMatchFn`, `contextListJson`, `contextOptionsFn` | `contexts` and the kit helpers `matchFiles`, `fromPathTemplate` | `contexts` |
+| `getContextListFn`, `contextMatchFn`, `contextListJson`, `contextOptionsFn` | `contexts` and the kit helpers `matchFiles`, `fromPathTemplate` | `contexts-migrate` |
 | `command`, and the preset keys of `lumpVariables` (`model`, `extraArgs`, `agentPermissions`, `outputDetail`) | `agent` | `agent-config` |
 | `setupFn`, `teardownFn`, `contextRunState` | Plain code in `workflow`; the result's `variables` as the context's trace | `remove-lifecycle-hooks` |
 | A command module's `setup` and `teardown` exports | `createSession` (`agent-command-module`); session deletion is `lump-sessions`' `deleteSession` | `remove-lifecycle-hooks` |
@@ -83,18 +83,19 @@ defineConfig({
 | 2 | The function gets `{ projectRoot, discoveryBranch, lumpVariables, files, trigger }` (`trigger` comes from `orchestration-rearch`, which lands first). **`files()` is lazy**: the repo walk (`getCodeBasePaths`) runs only when called, once per evaluation, cached. `projectRoot` is the tree the config was loaded from: the discovery slot when planning, the execution worktree (before the switch to `lump/…`) when executing (`orchestration-rearch` 5d). |
 | 3 | `contextMatchFn`, the path-template map and the JSON file become **kit helpers that return a `contexts` function** (`matchFiles(fn)`, `fromPathTemplate(map, { options })`). The engine has one sourcing path. `contextOptionsFn` disappears: options are an argument of the helper. |
 | 4 | **`Context.variables` is a JSON object whose values can be any JSON value** (not only strings), validated when `contexts` returns (the error names the context). The context **name** keeps `[A-Za-z0-9_-]+`: the `LUMP:` marker and the followup suffix parse it. |
-| 5 | **Types flow from `contexts`.** `defineConfig` infers the context variables type and passes it to `workflow` (and later `followup`): `context.variables.FILE` is typed without annotation. Same for `lumpVariables`. |
-| 6 | **`agent: { command, model, extraArgs, options }`.** The module side (`AgentCommandModule<Options>` and its input) is the backlog item `agent-command-module`; this decision is the config side. `command` is a preset tag or an imported command module. `options` is typed by the preset or module and holds preset-specific keys (`permissions`, `outputDetail`). Local and project config layers override `agent.command` (as they override `command` today). |
+| 5 | **Types flow from `contexts`.** `defineConfig` infers the context variables type and passes it to `workflow` (and later `followup`): `context.variables.FILE` is typed without annotation. Same for `lumpVariables`. TypeScript infers in source order: an inline `contexts` function must come before `workflow` (a literal list, a named function or a kit helper has no such limit). The library adds no workaround; scaffolds, the template and the docs write `contexts` first. |
+| 6 | **`agent: { command, model, extraArgs, options }`.** The module side (`AgentCommandModule<Options>` and its input) is the backlog item `agent-command-module`; this decision is the config side. `command` is a preset tag or an imported command module, nothing else (no file path, no bare function). `options` is typed by the preset or module and holds preset-specific keys (`permissions`, `outputDetail`). Local and project config fill in `agent.command` when the lump leaves it out (lump, then local, then project), as they fill in `command` today. `lump-plan --json` shows `agent` resolved through those layers. Typing the options of the default `agent.prompt()` from the lump's `agent` is the last ticket, `agent-prompt-options`. |
 | 7 | **`lumpVariables` stays**, typed, for the author's data only. Reusing a lump with other values stays one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go there. |
 | 8 | **`setupFn`, `teardownFn` and `contextRunState` are removed.** Every place that read `contextRunState` reads the workflow result's `variables` instead: `RunLumpOutput` drops `contextRunStateList` (`contextResults` carries `result.variables`), history entries store `variables`. Worker telemetry needs nothing: `orchestration-rearch` deleted it. |
 | 9 | **`once(fn, key = 'default')` in `WorkflowInput`.** Memory: the current batch of the branch (one LumpExecution), in process. The first call with a key, usually in the first context of the batch, runs `fn` and stores its value; later calls with that key (same or later context) return the stored value without running `fn`. The value can be anything (a handle, a client, a started server): it is never persisted. A different callback (different source text) on a key already seen logs a warning naming the key. `fn` takes no argument (a plain closure). The followup `once` is decided in `followup`, not here. |
 | 10 | **`postSetupWorkspace*` is removed; `once` in the workflow replaces it.** Lump-specific preparation is usage: the workflow (or the template's `defineLump` wrapper) calls `once(() => prepare())`, at the hook's place in the timeline (after `contexts`, before the work on the first context). `envFiles` and `refreshCommand` (project config, `orchestration-rearch`) reproduce the main worktree's setup on any worktree, discovery slots included: whatever the config, its imports and `contexts` need at load time comes from them, never from `once`. `contexts` is not a place for setup: it runs in shared discovery slots, before the switch, and must stay a deterministic read. This repo's template and the scaffolds have no preparation left to move. |
-| 11 | **`push` and `succeeded` concern only their context.** `push` decides git; `succeeded` reports. A throw or an abort still stops the whole branch, as today. **Dedicated** (worker): `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd` without `-x`, so ignored files such as `envFiles`, `node_modules` and what `once` built survive) and keeps the context `toDo`; the other contexts of the branch run and are pushed. **Shared** (laptop): `push` is ignored and nothing is ever reset on the developer's tree; every context of the batch runs, then the review prompt (commit only, `[c]` / `[e]`, unchanged) decides for the batch. Before the prompt, one line per context: its name and the `message` its workflow returned, if any. |
+| 11 | **`push` and `succeeded` concern only their context.** `push` decides git; `succeeded` reports. A throw or an abort still stops the whole branch, as today. **Dedicated** (worker): `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd` without `-x`, so ignored files such as `envFiles`, `node_modules` and what `once` built survive) and keeps the context `toDo`; the other contexts of the branch run and are pushed. **Shared** (laptop): `push` is ignored and nothing is ever reset on the developer's tree; every context of the batch runs, then the review prompt (commit only, `[c]` / `[e]`, unchanged) decides for the batch. Before the prompt, one line per context: its name and the `message` its workflow returned, if any. `push` defaults to `true`. A batch where every context returns `push: false` pushes nothing and is not a failure. `openPrPostTeardown` titles the PR with the pushed contexts; its body lists every context's `message` when present and ends with a "Not pushed (still toDo)" section. |
 | 12 | **Function fields take functions only.** No module path strings. |
 | 13 | **`skipCommitAndPush` is removed, with no run option or setting to replace it.** It was a lump-wide "never publish" switch (`qol/completed/skip-commit-and-push`); after decision 11 a workflow returns `push: false` for the same effect, per context. Trying a lump without publishing is shared mode. |
 | 14 | **`branchFn` stays a core input only.** The CLI builds it (`makeBranchFn`) and never exposes it. Docs that list it as a lump field are wrong (`DOCS/config/lump.md`). |
 | 15 | **In 0.12.x, a removed lump field still present fails the load** (`lump-plan`, `run`, the worker), with one message listing every removed field found and its replacement. One list (`REMOVED_IN_0_12`) in `validateLumpJsConfigFields`, covering the table above. It is a migration safeguard: a later version (decided at release) deletes it, and removed fields then load like any unknown field. Unknown fields (`toto`) never fail; keys of `lumpVariables` are the author's and never checked (Lumpcode only stops reading `model`, `extraArgs`, `agentPermissions`, `outputDetail` there). The local config's `workspaceStrategy` stays a warning. When `contexts` is missing, the error names the old sourcing field it finds. |
-| 16 | **A command module's `setup` and `teardown` are removed** with the lump's `setupFn` / `teardownFn`: their type was the lump's `SetupFn`, every built-in `setup` duplicates its `createSession`, and every built-in `teardown` is empty. `createSession` alone creates sessions, the default `agent.prompt()` session included; deleting sessions is `lump-sessions`' `deleteSession`. In 0.12.x the command module loader rejects a module that still exports them, naming `createSession`. This finishes what `agent-command-module` left to lean-api. |
+| 16 | **A command module's `setup` and `teardown` are removed** with the lump's `setupFn` / `teardownFn`: their type was the lump's `SetupFn`, every built-in `setup` duplicates its `createSession`, and every built-in `teardown` is empty. `createSession` alone creates sessions, the default `agent.prompt()` session included; deleting sessions is `lump-sessions`' `deleteSession`. In 0.12.x the command module loader rejects a module that still exports them, naming `createSession`. This finishes what `agent-command-module` left to lean-api. The rule has no exception for presets: decision 17 keeps installed presets current. |
+| 17 | **Installed presets are per CLI version** (`preset-version-sync`). Shipped presets are copied to `~/.lumpcode/commands/presets/<cliVersion>/`, and each CLI reads only its own folder. `ensurePresetCommandsInstalled`, called on every config load, installs the folder when it is missing, so an upgrade with `--ignore-scripts` or `CI=true` (no postinstall) still gets its presets, and two installed versions on one machine (a global 0.11 and a 0.12 dev build) never overwrite each other. The 0.11 root `presets/` folder is left alone. `reset-presets` rewrites the current version's folder. Old version folders are not pruned (a few KB each). |
 
 ## Interfaces
 
@@ -133,7 +134,7 @@ contexts: async () => JSON.parse(await readFile('list.json', 'utf8'))
 ### `WorkflowInput` and `WorkflowResult` after this umbrella
 
 ```ts
-export interface WorkflowInput<CV, LV> {
+export interface WorkflowInput<LV, CV> {
   context: Context<CV>;
   lumpVariables: LV;
   projectRoot: string;
@@ -179,16 +180,20 @@ The template merges with plain JavaScript: `agent: { ...TEMPLATE_AGENT, ...confi
 
 ## Tickets
 
+The tickets form one chain: almost all of them edit `jsConfigToRunLumpInput`, `LumpJsConfig`, `validateLumpJsConfigFields`, `runContextList` or `createCliAgent`, so each lands on the code the previous one left. Build and tests pass at the end of each ticket, and every repo lump keeps running.
+
 | Ticket | Priority | Depends on | Delivers |
 | --- | --- | --- | --- |
-| `contexts` | 24 | `removed-fields` | Decisions 1–5 for contexts: the field, lazy `files()`, JSON variables, kit helpers, typing through `defineConfig` |
-| `agent-config` | 24 | `removed-fields` | Decision 6: `agent`, typed `options`, presets and local / project layers |
-| `lump-variables` | 25 | `agent-config` | Decision 7: typed author-only `lumpVariables` |
+| `preset-version-sync` | 23 | — | Decision 17 |
+| `removed-fields` | 24 | `preset-version-sync` | Decisions 12, 13 and 15: the `REMOVED_IN_0_12` list and its error (the later tickets add their fields to it), no `FilePath` forms, `skipCommitAndPush` removed, `steps` / `prompt` / `registerCommands` from warning to error |
 | `remove-lifecycle-hooks` | 25 | `removed-fields` | Decisions 8 and 16 |
-| `workflow-once` | 26 | `remove-lifecycle-hooks` | Decisions 9–10 |
-| `push-per-context` | 26 | — | Decision 11 |
-| `removed-fields` | 24 | — | Decisions 12, 13 and 15: the `REMOVED_IN_0_12` list and its error (the other tickets add their fields to it), no `FilePath` forms, `skipCommitAndPush` removed, `steps` / `prompt` / `registerCommands` from warning to error |
-| `docs` | 27 | every ticket above | Config reference, author guides, `llms.txt`, the lean-API section of "Migrate to 0.12", decision 14's doc fix |
+| `workflow-once` | 26 | `remove-lifecycle-hooks` | Decisions 9 and 10 |
+| `contexts` | 27 | `workflow-once` | Decisions 1 to 5 and 7, expand: the field, lazy `files()`, JSON variables, kit helpers, `defineConfig` inference of context variables and `lumpVariables`, the spread test; the old sourcing fields still work, turned into `contexts` inside the CLI |
+| `contexts-migrate` | 28 | `contexts` | Contract: recipes, scaffolds, this repo's lumps and template move to `contexts`; the old fields, their types and that internal conversion are deleted |
+| `agent-config` | 29 | `contexts-migrate` | Decisions 6 and 7: `agent`, typed `options`, presets and local / project layers, `lump-plan` shows the resolved agent, the `*PresetLumpVariables` types deleted |
+| `push-per-context` | 30 | `agent-config` | Decision 11 |
+| `agent-prompt-options` | 31 | `push-per-context` | Decision 6's last part: the default `agent.prompt()` options typed by the lump's `agent` |
+| `docs` | 32 | `agent-prompt-options` | Config reference, author guides, `llms.txt`, the published skill, the lean-API section of "Migrate to 0.12", decision 14's doc fix |
 
 ## Acceptance criteria
 
@@ -197,12 +202,9 @@ The template merges with plain JavaScript: `agent: { ...TEMPLATE_AGENT, ...confi
 - `files()` is not called (no repo walk) for a `contexts` function that does not use it; a test proves it.
 - `context.variables` and `lumpVariables` are typed in `workflow` without annotation in a `defineConfig` call (type test).
 - On a worker, a branch of three contexts where the second returns `push: false` pushes the first and the third, and the second stays `toDo` (integration test). In shared mode, the same lump runs the three, resets nothing, and the prompt lists each context with its `message` (test).
+- A batch where every context returns `push: false` ends without push and without failure (test).
+- After an upgrade without postinstall, the first config load installs the new version's presets, and an older CLI's presets folder is untouched (test).
 - `once(() => …)` in a workflow runs once for a branch of three contexts; a different callback on the same key warns (integration test).
 - No repo lump, recipe or scaffold uses `postSetupWorkspace*`; every repo lump passes `lump-plan` and runs on the worker with `envFiles` and `refreshCommand` only.
 - No built-in preset exports `setup` or `teardown`; `agent.prompt()` gets its default session from `createSession` (test).
 - Recipes and the kit use `contexts`, `agent` and the new `WorkflowInput`; no recipe reads `contextRunState`.
-
-## Open questions
-
-1. Exact kit helper names and their package (`matchFiles`, `fromPathTemplate`): decide in the `contexts` ticket.
-2. Does `lump-plan --json` show `agent` resolved through the layers? Decide in `agent-config`.
