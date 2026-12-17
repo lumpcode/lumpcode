@@ -1,9 +1,19 @@
 import type { SpawnOptions } from 'node:child_process';
 import { expect } from 'vitest';
 
-import { command as startCommand } from '../commands/start/main';
 import { command as stopCommand } from '../commands/stop/main';
-import { resolveDaemonPaths } from '../utils';
+import { DEFAULT_DAEMON_CRON_SETUP } from '../consts';
+import {
+    readProjectLocalConfig,
+    resolveDaemonPaths,
+    spawnDetachedLumpcodeWithPidFile,
+    toDesired,
+    toForegroundArgs,
+    toMetaWrite,
+    writeStartDaemonDesired,
+    type ResolvedDaemonPaths,
+    type StartDaemonRecipe,
+} from '../utils';
 import { aliveDaemonSpawnFn } from './aliveDaemonSpawn';
 import { waitForAliveDaemonChildMeta, waitForDaemonPidFile } from './waitForDaemonPidFile';
 
@@ -15,6 +25,50 @@ export type AliveDaemonTestPaths = {
     daemonId: string;
     projectName: string;
 };
+
+/**
+ * Spawns a legacy start-daemon the way `start` did before the orchestrator: writes desired.json,
+ * claims the PID file and stub meta, and spawns `start --foreground …` through `spawnFn`
+ * (default `aliveDaemonSpawnFn`). Stop / status tests use it for daemons still on disk.
+ */
+export async function spawnLegacyDaemon(input: {
+    projectRoot: string;
+    localConfigFolderPath: string;
+    globalConfigFolderPath: string;
+    daemonId?: string;
+    /** Comma-separated lump names; a single name also names the daemon when `daemonId` is omitted. */
+    include?: string;
+    cronSetup?: string;
+    spawnFn?: typeof aliveDaemonSpawnFn;
+}): Promise<ResolvedDaemonPaths> {
+    const { projectRoot, localConfigFolderPath, globalConfigFolderPath, spawnFn = aliveDaemonSpawnFn } = input;
+    const includeNames = (input.include ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+    const daemonId = input.daemonId?.trim() || (includeNames.length === 1 ? includeNames[0]! : 'global');
+    const pathsResult = await resolveDaemonPaths({ projectRoot, localConfigFolderPath, globalConfigFolderPath, daemonId });
+    if (!pathsResult.success) throw new Error(pathsResult.data);
+    const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
+    if (!localConfig.success) throw new Error(localConfig.data);
+    const recipe: StartDaemonRecipe = {
+        projectRoot,
+        daemonId,
+        cronSetup: input.cronSetup ?? DEFAULT_DAEMON_CRON_SETUP,
+        workspaceStrategy: localConfig.data.workspaceStrategy,
+        ...(includeNames.length ? { include: includeNames } : {}),
+    };
+    const { desiredFilePath, logFilePath, pidFilePath, metaFilePath } = pathsResult.data;
+    const desiredWrite = await writeStartDaemonDesired({ desiredFilePath, desired: toDesired(recipe) });
+    if (!desiredWrite.success) throw new Error(desiredWrite.data);
+    const spawned = await spawnDetachedLumpcodeWithPidFile({
+        extraArgs: toForegroundArgs(recipe),
+        cwd: projectRoot,
+        logFilePath,
+        pidFilePath,
+        spawnFn,
+        stubMeta: { filePath: metaFilePath, data: toMetaWrite(recipe) },
+    });
+    if (!spawned.success) throw new Error(spawned.data);
+    return pathsResult.data;
+}
 
 export async function withAliveDaemon(input: {
     projectRoot: string;
@@ -50,36 +104,16 @@ export async function withAliveDaemon(input: {
         run,
     } = input;
 
-    const startResult = await startCommand.handlerMaker({
+    const { pidFilePath, metaFilePath, logFilePath, projectName, daemonId: pathsDaemonId } = await spawnLegacyDaemon({
         projectRoot,
         localConfigFolderPath,
         globalConfigFolderPath,
+        daemonId,
+        include: include ?? lumpName,
+        cronSetup,
         spawnFn: spawnFn as typeof aliveDaemonSpawnFn,
-        skipEnsureSupervisor: true,
-    })({
-        options: {
-            ...(daemonId !== undefined ? { daemonId } : {}),
-            ...(include !== undefined ? { include } : {}),
-            ...(lumpName !== undefined ? { lumpName } : {}),
-            ...(cronSetup !== undefined ? { cronSetup } : {}),
-        },
-        arguments: {},
     });
-    expect(startResult.success).toBe(true);
-    if (!startResult.success) throw new Error('unreachable');
-    const startData = startResult.data.data;
-    const resolvedId =
-        startData !== undefined && 'daemonId' in startData ? startData.daemonId : 'global';
-
-    const pathsResult = await resolveDaemonPaths({
-        projectRoot,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-        daemonId: resolvedId,
-    });
-    if (!pathsResult.success) throw new Error(pathsResult.data);
-    const { pidFilePath, metaFilePath, logFilePath, projectName, daemonId: pathsDaemonId } =
-        pathsResult.data;
+    const resolvedId = pathsDaemonId;
     await waitForDaemonPidFile(pidFilePath);
     await waitForAliveDaemonChildMeta(metaFilePath);
 

@@ -61,11 +61,35 @@ process.stdin.on('end', () => {
         });
     });
 
+    it('a long-lived parent that spawns many children to a log file keeps no file open per child', async () => {
+        tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'internal-entry-'));
+        const bundle = path.join(tmp, 'bundle.cjs');
+        await fs.writeFile(bundle, `console.log('child', process.pid);\n`);
+        const logPath = path.join(tmp, 'worker.log');
+        const openFiles = async () => (await fs.readdir('/dev/fd')).length;
+        const before = await openFiles();
+
+        for (let i = 0; i < 20; i++) {
+            const child = spawnInternalEntry({ entry: 'executor', input: {}, entryScript: bundle, detached: true, logPath });
+            await new Promise((resolve) => child.on('exit', resolve));
+        }
+
+        expect(await openFiles()).toBeLessThan(before + 5);
+        expect(readFileSync(logPath, 'utf8').split('child').length - 1).toBe(20);
+    });
+
     it('fails clearly on an unknown entry name', async () => {
         const run = entryIo({});
         await runInternalEntry({ name: 'nope', ...run.io });
         expect(await run.exited).toBe(2);
-        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery\)/);
+        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator\)/);
+    });
+
+    it('the orchestrator entry refuses a folder that is not a Lumpcode project', async () => {
+        const run = entryIo({ projectRoot: '/nonexistent-lumpcode-project' });
+        await runInternalEntry({ name: 'orchestrator', ...run.io });
+        expect(await run.exited).toBe(2);
+        expect(run.errors.join('')).toContain('orchestrator: Not a Lumpcode project root');
     });
 
     it('the executor entry exits non-zero at once for a LumpExecution id with no queued/ file, and clears the variable for its children', async () => {

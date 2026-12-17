@@ -11,7 +11,7 @@ export type AssertDedicatedDaemonRequiredFailure = {
 
 /**
  * Shared-mode gate for start / restart / start --superviseOnly.
- * Not used by stop, daemon-status, daemon-log, or assertDaemonStartAllowed.
+ * Not used by stop, daemon-status, or daemon-log.
  */
 export function assertDedicatedDaemonRequired(input: {
     mode: 'shared' | 'dedicated';

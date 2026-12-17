@@ -19,7 +19,6 @@ import {
     resolveDaemonPaths,
     supervisorLogPath,
     supervisorPidPath,
-    type DaemonConfigFileMeta,
     type DaemonInFlightRun,
     type DaemonMeta,
     type DaemonMetaReadErrorReason,
@@ -64,8 +63,6 @@ export type StatusData = {
     tickPhase?: TickPhase;
     localConfigStale?: boolean;
     snapshotIncomplete?: boolean;
-    /** Present when this process was launched from a repo `.lumpcode/daemons/` recipe. */
-    daemonConfigFile?: DaemonConfigFileMeta;
     stalePidFile?: boolean;
     metaStatus?: DaemonMetaReadErrorReason;
 };
@@ -243,11 +240,6 @@ async function toStatusData(input: {
             'Note: local.json changed since this daemon started; restart the daemon to apply.',
         );
     }
-    if (meta.daemonConfigFile !== undefined) {
-        messages.push(
-            `Repo recipe: ${meta.daemonConfigFile.path} (${meta.daemonConfigFile.discoveryBranch})`,
-        );
-    }
 
     return {
         messages,
@@ -266,9 +258,6 @@ async function toStatusData(input: {
             ...(snapshot.tickPhase !== undefined ? { tickPhase: snapshot.tickPhase } : {}),
             ...(snapshot.snapshotIncomplete === true ? { snapshotIncomplete: true } : {}),
             ...(localConfigStale === true ? { localConfigStale: true } : {}),
-            ...(meta.daemonConfigFile !== undefined
-                ? { daemonConfigFile: meta.daemonConfigFile }
-                : {}),
         },
     };
 }

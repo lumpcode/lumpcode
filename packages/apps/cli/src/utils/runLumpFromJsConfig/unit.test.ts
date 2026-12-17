@@ -6,13 +6,11 @@ import * as core from '@lumpcode/core';
 
 import { noopLogger } from '../noopLogger';
 import { acquireWorkspacePathLock } from '../workspacePathLock';
-import * as runProjectPreflightModule from '../runProjectPreflight';
 import {
     runLumpFromJsConfig,
     runLumpFromJsConfigFailureMessage,
 } from './main';
 import type { LumpJsConfig } from '../../types';
-import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { createLumpWorkBranch } from '../../testing';
 import { execGit } from '../execGit';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
@@ -35,7 +33,8 @@ describe('runLumpFromJsConfig', () => {
 
     beforeEach(async () => {
         ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-from-js-' }));
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
+        // runLumpFromJsConfig serves shared mode only (dedicated runs go through `lumpcode run`).
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
         await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-from-js-test' } });
 
         initBareRemoteAndCheckout({ projectRoot, remoteDir });
@@ -93,127 +92,7 @@ describe('runLumpFromJsConfig', () => {
         });
     }
 
-    it('skips running when the number of open branches meets maximumNumberOfConcurrentBranches', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(true);
-        if (!result.data.skipped) throw new Error('unreachable');
-        expect(result.data.openBranchCount).toBe(2);
-        expect(result.data.maximumNumberOfConcurrentBranches).toBe(2);
-        expect(result.data.reason).toBe('tooManyOpenBranches');
-        expect(core.runLump).not.toHaveBeenCalled();
-    });
-
-    it('skips when the number of open branches exceeds maximumNumberOfConcurrentBranches', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-c' });
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(true);
-        expect(core.runLump).not.toHaveBeenCalled();
-    });
-
-    it('does not skip when the only lump branch on origin is already merged', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        execGit('checkout main', projectRoot);
-        execGit(`merge --no-ff ${LUMP_BRANCH_PREFIX}my-lump/ctx-a -m "merge"`, projectRoot);
-        execGit('push origin main', projectRoot);
-        execGit('fetch origin main', projectRoot);
-
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: {
-                    branchName: 'some-branch',
-                    contextNames: ['ctx1'],
-                    contextRunStateList: [],
-                },
-            } as unknown as core.RunLumpOutput),
-        );
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 1 }));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(false);
-        expect(core.runLump).toHaveBeenCalledOnce();
-    });
-
-    it('runs normally when the number of open branches is below maximumNumberOfConcurrentBranches', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: {
-                    branchName: 'some-branch',
-                    contextNames: ['ctx1'],
-                    contextRunStateList: [],
-                },
-            } as unknown as core.RunLumpOutput),
-        );
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(false);
-        expect(core.runLump).toHaveBeenCalledOnce();
-    });
-
-    it('does not count local-only branches toward maximumNumberOfConcurrentBranches', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a', push: false });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b', push: false });
-
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: {
-                    branchName: 'some-branch',
-                    contextNames: ['ctx1'],
-                    contextRunStateList: [],
-                },
-            } as unknown as core.RunLumpOutput),
-        );
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(false);
-        expect(core.runLump).toHaveBeenCalledOnce();
-    });
-
-    it('runs normally when maximumNumberOfConcurrentBranches is not set', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-c' });
-
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: {
-                    branchName: 'some-branch',
-                    contextNames: ['ctx1'],
-                    contextRunStateList: [],
-                },
-            } as unknown as core.RunLumpOutput),
-        );
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({}));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(false);
-        expect(core.runLump).toHaveBeenCalledOnce();
-    });
-
-    it('does not preflight or acquire locks when core returns early with no work', async () => {
+    it('does not acquire locks when core returns early with no work', async () => {
         vi.mocked(core.runLump).mockResolvedValue(
             core.success({
                 result: {
@@ -224,62 +103,13 @@ describe('runLumpFromJsConfig', () => {
                 },
             } as unknown as core.RunLumpOutput),
         );
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-
         await callRunLumpFromJsConfig(makeJsConfig({}));
 
-        expect(preflightSpy).not.toHaveBeenCalled();
         const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
         await expect(fs.access(locksDir)).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
-    it('does not acquire lock when run is skipped for tooManyOpenBranches', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }));
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(true);
-        expect(preflightSpy).not.toHaveBeenCalled();
-
-        const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
-        await expect(fs.access(locksDir)).rejects.toMatchObject({ code: 'ENOENT' });
-    });
-
-    it('releases a phase-1 releaseLock when tooManyOpenBranches skips', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-        const held = await acquireWorkspacePathLock({
-            globalConfigFolderPath,
-            workspacePath: projectRoot,
-            lumpName: 'phase1-handoff',
-            mode: 'fail',
-        });
-        expect(held.success).toBe(true);
-        if (!held.success) throw new Error('unreachable');
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }), {
-            releaseLock: held.data,
-        });
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(true);
-        if (!result.data.skipped) throw new Error('unreachable');
-        expect(result.data.reason).toBe('tooManyOpenBranches');
-        expect(core.runLump).not.toHaveBeenCalled();
-
-        const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
-        const lockFiles = await fs.readdir(locksDir).catch(() => []);
-        expect(lockFiles.filter((f) => f.endsWith('.lock'))).toHaveLength(0);
-    });
-
-    it('dedicated runs the worktree flavor and releases its path locks after the run', async () => {
+    it('releases its path lock after the run', async () => {
         mockRunLumpInvokingSetup();
 
         const result = await callRunLumpFromJsConfig(makeJsConfig({}));
@@ -291,19 +121,7 @@ describe('runLumpFromJsConfig', () => {
         expect(lockFiles.filter((f) => f.endsWith('.lock'))).toHaveLength(0);
     });
 
-    it('preflights to resolvedBaseBranch when setup is invoked', async () => {
-        mockRunLumpInvokingSetup();
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-
-        await callRunLumpFromJsConfig(makeJsConfig({ baseBranch: 'develop' }));
-
-        expect(preflightSpy).toHaveBeenCalledWith(
-            expect.objectContaining({ targetBranch: 'develop' }),
-        );
-    });
-
     it('proceeds to runLump in shared mode when discoveryBranch is unlisted', async () => {
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
         vi.mocked(core.runLump).mockResolvedValue(
             core.success({
                 result: {
@@ -335,14 +153,12 @@ describe('runLumpFromJsConfig', () => {
             });
         });
 
-        it('does not preflight or create project-copies when setup is invoked', async () => {
+        it('does not create project-copies when setup is invoked', async () => {
             mockRunLumpInvokingSetup();
-            const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
             const result = await callRunLumpFromJsConfig(makeJsConfig({}));
 
             expect(result.success).toBe(true);
-            expect(preflightSpy).not.toHaveBeenCalled();
             await expect(fs.access(path.join(globalConfigFolderPath, 'project-copies'))).rejects.toMatchObject({
                 code: 'ENOENT',
             });
@@ -483,50 +299,6 @@ describe('runLumpFromJsConfig', () => {
         });
     });
 
-    it('worktree dedicated releases execution lock after setup while branch lock stays held', async () => {
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
-
-        const branchWorkspacePath = path.join(
-            projectRoot,
-            '.lumpcode',
-            'worktrees',
-            'lump',
-            'my-lump',
-            'ctx1',
-        );
-        const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
-
-        async function countLockFiles(): Promise<number> {
-            const files = await fs.readdir(locksDir).catch(() => []);
-            return files.filter((f) => f.endsWith('.lock')).length;
-        }
-
-        vi.mocked(core.runLump).mockImplementation(async (runInput) => {
-            expect(runInput.setupWorkspaceFn).toBeTypeOf('function');
-            const setup = await runInput.setupWorkspaceFn!({
-                baseBranch: 'main',
-                branchName: 'lump/my-lump/ctx1',
-                contextList: [{ name: 'ctx1', variables: {} }],
-            });
-            // Execution-path lock released when setup returns; branch lock remains.
-            expect(setup.afterExec).toBeUndefined();
-            expect(setup.workspacePath).toBe(branchWorkspacePath);
-            expect(await countLockFiles()).toBe(1);
-
-            return core.success({
-                result: {
-                    branchName: 'lump/my-lump/ctx1',
-                    contextNames: ['ctx1'],
-                    contextRunStateList: [],
-                },
-            } as unknown as core.RunLumpOutput);
-        });
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({}));
-        expect(result.success).toBe(true);
-        expect(await countLockFiles()).toBe(0);
-    });
-
     it('waits for the workspace path lock (no fail mode)', async () => {
         const held = await acquireWorkspacePathLock({
             globalConfigFolderPath,
@@ -652,144 +424,5 @@ describe('runLumpFromJsConfig', () => {
                     && /already (succeeded|pushed)|usually already/i.test(message),
             ),
         ).toBe(false);
-    });
-
-    /**
-     * clean-local-project-json-config C* — branch cap from project/local via applyLumpConfigDefaults.
-     * Skipped until overlay + call-path wiring land.
-     */
-    describe('branch cap from project/local (clean-local-project-json-config C*)', () => {
-        it('C1: cap on resolved (project), lump omits → tooManyOpenBranches', async () => {
-            const { applyLumpConfigDefaults } = await import('../applyLumpConfigDefaults');
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-            const jsConfig = applyLumpConfigDefaults({
-                jsConfig: makeJsConfig(),
-                resolved: {
-                    projectName: 'run-from-js-test',
-                    mode: 'dedicated',
-                    workspaceStrategy: 'checkout',
-                    primaryBranch: 'main',
-                    maximumNumberOfConcurrentBranches: 2,
-                },
-            });
-
-            const result = await callRunLumpFromJsConfig(jsConfig);
-            expect(result.success).toBe(true);
-            if (!result.success) throw new Error('unreachable');
-            expect(result.data.skipped).toBe(true);
-            if (!result.data.skipped) throw new Error('unreachable');
-            expect(result.data.reason).toBe('tooManyOpenBranches');
-            expect(result.data.maximumNumberOfConcurrentBranches).toBe(2);
-            expect(core.runLump).not.toHaveBeenCalled();
-        });
-
-        it('C2: local cap wins in resolved over project', async () => {
-            const { applyLumpConfigDefaults } = await import('../applyLumpConfigDefaults');
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-            const jsConfig = applyLumpConfigDefaults({
-                jsConfig: makeJsConfig(),
-                resolved: {
-                    projectName: 'run-from-js-test',
-                    mode: 'dedicated',
-                    workspaceStrategy: 'checkout',
-                    primaryBranch: 'main',
-                    // merge already applied local-wins → effective cap 2
-                    maximumNumberOfConcurrentBranches: 2,
-                },
-            });
-
-            const result = await callRunLumpFromJsConfig(jsConfig);
-            expect(result.success).toBe(true);
-            if (!result.success) throw new Error('unreachable');
-            expect(result.data.skipped).toBe(true);
-            if (!result.data.skipped) throw new Error('unreachable');
-            expect(result.data.maximumNumberOfConcurrentBranches).toBe(2);
-        });
-
-        it('C3: lump cap wins over resolved', async () => {
-            const { applyLumpConfigDefaults } = await import('../applyLumpConfigDefaults');
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-            vi.mocked(core.runLump).mockResolvedValue(
-                core.success({
-                    result: {
-                        branchName: 'some-branch',
-                        contextNames: ['ctx1'],
-                        contextRunStateList: [],
-                    },
-                } as unknown as core.RunLumpOutput),
-            );
-
-            const jsConfig = applyLumpConfigDefaults({
-                jsConfig: makeJsConfig({ maximumNumberOfConcurrentBranches: 10 }),
-                resolved: {
-                    projectName: 'run-from-js-test',
-                    mode: 'dedicated',
-                    workspaceStrategy: 'checkout',
-                    primaryBranch: 'main',
-                    maximumNumberOfConcurrentBranches: 2,
-                },
-            });
-
-            const result = await callRunLumpFromJsConfig(jsConfig);
-            expect(result.success).toBe(true);
-            if (!result.success) throw new Error('unreachable');
-            expect(result.data.skipped).toBe(false);
-            expect(core.runLump).toHaveBeenCalledOnce();
-        });
-    });
-
-    /**
-     * daemon-live-meta-context: unskip when runLumpFromJsConfig forwards
-     * daemonRunTelemetry into jsConfigToRunLumpInput context-walk hooks.
-     */
-    describe('daemonRunTelemetry', () => {
-        it('invokes setContextName at mocked context walk start and clear at end', async () => {
-            const setContextName = vi.fn(async () => undefined);
-            const contextList = [{ name: 'ctx1', variables: {} }];
-            vi.mocked(core.runLump).mockImplementation(async (runInput) => {
-                await runInput.setupWorkspaceFn!(defaultSetupInput);
-                await runInput.setupFn!({
-                    contextList,
-                    lumpVariables: {},
-                    currentContextIndex: 0,
-                });
-                await runInput.teardownFn!({
-                    contextList,
-                    lumpVariables: {},
-                    contextRunState: {},
-                    currentContextIndex: 0,
-                });
-                return core.success({
-                    result: {
-                        branchName: 'lump/my-lump/ctx1',
-                        contextNames: ['ctx1'],
-                        contextRunStateList: [],
-                    },
-                } as unknown as core.RunLumpOutput);
-            });
-
-            const result = await callRunLumpFromJsConfig(makeJsConfig(), {
-                effectiveDiscoveryBranch: 'main',
-                daemonRunTelemetry: { setContextName },
-            } as Partial<Parameters<typeof runLumpFromJsConfig>[0]>);
-
-            expect(result.success).toBe(true);
-            expect(setContextName).toHaveBeenNthCalledWith(1, {
-                lumpName: 'my-lump',
-                effectiveDiscoveryBranch: 'main',
-                contextName: 'ctx1',
-            });
-            expect(setContextName).toHaveBeenNthCalledWith(2, {
-                lumpName: 'my-lump',
-                effectiveDiscoveryBranch: 'main',
-                contextName: null,
-            });
-        });
     });
 });

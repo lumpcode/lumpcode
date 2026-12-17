@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, openSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -7,16 +7,21 @@ import type { Logger } from '@lumpcode/core';
 
 import type { BranchDiscoveryInput, BranchInspectInput } from '../../types/BranchDiscovery';
 import { discoverBranch, inspectBranch } from '../discoverBranch';
+import { ignoreClosedOutputPipes } from '../ignoreClosedOutputPipes';
 import { runExecutor } from '../runExecutor';
+import { runOrchestrator } from '../runOrchestrator';
+import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
 
 /** Set on a child process to run an internal entry instead of a command. */
 export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
 
-/** Later tickets add `orchestrator` and `supervisor`. */
-export type InternalEntryName = 'executor' | 'branch-discovery';
+/** The supervisor ticket adds `supervisor`. */
+export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator';
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
 export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
+/** The stdout line a branch discovery child writes once its slot is in place: its read (user code) starts. */
+export const BRANCH_DISCOVERY_READING_LINE = 'LUMPCODE_BRANCH_DISCOVERY_READING';
 
 /** Input of the `branch-discovery` entry: a branch discovery, or a dedicated-mode inspection read. */
 export type BranchDiscoveryEntryInput = {
@@ -35,6 +40,16 @@ export type ExecutorEntryInput = {
     /** Default `~/.lumpcode`. */
     globalConfigFolderPath?: string;
     verbose?: boolean;
+};
+
+export type OrchestratorEntryInput = {
+    /** The main worktree. */
+    projectRoot: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
+    verbose?: boolean;
+    /** `start --maxParallelRun`: overrides `local.json`. */
+    maxParallelRun?: number;
 };
 
 type EntryIo = {
@@ -103,7 +118,7 @@ function stderrLogger(input: { writeError: (text: string) => void; verbose: bool
 }
 
 /** How long a signalled branch discovery child gets to stop its move and free its slot (its refreshCommand is killed with a grace). */
-const BRANCH_DISCOVERY_ABORT_GRACE_MS = 45_000;
+export const BRANCH_DISCOVERY_ABORT_GRACE_MS = 45_000;
 
 /**
  * The branch discovery child (decisions 4, 5a, 7): loads user code (lump configs, context
@@ -115,6 +130,8 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
         io.writeError('branch-discovery: input needs projectRoot and kind (discover or inspect)\n');
         return 2;
     }
+    // Its parent may exit (restart, stop, crash) mid-move: the child finishes the move anyway.
+    ignoreClosedOutputPipes();
     const writeResult = process.stdout.write.bind(process.stdout);
     const toStderr = (...args: unknown[]) => io.writeError(`${args.map(String).join(' ')}\n`);
     console.log = toStderr;
@@ -135,6 +152,7 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
         globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
         logger: stderrLogger({ writeError: io.writeError, verbose: input.verbose ?? false }),
         ...(input.slotWaitTimeoutMs !== undefined ? { slotWaitTimeoutMs: input.slotWaitTimeoutMs } : {}),
+        onReading: () => writeResult(`${BRANCH_DISCOVERY_READING_LINE}\n`),
     };
     let result;
     try {
@@ -156,9 +174,47 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
     return 0;
 }
 
+/**
+ * The orchestrator (decision 9): tick, planner and dispatcher loops until SIGTERM or SIGINT. A
+ * second copy exits on the process lock. It never loads user code itself.
+ */
+async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<EntryIo>): Promise<number> {
+    if (typeof input?.projectRoot !== 'string') {
+        io.writeError('orchestrator: input needs projectRoot\n');
+        return 2;
+    }
+    const valid = await validateCurrentLumpProjectRoot({ cwd: input.projectRoot });
+    if (!valid.success) {
+        io.writeError(`orchestrator: ${valid.data}\n`);
+        return 2;
+    }
+    const controller = new AbortController();
+    const onSignal = () => controller.abort();
+    io.signals.on('SIGTERM', onSignal);
+    io.signals.on('SIGINT', onSignal);
+    try {
+        const ran = await runOrchestrator({
+            projectRoot: input.projectRoot,
+            globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
+            signal: controller.signal,
+            ...(input.verbose !== undefined ? { verbose: input.verbose } : {}),
+            ...(input.maxParallelRun !== undefined ? { maxParallelRun: input.maxParallelRun } : {}),
+        });
+        if (!ran.success) {
+            io.writeError(`${ran.data}\n`);
+            return 1;
+        }
+        return 0;
+    } finally {
+        io.signals.off('SIGTERM', onSignal);
+        io.signals.off('SIGINT', onSignal);
+    }
+}
+
 const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) => Promise<number>> = {
     executor: executorEntry,
     'branch-discovery': branchDiscoveryEntry,
+    orchestrator: orchestratorEntry,
 };
 
 /**
@@ -230,13 +286,19 @@ export function spawnInternalEntry(input: {
         mkdirSync(path.dirname(input.logPath), { recursive: true });
         output = openSync(input.logPath, 'a');
     }
-    const child = spawn(process.execPath, [entryScript], {
-        cwd: input.cwd ?? process.cwd(),
-        env: { ...(input.env ?? process.env), [INTERNAL_ENTRY_ENV]: input.entry },
-        detached: input.detached ?? false,
-        stdio: ['pipe', output, output],
-        windowsHide: true,
-    });
+    let child: ChildProcess;
+    try {
+        child = spawn(process.execPath, [entryScript], {
+            cwd: input.cwd ?? process.cwd(),
+            env: { ...(input.env ?? process.env), [INTERNAL_ENTRY_ENV]: input.entry },
+            detached: input.detached ?? false,
+            stdio: ['pipe', output, output],
+            windowsHide: true,
+        });
+    } finally {
+        // The child holds its own copy of the log fd: the parent's, never closed, leaked one per spawn.
+        if (typeof output === 'number') closeSync(output);
+    }
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(JSON.stringify(input.input));
     if (input.detached) child.unref();

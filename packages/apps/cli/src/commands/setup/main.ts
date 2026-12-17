@@ -17,20 +17,19 @@ import {
 } from '@lumpcode/core';
 
 import { globalConfigFolderPath } from '../../constants';
-import { DEFAULT_DAEMON_CRON_SETUP, DISCOVERY_GIT_TIMEOUT_MS } from '../../consts';
+import { DISCOVERY_GIT_TIMEOUT_MS } from '../../consts';
 import { Command, CommandHandlerMaker } from '../../types';
 import type { Mode } from '../../types/Mode';
 import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
-import { RESERVED_DAEMON_ID } from '../../utils/daemonFileBaseName';
 import { discoverLumpNames } from '../../utils/discoverLoadableLumpNames';
 import { getCommandPath } from '../../utils/getCommandPath';
 import { getProjectName, isValidProjectName, resolveInferredProjectName } from '../../utils/getProjectName';
 import { installRunAbortHandlers } from '../../utils/installRunAbortHandlers';
 import { assertValidLumpName } from '../../utils/isValidLumpName';
-import { launchStartDaemon } from '../../utils/launchStartDaemon';
+import { launchOrchestrator } from '../../utils/launchOrchestrator';
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpDirPath } from '../../utils/lumpDirPath';
@@ -38,7 +37,6 @@ import { planLumpFromJsConfig } from '../../utils/planLumpFromJsConfig';
 import { readJsonFile } from '../../utils/readJsonFile';
 import { LOCAL_CONFIG_FILE_NAME, readLocalConfig } from '../../utils/readLocalConfig';
 import { readProjectJson } from '../../utils/readProjectJson';
-import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { runLumpFromJsConfigFailureMessage } from '../../utils/runLumpFromJsConfig';
 import { runLumpFromLumpName } from '../../utils/runLumpFromLumpName';
 import { runIndependentLumpExecution, type RunIndependentLumpExecutionFn } from '../../utils/runIndependentLumpExecution';
@@ -943,34 +941,21 @@ async function maybeStartDedicatedDaemon(input: {
     });
     if (!startWorker) return success({});
 
-    const frozen = await readProjectLocalConfig({ localConfigFolderPath: input.lumpcodeDir });
-    if (!frozen.success) return commandFailure(frozen.data);
     const nameResult = await getProjectName({
         localConfigFolderPath: input.lumpcodeDir,
         projectRoot: input.projectRoot,
     });
     if (!nameResult.success) return commandFailure(nameResult.data);
 
-    const launched = await launchStartDaemon({
-        recipe: {
-            projectRoot: input.projectRoot,
-            daemonId: RESERVED_DAEMON_ID,
-            cronSetup: DEFAULT_DAEMON_CRON_SETUP,
-            workspaceStrategy: frozen.data.workspaceStrategy,
-        },
-        frozenLocalConfig: frozen.data,
-        localConfigFolderPath: input.lumpcodeDir,
+    const launched = await launchOrchestrator({
+        projectRoot: input.projectRoot,
         globalConfigFolderPath,
         projectName: nameResult.data,
-        json: false,
-        cliVerbose: input.verbose,
-        foreground: false,
         logger: input.logger,
+        verbose: input.verbose,
     });
-    if (!launched.success) {
-        return failure({ messages: launched.data.messages });
-    }
-    for (const line of launched.data.messages) input.note(line);
+    // launchOrchestrator logs the pid and worker.log itself.
+    if (!launched.success) return commandFailure(launched.data);
     input.note('Later: lumpcode daemon-status, lumpcode daemon-log, lumpcode stop.');
     return success({ startedDaemon: true });
 }

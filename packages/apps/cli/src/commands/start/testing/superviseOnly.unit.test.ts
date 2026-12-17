@@ -172,29 +172,4 @@ describe('start --superviseOnly', () => {
         expect(second.data.data.supervisorPid).toBe(firstPid);
         expect((spawnSpy as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
     });
-
-    it('still starts a real daemon for --exclude=* without --superviseOnly', async () => {
-        const handle = makeStartHandler(deps(), { spawnFn: aliveDaemonSpawnFn });
-        const result = await handle({
-            options: { exclude: '*' },
-            arguments: {},
-        });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        const data = result.data.data;
-        expect(data).toBeDefined();
-        expect(data).toMatchObject({ exclude: ['*'] });
-        expect(data && 'daemonId' in data && typeof data.daemonId === 'string').toBe(true);
-        if (!data || !('daemonId' in data)) throw new Error('unreachable');
-        const daemonId = data.daemonId;
-
-        const daemonFiles = daemonSchedulerFiles({
-            daemonsDir: daemonsDirPath({ globalConfigFolderPath }),
-            projectName: PROJECT_NAME,
-            daemonId,
-        });
-        await expect(fs.access(daemonFiles.desiredFilePath)).resolves.toBeUndefined();
-        await expect(fs.access(daemonFiles.pidFilePath)).resolves.toBeUndefined();
-        await stopDaemon(deps(), { daemonId });
-    });
 });

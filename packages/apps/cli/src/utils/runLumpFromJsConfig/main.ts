@@ -12,9 +12,7 @@ import { getExecutionWorkspacePath } from '../getExecutionWorkspacePath';
 import { getProjectName } from '../getProjectName';
 import { jsConfigToRunLumpInput, type DaemonRunTelemetry } from '../jsConfigToRunLumpInput';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
-import { runProjectPreflight } from '../runProjectPreflight';
 import { updateContextStatusRecord } from '../updateContextStatusRecord';
-import type { ReleaseWorkspacePathLockFn } from '../workspacePathLock';
 import { evaluateTooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 import type { RunLumpFromJsConfigFailure } from './failures';
 import {
@@ -59,12 +57,8 @@ export async function runLumpFromJsConfig(input: {
     logger: Logger;
     /** When set, skips re-reading local.json (e.g. daemon frozen merged config). */
     localConfig?: LocalConfig | ResolvedProjectLocalConfig;
-    /** Held execution workspace path lock from dedicated discovery preflight; adopted in setup hooks. */
-    releaseLock?: ReleaseWorkspacePathLockFn;
     /** When aborted, in-flight commands are killed and the lump run stops. */
     signal?: AbortSignal;
-    /** Concrete discovery branch from phase 1 / CLI flag (dedicated). */
-    effectiveDiscoveryBranch?: string;
     /** Daemon tick only: report the active context on the in-flight lump line. */
     daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
@@ -81,18 +75,13 @@ export async function runLumpFromJsConfig(input: {
         projectName: projectNameInput,
         logger,
         localConfig: providedLocalConfig,
-        releaseLock,
         signal,
-        effectiveDiscoveryBranch,
         daemonRunTelemetry,
         liveStepWrite,
         contextName,
     } = input;
 
     const session = createWorkspaceLockSession();
-    if (releaseLock) {
-        session.releaseExecutionPathLock = releaseLock;
-    }
 
     const onProcessExit = () => {
         releaseWorkspaceLockSessionSync(session);
@@ -148,7 +137,6 @@ export async function runLumpFromJsConfig(input: {
             trigger: daemonRunTelemetry ? 'cron' : 'run',
             logger,
             localConfig,
-            effectiveDiscoveryBranch,
             gitLock,
             daemonRunTelemetry,
             liveStepWrite,
@@ -196,23 +184,6 @@ export async function runLumpFromJsConfig(input: {
                     lumpName,
                     projectName,
                     logger,
-                    preflight: () =>
-                        runProjectPreflight({
-                            sourceProjectRoot,
-                            localConfigFolderPath,
-                            globalConfigFolderPath,
-                            localConfig,
-                            targetBranch: resolvedBaseBranch,
-                            gitLock: {
-                                globalConfigFolderPath,
-                                lumpName,
-                                lockMode: 'wait',
-                                projectName,
-                                logger,
-                            },
-                        }).then((result) =>
-                            result.success ? success(undefined) : failure(result.data),
-                        ),
                 },
             }),
         };
@@ -224,7 +195,7 @@ export async function runLumpFromJsConfig(input: {
         if (!runLumpResult.success) {
             if (runLumpResult.data.reason === 'workspaceTeardownFailed') {
                 logger.warn(
-                    'Workspace teardown failed after the lump finished; git commit/push usually already succeeded. Next preflight should reset the execution workspace.',
+                    'Workspace teardown failed after the lump finished; git commit/push usually already succeeded.',
                 );
             }
             return failure(toRunLumpMessageFailure(runLumpResult.data.message));

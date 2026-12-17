@@ -6,7 +6,6 @@ import * as core from '@lumpcode/core';
 
 import { noopLogger } from '../noopLogger';
 import { createLumpWorkBranch, writeMinimalLump } from '../../testing';
-import { acquireWorkspacePathLock } from '../workspacePathLock';
 import { runLumpFromLumpName } from './main';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
@@ -28,7 +27,7 @@ describe('runLumpFromLumpName', () => {
 
     beforeEach(async () => {
         ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-from-name-' }));
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
         await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-from-name-test' } });
 
         initBareRemoteAndCheckout({ projectRoot, remoteDir });
@@ -57,7 +56,7 @@ describe('runLumpFromLumpName', () => {
         return files.filter((f) => f.endsWith('.lock')).length;
     }
 
-    it('releases the execution path lock when a dedicated lump is disabled', async () => {
+    it('skips a disabled lump without leaving a path lock', async () => {
         await writeMinimalLump(projectRoot, 'my-lump', { disabled: true });
 
         const result = await callRunLumpFromLumpName();
@@ -71,19 +70,32 @@ describe('runLumpFromLumpName', () => {
         expect(core.runLump).not.toHaveBeenCalled();
     });
 
-    it('releases the execution path lock when tooManyOpenBranches skips in phase 2', async () => {
+    it('runs despite open branches over the cap: the cap is not applied in shared mode', async () => {
         await writeMinimalLump(projectRoot, 'my-lump', { maximumNumberOfConcurrentBranches: 2 });
         createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
         createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
+        vi.mocked(core.runLump).mockResolvedValue(
+            core.success({
+                result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'], contextRunStateList: [] },
+            } as unknown as core.RunLumpOutput),
+        );
 
         const result = await callRunLumpFromLumpName();
 
         expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(true);
-        if (!result.data.skipped) throw new Error('unreachable');
-        expect(result.data.reason).toBe('tooManyOpenBranches');
+        expect(core.runLump).toHaveBeenCalledTimes(1);
         expect(await countLockFiles()).toBe(0);
+    });
+
+    it('fails a dedicated call and names lumpcode run', async () => {
+        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
+        await writeMinimalLump(projectRoot, 'my-lump');
+
+        const result = await callRunLumpFromLumpName();
+
+        expect(result.success).toBe(false);
+        if (result.success) throw new Error('unreachable');
+        expect(JSON.stringify(result.data)).toContain('lumpcode run');
         expect(core.runLump).not.toHaveBeenCalled();
     });
 
@@ -117,9 +129,9 @@ describe('runLumpFromLumpName', () => {
     });
 
     /**
-     * clean-local-project-json-config W1 / C* via phase 1 — skipped until defaults apply before phase 2.
+     * clean-local-project-json-config W1: project defaults apply before runLumpFromJsConfig.
      */
-    describe('lump defaults + cap wiring (clean-local-project-json-config W*/C*)', () => {
+    describe('lump defaults wiring (clean-local-project-json-config W1)', () => {
         it('W1: applies project command when lump omits command', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
@@ -162,29 +174,6 @@ describe('runLumpFromLumpName', () => {
                 applySpy.mockRestore();
                 phase2Spy.mockRestore();
             }
-        });
-
-        it('C: inherited project cap skips tooManyOpenBranches', async () => {
-            await writeJsonFile({
-                filePath: path.join(localConfigFolderPath, 'project.json'),
-                data: {
-                    projectName: 'run-from-name-test',
-                    maximumNumberOfConcurrentBranches: 2,
-                },
-            });
-            // The minimal lump sets no cap, so the project cap applies.
-            await writeMinimalLump(projectRoot, 'my-lump');
-
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-            createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-
-            const result = await callRunLumpFromLumpName();
-            expect(result.success).toBe(true);
-            if (!result.success) throw new Error('unreachable');
-            expect(result.data.skipped).toBe(true);
-            if (!result.data.skipped) throw new Error('unreachable');
-            expect(result.data.reason).toBe('tooManyOpenBranches');
-            expect(core.runLump).not.toHaveBeenCalled();
         });
     });
 

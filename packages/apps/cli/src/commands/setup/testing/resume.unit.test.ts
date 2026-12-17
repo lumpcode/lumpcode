@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockIn
 
 import * as core from '@lumpcode/core';
 
-import { DEFAULT_DAEMON_CRON_SETUP } from '../../../consts';
 import {
     createTempTestDirs,
     execGit,
@@ -12,7 +11,7 @@ import {
     removeTempTestDirs,
 } from '../../../utils';
 import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
+import * as launchOrchestratorModule from '../../../utils/launchOrchestrator';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
@@ -46,7 +45,7 @@ describe('setup resume and dedicated worker', () => {
     let remoteDir: string;
     let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
     let independentRunner: Mock<RunIndependentLumpExecutionFn>;
-    let startSpy: MockInstance<typeof launchStartDaemonModule.launchStartDaemon>;
+    let startSpy: MockInstance<typeof launchOrchestratorModule.launchOrchestrator>;
     let pauses = 0;
     const selects: string[] = [];
     const confirms: string[] = [];
@@ -114,11 +113,8 @@ describe('setup resume and dedicated worker', () => {
                 notes: [],
             }),
         );
-        startSpy = vi.spyOn(launchStartDaemonModule, 'launchStartDaemon').mockResolvedValue(
-            core.success({
-                messages: [],
-                data: { cronSetup: DEFAULT_DAEMON_CRON_SETUP, lumpNames: ['myFirstLump'], ticks: 0, daemonId: 'global' },
-            }),
+        startSpy = vi.spyOn(launchOrchestratorModule, 'launchOrchestrator').mockResolvedValue(
+            core.success({ status: 'started' as const, pid: 4242 }),
         );
         vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
         const actualExecAsync = core.execAsync;
@@ -230,11 +226,8 @@ describe('setup resume and dedicated worker', () => {
         expect(runSpy).not.toHaveBeenCalled();
         expect(startSpy).toHaveBeenCalledTimes(1);
         const arg = startSpy.mock.calls[0]![0];
-        expect(arg.foreground).toBe(false);
-        expect(arg.recipe.daemonId).toBe('global');
-        expect(arg.recipe.cronSetup).toBe(DEFAULT_DAEMON_CRON_SETUP);
-        expect(arg.recipe.include).toBeUndefined();
-        expect(arg.recipe.exclude).toBeUndefined();
+        expect(arg.foreground).toBeUndefined();
+        expect(arg.projectRoot).toBe(projectRoot);
         expect((result.data.data as { startedDaemon?: boolean }).startedDaemon).toBe(true);
         expect(result.data.messages.join('\n')).toMatch(/daemon-status/);
         expect(result.data.messages.join('\n')).toMatch(/daemon-log/);
@@ -280,7 +273,7 @@ describe('setup resume and dedicated worker', () => {
         expect(await fs.readFile(path.join(lumpDir, 'config.json'), 'utf-8')).toBe(legacy);
     });
 
-    it('does not call launchStartDaemon when dedicated run fails', async () => {
+    it('does not call launchOrchestrator when dedicated run fails', async () => {
         await seedExisting({ mode: 'dedicated', lump: false });
         independentRunner.mockResolvedValue(core.failure('agent failed'));
         const result = await runSetup(trackingPrompter());

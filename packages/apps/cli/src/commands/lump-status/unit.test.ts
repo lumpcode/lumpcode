@@ -4,7 +4,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { command } from './main';
 import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
-import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
 import {
     createIntegrationBranch,
     gitCurrentBranch,
@@ -118,16 +117,6 @@ describe('lump-status command', () => {
         60_000,
     );
 
-    it('does not call runProjectPreflight', async () => {
-        await writeLump('alpha');
-        const spy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-        await makeHandler()({
-            options: {},
-            arguments: {},
-        });
-        expect(spy).not.toHaveBeenCalled();
-    }, 60_000);
-
     it('leaves checkout branch unchanged', async () => {
         await writeLump('alpha');
         const before = gitCurrentBranch(projectRoot);
@@ -240,7 +229,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
 
     it('F1: flagless multi-rule lump succeeds with first exact discovery', async () => {
         await setupMultiRuleDedicated();
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({
             options: { lumpName: 'multi' },
@@ -248,7 +236,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
         });
 
         expect(result.success).toBe(true);
-        expect(preflightSpy).not.toHaveBeenCalled();
     }, 60_000);
 
     it('F2: pattern-only lump without flag fails with --discoveryBranch hint', async () => {
@@ -258,7 +245,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
             primaryBranches: ['main', 'feature/*'],
         });
         await writeMinimalLump(projectRoot, 'patternOnly', { discoveryBranch: 'feature/*' });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({
             options: { lumpName: 'patternOnly' },
@@ -268,7 +254,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
-        expect(preflightSpy).not.toHaveBeenCalled();
     }, 60_000);
 
     it('F3: discoveryBranch feature/a option succeeds for multi-rule lump', async () => {

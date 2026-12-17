@@ -227,7 +227,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             sourceProjectRoot: projectRoot,
             logger,
             localConfig,
-            effectiveDiscoveryBranch: discoveryResult.data,
             discoveryBranchOpt,
             signal: abortController.signal,
             contextName,

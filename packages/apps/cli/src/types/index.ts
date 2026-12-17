@@ -34,3 +34,5 @@ export * from './ValidateLumpDiscoveryBranchAllowlistInput';
 export * from './WorkspaceStrategy';
 export * from './LumpExecution';
 export * from './BranchDiscovery';
+export * from './GroupConfig';
+export * from './DueItem';

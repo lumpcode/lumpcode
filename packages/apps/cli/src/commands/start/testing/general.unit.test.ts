@@ -1,15 +1,17 @@
 import * as path from 'node:path';
-import * as fs from 'node:fs/promises';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 
-import { withAliveDaemon, writeLocalJson, writeMinimalLump } from '../../../testing';
+import { failure, success } from '@lumpcode/core';
+
+import { writeLocalJson, writeMinimalLump } from '../../../testing';
 import { SHARED_MODE_NO_DAEMON_MESSAGE, createTempTestDirs, removeTempTestDirs } from '../../../utils';
+import * as ensureProjectSupervisorModule from '../../../utils/ensureProjectSupervisor';
+import * as launchOrchestratorModule from '../../../utils/launchOrchestrator';
 import { writeJsonFile } from '../../../utils/writeJsonFile';
 import { command } from '../main';
 import {
     localConfigFolderPath,
     makeStartHandler,
-    runForegroundStart,
     setupStartTestRepo,
     teardownStartTestRepo,
     writeDefaultLocalJson,
@@ -20,23 +22,23 @@ describe('start command', () => {
     let projectRoot: string;
     let remoteDir: string;
     let globalConfigFolderPath: string;
+    let launchSpy: MockInstance<typeof launchOrchestratorModule.launchOrchestrator>;
 
     beforeEach(async () => {
         const project = await setupStartTestRepo({ tmpPrefix: 'lump-start' });
         projectRoot = project.projectRoot;
         remoteDir = project.remoteDir;
         globalConfigFolderPath = project.globalConfigFolderPath;
+        launchSpy = vi
+            .spyOn(launchOrchestratorModule, 'launchOrchestrator')
+            .mockResolvedValue(success({ status: 'started' as const, pid: 4242 }));
     });
 
     afterEach(async () => {
+        vi.restoreAllMocks();
         await teardownStartTestRepo({ projectRoot, remoteDir, globalConfigFolderPath });
     });
     const deps = () => ({ projectRoot, remoteDir, globalConfigFolderPath });
-    const aliveDaemonDeps = () => ({
-        projectRoot,
-        localConfigFolderPath: localConfigFolderPath(projectRoot),
-        globalConfigFolderPath,
-    });
 
     it('fails when not a Lumpcode project root', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-start-bad-', remote: false });
@@ -50,524 +52,166 @@ describe('start command', () => {
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
             expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
+            expect(launchSpy).not.toHaveBeenCalled();
         } finally {
             await removeTempTestDirs(dirs);
         }
     });
 
-    it('starts with no loadable lumps (empty queue / idle ticks allowed)', async () => {
-        await writeDefaultProjectJson(projectRoot, 'empty-lumps-project');
-        await writeDefaultLocalJson(projectRoot);
-        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        try {
-            const result = await runForegroundStart({ deps: deps() });
-            expect(result.success).toBe(true);
-        } finally {
-            warnSpy.mockRestore();
-        }
+    it('fails before launching when .lumpcode/local.json is missing', async () => {
+        await writeMinimalLump(projectRoot, 'alpha');
+        await writeDefaultProjectJson(projectRoot, 'test-no-local');
+
+        const result = await makeStartHandler(deps())({ options: {}, arguments: {} });
+        expect(result.success).toBe(false);
+        if (result.success) throw new Error('unreachable');
+        expect(result.data.messages[0]).toContain('local.json');
+        expect(launchSpy).not.toHaveBeenCalled();
     });
 
-    it('fails on an invalid cron expression before running lumps', async () => {
-        await writeDefaultProjectJson(projectRoot, 'invalid-cron-project');
+    it('launches the orchestrator detached and names its pid and worker.log', async () => {
+        await writeDefaultProjectJson(projectRoot, 'orchestrator-start-project');
         await writeDefaultLocalJson(projectRoot);
-        await writeMinimalLump(projectRoot, 'alpha');
+        const supervisorSpy = vi.spyOn(ensureProjectSupervisorModule, 'ensureProjectSupervisor');
 
-        const handle = makeStartHandler(deps());
-        const result = await handle({
-            options: { cronSetup: '%%%' },
+        const result = await command.handlerMaker({
+            projectRoot,
+            localConfigFolderPath: localConfigFolderPath(projectRoot),
+            globalConfigFolderPath,
+        })({ options: {}, arguments: {} });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(launchSpy).toHaveBeenCalledTimes(1);
+        expect(launchSpy.mock.calls[0]![0]).toMatchObject({
+            projectRoot,
+            globalConfigFolderPath,
+            projectName: 'orchestrator-start-project',
+            foreground: false,
+        });
+        expect(result.data.messages.join('\n')).toMatch(/Orchestrator of "orchestrator-start-project" started \(pid 4242\)/);
+        expect(result.data.messages.join('\n')).toContain('worker.log');
+        expect(result.data.data).toEqual({
+            projectName: 'orchestrator-start-project',
+            status: 'started',
+            pid: 4242,
+        });
+        expect(supervisorSpy).not.toHaveBeenCalled();
+    });
+
+    it('runs the orchestrator in the foreground with --foreground and forwards --maxParallelRun', async () => {
+        await writeDefaultProjectJson(projectRoot, 'orchestrator-foreground-project');
+        await writeDefaultLocalJson(projectRoot);
+        launchSpy.mockResolvedValue(success({ status: 'stopped' as const }));
+        const waitForShutdownOverride = async () => {};
+
+        const result = await makeStartHandler(deps(), { waitForShutdownOverride })({
+            options: { foreground: true, maxParallelRun: 3 },
+            arguments: {},
+        });
+
+        expect(result.success).toBe(true);
+        expect(launchSpy.mock.calls[0]![0]).toMatchObject({
+            foreground: true,
+            maxParallelRun: 3,
+            waitForShutdownOverride,
+        });
+    });
+
+    it('reports an orchestrator that is already running', async () => {
+        await writeDefaultProjectJson(projectRoot, 'orchestrator-running-project');
+        await writeDefaultLocalJson(projectRoot);
+        launchSpy.mockResolvedValue(success({ status: 'alreadyRunning' as const, pid: 77 }));
+
+        const result = await makeStartHandler(deps())({ options: {}, arguments: {} });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.messages[0]).toMatch(/already running \(pid 77\)/);
+    });
+
+    it('returns a launch failure', async () => {
+        await writeDefaultProjectJson(projectRoot, 'orchestrator-fail-project');
+        await writeDefaultLocalJson(projectRoot);
+        launchSpy.mockResolvedValue(failure('The orchestrator process did not start.'));
+
+        const result = await makeStartHandler(deps())({ options: {}, arguments: {} });
+
+        expect(result.success).toBe(false);
+        if (result.success) throw new Error('unreachable');
+        expect(result.data.messages.join('\n')).toContain('did not start');
+    });
+
+    it('ignores per-daemon options with a warning that groups replaced them', async () => {
+        await writeDefaultProjectJson(projectRoot, 'orchestrator-ignored-flags-project');
+        await writeDefaultLocalJson(projectRoot);
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        const result = await makeStartHandler(deps())({
+            options: { include: 'alpha', daemonId: 'nightly', cronSetup: '%%%' },
+            arguments: {},
+        });
+
+        expect(result.success).toBe(true);
+        expect(launchSpy).toHaveBeenCalledTimes(1);
+        const launchInput = launchSpy.mock.calls[0]![0] as Record<string, unknown>;
+        expect(launchInput).not.toHaveProperty('include');
+        expect(launchInput).not.toHaveProperty('daemonId');
+        const warned = warnSpy.mock.calls.flat().join('\n');
+        expect(warned).toMatch(/--include, --daemonId, --cronSetup ignored/);
+        expect(warned).toContain('.lumpcode/groups/');
+    });
+
+    it('rejects a --maxParallelRun that is not a positive integer', async () => {
+        await writeDefaultProjectJson(projectRoot, 'max-parallel-invalid-project');
+        await writeDefaultLocalJson(projectRoot);
+
+        const result = await makeStartHandler(deps())({
+            options: { maxParallelRun: 0 },
             arguments: {},
         });
 
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toMatch(/Invalid cron expression/);
-    });
-
-    it('fails before scheduling when .lumpcode/local.json is missing', async () => {
-        await writeMinimalLump(projectRoot, 'alpha');
-        await writeDefaultProjectJson(projectRoot, 'test-no-local');
-
-        const result = await runForegroundStart({ deps: deps() });
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toContain('local.json');
-    });
-
-    it('skips the tick when local.json has disabled: true', async () => {
-        await writeDefaultProjectJson(projectRoot, 'test-project-disabled-local');
-        await writeDefaultLocalJson(projectRoot, { disabled: true });
-
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        try {
-            const result = await runForegroundStart({ deps: deps() });
-
-            if (!result.success) {
-                throw new Error(`expected success, got: ${result.data.messages.join(' | ')}`);
-            }
-
-            const loggedMessages = logSpy.mock.calls.map((call) => String(call[0]));
-            expect(loggedMessages.some((m) => m.includes('project disabled in local.json'))).toBe(true);
-            expect(loggedMessages.some((m) => m.includes('tick 1'))).toBe(false);
-            expect(errorSpy).not.toHaveBeenCalled();
-        } finally {
-            logSpy.mockRestore();
-            errorSpy.mockRestore();
-        }
-    });
-
-    it('skips a lump when its config has disabled: true in foreground mode', async () => {
-        await writeDefaultProjectJson(projectRoot, 'test-disabled-project');
-        await writeDefaultLocalJson(projectRoot);
-        await writeMinimalLump(projectRoot, 'alpha', { disabled: true });
-
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        try {
-            const result = await runForegroundStart({ deps: deps() });
-
-            if (!result.success) {
-                throw new Error(`expected success, got: ${result.data.messages.join(' | ')}`);
-            }
-
-            const loggedMessages = logSpy.mock.calls.map((call) => String(call[0]));
-            expect(loggedMessages.some((m) => m.includes('lump "alpha": skipped (disabled)'))).toBe(true);
-            expect(errorSpy).not.toHaveBeenCalled();
-        } finally {
-            logSpy.mockRestore();
-            errorSpy.mockRestore();
-        }
-    });
-
-    it('skips a lump when disabled is a sync function returning true', async () => {
-        await writeDefaultProjectJson(projectRoot, 'test-disabled-fn-project');
-        await writeDefaultLocalJson(projectRoot);
-
-        const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'alpha');
-        await fs.mkdir(lumpDir, { recursive: true });
-        await fs.writeFile(
-            path.join(lumpDir, 'config.js'),
-            `export default {
-                contextListJson: { FILE: "src/{NAME}.ts" },
-                command: "claude",
-                workflow: async ({ context, agent }) => {
-                    await agent.prompt("Improve the code at @" + context.variables.FILE + ".");
-                },
-                disabled: () => true,
-            };`,
-            'utf-8',
-        );
-
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        try {
-            const result = await runForegroundStart({ deps: deps() });
-
-            if (!result.success) {
-                throw new Error(`expected success, got: ${result.data.messages.join(' | ')}`);
-            }
-
-            const loggedMessages = logSpy.mock.calls.map((call) => String(call[0]));
-            expect(loggedMessages.some((m) => m.includes('lump "alpha": skipped (disabled)'))).toBe(true);
-            expect(errorSpy).not.toHaveBeenCalled();
-        } finally {
-            logSpy.mockRestore();
-            errorSpy.mockRestore();
-        }
-    });
-
-    it('skips a lump when disabled is an async function resolving true', async () => {
-        await writeDefaultProjectJson(projectRoot, 'test-disabled-async-fn-project');
-        await writeDefaultLocalJson(projectRoot);
-
-        const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'alpha');
-        await fs.mkdir(lumpDir, { recursive: true });
-        await fs.writeFile(
-            path.join(lumpDir, 'config.js'),
-            `export default {
-                contextListJson: { FILE: "src/{NAME}.ts" },
-                command: "claude",
-                workflow: async ({ context, agent }) => {
-                    await agent.prompt("Improve the code at @" + context.variables.FILE + ".");
-                },
-                disabled: async () => true,
-            };`,
-            'utf-8',
-        );
-
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        try {
-            const result = await runForegroundStart({ deps: deps() });
-
-            if (!result.success) {
-                throw new Error(`expected success, got: ${result.data.messages.join(' | ')}`);
-            }
-
-            const loggedMessages = logSpy.mock.calls.map((call) => String(call[0]));
-            expect(loggedMessages.some((m) => m.includes('lump "alpha": skipped (disabled)'))).toBe(true);
-            expect(errorSpy).not.toHaveBeenCalled();
-        } finally {
-            logSpy.mockRestore();
-            errorSpy.mockRestore();
-        }
-    });
-
-    it('skips a lump when disabled is a FilePath to a module exporting the checker', async () => {
-        const disabledHookPath = path.join(
-            projectRoot,
-            '.lumpcode',
-            'lumps',
-            'alpha',
-            'disabledViaImport.js',
-        );
-
-        await writeDefaultProjectJson(projectRoot, 'test-disabled-import-project');
-        await writeDefaultLocalJson(projectRoot);
-
-        const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'alpha');
-        await fs.mkdir(lumpDir, { recursive: true });
-
-        await fs.writeFile(
-            disabledHookPath,
-            `export default () => true;\n`,
-            'utf-8',
-        );
-
-        await fs.writeFile(
-            path.join(lumpDir, 'config.js'),
-            `export default {
-                contextListJson: { FILE: "src/{NAME}.ts" },
-                command: "claude",
-                workflow: async ({ context, agent }) => {
-                    await agent.prompt("Improve the code at @" + context.variables.FILE + ".");
-                },
-                disabled: ${JSON.stringify(disabledHookPath)},
-            };`,
-            'utf-8',
-        );
-
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-        try {
-            const result = await runForegroundStart({ deps: deps() });
-
-            if (!result.success) {
-                throw new Error(`expected success, got: ${result.data.messages.join(' | ')}`);
-            }
-
-            const loggedMessages = logSpy.mock.calls.map((call) => String(call[0]));
-            expect(loggedMessages.some((m) => m.includes('lump "alpha": skipped (disabled)'))).toBe(true);
-            expect(errorSpy).not.toHaveBeenCalled();
-        } finally {
-            logSpy.mockRestore();
-            errorSpy.mockRestore();
-        }
-    });
-
-    it('writes PID and stub meta when detaching (spawn mocked)', async () => {
-        const projectName = 'test-daemon-project';
-        await writeDefaultProjectJson(projectRoot, projectName);
-        await writeDefaultLocalJson(projectRoot);
-
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        const spawnFn = vi.fn((_command: string, args?: readonly string[] | Record<string, unknown>) => {
-            expect(Array.isArray(args)).toBe(true);
-            const argList = args as readonly string[];
-            expect(argList).toContain('start');
-            expect(argList).toContain('--foreground');
-            return { pid: 424242, unref: vi.fn() } as unknown as ReturnType<
-            typeof import('node:child_process').spawn
-            >;
-        }) as unknown as typeof import('node:child_process').spawn;
-
-        const handle = makeStartHandler(deps(), { spawnFn });
-        const result = await handle({ options: {}, arguments: {} });
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(spawnFn).toHaveBeenCalledOnce();
-
-        const pidPath = path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.pid`);
-        expect((await fs.readFile(pidPath, 'utf8')).trim()).toBe('424242');
-        const metaPath = path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.meta.json`);
-        await expect(fs.access(metaPath)).resolves.toBeUndefined();
-        const desiredPath = path.join(
-            globalConfigFolderPath,
-            'daemons',
-            `${projectName}.global.daemon.desired.json`,
-        );
-        const desired = JSON.parse(await fs.readFile(desiredPath, 'utf8')) as { daemonId: string };
-        expect(desired.daemonId).toBe('global');
-    });
-
-    it('writes PID and meta in foreground mode', async () => {
-        const projectName = 'test-foreground-daemon-project';
-        await writeDefaultProjectJson(projectRoot, projectName);
-        await writeDefaultLocalJson(projectRoot);
-
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        const pidPath = path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.pid`);
-        const metaPath = path.join(
-            globalConfigFolderPath,
-            'daemons',
-            `${projectName}.global.daemon.meta.json`,
-        );
-
-        const result = await runForegroundStart({
-            deps: deps(),
-            waitForShutdownOverride: async () => {
-                expect((await fs.readFile(pidPath, 'utf8')).trim()).toBe(String(process.pid));
-                const meta = JSON.parse(await fs.readFile(metaPath, 'utf8')) as {
-                    daemonId: string;
-                    cronSetup: string;
-                    workspaceStrategy: string;
-                };
-                expect(meta.daemonId).toBe('global');
-                expect(meta.cronSetup).toBe('*/5 * * * *');
-                expect(meta.workspaceStrategy).toBe('checkout');
-            },
-        });
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-    });
-
-    it('writes filtered daemon PID and meta with include (not lumpName field)', async () => {
-        const projectName = 'test-foreground-lump-daemon-project';
-        await writeDefaultProjectJson(projectRoot, projectName);
-        await writeDefaultLocalJson(projectRoot);
-
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        const pidPath = path.join(
-            globalConfigFolderPath,
-            'daemons',
-            `${projectName}.alpha.daemon.pid`,
-        );
-        const metaPath = path.join(
-            globalConfigFolderPath,
-            'daemons',
-            `${projectName}.alpha.daemon.meta.json`,
-        );
-
-        const result = await runForegroundStart({
-            deps: deps(),
-            waitForShutdownOverride: async () => {
-                expect((await fs.readFile(pidPath, 'utf8')).trim()).toBe(String(process.pid));
-                const meta = JSON.parse(await fs.readFile(metaPath, 'utf8')) as {
-                    daemonId: string;
-                    include?: string[];
-                    lumpName?: string;
-                };
-                expect(meta.daemonId).toBe('alpha');
-                expect(meta.include).toEqual(['alpha']);
-                expect(meta.lumpName).toBeUndefined();
-            },
-            options: { include: 'alpha' },
-        });
-
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-    });
-
-    it('allows overlapping filtered daemon alongside global', async () => {
-        await writeDefaultProjectJson(projectRoot, 'overlap-global-project');
-        await writeDefaultLocalJson(projectRoot);
-
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        const spawnFn = vi.fn(() => ({ pid: 444444, unref: vi.fn() })) as unknown as typeof import('node:child_process').spawn;
-
-        await withAliveDaemon({
-            ...aliveDaemonDeps(),
-            lumpName: 'alpha',
-            alsoStopDaemonIds: ['global'],
-            run: async () => {
-                const result = await makeStartHandler(deps(), { spawnFn })({ options: {}, arguments: {} });
-                expect(result.success).toBe(true);
-                if (!result.success) throw new Error('unreachable');
-                expect(spawnFn).toHaveBeenCalledOnce();
-            },
-        });
-    });
-
-    it('fails to start when the same daemonId is already running', async () => {
-        await writeDefaultProjectJson(projectRoot, 'conflict-same-id-project');
-        await writeDefaultLocalJson(projectRoot);
-
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        await withAliveDaemon({
-            ...aliveDaemonDeps(),
-            run: async () => {
-                const result = await makeStartHandler(deps())({ options: {}, arguments: {} });
-                expect(result.success).toBe(false);
-                if (result.success) throw new Error('unreachable');
-                expect(result.data.messages[0]).toMatch(/already in use|already running/i);
-            },
-        });
-    });
-
-    it('foreground start continues when the pid file already belongs to this process', async () => {
-        const projectName = 'self-pid-foreground-project';
-        await writeDefaultProjectJson(projectRoot, projectName);
-        await writeDefaultLocalJson(projectRoot);
-        await writeMinimalLump(projectRoot, 'alpha');
-
-        const pidPath = path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.pid`);
-        const metaPath = path.join(globalConfigFolderPath, 'daemons', `${projectName}.global.daemon.meta.json`);
-        await fs.mkdir(path.dirname(pidPath), { recursive: true });
-        await fs.writeFile(pidPath, `${process.pid}\n`, 'utf8');
-        await writeJsonFile({
-            filePath: metaPath,
-            data: {
-                daemonId: 'global',
-                cronSetup: '*/5 * * * *',
-                workspaceStrategy: 'checkout',
-            },
-            trailingNewline: true,
-        });
-
-        const result = await runForegroundStart({ deps: deps() });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-    });
-
-    it('allows two filtered daemons under checkout strategy', async () => {
-        await writeDefaultProjectJson(projectRoot, 'two-filters-checkout-project');
-        await writeDefaultLocalJson(projectRoot, { workspaceStrategy: 'checkout' });
-
-        for (const name of ['alpha', 'beta']) {
-            await writeMinimalLump(projectRoot, name);
-        }
-
-        const spawnFn = vi.fn(() => ({ pid: 555555, unref: vi.fn() })) as unknown as typeof import('node:child_process').spawn;
-
-        await withAliveDaemon({
-            ...aliveDaemonDeps(),
-            lumpName: 'alpha',
-            alsoStopDaemonIds: ['beta'],
-            run: async () => {
-                const result = await makeStartHandler(deps(), { spawnFn })({
-                    options: { include: 'beta' },
-                    arguments: {},
-                });
-                expect(result.success).toBe(true);
-                if (!result.success) throw new Error('unreachable');
-                expect(spawnFn).toHaveBeenCalledOnce();
-            },
-        });
+        expect(result.data.messages[0]).toBe('--maxParallelRun must be a positive integer.');
+        expect(launchSpy).not.toHaveBeenCalled();
     });
 
     describe('shared mode refuse (shared-mode-no-daemon)', () => {
-        it('fails start with sharedModeNoDaemon and does not discover', async () => {
+        it('fails start with sharedModeNoDaemon and does not launch the orchestrator', async () => {
             await writeLocalJson(localConfigFolderPath(projectRoot), {
                 mode: 'shared',
                 primaryBranch: 'main',
             });
             await writeMinimalLump(projectRoot, 'alpha');
-            const discoverSpy = vi.spyOn(
-                await import('../../../utils/discoverLoadableLumpNames'),
-                'discoverLoadableLumps',
-            );
 
-            try {
-                const result = await runForegroundStart({ deps: deps() });
-                expect(result.success).toBe(false);
-                if (result.success) throw new Error('unreachable');
-                expect(result.data.messages[0]).toBe(SHARED_MODE_NO_DAEMON_MESSAGE);
-                expect(JSON.stringify(result.data)).toContain('sharedModeNoDaemon');
-                expect(discoverSpy).not.toHaveBeenCalled();
-            } finally {
-                discoverSpy.mockRestore();
-            }
-        });
-
-        it('fails sharedModeNoDaemon even with checkout and --maxParallelRun', async () => {
-            await writeLocalJson(localConfigFolderPath(projectRoot), {
-                mode: 'shared',
-                primaryBranch: 'main',
-                workspaceStrategy: 'checkout',
-            });
-            await writeMinimalLump(projectRoot, 'alpha');
-
-            const result = await runForegroundStart({
-                deps: deps(),
-                options: { maxParallelRun: 2 },
+            const result = await makeStartHandler(deps())({
+                options: { foreground: true, maxParallelRun: 2 },
+                arguments: {},
             });
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
             expect(result.data.messages[0]).toBe(SHARED_MODE_NO_DAEMON_MESSAGE);
             expect(JSON.stringify(result.data)).toContain('sharedModeNoDaemon');
+            expect(launchSpy).not.toHaveBeenCalled();
         });
     });
 
-    it('rejects --maxParallelRun when workspaceStrategy is checkout', async () => {
-        await writeDefaultProjectJson(projectRoot, 'max-parallel-checkout-project');
-        await writeDefaultLocalJson(projectRoot, { workspaceStrategy: 'checkout' });
+    it('fails start when the merged primary branch is missing', async () => {
+        await writeJsonFile({
+            filePath: path.join(projectRoot, '.lumpcode', 'project.json'),
+            data: { projectName: 'no-primary-project' },
+        });
+        await writeJsonFile({
+            filePath: path.join(projectRoot, '.lumpcode', 'local.json'),
+            data: { mode: 'dedicated' },
+        });
         await writeMinimalLump(projectRoot, 'alpha');
 
-        const result = await runForegroundStart({
-            deps: deps(),
-            options: { maxParallelRun: 2 },
-        });
+        const result = await makeStartHandler(deps())({ options: {}, arguments: {} });
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toMatch(/worktree/i);
-    });
-
-    /**
-     * clean-local-project-json-config W4–W5 — skipped until start freezes readProjectLocalConfig.
-     */
-    describe('merged project+local freeze (clean-local-project-json-config W4/W5)', () => {
-        it('W4: readProjectLocalConfig called once at startup; disk mutate after freeze ignored', async () => {
-            await writeDefaultProjectJson(projectRoot, 'freeze-merged-project');
-            await writeDefaultLocalJson(projectRoot);
-            await writeMinimalLump(projectRoot, 'alpha', { disabled: true });
-
-            const readSpy = vi.spyOn(
-                await import('../../../utils/readProjectLocalConfig'),
-                'readProjectLocalConfig',
-            );
-
-            try {
-                const result = await runForegroundStart({ deps: deps() });
-                expect(result.success).toBe(true);
-                expect(readSpy).toHaveBeenCalledTimes(1);
-
-                // Mutate disk after freeze — next start would re-read; same process tick uses freeze.
-                await writeDefaultLocalJson(projectRoot, { disabled: true });
-                expect(readSpy).toHaveBeenCalledTimes(1);
-            } finally {
-                readSpy.mockRestore();
-            }
-        });
-
-        it('W5: missing merged primary fails start', async () => {
-            await writeJsonFile({
-                filePath: path.join(projectRoot, '.lumpcode', 'project.json'),
-                data: { projectName: 'no-primary-project' },
-            });
-            await writeJsonFile({
-                filePath: path.join(projectRoot, '.lumpcode', 'local.json'),
-                data: { mode: 'dedicated' },
-            });
-            await writeMinimalLump(projectRoot, 'alpha');
-
-            const result = await runForegroundStart({ deps: deps() });
-            expect(result.success).toBe(false);
-            if (result.success) throw new Error('unreachable');
-            expect(result.data.messages.join(' ')).toMatch(/primaryBranch|primaryBranches|project\.json|local\.json/i);
-        });
+        expect(result.data.messages.join(' ')).toMatch(/primaryBranch|primaryBranches|project\.json|local\.json/i);
+        expect(launchSpy).not.toHaveBeenCalled();
     });
 });

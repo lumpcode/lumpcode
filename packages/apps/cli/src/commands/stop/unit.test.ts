@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     aliveDaemonSpawnFn,
     createDaemonCommandTestProject,
+    spawnLegacyDaemon,
     removeDaemonMetaUntilGone,
     waitForAliveDaemonChildMeta,
     waitForDaemonPidFile,
@@ -17,9 +18,9 @@ import type { Logger } from '@lumpcode/core';
 import { daemonSchedulerFiles } from '../../utils/daemonSchedulerFiles';
 import { pollUntil } from '../../utils/pollUntil';
 import { supervisorMetaPath, supervisorPidPath } from '../../utils/supervisorPaths';
-import { command as startCommand } from '../start/main';
 import { command as stopCommand } from './main';
 import { stopAllProjectDaemons } from './stopAllProjectDaemons';
+import * as launchOrchestratorModule from '../../utils/launchOrchestrator';
 import { writeJsonFile, removeTempTestDirs } from '../../utils';
 describe('stop command', () => {
     let projectRoot: string;
@@ -51,16 +52,9 @@ describe('stop command', () => {
             globalConfigFolderPath,
         });
     }
+    /** `start` launches the orchestrator now; these tests stop legacy daemons still on disk. */
     async function runStart(spawnFn: typeof aliveDaemonSpawnFn) {
-        const handle = startCommand.handlerMaker({
-            projectRoot,
-            localConfigFolderPath,
-            globalConfigFolderPath,
-            spawnFn,
-            skipEnsureSupervisor: true,
-        });
-        const result = await handle({ options: {}, arguments: {} });
-        expect(result.success).toBe(true);
+        await spawnLegacyDaemon({ projectRoot, localConfigFolderPath, globalConfigFolderPath, spawnFn });
     }
     it('fails when there is no PID file', async () => {
         const result = await makeStopHandler()({ options: {}, arguments: {} });
@@ -95,6 +89,46 @@ describe('stop command', () => {
         } catch (e) {
             expect(e).toMatchObject({ code: 'ESRCH' });
         }
+    });
+
+    describe('orchestrator (interim until the supervisor ticket)', () => {
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('succeeds when only the orchestrator was running', async () => {
+            const stopSpy = vi
+                .spyOn(launchOrchestratorModule, 'stopOrchestrator')
+                .mockResolvedValue({ status: 'stopped', pid: 321 });
+
+            const result = await makeStopHandler()({ options: {}, arguments: {} });
+
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(stopSpy).toHaveBeenCalledWith(expect.objectContaining({ globalConfigFolderPath, projectName }));
+            expect(result.data.messages).toEqual([`Stopped the orchestrator of "${projectName}" (pid 321).`]);
+        });
+
+        it('fails when the orchestrator does not exit in time and no daemon runs', async () => {
+            vi.spyOn(launchOrchestratorModule, 'stopOrchestrator').mockResolvedValue({ status: 'timeout', pid: 321 });
+
+            const result = await makeStopHandler()({ options: {}, arguments: {} });
+
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data.messages[0]).toMatch(/pid 321.*not exited/);
+        });
+
+        it('stop --all names the stopped orchestrator', async () => {
+            vi.spyOn(launchOrchestratorModule, 'stopOrchestrator').mockResolvedValue({ status: 'stopped', pid: 321 });
+
+            const result = await makeStopHandler()({ options: { all: true }, arguments: {} });
+
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.messages[0]).toBe(`Stopped the orchestrator of "${projectName}" (pid 321).`);
+            expect(result.data.messages[1]).toMatch(/Stopped all Lumpcode daemons/);
+        });
     });
 
     it('refuses --all together with --daemonId', async () => {
@@ -622,18 +656,7 @@ describe('stop command', () => {
             const lumpPidPath = lumpFiles.pidFilePath;
             const lumpMetaPath = lumpFiles.metaFilePath;
 
-            const lumpStart = startCommand.handlerMaker({
-                projectRoot,
-                localConfigFolderPath,
-                globalConfigFolderPath,
-                spawnFn: aliveDaemonSpawnFn,
-                skipEnsureSupervisor: true,
-            });
-            const lumpStartResult = await lumpStart({
-                options: { lumpName: 'alpha' },
-                arguments: {},
-            });
-            expect(lumpStartResult.success).toBe(true);
+            await spawnLegacyDaemon({ projectRoot, localConfigFolderPath, globalConfigFolderPath, include: 'alpha' });
             await waitForDaemonPidFile(lumpPidPath);
 
             const lumpPid = Number.parseInt((await fs.readFile(lumpPidPath, 'utf8')).trim(), 10);
