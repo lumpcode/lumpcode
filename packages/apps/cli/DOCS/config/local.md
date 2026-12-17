@@ -55,6 +55,7 @@ On a [worker](../start/worker.md), prefer `worktree` when this repo can use link
 | `disabled` | Pause **every** lump on this machine’s worker. Manual `run` is unaffected. |
 | `verbose` | Lump default for engine logs. Not valid on `project.json`. |
 | `primaryBranch` / `primaryBranches` | Override the committed primary. Local wins. |
+| `maxDiscoveryWorktrees` | `dedicated` only. How many checkouts Lumpcode may use to read lumps on their discovery branches, this clone included (the others live in `.lumpcode/discovery/<n>/`). Default `maxParallelRun`, minimum 1. `lumpcode run` and `lump-plan`, `lump-status`, `context-status` read there, and may switch this clone to another branch. |
 | `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files and trims this project’s daemon and supervisor logs on `run` and each worker tick. Restart the worker to pick it up for ticks. |
 
 `command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.

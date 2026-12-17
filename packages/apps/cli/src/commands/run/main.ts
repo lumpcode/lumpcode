@@ -10,19 +10,21 @@ import {
     createCliLogger,
     getJsConfigFromLumpName,
     installRunAbortHandlers,
-    isRunLumpWorkspacePathBusyFailure,
     lumpAuthoringPackages,
     promptSharedRunReview,
     readProjectLocalConfig,
     resolveEffectiveDiscoveryBranch,
     retainLumpcodeLogs,
+    runIndependentLumpExecution,
     runLumpFromJsConfigFailureMessage,
     runLumpFromLumpName,
     shouldPromptSharedRunReview,
     writeAuthoringTypes,
+    type RunIndependentLumpExecutionFn,
+    type RunIndependentLumpExecutionOutput,
     type RunLumpFromLumpNameSuccess,
 } from '../../utils';
-import { execAsync, failure, shellSingleQuote, success } from '@lumpcode/core';
+import { execAsync, failure, success, type Logger } from '@lumpcode/core';
 import { globalConfigFolderPath, localConfigFolderPath } from '../../constants';
 
 const inputSchema = z.object({
@@ -47,13 +49,93 @@ export type Input = z.infer<typeof inputSchema>;
 
 export type Output = {
     messages: string[];
-    data?: RunLumpFromLumpNameSuccess;
+    data?: RunLumpFromLumpNameSuccess | RunIndependentLumpExecutionOutput;
 };
 
 export interface Injections {
     projectRoot: string;
     localConfigFolderPath: string;
     globalConfigFolderPath: string;
+    /** Dedicated mode's flow (unit tests inject a fake). */
+    runIndependentLumpExecution?: RunIndependentLumpExecutionFn;
+}
+
+/** Grace before a second interrupt is forced: the executor kills its calls and removes its worktree first. */
+const DEDICATED_ABORT_GRACE_MS = 30_000;
+
+async function retainLogs(input: {
+    projectRoot: string;
+    projectName: string;
+    globalConfigFolderPath: string;
+    maxAgeDays: number | undefined;
+    logger: Logger;
+}): Promise<void> {
+    try {
+        const retainResult = await retainLumpcodeLogs(input);
+        if (!retainResult.success) {
+            input.logger.warn(`log retention failed: ${retainResult.data}`);
+        }
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        input.logger.warn(`log retention failed: ${message}`);
+    }
+}
+
+/**
+ * Dedicated mode (decision 7): plans and executes one LumpExecution in this process, worker or
+ * not. Branch discovery runs in a child, so this process loads no user code.
+ */
+async function runDedicated(input: {
+    injections: Injections;
+    lumpName: string;
+    discoveryBranch?: string;
+    contextName?: string;
+    json: boolean;
+    verbose: boolean;
+    projectName: string;
+    maxAgeDays: number | undefined;
+}): Promise<ReturnType<ReturnType<typeof handlerMaker>>> {
+    const { injections, lumpName, json } = input;
+    const { projectRoot, globalConfigFolderPath } = injections;
+    const runner = injections.runIndependentLumpExecution ?? runIndependentLumpExecution;
+    const baseLogger = createCliLogger({ verbose: input.verbose, json });
+    // `--json` keeps stdout for the result; warnings (config, authoring versions, from the
+    // branch discovery child) still reach the operator on stderr.
+    const logger: Logger = json
+        ? { ...baseLogger, warn: (message) => void process.stderr.write(`[lumpcode] ${message}\n`), child: () => logger }
+        : baseLogger;
+    const abortController = new AbortController();
+    const disposeAbortHandlers = installRunAbortHandlers({ abortController, logger, forceExitGraceMs: DEDICATED_ABORT_GRACE_MS });
+    try {
+        await retainLogs({ projectRoot, projectName: input.projectName, globalConfigFolderPath, maxAgeDays: input.maxAgeDays, logger });
+        const ran = await runner({
+            lumpName,
+            projectRoot,
+            globalConfigFolderPath,
+            logger,
+            signal: abortController.signal,
+            verbose: input.verbose,
+            liveStepWrite: (text) => {
+                process.stdout.write(text);
+            },
+            ...(input.discoveryBranch !== undefined ? { discoveryBranch: input.discoveryBranch } : {}),
+            ...(input.contextName !== undefined ? { contextName: input.contextName } : {}),
+        });
+        if (!ran.success) return commandFailure(ran.data);
+        const out = ran.data;
+        if (out.kind === 'disabled') return success({ messages: [out.message], data: out });
+        if (out.kind === 'nothingToDo') return success({ messages: [...out.notes, out.message], data: out });
+        const { lumpExecution, result } = out;
+        const summary = `LumpExecution ${lumpExecution.id} ${result.status}: lump ${lumpName}, ` +
+            `contexts ${(result.ranContexts ?? lumpExecution.contextNames).join(', ') || '(none)'}` +
+            `${result.branch ? `, branch ${result.branch}` : ''}${result.message ? ` (${result.message})` : ''}`;
+        if (result.status === 'pushed') return success({ messages: [summary, 'SUCCESS: Lump run successfully'], data: out });
+        if (result.status === 'nothingToDo') return success({ messages: [summary], data: out });
+        // failed, cancelled (Ctrl-C, SIGTERM, SIGHUP), cancelledAfterPush, orphaned: non-zero exit.
+        return failure({ messages: [summary], data: out });
+    } finally {
+        disposeAbortHandlers();
+    }
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async input => {
@@ -70,7 +152,22 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!resolvedResult.success) return commandFailure(resolvedResult.data);
     const localConfig = resolvedResult.data;
 
-    // First load of the config: removed-field warnings print here, also when the load then fails.
+    if (localConfig.mode === 'dedicated') {
+        if (!typesResult.success) createCliLogger({ json: !!json }).warn(`Editor types not written: ${typesResult.data}`);
+        return runDedicated({
+            injections,
+            lumpName,
+            ...(discoveryBranchOpt !== undefined ? { discoveryBranch: discoveryBranchOpt } : {}),
+            ...(contextName !== undefined ? { contextName } : {}),
+            json: !!json,
+            verbose: !!cliVerbose || !!localConfig.verbose,
+            projectName: localConfig.projectName,
+            maxAgeDays: localConfig.logRetention?.maxAgeDays,
+        });
+    }
+
+    // Shared mode: today's in-process run on the current tree. First load of the config:
+    // removed-field warnings print here, also when the load then fails.
     const jsConfForVerbose = await getJsConfigFromLumpName({
         lumpName,
         localConfigFolderPath,
@@ -85,14 +182,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         warnSharedDiscoveryBranchIgnored: true,
     });
     if (!discoveryResult.success) return commandFailure(discoveryResult.data);
-
-    let dedicatedRestoreBranch: string | undefined;
-    if (localConfig.mode === 'dedicated') {
-        const branchResult = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: projectRoot });
-        if (branchResult.success) {
-            dedicatedRestoreBranch = branchResult.data.stdout.trim();
-        }
-    }
 
     const abortController = new AbortController();
     let disposeAbortHandlers: (() => void) | undefined;
@@ -123,21 +212,13 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             else logger.warn(warning);
         }
 
-        try {
-            const retainResult = await retainLumpcodeLogs({
-                projectRoot,
-                projectName: localConfig.projectName,
-                globalConfigFolderPath,
-                maxAgeDays: localConfig.logRetention?.maxAgeDays,
-                logger,
-            });
-            if (!retainResult.success) {
-                logger.warn(`log retention failed: ${retainResult.data}`);
-            }
-        } catch (error: unknown) {
-            const message = error instanceof Error ? error.message : String(error);
-            logger.warn(`log retention failed: ${message}`);
-        }
+        await retainLogs({
+            projectRoot,
+            projectName: localConfig.projectName,
+            globalConfigFolderPath,
+            maxAgeDays: localConfig.logRetention?.maxAgeDays,
+            logger,
+        });
 
         const runLumpRes = await runLumpFromLumpName({
             lumpName,
@@ -155,14 +236,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             },
         });
         if (!runLumpRes.success) {
-            const errData = runLumpRes.data;
-            if (isRunLumpWorkspacePathBusyFailure(errData)) {
-                return failure({
-                    messages: [errData.message],
-                    data: errData,
-                });
-            }
-            return commandFailure(runLumpFromJsConfigFailureMessage(errData));
+            return commandFailure(runLumpFromJsConfigFailureMessage(runLumpRes.data));
         }
         if (runLumpRes.data.skipped) {
             const detail =
@@ -218,9 +292,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         });
     } finally {
         disposeAbortHandlers?.();
-        if (dedicatedRestoreBranch) {
-            await execAsync(`git switch ${shellSingleQuote(dedicatedRestoreBranch)}`, { cwd: projectRoot });
-        }
     }
 }
 

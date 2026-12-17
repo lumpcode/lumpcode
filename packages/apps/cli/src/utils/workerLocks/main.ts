@@ -22,7 +22,6 @@ export type LockFileContent = {
     version: 1;
     startedAt: string;
     cliVersion: string;
-    lumpRunId?: string;
 };
 
 type WorkerLockInput = {
@@ -36,7 +35,6 @@ type WaitableLockInput = WorkerLockInput & {
     mode?: WorkspaceLockMode;
     waitTimeoutMs?: number;
     waitLogIntervalMs?: number;
-    lumpRunId?: string;
 };
 
 function workerLockSpec<const C extends string>(input: {
@@ -63,13 +61,8 @@ export type AcquireWorkerLockResult<C extends string> =
     | Success<ReleaseWorkspaceFileLockFn>
     | Failure<WorkerLockBusyError<C>>;
 
-function lockFileContent(lumpRunId: string | undefined): LockFileContent {
-    return {
-        version: 1,
-        startedAt: new Date().toISOString(),
-        cliVersion: CLI_VERSION,
-        ...(lumpRunId !== undefined ? { lumpRunId } : {}),
-    };
+function lockFileContent(): LockFileContent {
+    return { version: 1, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION };
 }
 
 function acquireWorkerLock<C extends string>(input: WaitableLockInput & { spec: WorkerLockSpec<C> }) {
@@ -77,7 +70,7 @@ function acquireWorkerLock<C extends string>(input: WaitableLockInput & { spec: 
         spec: input.spec,
         globalConfigFolderPath: input.globalConfigFolderPath,
         mode: input.mode ?? 'wait',
-        payload: lockFileContent(input.lumpRunId),
+        payload: lockFileContent(),
         logger: input.logger,
         waitTimeoutMs: input.waitTimeoutMs,
         waitLogIntervalMs: input.waitLogIntervalMs,
@@ -94,20 +87,20 @@ export function acquireWorkerProcessLock(input: WorkerLockInput & { process: Lon
     return acquireWorkerLock({ ...input, spec, mode: 'fail' });
 }
 
-/** `locks/planner/`: the reserving part of the orchestrator's planner and of `lumpcode run`. */
-export function acquirePlannerLock(input: WaitableLockInput) {
-    const locksDirPath = workerLocksDirPath({ ...input, name: 'planner' });
-    const spec = workerLockSpec({ locksDirPath, busyCode: 'plannerBusy', label: 'Planner' });
+/** `locks/contextReservation/`: the reserving part of the orchestrator's planner and of `lumpcode run`. */
+export function acquireContextReservationLock(input: WaitableLockInput) {
+    const locksDirPath = workerLocksDirPath({ ...input, name: 'contextReservation' });
+    const spec = workerLockSpec({ locksDirPath, busyCode: 'contextReservationBusy', label: 'Context reservation' });
     return acquireWorkerLock({ ...input, spec });
 }
 
-/** `locks/discovery/<slot>/`: one exclusive lock per discovery pool slot (slot 0 = the main worktree). */
-export async function acquireDiscoverySlotLock(input: WaitableLockInput & { slot: number }) {
-    if (!Number.isInteger(input.slot) || input.slot < 0) {
-        throw new Error(`acquireDiscoverySlotLock: invalid slot ${input.slot}`);
+/** `locks/discoveryWorktreeSlots/<index>/`: one lock per discovery worktree slot (0 = the main worktree). */
+export async function acquireDiscoveryWorktreeSlotLock(input: WaitableLockInput & { index: number }) {
+    if (!Number.isInteger(input.index) || input.index < 0) {
+        throw new Error(`acquireDiscoveryWorktreeSlotLock: invalid index ${input.index}`);
     }
-    const locksDirPath = workerLocksDirPath({ ...input, name: `discovery/${input.slot}` });
-    const spec = workerLockSpec({ locksDirPath, busyCode: 'discoverySlotBusy', label: `Discovery slot ${input.slot}` });
+    const locksDirPath = workerLocksDirPath({ ...input, name: `discoveryWorktreeSlots/${input.index}` });
+    const spec = workerLockSpec({ locksDirPath, busyCode: 'discoveryWorktreeSlotBusy', label: `Discovery worktree slot ${input.index}` });
     return acquireWorkerLock({ ...input, spec });
 }
 
@@ -116,9 +109,9 @@ export async function acquireDiscoverySlotLock(input: WaitableLockInput & { slot
  * cleanup of a dead process), so its locks free at once instead of on the next contender.
  */
 export async function removeWorkerLocksHeldByDeadPid(input: WorkerLockInput & { pid: number }): Promise<void> {
-    const discoveryDir = workerLocksDirPath({ ...input, name: 'discovery' });
-    const slots = await fs.readdir(discoveryDir).catch(() => [] as string[]);
-    const names = ['supervisor', 'orchestrator', 'planner', ...slots.map((slot) => `discovery/${slot}`)];
+    const slotsDir = workerLocksDirPath({ ...input, name: 'discoveryWorktreeSlots' });
+    const slots = await fs.readdir(slotsDir).catch(() => [] as string[]);
+    const names = ['supervisor', 'orchestrator', 'contextReservation', ...slots.map((index) => `discoveryWorktreeSlots/${index}`)];
     for (const name of names) {
         const locksDirPath = workerLocksDirPath({ ...input, name });
         await removeWorkspaceFileLocksHeldByDeadPid({

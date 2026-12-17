@@ -8,7 +8,6 @@ import { noopLogger } from '../noopLogger';
 import { acquireWorkspacePathLock } from '../workspacePathLock';
 import * as runProjectPreflightModule from '../runProjectPreflight';
 import {
-    isRunLumpWorkspacePathBusyFailure,
     runLumpFromJsConfig,
     runLumpFromJsConfigFailureMessage,
 } from './main';
@@ -212,59 +211,6 @@ describe('runLumpFromJsConfig', () => {
         if (!result.success) throw new Error('unreachable');
         expect(result.data.skipped).toBe(false);
         expect(core.runLump).toHaveBeenCalledOnce();
-    });
-
-    it('fails immediately when branch workspace lock is held (fail mode, worktree)', async () => {
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
-        const branchWorkspacePath = path.join(
-            projectRoot,
-            '.lumpcode',
-            'worktrees',
-            'lump',
-            'my-lump',
-            'ctx1',
-        );
-        const held = await acquireWorkspacePathLock({
-            globalConfigFolderPath,
-            workspacePath: branchWorkspacePath,
-            lumpName: 'holder',
-            mode: 'fail',
-        });
-        expect(held.success).toBe(true);
-        if (!held.success) throw new Error('unreachable');
-
-        mockRunLumpInvokingSetup();
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({}));
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(isRunLumpWorkspacePathBusyFailure(result.data)).toBe(true);
-        expect(core.runLump).toHaveBeenCalledOnce();
-
-        await held.data();
-    });
-
-    it('fails when execution workspace lock is held at setup time (fail mode)', async () => {
-        const held = await acquireWorkspacePathLock({
-            globalConfigFolderPath,
-            workspacePath: projectRoot,
-            lumpName: 'holder',
-            mode: 'fail',
-        });
-        expect(held.success).toBe(true);
-        if (!held.success) throw new Error('unreachable');
-
-        mockRunLumpInvokingSetup();
-
-        const result = await callRunLumpFromJsConfig(makeJsConfig({}));
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(isRunLumpWorkspacePathBusyFailure(result.data)).toBe(true);
-        expect(core.runLump).toHaveBeenCalledOnce();
-
-        await held.data();
     });
 
     it('does not preflight or acquire locks when core returns early with no work', async () => {
@@ -581,7 +527,7 @@ describe('runLumpFromJsConfig', () => {
         expect(await countLockFiles()).toBe(0);
     });
 
-    it('waits for workspace path lock when lockMode is wait', async () => {
+    it('waits for the workspace path lock (no fail mode)', async () => {
         const held = await acquireWorkspacePathLock({
             globalConfigFolderPath,
             workspacePath: projectRoot,
@@ -604,7 +550,7 @@ describe('runLumpFromJsConfig', () => {
             } as unknown as core.RunLumpOutput);
         });
 
-        const waiterPromise = callRunLumpFromJsConfig(makeJsConfig({}), { lockMode: 'wait' });
+        const waiterPromise = callRunLumpFromJsConfig(makeJsConfig({}));
         await vi.waitFor(() => {
             expect(setupEntered).toBe(true);
         });

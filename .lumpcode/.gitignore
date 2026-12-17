@@ -3,6 +3,7 @@
 /local.json
 /.cache/
 /worktrees/
+/discovery/
 **/contextStatusRecord.json
 **/history/
 **/transcripts/

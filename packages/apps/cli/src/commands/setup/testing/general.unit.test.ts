@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest';
 
 import * as core from '@lumpcode/core';
 
@@ -15,6 +15,7 @@ import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHa
 import * as launchStartDaemonModule from '../../../utils/launchStartDaemon';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
+import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
 import { command, type Injections, type SetupPrompter } from '../main';
 
 const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
@@ -33,8 +34,30 @@ function defaultPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter 
     };
 }
 
+function pushedFirstRun(): Mock<RunIndependentLumpExecutionFn> {
+    return vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
+        core.success({
+            kind: 'executed' as const,
+            lumpExecution: {
+                version: 1 as const,
+                id: 'le-readme0000000000',
+                createdAt: '2026-12-15T00:00:00.000Z',
+                trigger: 'run' as const,
+                lumpName: 'myFirstLump',
+                discoveryBranch: 'main',
+                plannedSha: 'abc',
+                baseBranch: 'main',
+                contextNames: ['README'],
+                branchSuffix: 'README',
+            },
+            result: { status: 'pushed' as const, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/myFirstLump/README' },
+            notes: [],
+        }),
+    );
+}
+
 function makeHandler(injections: Injections = {}) {
-    return command.handlerMaker({ isInteractive: () => true, ...injections });
+    return command.handlerMaker({ isInteractive: () => true, runIndependentLumpExecution: pushedFirstRun(), ...injections });
 }
 
 function isolatedPath(binDir: string): string {
@@ -333,6 +356,21 @@ describe('setup command', () => {
             const result = await runSetup();
             expect(result.success).toBe(false);
             expect(runSpy).not.toHaveBeenCalled();
+        });
+
+        it('runs the dedicated first run through runIndependentLumpExecution', async () => {
+            const firstRun = pushedFirstRun();
+            const result = await makeHandler({
+                runIndependentLumpExecution: firstRun,
+                prompter: defaultPrompter({
+                    select: async ({ message, choices }) => (/mode/i.test(message) ? 'dedicated' : choices[0]!.value),
+                }),
+            })({ options: { projectPath: projectRoot }, arguments: {} });
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(firstRun).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump', projectRoot, signal: expect.any(AbortSignal) }));
+            expect(runSpy).not.toHaveBeenCalled();
+            expect(result.data.data?.branchName).toBe('lump/myFirstLump/README');
         });
 
         it('asks for a dedicated wipe confirm', async () => {

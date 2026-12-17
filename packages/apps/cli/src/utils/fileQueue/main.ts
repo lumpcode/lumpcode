@@ -9,13 +9,13 @@ import { readProcessStartId } from '../processStartId';
 import { formatJsonFileContent } from '../writeJsonFile';
 
 /** The process that owns a `running/` file, read from its name. */
-export type QueueOwner = { pid: number; startId: string };
+export type ProcessOwner = { pid: number; startId: string };
 
 export type QueueFolder = 'queued' | 'running' | 'done';
 
-export type QueueListEntry<T, R> = { item: T & { result?: R }; owner?: QueueOwner };
+export type QueueListEntry<T, R> = { item: T & { result?: R }; owner?: ProcessOwner };
 
-export type OrphanPolicy<T, R> = (item: T, owner: QueueOwner) => Promise<{ requeue: true } | { result: R }>;
+export type OrphanPolicy<T, R> = (item: T, owner: ProcessOwner) => Promise<{ requeue: true } | { result: R }>;
 
 /**
  * A crash-safe job queue on disk: `queued/<id>.json`, `running/<id>.<pid>.<startId>.json` (the
@@ -26,13 +26,13 @@ export type OrphanPolicy<T, R> = (item: T, owner: QueueOwner) => Promise<{ reque
 export type FileQueue<T extends { id: string }, R> = {
     enqueue(item: T): Promise<void>;
     /** Writes straight into `running/` under `owner` (`lumpcode run`); never ownerless. */
-    enqueueClaimed(item: T, owner: QueueOwner): Promise<void>;
+    enqueueClaimed(item: T, owner: ProcessOwner): Promise<void>;
     /** One rename `queued/` -> `running/`; false when taken or cancelled. */
-    claim(id: string, owner: QueueOwner): Promise<boolean>;
+    claim(id: string, owner: ProcessOwner): Promise<boolean>;
     /** Writes `queued/` first, then unlinks `running/` (a crash leaves both: queued wins). */
     requeue(id: string, item: T): Promise<void>;
     /** The owner only: rewrites its whole `running/` file. */
-    update(id: string, owner: QueueOwner, item: T): Promise<void>;
+    update(id: string, owner: ProcessOwner, item: T): Promise<void>;
     /** Writes `done/` first, then unlinks `running/` (a crash leaves both: done wins). */
     complete(id: string, result: R): Promise<void>;
     /** Renames `queued/` -> `done/` first (no claim can follow), then writes the result. */
@@ -52,17 +52,17 @@ function assertSafeName(kind: string, value: string): void {
     if (!SAFE_NAME.test(value)) throw new Error(`FileQueue: invalid ${kind} "${value}" (allowed: [A-Za-z0-9_-])`);
 }
 
-function assertOwner(owner: QueueOwner): void {
+function assertOwner(owner: ProcessOwner): void {
     if (!Number.isInteger(owner.pid) || owner.pid <= 0) throw new Error(`FileQueue: invalid pid ${owner.pid}`);
     assertSafeName('start id', owner.startId);
 }
 
-function runningFileName(id: string, owner: QueueOwner): string {
+function runningFileName(id: string, owner: ProcessOwner): string {
     return `${id}.${owner.pid}.${owner.startId}.json`;
 }
 
 /** Splits `<id>.<pid>.<startId>.json` on its last two dots; `undefined` for any other file. */
-export function parseRunningFileName(fileName: string): ({ id: string } & QueueOwner) | undefined {
+export function parseRunningFileName(fileName: string): ({ id: string } & ProcessOwner) | undefined {
     if (fileName.startsWith('.') || !fileName.endsWith('.json')) return undefined;
     const base = fileName.slice(0, -'.json'.length);
     const last = base.lastIndexOf('.');
@@ -126,7 +126,7 @@ async function createAtomic(filePath: string, data: unknown): Promise<boolean> {
 let ownStartIdPromise: Promise<string | undefined> | undefined;
 
 /** Pid alive and same start id. A start id that cannot be read counts as a match (never a false orphan). */
-async function isOwnerLive(owner: QueueOwner): Promise<boolean> {
+async function isOwnerLive(owner: ProcessOwner): Promise<boolean> {
     if (owner.pid === process.pid) {
         ownStartIdPromise ??= readProcessStartId(process.pid);
         const own = await ownStartIdPromise;
@@ -272,7 +272,7 @@ export function createFileQueue<T extends { id: string }, R>(input: {
         async recoverOrphans(policy) {
             await ensureDirs();
             ownStartIdPromise ??= readProcessStartId(process.pid);
-            const recoverer: QueueOwner = { pid: process.pid, startId: (await ownStartIdPromise) ?? 'x' };
+            const recoverer: ProcessOwner = { pid: process.pid, startId: (await ownStartIdPromise) ?? 'x' };
             for (const fileName of await fs.readdir(dir('running'))) {
                 const parsed = parseRunningFileName(fileName);
                 if (!parsed) continue;

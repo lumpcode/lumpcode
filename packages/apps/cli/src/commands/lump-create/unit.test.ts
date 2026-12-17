@@ -10,6 +10,7 @@ import { getJsConfigFromLumpName } from '../../utils/getJsConfigFromLumpName';
 import { listBundledPresetCommandNames } from '../../utils/ensurePresetCommandsInstalled';
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
 
@@ -98,6 +99,7 @@ describe('lump-create command', () => {
         try {
             const plan = await lumpPlanCommand.handlerMaker({
                 projectRoot,
+                runBranchInspection: inProcessBranchInspection({ projectRoot }),
                 localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
                 globalConfigFolderPath,
             })({ options: { json: true }, arguments: { lumpName: 'planned' } });
@@ -311,6 +313,7 @@ describe('lump-create command — authoring packages (cli-bundled-authoring-pack
         await withLumpcodeLibraryDir(undefined, async () => {
             const plan = await lumpPlanCommand.handlerMaker({
                 projectRoot,
+                runBranchInspection: inProcessBranchInspection({ projectRoot }),
                 localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
                 globalConfigFolderPath,
             })({ options: {}, arguments: { lumpName: 'plan-me' } });

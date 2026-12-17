@@ -41,6 +41,7 @@ import { readProjectJson } from '../../utils/readProjectJson';
 import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { runLumpFromJsConfigFailureMessage } from '../../utils/runLumpFromJsConfig';
 import { runLumpFromLumpName } from '../../utils/runLumpFromLumpName';
+import { runIndependentLumpExecution, type RunIndependentLumpExecutionFn } from '../../utils/runIndependentLumpExecution';
 import { scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
 import {
     ensureLumpcodeTsconfig,
@@ -73,6 +74,8 @@ export type SetupPrompter = {
 export interface Injections {
     isInteractive?: () => boolean;
     prompter?: SetupPrompter;
+    /** Dedicated mode's first run (unit tests inject a fake). */
+    runIndependentLumpExecution?: RunIndependentLumpExecutionFn;
 }
 
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
@@ -278,6 +281,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         prompter,
         note,
         logger,
+        runIndependent: injections.runIndependentLumpExecution ?? runIndependentLumpExecution,
     });
     if (!runResult.success) return runResult;
 
@@ -789,6 +793,7 @@ async function planAndRun(input: {
     prompter: SetupPrompter;
     note: (line: string) => void;
     logger: ReturnType<typeof createCliLogger>;
+    runIndependent: RunIndependentLumpExecutionFn;
 }): Promise<Success<{ projectRoot: string; lumpName: string; branchName?: string }> | Failure<Output>> {
     while (true) {
         const plan = await planLumpFromJsConfig({
@@ -822,6 +827,33 @@ async function planAndRun(input: {
     const abortController = new AbortController();
     const disposeAbortHandlers = installRunAbortHandlers({ abortController, logger: input.logger });
     try {
+        if (input.mode === 'dedicated') {
+            // Same flow as `lumpcode run`: branch discovery in a child, then one LumpExecution.
+            const ran = await input.runIndependent({
+                lumpName: input.lumpName,
+                projectRoot: input.projectRoot,
+                globalConfigFolderPath,
+                logger: input.logger,
+                signal: abortController.signal,
+                liveStepWrite: (text) => {
+                    process.stdout.write(text);
+                },
+            });
+            if (!ran.success) return commandFailure(ran.data);
+            if (ran.data.kind !== 'executed') {
+                input.note(ran.data.message);
+                noteWorkerNextStep(input.note);
+                return success({ projectRoot: input.projectRoot, lumpName: input.lumpName });
+            }
+            const { result } = ran.data;
+            if (result.status !== 'pushed' && result.status !== 'nothingToDo') {
+                return commandFailure(`First run ${result.status}${result.message ? `: ${result.message}` : ''}`);
+            }
+            const branchName = result.status === 'pushed' ? result.branch : undefined;
+            if (branchName) input.note(`Pushed ${branchName}.`);
+            noteWorkerNextStep(input.note);
+            return success({ projectRoot: input.projectRoot, lumpName: input.lumpName, ...(branchName ? { branchName } : {}) });
+        }
         const runLumpRes = await runLumpFromLumpName({
             lumpName: input.lumpName,
             localConfigFolderPath: input.lumpcodeDir,
@@ -838,15 +870,9 @@ async function planAndRun(input: {
             noteWorkerNextStep(input.note);
             return success({ projectRoot: input.projectRoot, lumpName: input.lumpName });
         }
-        let branchName: string | undefined;
-        if (input.mode === 'shared') {
-            const head = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.projectRoot });
-            branchName = head.success ? head.data.stdout.trim() : undefined;
-            if (branchName) input.note(`Ran on branch ${branchName}.`);
-        } else {
-            branchName = runLumpRes.data.result.branchName;
-            if (branchName) input.note(`Pushed ${branchName}.`);
-        }
+        const head = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.projectRoot });
+        const branchName = head.success ? head.data.stdout.trim() : undefined;
+        if (branchName) input.note(`Ran on branch ${branchName}.`);
         noteWorkerNextStep(input.note);
         return success({ projectRoot: input.projectRoot, lumpName: input.lumpName, branchName });
     } finally {

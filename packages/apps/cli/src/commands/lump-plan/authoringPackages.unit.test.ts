@@ -13,6 +13,7 @@ import {
 import { createTempTestDirs, initLocalGitRepo, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 import { command } from './main';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 type AuthoringPackageEntry = { name: string; source: 'project' | 'lumpcode'; version: string };
 
@@ -93,6 +94,8 @@ describe('lump-plan authoring packages', () => {
 
             const handler = command.handlerMaker({
                 projectRoot,
+
+                runBranchInspection: inProcessBranchInspection({ projectRoot }),
                 localConfigFolderPath,
                 globalConfigFolderPath: globalConfigFolderPath!,
             });

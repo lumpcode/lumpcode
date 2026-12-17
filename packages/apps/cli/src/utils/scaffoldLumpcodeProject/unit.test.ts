@@ -142,3 +142,11 @@ describe('scaffoldLumpcodeProject — authoring types (cli-bundled-authoring-pac
         }
     });
 });
+
+describe('scaffoldLumpcodeProject — discovery worktree pool', () => {
+    it('ignores /discovery/ next to /worktrees/ in the new .lumpcode/.gitignore', () => {
+        const lines = LUMPCODE_GITIGNORE_BODY.split('\n');
+        expect(lines).toContain('/worktrees/');
+        expect(lines).toContain('/discovery/');
+    });
+});

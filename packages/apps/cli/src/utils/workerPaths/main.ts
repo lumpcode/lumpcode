@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-export type WorkerQueueName = 'discovery' | 'execution';
+export type WorkerQueueName = 'due' | 'execution';
 
 type WorkerDirInput = {
     /** `~/.lumpcode` (or the test's global folder). */
@@ -16,13 +16,13 @@ export function workerDirPath(input: WorkerDirInput): string {
 
 /**
  * `locks/<name>/` in the worker folder: a folder that is itself one lock (workspaceFileLock
- * folder spec). `name` is `supervisor`, `orchestrator`, `planner` or `discovery/<slot>`.
+ * folder spec). `name` is `supervisor`, `orchestrator`, `contextReservation` or `discoveryWorktreeSlots/<index>`.
  */
 export function workerLocksDirPath(input: WorkerDirInput & { name: string }): string {
     return path.join(workerDirPath(input), 'locks', ...input.name.split('/'));
 }
 
-/** `queues/<discovery|execution>/` in the worker folder, the `queueDir` of a FileQueue. */
+/** `queues/<due|execution>/` in the worker folder, the `queueDir` of a FileQueue. */
 export function workerQueueDirPath(input: WorkerDirInput & { queue: WorkerQueueName }): string {
     return path.join(workerDirPath(input), 'queues', input.queue);
 }

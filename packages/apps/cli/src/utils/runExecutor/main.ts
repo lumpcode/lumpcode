@@ -20,7 +20,7 @@ import { claimExecutionWorktreePath } from '../claimExecutionWorktreePath';
 import { copyEnvFiles } from '../copyEnvFiles';
 import { openExecutionQueue, type ExecutionQueue } from '../executionQueue';
 import { addLockedExecutionWorktree, executionWorktreePath, removeExecutionWorktree } from '../executionWorktree';
-import type { QueueOwner } from '../fileQueue';
+import type { ProcessOwner } from '../fileQueue';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
@@ -76,12 +76,13 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     const signal = input.signal ?? new AbortController().signal;
     const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
 
-    const configResult = await readProjectLocalConfig({ localConfigFolderPath });
+    // project.json as committed on origin/<primary>: the branch the main worktree holds never changes it.
+    const configResult = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
     if (!configResult.success) return failure(`executor ${lumpExecutionId}: ${configResult.data}`);
     const resolved = configResult.data;
     const { projectName } = resolved;
     const queue = openExecutionQueue({ globalConfigFolderPath, projectName });
-    const owner: QueueOwner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
+    const owner: ProcessOwner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
 
     if (input.claim && !(await queue.claim(lumpExecutionId, owner))) {
         return failure(`executor ${lumpExecutionId}: claim failed (taken or cancelled)`);
@@ -159,7 +160,7 @@ async function execute(ctx: {
     lumpExecution: LumpExecution;
     resolved: ResolvedProjectLocalConfig;
     queue: ExecutionQueue;
-    owner: QueueOwner;
+    owner: ProcessOwner;
     logger: Logger;
     branch: string;
     worktreePath: string;

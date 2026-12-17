@@ -51,7 +51,7 @@ export function seedFinishedContextOnMain(input: {
 /** Lists branch names under `lump/<lumpName>/` in a bare remote repository. */
 export function listRemoteLumpBranches(remoteDir: string, lumpName: string): string[] {
     const prefix = `${LUMP_BRANCH_PREFIX}${lumpName}/`;
-    const out = git(`for-each-ref --format='%(refname:short)' refs/heads/${prefix}`, remoteDir);
+    const out = git(`for-each-ref --format="%(refname:short)" refs/heads/${prefix}`, remoteDir);
     return out ? out.split('\n').filter((b) => b.startsWith(prefix)) : [];
 }
 
