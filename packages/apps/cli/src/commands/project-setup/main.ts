@@ -24,7 +24,7 @@ const inputSchema = z.object({
         mode: z
             .enum(['shared', 'dedicated'])
             .optional()
-            .describe('Initial `mode` written to .lumpcode/local.json (default: shared). Use `dedicated` on a daemon machine.'),
+            .describe('Initial `mode` written to .lumpcode/local.json (default: shared). Use `dedicated` on a worker machine.'),
         primaryBranch: z
             .string()
             .optional()

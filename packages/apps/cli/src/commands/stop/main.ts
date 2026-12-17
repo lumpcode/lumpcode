@@ -23,17 +23,12 @@ import { commandFailure } from '../../utils/commandFailure';
 import { isOwnerProcessLive } from '../../utils/processStartId';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
-const IGNORED = 'Ignored: stop stops the project\'s worker';
-
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
-        daemonId: z.string().optional().describe(IGNORED),
-        lumpName: z.string().optional().describe(IGNORED),
         force: z
             .boolean()
             .optional()
             .describe('Also stop the worker\'s running executors (their agents are stopped, nothing is pushed) instead of draining'),
-        all: z.boolean().optional().describe(IGNORED),
     }),
     arguments: z.object({}),
 });
@@ -99,8 +94,9 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (force) {
         // The worker's executors only (a dueItemId): a `lumpcode run` is never touched (decision 14).
         const owners = [];
-        for (const { item, owner } of await executionQueue.list('running')) {
-            if (item.dueItemId !== undefined && owner && (await isOwnerProcessLive(owner))) owners.push(owner);
+        for (const { item, owner, orphan } of await executionQueue.list('running')) {
+            // An orphan's owner is the supervisor or the orchestrator cleaning it up, not an executor.
+            if (item.dueItemId !== undefined && owner && !orphan && (await isOwnerProcessLive(owner))) owners.push(owner);
         }
         if (owners.length > 0) {
             const { killed } = await stopWorkerProcesses({
@@ -119,7 +115,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             return success({
                 messages: [
                     ...messages,
-                    `Draining: ${count} executor(s) running, the worker of "${projectName}" stops when they end; follow it in ${workerLogFilePath(worker)}.`,
+                    `Draining: ${count} executor(s) running, the worker of "${projectName}" stops when they end; follow it with \`lumpcode worker-status\` (log: ${workerLogFilePath(worker)}).`,
                 ],
                 data: { projectName, status: 'draining' as const, executors: count },
             });

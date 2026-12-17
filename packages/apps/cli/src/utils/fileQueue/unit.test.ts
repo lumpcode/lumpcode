@@ -111,12 +111,14 @@ describe('createFileQueue', () => {
         await expect(queue.enqueueClaimed(job('a'), { pid: 0, startId: '1' })).rejects.toThrow(/invalid pid/);
     });
 
-    it('splits running/ names on their last two dots', () => {
+    it('splits running/ names on their last two dots, after an optional .orphan', () => {
         expect(parseRunningFileName('cron-g-20261213T100000Z.123.456.json')).toEqual({
             id: 'cron-g-20261213T100000Z',
             pid: 123,
             startId: '456',
+            orphan: false,
         });
+        expect(parseRunningFileName('le-a.123.456.orphan.json')).toEqual({ id: 'le-a', pid: 123, startId: '456', orphan: true });
         expect(parseRunningFileName('a.json')).toBeUndefined();
         expect(parseRunningFileName('.a.1.2.json.abc.tmp')).toBeUndefined();
         expect(parseRunningFileName('a.x.2.json')).toBeUndefined();

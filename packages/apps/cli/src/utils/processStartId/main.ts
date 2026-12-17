@@ -72,3 +72,20 @@ export async function isOwnerProcessLive(owner: { pid: number; startId: string }
     const current = await readProcessStartId(owner.pid);
     return current === undefined || current === owner.startId;
 }
+
+/**
+ * When a live process started (ISO), for display (`worker-status`: an executor's start time).
+ * `ps -o lstart=` read in UTC; `undefined` when the pid is gone or `ps` fails.
+ */
+export async function readProcessStartedAt(pid: number): Promise<string | undefined> {
+    try {
+        const { stdout } = await execFileAsync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+            env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' },
+            timeout: PS_TIMEOUT_MS,
+        });
+        const startedAtMs = Date.parse(`${stdout.trim()} UTC`);
+        return Number.isNaN(startedAtMs) ? undefined : new Date(startedAtMs).toISOString();
+    } catch {
+        return undefined;
+    }
+}

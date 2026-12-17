@@ -18,9 +18,10 @@ type HandlerMakersInjections = {
 
 /**
  * Commands that print no "worker should run" warning: the lifecycle commands (they launch or stop
- * the worker themselves) and the ones that resolve no project.
+ * the worker themselves), `worker-status` (it says so on its first line) and the ones that
+ * resolve no project.
  */
-const NO_WORKER_WARNING_COMMANDS = new Set(['start', 'restart', 'stop', 'setup', 'supervise', 'login', 'logout', 'reset-presets', 'project-setup']);
+const NO_WORKER_WARNING_COMMANDS = new Set(['start', 'restart', 'stop', 'setup', 'worker-status', 'login', 'logout', 'reset-presets', 'project-setup']);
 
 /**
  * Before a command that resolves a project: one line on stderr (so `--json` stays parseable)
@@ -118,11 +119,6 @@ export async function main() {
                 localConfigFolderPath,
                 globalConfigFolderPath,
             },
-            supervise: {
-                projectRoot: process.cwd(),
-                localConfigFolderPath,
-                globalConfigFolderPath,
-            },
             stop: {
                 projectRoot: process.cwd(),
                 localConfigFolderPath,
@@ -133,7 +129,7 @@ export async function main() {
                 localConfigFolderPath,
                 globalConfigFolderPath,
             },
-            daemonStatus: {
+            workerStatus: {
                 projectRoot: process.cwd(),
                 localConfigFolderPath,
                 globalConfigFolderPath,
@@ -143,12 +139,7 @@ export async function main() {
                 localConfigFolderPath,
                 globalConfigFolderPath,
             },
-            daemonLog: {
-                projectRoot: process.cwd(),
-                localConfigFolderPath,
-                globalConfigFolderPath,
-            },
-            supervisorLog: {
+            workerLog: {
                 projectRoot: process.cwd(),
                 localConfigFolderPath,
                 globalConfigFolderPath,
@@ -156,6 +147,12 @@ export async function main() {
             transcript: {
                 projectRoot: process.cwd(),
                 localConfigFolderPath,
+                globalConfigFolderPath,
+            },
+            cancel: {
+                projectRoot: process.cwd(),
+                localConfigFolderPath,
+                globalConfigFolderPath,
             },
             resetPresets: {
                 globalConfigFolderPath,

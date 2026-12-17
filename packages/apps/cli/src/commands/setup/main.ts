@@ -968,7 +968,7 @@ async function maybeStartDedicatedDaemon(input: {
     if (!started.success) return commandFailure(started.data);
     const logPath = workerLogFilePath({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: nameResult.data });
     input.note(
-        `${started.data.status === 'started' ? 'Worker started' : 'Worker already running'} (supervisor pid ${started.data.pid}). Log: ${logPath}. Stop it with lumpcode stop.`,
+        `${started.data.status === 'started' ? 'Worker started' : 'Worker already running'} (pid ${started.data.pid}). Follow it with lumpcode worker-status and lumpcode worker-log (${logPath}); stop it with lumpcode stop.`,
     );
     return success({ startedDaemon: true });
 }

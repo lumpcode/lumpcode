@@ -105,13 +105,13 @@ describe('completeLogTail', () => {
             filePath,
             noFollow: false,
             spawnFn,
-            followedMessage: 'Stopped following daemon log.',
+            followedMessage: 'Stopped following the log.',
             data: (outputLines) => ({ lines: outputLines }),
         });
 
         expect(result.success).toBe(true);
         if (!result.success) return;
-        expect(result.data).toEqual({ messages: ['Stopped following daemon log.'] });
+        expect(result.data).toEqual({ messages: ['Stopped following the log.'] });
         expect(spawnFn).toHaveBeenCalledOnce();
     });
 
@@ -164,5 +164,54 @@ describe('completeLogTail', () => {
         if (!whole.success) return;
         expect(whole.data.messages).toEqual(Array.from({ length: 12 }, (_, i) => `line ${i + 1}`));
         expect(whole.data.data).toEqual(whole.data.messages);
+    });
+
+    it('applies the filter to the printed tail: lines counts the kept lines', async () => {
+        const filePath = await writeLog(twelveLines());
+
+        const result = await completeLogTail({
+            filePath,
+            lines: 2,
+            noFollow: true,
+            filter: (line) => Number(line.split(' ')[1]) % 2 === 0,
+            followedMessage: 'Stopped following.',
+            data: (outputLines) => outputLines,
+        });
+
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        expect(result.data.messages).toEqual(['line 10', 'line 12']);
+    });
+
+    it('with a filter while following: prints the kept initial lines, then follows from the byte after them and filters what comes', async () => {
+        const filePath = await writeLog('keep 1\nskip 2\nkeep 3\n');
+        const written: string[] = [];
+        const spawnFn = vi.fn((command: string, args: readonly string[]) => {
+            expect(command).toBe('tail');
+            expect(args).toEqual(['-c', `+${Buffer.byteLength('keep 1\nskip 2\nkeep 3\n') + 1}`, '-f', filePath]);
+            const stdout = new EventEmitter() as EventEmitter & { setEncoding: () => void };
+            stdout.setEncoding = () => undefined;
+            const child = new EventEmitter() as ReturnType<typeof nodeSpawn>;
+            Object.assign(child, { stdout, stderr: null, kill: vi.fn() });
+            queueMicrotask(() => {
+                stdout.emit('data', 'keep 4\nskip');
+                stdout.emit('data', ' 5\nkeep 6\n');
+                child.emit('close', 0, null);
+            });
+            return child;
+        }) as unknown as typeof nodeSpawn;
+
+        const result = await completeLogTail({
+            filePath,
+            noFollow: false,
+            spawnFn,
+            filter: (line) => line.startsWith('keep'),
+            write: (text) => written.push(text),
+            followedMessage: 'Stopped following.',
+            data: (outputLines) => outputLines,
+        });
+
+        expect(result.success).toBe(true);
+        expect(written.join('')).toBe('keep 1\nkeep 3\nkeep 4\nkeep 6\n');
     });
 });

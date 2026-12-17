@@ -363,7 +363,9 @@ describe('setup command', () => {
             const workers = await workerSnapshot(globalConfigFolderPath);
             expect(workers).toEqual([{ projectName: expect.any(String), desired: 'running', supervisors: [expect.any(Number)] }]);
             const messages = result.data.messages.join('\n');
-            expect(messages).toContain(`supervisor pid ${workers[0]!.supervisors[0]}`);
+            expect(messages).toContain(`(pid ${workers[0]!.supervisors[0]})`);
+            expect(messages).toContain('lumpcode worker-status');
+            expect(messages).toContain('lumpcode worker-log');
             expect(messages).toContain('worker.log');
             expect(messages).toContain('lumpcode stop');
         });

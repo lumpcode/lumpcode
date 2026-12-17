@@ -233,8 +233,11 @@ describe('setup resume and dedicated worker', () => {
         const workers = await workerSnapshot(globalConfigFolderPath);
         expect(workers).toEqual([{ projectName: KEEP_PROJECT.projectName, desired: 'running', supervisors: [expect.any(Number)] }]);
         expect((result.data.data as { startedDaemon?: boolean }).startedDaemon).toBe(true);
-        expect(result.data.messages.join('\n')).toContain(`supervisor pid ${workers[0]!.supervisors[0]}`);
-        expect(result.data.messages.join('\n')).toContain('lumpcode stop');
+        const messages = result.data.messages.join('\n');
+        expect(messages).toContain(`(pid ${workers[0]!.supervisors[0]})`);
+        expect(messages).toContain('lumpcode worker-status');
+        expect(messages).toContain('lumpcode worker-log');
+        expect(messages).toContain('lumpcode stop');
     });
 
     it('merges extra local.json keys when the file exists but is not yet valid', async () => {
