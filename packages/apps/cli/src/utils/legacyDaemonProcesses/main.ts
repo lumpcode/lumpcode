@@ -5,6 +5,7 @@ import { isProcessAlive, killProcessTree, type Logger } from '@lumpcode/core';
 
 import { LEGACY_DAEMON_STOP_WAIT_MS } from '../../consts';
 import { pollUntil } from '../pollUntil';
+import { readProcessStartedAt } from '../processStartId';
 import { unlinkBestEffort } from '../unlinkBestEffort';
 
 /** A 0.11 process of this project (a start-daemon or the per-project supervisor), live or dead, with its files. */
@@ -24,11 +25,20 @@ type LegacyInput = { globalConfigFolderPath: string; projectName: string };
 
 const DAEMON_FILE = /^(.+)\.daemon\.(pid|meta\.json|log|desired\.json)$/;
 
-/** The pid a 0.11 pid file names while that process is alive (no start id in 0.11 files). */
+/**
+ * The pid a 0.11 pid file names while that process is alive. 0.11 files have no start id: a
+ * 0.11 process wrote its pid file after it started, so a live pid that started after the file
+ * was written (the pid was reused, after a reboot for example) is another process.
+ */
 async function readLivePid(pidFilePath: string): Promise<number | undefined> {
     const raw = await fs.readFile(pidFilePath, 'utf8').catch(() => undefined);
     const pid = raw === undefined ? Number.NaN : Number.parseInt(raw.trim(), 10);
-    return Number.isInteger(pid) && pid > 0 && isProcessAlive(pid, { onProbeError: 'dead' }) ? pid : undefined;
+    if (!Number.isInteger(pid) || pid <= 0 || !isProcessAlive(pid, { onProbeError: 'dead' })) return undefined;
+    const written = await fs.stat(pidFilePath).then((stat) => stat.mtimeMs, () => undefined);
+    const startedAt = await readProcessStartedAt(pid);
+    // `ps` gives whole seconds: one second of slack.
+    if (written !== undefined && startedAt !== undefined && Date.parse(startedAt) > written + 1_000) return undefined;
+    return pid;
 }
 
 /** True once `pid` exited within `waitMs`. */

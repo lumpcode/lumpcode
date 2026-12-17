@@ -154,6 +154,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id} has no live executor: the worker's next recovery ends it.` });
             continue;
         }
+        // On disk before any signal: whichever process recovers a killed executor ends it cancelled.
+        await executionQueue.requestCancel(candidate.id);
         if (!(await signalWorkerLockHolder(owner, 'SIGTERM'))) {
             outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id} ended before it could be cancelled.` });
             continue;
@@ -182,18 +184,16 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
                 },
             });
             const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'cancel', lockMode: 'wait' as const, projectName: worker.projectName, logger };
-            await recoverExecutionOrphans({
-                queue: executionQueue,
-                projectRoot,
-                gitLock,
-                logger,
-                cancelledIds: new Set(killedEntries.map((entry) => entry.candidate.id)),
-            }).catch((error: unknown) => logger.warn(`cleanup after the kill failed, the worker's next recovery does it: ${error instanceof Error ? error.message : String(error)}`));
+            await recoverExecutionOrphans({ queue: executionQueue, projectRoot, gitLock, logger }).catch((error: unknown) => logger.warn(`cleanup after the kill failed, the worker's next recovery does it: ${error instanceof Error ? error.message : String(error)}`));
         }
+        // The worker's dispatcher may have recovered it first: report what is in done/, not what cancel did.
+        const done = new Set((await executionQueue.list('done')).map((entry) => entry.item.id));
         for (const entry of killedEntries) {
             const outcome = outcomes.find((candidate) => candidate.id === entry.candidate.id)!;
             outcome.outcome = 'killed';
-            outcome.message = `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait, then stopped its agents, removed its worktree and freed its contexts.`;
+            outcome.message = done.has(entry.candidate.id)
+                ? `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; its agents are stopped, its worktree removed and its contexts freed.`
+                : `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; the worker is cleaning it up and ends it cancelled.`;
         }
     }
 

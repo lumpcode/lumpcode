@@ -322,6 +322,27 @@ describe('runExecutor', () => {
         expect(p.remoteBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
     }, 90_000);
 
+    it('cancelled while pushing: the push finishes and the run ends cancelledAfterPush, the branch on the remote', async () => {
+        const p = await setup({ lumpConfig: writingLumpConfig({ contexts: [{ name: 'alpha', variables: { v: '1' } }] }) });
+        // A slow remote: the push is under way when the cancel comes.
+        const pushing = path.join(p.globalConfigFolderPath, 'pushing');
+        const hook = path.join(p.remoteDir, 'hooks', 'pre-receive');
+        await fs.writeFile(hook, `#!/bin/sh\ncat > /dev/null\ntouch ${JSON.stringify(pushing)}\nsleep 3\n`);
+        await fs.chmod(hook, 0o755);
+        await enqueue(p, 'le-push0cancel', ['alpha']);
+        const controller = new AbortController();
+        const running = execute(p, 'le-push0cancel', controller.signal);
+
+        await pollUntil({ timeoutMs: 60_000, intervalMs: 20, poll: () => (existsSync(pushing) ? true : undefined) });
+        controller.abort();
+        expect((await running).success).toBe(true);
+
+        const result = await doneResult(p, 'le-push0cancel');
+        expect(result?.status).toBe('cancelledAfterPush');
+        expect(result?.pushedAt).toBeDefined();
+        expect(p.remoteBranches()).toContain(`lump/${LUMP}/alpha`);
+    }, 90_000);
+
     it('removes the worktree and local branch before completing a failed run', async () => {
         const p = await setup({
             lumpConfig: `export default {
