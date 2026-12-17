@@ -1,0 +1,176 @@
+desc: "Tests for worker-commands, written first (testImpl, skipped until impl): every parent acceptance criterion as an E2E scenario on a bare remote with the CLI bundle (npm run test:e2e:ci), unit tests for start, stop, restart, worker-status, worker-log, transcript, cancel and the dashboard; the daemon command tests and daemon E2E go."
+files:
+  # --- E2E harness ------------------------------------------------------------------
+  packages/apps/cli/src/e2e/harness/daemonHelpers.ts:
+    desc: "Deleted, replaced by workerHelpers.ts."
+    "-": 206
+    "+": 0
+    symbols:
+      daemonPathsForProject: delete
+      waitForDaemonIdle: delete
+      stopDaemonSafely: delete
+      runForegroundUntilMarkers: delete
+  packages/apps/cli/src/e2e/harness/workerHelpers.ts:
+    desc: "New: worker folder paths under the isolated HOME, waitForPath, assertHomeIsolated (moved), readWorkerStatusJson (worker-status --json), waitForWorkerStatus (poll a predicate), runWorkerUntilMarkers (the supervisor ticket's detached round, renamed: start with a committed every-minute group, wait for markers, stop), stopWorkerSafely (stop --force for teardown), killWorkerProcess (kill -9 the supervisor, the orchestrator or an executor by the pid in its lock or running/ file), listLocalWorktreesAndLumpBranches."
+    "-": 0
+    "+": 260
+    symbols:
+      runWorkerUntilMarkers: create
+      stopWorkerSafely: create
+      waitForWorkerStatus: create
+      killWorkerProcess: create
+      assertHomeIsolated: create
+      waitForPath: create
+  packages/apps/cli/src/e2e/harness/createE2eProject.ts:
+    desc: "groups option: writes and commits .lumpcode/groups/<id>.json before the first push; localJson accepts maxDiscoveryWorktrees and envFiles."
+    "-": 2
+    "+": 25
+    symbols:
+      createE2eProject: update
+  packages/apps/cli/src/e2e/harness/gitHelpers.ts:
+    desc: "Helpers for the scenarios: forcePushBranch (rewrite a discovery branch on the remote), deleteRemoteBranch, listLocalBranches."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/e2e/harness/e2eScope.ts:
+    desc: "stopWorkerOnTeardown replaces stopDaemonOnTeardown; imports from workerHelpers."
+    "-": 6
+    "+": 6
+    symbols:
+      useE2eProjects: update
+  packages/apps/cli/src/e2e/harness/index.ts:
+    desc: "Export workerHelpers instead of daemonHelpers."
+    "-": 1
+    "+": 1
+  # --- E2E scenarios (parent acceptance criteria) -----------------------------------
+  packages/apps/cli/src/e2e/daemon-scenarios.test.ts:
+    desc: "Deleted, rewritten as the worker-*.test.ts scenarios."
+    "-": 275
+    "+": 0
+  packages/apps/cli/src/e2e/git-driven-daemon-configs.test.ts:
+    desc: "Deleted: groups replace daemon files (covered in worker-lifecycle)."
+    "-": 84
+    "+": 0
+  packages/apps/cli/src/e2e/worker-lifecycle.test.ts:
+    desc: "New: a committed group fires and pushes; kill -9 of the supervisor, then of the orchestrator: restarted, no context runs twice, no due item lost, leftovers cleaned; an executor killed mid-run: its agent processes die, its worktree is removed, its contexts run in a later round; stop drains (the running LumpExecution pushes), start resumes the queue; stop --force cancels (contexts stay toDo); restart while an executor runs, with a newer CLI entry (simulated npm i -g): the executor finishes, worker-status shows the new cliVersion; cancel of a queued and of a running LumpExecution; start twice is a no-op; worker-log --process / --execution filter."
+    "-": 0
+    "+": 380
+  packages/apps/cli/src/e2e/worker-network.test.ts:
+    desc: "New: remote made unreachable then restored: runs fail cleanly (cannot read the remote state), nothing stuck in running/, work resumes; a force-push on a discovery branch: the discovery worktree slot follows it (worker-status slot refreshedSha equals the new remote sha)."
+    "-": 0
+    "+": 180
+  packages/apps/cli/src/e2e/worker-pool.test.ts:
+    desc: "New: more discovery branches (glob) than slots: every line planned, slots reused, never more than maxDiscoveryWorktrees discovery worktrees (main worktree included); maxDiscoveryWorktrees 1: the main worktree moves between branches and project.json is still read at origin/<primary>; a change left in a slot, main worktree included, is gone after its next move, each slot has its branch checked out at the remote sha; with execution worktrees present the same contexts are planned from slot 0 and another slot; a new worktree gets the main worktree's .env files and none from node_modules, .lumpcode/worktrees or .lumpcode/discovery; lump-plan, lump-status and context-status show the lump's discovery branch while slot 0 holds another; after many runs no local lump/* branch is left outside a worktree and a discovery branch deleted on the remote loses its local branch at the next supervisor pass."
+    "-": 0
+    "+": 400
+  packages/apps/cli/src/e2e/worker-concurrency.test.ts:
+    desc: "New: two lumpcode run of the same lump at once, and a run while the worker runs: no context runs twice; worker-status capacity counts only the worker's LumpExecutions against maxParallelRun, the run listed apart; maximumNumberOfConcurrentBranches reached: the worker plans nothing more for that lump and run exits with an error naming the cap."
+    "-": 0
+    "+": 260
+  packages/apps/cli/src/e2e/workflow-scenarios.test.ts:
+    desc: "WF-E2 runs one worker round with runWorkerUntilMarkers and a group."
+    "-": 8
+    "+": 10
+  packages/apps/cli/src/e2e/multi-base-branches.test.ts:
+    desc: "Foreground daemon cases become worker rounds through runWorkerUntilMarkers and a group; the primaryBranches order case asserts ranking by priority then discoveryBranches order (decision 12)."
+    "-": 30
+    "+": 35
+  # --- Unit: lifecycle commands ---------------------------------------------------------
+  packages/apps/cli/src/commands/start/testing/general.unit.test.ts:
+    desc: "Created by supervisor (update): the per-daemon option cases go; the launch cases written by the supervisor ticket stay."
+    "-": 450
+    "+": 0
+  packages/apps/cli/src/commands/start/testing/superviseOnly.unit.test.ts:
+    desc: "Deleted with --superviseOnly."
+    "-": 200
+    "+": 0
+  packages/apps/cli/src/commands/start/testing/testHelpers.ts:
+    desc: "Deleted."
+    "-": 168
+    "+": 0
+  packages/apps/cli/src/commands/start/unit.test.ts:
+    desc: "New: refused in shared mode (sharedModeNoWorker); already running says so with the pid; a dirty main worktree does not block start; --daemonId and the other removed options fail naming their replacement."
+    "-": 0
+    "+": 60
+  packages/apps/cli/src/commands/stop/unit.test.ts:
+    desc: "Created by supervisor (update): the per-daemon cases (--daemonId, --lumpName, --all, stopAllProjectDaemons) go; the drain, --force and 0.11 cases written by the supervisor ticket stay; stop with the worker stopped says so."
+    "-": 900
+    "+": 20
+  packages/apps/cli/src/commands/restart/unit.test.ts:
+    desc: "Created by supervisor (update): the per-daemon cases go; the order and maxParallelRun cases written by the supervisor ticket stay."
+    "-": 180
+    "+": 0
+  # --- Unit: observation and cancel -------------------------------------------------------
+  packages/apps/cli/src/commands/daemon-status/unit.test.ts:
+    desc: "Deleted with the command."
+    "-": 384
+    "+": 0
+  packages/apps/cli/src/commands/daemon-log/unit.test.ts:
+    desc: "Deleted with the command."
+    "-": 165
+    "+": 0
+  packages/apps/cli/src/commands/supervisor-log/unit.test.ts:
+    desc: "Deleted with the command."
+    "-": 136
+    "+": 0
+  packages/apps/cli/src/utils/readWorkerStatus/unit.test.ts:
+    desc: "New: built from fixture worker folders: processes up / down, capacity excludes run LumpExecutions, groups with invalidFile and duplicateId, slots held / free with lastMoveError, queued positions, no group says only lumpcode run starts work."
+    "-": 0
+    "+": 180
+  packages/apps/cli/src/commands/worker-status/unit.test.ts:
+    desc: "New: human sections and the --json envelope; worker stopped still prints queues; desired running with a killed supervisor: says the worker should run but does not, and no supervisor appears."
+    "-": 0
+    "+": 100
+  packages/apps/cli/src/commands/worker-log/unit.test.ts:
+    desc: "New: --noFollow --lines; --process orchestrator keeps orchestrator:* lines; --process executor; --execution keeps the lines quoting the id; missing log message; --json."
+    "-": 0
+    "+": 140
+  packages/apps/cli/src/utils/completeLogTail/unit.test.ts:
+    desc: "Line filter applied to the printed tail."
+    "-": 0
+    "+": 25
+  packages/apps/cli/src/commands/transcript/unit.test.ts:
+    desc: "--execution opens a LumpExecution's transcript; default is the latest of --lumpName; --list lists LumpExecutions with result; writeTranscripts false: says none was written."
+    "-": 90
+    "+": 100
+  packages/apps/cli/src/utils/lumpTranscriptFilePath/unit.test.ts:
+    desc: "Lookup by LumpExecution id instead of stamp."
+    "-": 40
+    "+": 40
+  packages/apps/cli/src/commands/cancel/unit.test.ts:
+    desc: "New: a queued LumpExecution goes to done/ cancelled and frees its contexts; a running one gets SIGTERM (fixture child process); unique prefix and ambiguous prefix; --lumpName cancels every queued due item and every queued and running LumpExecution of the lump; a running due item is refused; a queued one is cancelled; --force sends SIGKILL; the output names context-status --setToFinished."
+    "-": 0
+    "+": 220
+  # --- Unit: dashboard and shared gate ------------------------------------------------------
+  packages/apps/cli/src/commands/dashboard/unit.test.ts:
+    desc: "Fixtures and assertions use the worker-status shape; shared mode code sharedModeNoWorker."
+    "-": 60
+    "+": 50
+  packages/apps/dashboard/src/page.unit.test.ts:
+    desc: "Renders processes, capacity, groups, slots and queues from a worker-status fixture."
+    "-": 90
+    "+": 90
+  packages/apps/dashboard/src/server.unit.test.ts:
+    desc: "Fixture status in the worker-status shape."
+    "-": 15
+    "+": 15
+  packages/apps/cli/src/utils/assertDedicatedDaemonRequired/unit.test.ts:
+    desc: "Deleted with the util."
+    "-": 23
+    "+": 0
+  packages/apps/cli/src/utils/assertDedicatedWorkerRequired/unit.test.ts:
+    desc: "New: shared fails with sharedModeNoWorker, dedicated passes."
+    "-": 0
+    "+": 22
+  packages/apps/cli/src/utils/formatDeamonLumpScopeCliOutput/unit.test.ts:
+    desc: "Deleted with the util."
+    "-": 32
+    "+": 0
+  # --- Unit: setup ------------------------------------------------------------------------
+  packages/apps/cli/src/commands/setup/testing/resume.unit.test.ts:
+    desc: "The note after an accepted 'Leave a worker running?' names worker-status and worker-log."
+    "-": 15
+    "+": 12
+  packages/apps/cli/src/commands/setup/testing/general.unit.test.ts:
+    desc: "The started-worker case checks the note names worker-status and worker-log."
+    "-": 8
+    "+": 6

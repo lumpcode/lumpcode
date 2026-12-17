@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shell = process.platform === 'win32';
-const forceBuild = process.argv.includes('--ci');
+const args = process.argv.slice(2);
+const forceBuild = args.includes('--ci');
+const group = args.find((arg) => arg.startsWith('--group='))?.slice('--group='.length);
+// Everything else goes to vitest: a file name filter (`worker-pool`) or `-t "<test name>"`.
+const vitestArgs = args.filter((arg) => arg !== '--ci' && !arg.startsWith('--group='));
 const launcher = path.join(cliRoot, 'bin', 'lumpcode.js');
 const bundle = path.join(cliRoot, 'dist', 'index.js');
 
@@ -30,7 +34,24 @@ function prepareBundle() {
 
 prepareBundle();
 
-const vitest = spawnSync('npx', ['vitest', 'run', '--config', 'vitest.config.e2e.ts'], {
+/**
+ * `--group=worker`: the files that run a real worker (`startWorker` / `runWorkerUntilMarkers`),
+ * most of the E2E time; `--group=fast`: every other file.
+ */
+function groupFiles(name) {
+    if (name !== 'fast' && name !== 'worker') {
+        console.error(`Unknown --group=${name} (fast or worker)`);
+        process.exit(1);
+    }
+    const dir = path.join(cliRoot, 'src', 'e2e');
+    const files = fs.readdirSync(dir).filter((file) => file.endsWith('.test.ts'));
+    const runsWorker = (file) => /\b(startWorker|runWorkerUntilMarkers)\(/.test(fs.readFileSync(path.join(dir, file), 'utf8'));
+    return files.filter((file) => runsWorker(file) === (name === 'worker')).map((file) => `src/e2e/${file}`);
+}
+
+const selection = group ? groupFiles(group) : [];
+
+const vitest = spawnSync('npx', ['vitest', 'run', '--config', 'vitest.config.e2e.ts', ...selection, ...vitestArgs], {
     cwd: cliRoot,
     stdio: 'inherit',
     shell,

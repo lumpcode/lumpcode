@@ -8,12 +8,6 @@ export function runLumpFromJsConfigFailureMessage(failure: RunLumpFromJsConfigFa
     return failure.message;
 }
 
-export function isRunLumpWorkspacePathBusyFailure(
-    failure: RunLumpFromJsConfigFailure,
-): failure is Extract<RunLumpFromJsConfigFailure, { kind: 'workspacePathBusy' }> {
-    return failure.kind === 'workspacePathBusy';
-}
-
 export function isRunLumpLockWaitTimeoutFailure(
     failure: RunLumpFromJsConfigFailure,
 ): failure is Extract<RunLumpFromJsConfigFailure, { kind: 'workspacePathBusy' }> & {

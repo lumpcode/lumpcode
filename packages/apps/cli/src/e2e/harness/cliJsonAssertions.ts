@@ -2,7 +2,6 @@ import { expect } from 'vitest';
 import type { ContextStatus } from '@lumpcode/core';
 
 import type { ContextStatusRecord } from '../../types/ContextStatusRecord';
-import type { RunLumpFromJsConfigSuccess } from '../../utils/runLumpFromJsConfig';
 import { tail, type RunCliResult } from './runCli';
 
 function cliJsonDetail(result: RunCliResult): string {
@@ -18,23 +17,19 @@ function requireJsonData(result: RunCliResult, label: string): Record<string, un
     return data;
 }
 
-/** Successful `run --json` payload: `skipped: false` with executed context names. */
-function isRunSuccessData(data: Record<string, unknown>): data is { skipped: false; result: { contextNames: string[] } } {
-    if (data.skipped !== false || typeof data.result !== 'object' || data.result === null) return false;
-    const result = data.result as { contextNames?: unknown };
-    return Array.isArray(result.contextNames);
-}
-
-function isRunSkippedTooManyOpenBranches(
-    data: Record<string, unknown>,
-): data is Extract<RunLumpFromJsConfigSuccess, { skipped: true }> {
-    return (
-        data.skipped === true &&
-        data.reason === 'tooManyOpenBranches' &&
-        typeof data.reasonDetail === 'string' &&
-        typeof data.openBranchCount === 'number' &&
-        typeof data.maximumNumberOfConcurrentBranches === 'number'
-    );
+/**
+ * Context names a successful `run --json` ran: shared mode's `{ skipped: false, result }`, or
+ * dedicated mode's LumpExecution (`kind: 'executed'`, `result.ranContexts`) or `kind: 'nothingToDo'`.
+ */
+function runContextNames(data: Record<string, unknown>): string[] | undefined {
+    if (data.kind === 'nothingToDo') return [];
+    if (data.kind === 'executed' && typeof data.result === 'object' && data.result !== null) {
+        const ran = (data.result as { ranContexts?: unknown }).ranContexts;
+        return Array.isArray(ran) ? (ran as string[]) : [];
+    }
+    if (data.skipped !== false || typeof data.result !== 'object' || data.result === null) return undefined;
+    const contextNames = (data.result as { contextNames?: unknown }).contextNames;
+    return Array.isArray(contextNames) ? (contextNames as string[]) : undefined;
 }
 
 function isLumpStatusData(
@@ -44,33 +39,28 @@ function isLumpStatusData(
     return typeof statusByLump === 'object' && statusByLump !== null && !Array.isArray(statusByLump);
 }
 
-function isDaemonStatusData(data: Record<string, unknown>): data is { running: boolean } {
-    return typeof data.running === 'boolean';
-}
-
-function isDaemonStatusListData(
-    data: Record<string, unknown>,
-): data is { daemons: Array<{ daemonId?: string; running: boolean }> } {
-    return Array.isArray(data.daemons);
-}
-
 /** Asserts `run --json` returned the given executed context names. */
 export function expectRunContextNames(result: RunCliResult, expected: string[]): void {
     const data = requireJsonData(result, 'run contextNames');
-    if (!isRunSuccessData(data)) {
+    const names = runContextNames(data);
+    if (names === undefined) {
         throw new Error(`run contextNames: expected successful run payload\n${cliJsonDetail(result)}`);
     }
-    expect(data.result.contextNames).toEqual(expected);
+    expect(names).toEqual(expected);
 }
 
-/** Asserts `run --json` skipped because `maximumNumberOfConcurrentBranches` was reached. */
-export function expectRunSkippedTooManyOpenBranches(result: RunCliResult): void {
-    const data = requireJsonData(result, 'run skipped');
-    if (!isRunSkippedTooManyOpenBranches(data)) {
-        throw new Error(
-            `run skipped: expected { skipped: true, reason: 'tooManyOpenBranches', ... }\n${cliJsonDetail(result)}`,
-        );
-    }
+/**
+ * Asserts `run --json` failed (non-zero exit) because `maximumNumberOfConcurrentBranches` was
+ * reached, with an error naming the cap and the open branches.
+ */
+export function expectRunFailedTooManyOpenBranches(
+    result: RunCliResult,
+    input: { maximumNumberOfConcurrentBranches: number; openBranches: string[] },
+): void {
+    expect(result.code, cliJsonDetail(result)).not.toBe(0);
+    const message = result.json.messages.join(' ');
+    expect(message).toContain(`maximumNumberOfConcurrentBranches (${input.maximumNumberOfConcurrentBranches})`);
+    for (const branch of input.openBranches) expect(message).toContain(branch);
 }
 
 /** Asserts `lump-status --json` reports the expected status for one context. */
@@ -89,28 +79,4 @@ export function expectLumpStatus(
         );
     }
     expect(lump[input.contextName].status).toBe(input.status);
-}
-
-/**
- * Asserts `daemon-status --json` reports the expected running flag.
- * Accepts single-daemon detail (`--daemonId`) or the no-flag list envelope.
- */
-export function expectDaemonRunning(
-    result: RunCliResult,
-    running: boolean,
-    daemonId = 'global',
-): void {
-    const data = requireJsonData(result, 'daemon-status');
-    if (isDaemonStatusData(data)) {
-        expect(data.running).toBe(running);
-        return;
-    }
-    if (isDaemonStatusListData(data)) {
-        const entry = data.daemons.find((d) => d.daemonId === daemonId);
-        expect(entry?.running ?? false).toBe(running);
-        return;
-    }
-    throw new Error(
-        `daemon-status: expected running boolean or daemons list\n${cliJsonDetail(result)}`,
-    );
 }

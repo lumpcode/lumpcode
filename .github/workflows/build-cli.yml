@@ -80,7 +80,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Native Windows is not supported from 0.12.0 (WSL 2 runs as Linux): backlog keep/remove-windows-specifics.
+        os: [ubuntu-latest, macos-latest]
 
     runs-on: ${{ matrix.os }}
     

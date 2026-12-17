@@ -1,13 +1,12 @@
 # Watch it work
 
-A worker runs unattended, but you can see everything it does: a live dashboard, the agent's transcript for each run, the scheduler log, and what is done per lump, read from git.
+A worker runs unattended, but you can see everything it does: a live dashboard, the agent's transcript for each run, the worker log, and what is done per lump, read from git.
 
 | You want to know | Run |
 | --- | --- |
-| Is the worker up, what is it running right now? | `lumpcode dashboard` or `lumpcode daemon-status` |
+| Is the worker up, what is queued and running? | `lumpcode dashboard` or `lumpcode worker-status` |
 | What is the agent doing on this lump? | `lumpcode transcript --lumpName <lumpName>` |
-| Why did a pass skip or fail? | `lumpcode daemon-log` |
-| Why did a daemon not start or restart? | `lumpcode supervisor-log` |
+| Why did a run skip or fail? | `lumpcode worker-log` |
 | Which items are done, pushed, or left? | `lumpcode lump-status --lumpName <lumpName>` |
 
 All of these run on the worker clone. `lump-status` also works on your laptop, because status comes from git.
@@ -19,7 +18,7 @@ lumpcode dashboard
 # Dashboard: http://127.0.0.1:4747
 ```
 
-A read-only page for this project's worker: each daemon, the lump and item it is working on, the next pass, and the supervisor that keeps daemons alive. It refreshes every few seconds and warns when its data is stale. Nothing on the page can start or stop anything.
+A read-only page of what `lumpcode worker-status` prints: the worker's processes, its groups and their next fire, and the LumpExecutions queued and running. It refreshes every few seconds and warns when its data is stale. Nothing on the page can start or stop anything.
 
 It stays in the foreground until Ctrl+C. Change the port with `--port`. On a remote worker, keep the default `127.0.0.1` bind and tunnel to it:
 
@@ -31,15 +30,16 @@ ssh -L 4747:127.0.0.1:4747 my-worker
 
 ## Transcripts
 
-Every worker run writes the agent's live output to a transcript file, one per lump per pass. Follow the latest one:
+Every worker run writes the agent's live output to a transcript file, one per LumpExecution. Follow the latest one of a lump, or pick one by id:
 
 ```bash
-lumpcode transcript --lumpName backlog          # last 10 lines, then live
+lumpcode transcript --lumpName backlog          # the latest of this lump: last 10 lines, then live
 lumpcode transcript --lumpName backlog --lines 0 --noFollow   # whole file
-lumpcode transcript --list                      # every transcript, newest first
+lumpcode transcript --list                      # every LumpExecution with its result, newest first
+lumpcode transcript --execution <id>            # one LumpExecution (a unique prefix is enough)
 ```
 
-On your laptop, `lumpcode run` prints the same feed in the terminal and writes no file.
+`lumpcode run` prints the same feed in the terminal; on a worker clone it also writes the file. A laptop `run` writes none.
 
 Each prompt and command of a [workflow](../author/workflows.md) gets its own labeled block. Lines from `log` start with `· log:`, a red command ends with `✗ exit <code>` (or `✗ timed out`), and each context ends with the workflow's result:
 
@@ -61,21 +61,29 @@ The label is the call's `label` option, or the first line of the prompt or the c
 
 Too noisy? Set `outputDetail: "quiet"` in `lumpVariables` to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
 
-## Daemon status and log
+## Worker status and log
 
 ```bash
-lumpcode daemon-status            # every daemon for this project, plus the supervisor
-lumpcode daemon-status --json     # inFlightRuns, nextTickAt, localConfigStale, …
-lumpcode daemon-log               # follow the scheduler log
-lumpcode daemon-log --noFollow --lines 100
-lumpcode supervisor-log           # follow the supervisor log
+lumpcode worker-status            # processes, capacity, groups, branches, queues
+lumpcode worker-status --json     # the same, in full
+lumpcode worker-log               # follow the worker log
+lumpcode worker-log --noFollow --lines 100
+lumpcode worker-log --execution <id>      # every line of one LumpExecution
+lumpcode worker-log --process orchestrator
 ```
 
-The daemon log is the scheduler's own story: which lumps it found, which it skipped and why (disabled, too many open branches, a busy workspace), and errors. The agent's output is in the transcript, not here.
+`worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the LumpExecutions queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
 
-The supervisor log is the story of the daemons themselves: which ones the supervisor started or brought back, and why a committed [daemon file](../config/daemons.md) was skipped. `supervisor-log` takes the same `--noFollow`, `--lines`, and `--json` flags as `daemon-log`.
+The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, and errors. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, or `executor <id>`. Filter with `--process` or `--execution`. The agent's output is in the transcript, not here.
 
-`localConfigStale: true` means you edited `local.json` or `project.json` after the worker started. Run `lumpcode restart`.
+## Cancel a run
+
+```bash
+lumpcode cancel <id>                # a queued or running LumpExecution, or a queued turn
+lumpcode cancel --lumpName backlog  # everything queued or running for this lump
+```
+
+A running LumpExecution stops its agent and pushes nothing; its contexts go back to `toDo`. `--force` kills one that does not stop. Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `lumpcode context-status --setToFinished`.
 
 ## What is done
 

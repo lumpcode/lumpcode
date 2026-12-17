@@ -55,16 +55,20 @@ Infer the facts below and report them. Do not ask the user for something you can
 - The branch checked out now (`git branch --show-current`). You return to it in step 10.
 - Whether a `lumpcode/setup` branch already exists locally or on `origin` (`git ls-remote --heads origin lumpcode/setup`). If it does, it is from an earlier attempt. Ask whether to continue on it or to stop. Never delete it yourself.
 
-Install command for worktrees, from that same inference:
+- Ignored env files the repo needs: `.env` or `.env.*` files at the root or in subfolders (outside `node_modules`) that `git check-ignore` reports as ignored. These become `envFiles` in step 5.
 
-| Lockfile | `INSTALL_COMMAND` |
+The worker prepares each worktree it creates with `refreshCommand` in `.lumpcode/project.json`. Infer `REFRESH_COMMAND` from the same lockfile:
+
+| Lockfile | `REFRESH_COMMAND` |
 | --- | --- |
-| `package-lock.json` | `npm ci` |
+| `package-lock.json` | `npm install` (not `npm ci`, which deletes `node_modules` every time a worktree moves) |
 | `pnpm-lock.yaml` | `pnpm install` |
 | `yarn.lock` | `yarn install` |
 | `bun.lock` or `bun.lockb` | `bun install` |
 | `package.json` and no lockfile | `npm install` |
-| no `package.json` | empty |
+| no `package.json` | none |
+
+If the repo needs a build before its code can be imported, append it (`npm install && npm run build`).
 
 ## Step 4: Ask only these questions
 
@@ -72,11 +76,10 @@ Ask one at a time. Put the recommended answer first. Wait for the answer before 
 
 1. **Agent tag.** Map the binary to the shipped tag: `cursor-agent` → `cursor`, `copilot` → `copilot`, `claude` → `claude-code`, `opencode` → `opencode`, `codex` → `codex`. If the running agent maps to one of those tags and it is the only match installed, use it and say so. Ask only when several are installed or none maps. If none maps, ask for the custom command module they use. If they cannot name one, stop.
 2. **Model.** Ask for the model string. Suggest `auto` for `cursor` and `copilot`. For `claude-code`, `opencode`, or `codex`, suggest the default they already configured, and accept a blank answer. A blank answer means `auto` for `cursor` and `copilot`, and no model for the others.
-3. **Workspace strategy.** `worktree` (recommended; this is what allows `maxParallelRun` greater than 1 later) or `checkout` (one lump run at a time). Say that `worktree` needs linked worktrees to work in this repo.
-4. **GitHub PRs.** Ask only when `origin` is GitHub and `gh auth status` succeeds. Otherwise explain why this question is skipped and continue with pull requests off. Do not install `gh`.
-5. **Worker path.** Recommend `../<repo-directory-name>-worker`, using the repository directory's name. It must be outside this repository. Stop if that folder already exists. Never delete it and never reuse it.
-6. **Real first lump.** Present 2 or 3 concrete, safe jobs you found in this repo. Each one has a name, a one-paragraph description, 1 to 3 contexts, and why it is low risk. The user picks one or describes their own. Do not propose a destructive migration, secrets, or work that needs credentials the user has not given you.
-7. **Validation.** Ask which one command proves a change in this repo is good (`npm test`, `pnpm lint`, `npm run build`, or whatever this repo actually uses). Suggest the obvious script from `package.json`. If there is no cheap, reliable command, say so and plan a single-prompt lump instead. If the chosen task must produce a file, say that the real lump will use `requireArtifact`. This command is the real lump's loop.
+3. **GitHub PRs.** Ask only when `origin` is GitHub and `gh auth status` succeeds. Otherwise explain why this question is skipped and continue with pull requests off. Do not install `gh`.
+4. **Worker path.** Recommend `../<repo-directory-name>-worker`, using the repository directory's name. It must be outside this repository. Stop if that folder already exists. Never delete it and never reuse it.
+5. **Real first lump.** Present 2 or 3 concrete, safe jobs you found in this repo. Each one has a name, a one-paragraph description, 1 to 3 contexts, and why it is low risk. The user picks one or describes their own. Do not propose a destructive migration, secrets, or work that needs credentials the user has not given you.
+6. **Validation.** Ask which one command proves a change in this repo is good (`npm test`, `pnpm lint`, `npm run build`, or whatever this repo actually uses). Suggest the obvious script from `package.json`. If there is no cheap, reliable command, say so and plan a single-prompt lump instead. If the chosen task must produce a file, say that the real lump will use `requireArtifact`. This command is the real lump's loop.
 
 ## Step 5: Project and template
 
@@ -86,68 +89,46 @@ If `.lumpcode/` does not exist, run `lumpcode project-setup` with the inferred p
 lumpcode project-setup --primaryBranch <primary> --projectName <name>
 ```
 
-That writes `.lumpcode/project.json` and a `shared` `.lumpcode/local.json`. If `.lumpcode/` already exists, do not run `project-setup`. Keep `project.json`, `local.json`, and every lump untouched, and only add files that are missing.
+That writes `.lumpcode/project.json`, a `shared` `.lumpcode/local.json`, and the `global` group `.lumpcode/groups/global.json` (every lump, every five minutes). If `.lumpcode/` already exists, do not run `project-setup`. Keep `local.json`, every lump and every group untouched, and only add files that are missing. When `.lumpcode/groups/` has no file, write `.lumpcode/groups/global.json`:
+
+```json
+{
+  "$schema": "https://lumpcode.com/schemas/groupConfig.schema.json",
+  "discoveryBranch": "<primary>",
+  "cron": "*/5 * * * *"
+}
+```
+
+Every worktree the worker creates starts fresh, and the worker loads the lump config there before any workflow code runs. Add these keys to `.lumpcode/project.json` when they are missing, and never change a value that is already set:
+
+- `"refreshCommand": "<REFRESH_COMMAND>"`, unless it is none.
+- `"envFiles": [".env", ".env.*", "**/.env"]`, when step 3 found ignored env files.
 
 Do not install any package for Lumpcode: the template and lumps import from `lumpcode`, which comes with the global install. Do not create a `package.json`.
 
 Create `.lumpcode/templates/main.ts` when the repo is TypeScript, or `.lumpcode/templates/main.js` when it is JavaScript. If that file already exists, keep it. Do not overwrite a template, a lump, or `.lumpcode/` itself. For JavaScript, use the same factory with the type imports and type annotations removed.
 
-Fill `COMMAND`, `MODEL`, `INSTALL_COMMAND`, and `OPEN_PR` from the answers and from step 3. `COMMAND` is the agent tag. `MODEL` is the model string, or `undefined` when the user left it blank, so the agent uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
+Fill `COMMAND`, `MODEL`, and `OPEN_PR` from the answers. `COMMAND` is the agent tag. `MODEL` is the model string, or `undefined` when the user left it blank, so the agent uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
 
-`defineLump` injects the command, merges the model, prepares a worktree, and applies `openPrPostTeardown` when pull requests are on. It does not inject validation. A caller's `config.command` wins. Per-lump `lumpVariables` merge over the default so a lump can override the model and keep the rest. The worktree strategy itself stays in the worker clone's `.lumpcode/local.json`. This factory only prepares a worktree after the CLI has created it.
+`defineLump` injects the command, merges the model, and applies `openPrPostTeardown` when pull requests are on. It does not inject validation, and it does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. A caller's `config.command` wins. Per-lump `lumpVariables` merge over the default so a lump can override the model and keep the rest.
 
 ```ts
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-
 import {
   defineConfig,
   openPrPostTeardown,
+  type JsonObject,
   type LumpJsConfig,
   type LumpVariables,
-  type PostSetupWorkspaceFn,
-  type StepVariables,
 } from 'lumpcode'
 
 const COMMAND = 'cursor'
 const MODEL: string | undefined = undefined
-const INSTALL_COMMAND: string = 'npm ci'
 const OPEN_PR = true
-
-function copyEnvFiles(projectRoot: string, workspacePath: string): void {
-  const skip = new Set(['node_modules', '.git', '.worktrees', '.lumpcode'])
-  const walk = (relative: string): void => {
-    for (const entry of readdirSync(join(projectRoot, relative), { withFileTypes: true })) {
-      if (skip.has(entry.name)) continue
-      const child = relative === '' ? entry.name : `${relative}/${entry.name}`
-      if (entry.isDirectory()) {
-        walk(child)
-        continue
-      }
-      if (entry.name !== '.env' && !entry.name.startsWith('.env.')) continue
-      const destination = join(workspacePath, child)
-      if (existsSync(destination)) continue
-      mkdirSync(dirname(destination), { recursive: true })
-      copyFileSync(join(projectRoot, child), destination)
-    }
-  }
-  walk('')
-}
-
-const prepareWorktree: PostSetupWorkspaceFn = (input) => {
-  if (input.workspaceStrategy !== 'worktree') return
-  copyEnvFiles(input.projectRoot, input.workspacePath)
-  return INSTALL_COMMAND === '' ? undefined : { command: INSTALL_COMMAND }
-}
 
 export function defineLump<
   V extends LumpVariables = LumpVariables,
-  SV extends StepVariables = StepVariables,
->(config: LumpJsConfig<V, SV>): LumpJsConfig<V, SV> {
-  const setup =
-    config.postSetupWorkspaceCommand !== undefined
-      ? {}
-      : { postSetupWorkspaceFn: config.postSetupWorkspaceFn ?? prepareWorktree }
+  RV extends JsonObject = JsonObject,
+>(config: LumpJsConfig<V, RV>): LumpJsConfig<V, RV> {
   const teardown =
     config.postTeardownWorkspaceCommand !== undefined
       ? {}
@@ -156,20 +137,19 @@ export function defineLump<
             config.postTeardownWorkspaceFn ??
             (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
         }
-  return defineConfig<V, SV>({
+  return defineConfig<V, RV>({
     command: COMMAND,
     ...config,
     lumpVariables: {
       ...(MODEL === undefined ? {} : { model: MODEL }),
       ...((config.lumpVariables ?? {}) as Record<string, unknown>),
     } as unknown as V,
-    ...setup,
     ...teardown,
   })
 }
 ```
 
-When `OPEN_PR` is false, `postTeardownWorkspaceFn` stays unset. The one-line change to turn pull requests on is `const OPEN_PR = true`. The hook returns nothing unless `workspaceStrategy` is `worktree`. It copies `.env` and `.env.*` from `projectRoot` into `workspacePath` at the same relative paths, creates directories, and never overwrites an existing file. It skips `node_modules`, `.git`, `.worktrees`, and `.lumpcode`. It never runs a git command. When `INSTALL_COMMAND` is empty it returns nothing after the copy. Otherwise it returns `{ command: INSTALL_COMMAND }`.
+When `OPEN_PR` is false, `postTeardownWorkspaceFn` stays unset. The one-line change to turn pull requests on is `const OPEN_PR = true`. A lump's own `postSetupWorkspaceFn` passes through unchanged: keep it for preparation only its workflow needs, never for `.env` copies or dependency installs.
 
 The template file must be committed. That commit happens on the setup branch in step 7, after the real lump's plan passes.
 
@@ -209,7 +189,7 @@ export default defineLump({
 
 When the task must produce a file, call `requireArtifact({ session, workspacePath, path, prompt })` first and return `{ push: false }` when its `succeeded` is false. When a command must pass as well, call `retryUntilGreen` after it without a `prompt`, so it starts with the check. If there is no cheap, reliable command, say so and use a single `await agent.prompt(...)`. Do not invent a command that would make the loop meaningless.
 
-A string check runs with `sh -c`. On Windows without `sh`, pass `{ executable, args }` instead (`cmd` with `/c`, or PowerShell). The rest of the lump stays the same.
+A string check runs with `sh -c`.
 
 Import `retryUntilGreen` and `requireArtifact` from `lumpcode` only as needed.
 
@@ -221,7 +201,7 @@ lumpcode lump-plan <name> --contexts
 
 Fix errors and empty contexts until it passes. Show `run: workflow`, the resolved contexts, and the validation command from the config.
 
-Then ask the one final confirmation. List the agent tag, model, primary branch, template path, real lump name and proposal, validation command, worker path, workspace strategy, and whether pull requests are on. Ask:
+Then ask the one final confirmation. List the agent tag, model, primary branch, template path, `refreshCommand` and `envFiles`, real lump name and proposal, validation command, worker path, and whether pull requests are on. Ask:
 
 > Proceed to commit the setup on a `lumpcode/setup` branch and push that branch, create the worker clone, test the lump there without pushing anything, and open the setup pull request for you to merge?
 
@@ -238,6 +218,7 @@ git switch -c lumpcode/setup
 Show `git status`. Stage only the files this setup created or changed:
 
 - `.lumpcode/project.json`
+- `.lumpcode/groups/global.json`, when this setup wrote it
 - `.lumpcode/.gitignore`
 - `.lumpcode/tsconfig.json`
 - `.lumpcode/templates/`
@@ -263,7 +244,7 @@ git clone --branch lumpcode/setup <origin-url> <workerPath>
 
 Add `--recurse-submodules` when `.gitmodules` exists. Install dependencies at the clone root with the repository's package manager. Skip that install when there is no `package.json`.
 
-If the repo needs ignored env files, tell the user to copy them into the worker clone once. The template copies them into each worktree later.
+If the repo needs ignored env files, tell the user to copy them into the worker clone once. `envFiles` copies them into each worktree later.
 
 For the test run, write `.lumpcode/local.json` in the worker clone in `shared` mode. Do not commit this file. It is gitignored.
 
@@ -311,14 +292,15 @@ Never merge the setup pull request yourself. Ask the user to review and merge it
 
 ## Step 11: Start the worker
 
-After the user says it is merged, verify that the lump is on the primary branch. A check by file, rather than by commit, also works for a squash merge:
+After the user says it is merged, verify that the lump and a group are on the primary branch. A check by file, rather than by commit, also works for a squash merge:
 
 ```bash
 git fetch origin <primary>
 git cat-file -e origin/<primary>:.lumpcode/lumps/<name>/config.ts
+git ls-tree --name-only origin/<primary> .lumpcode/groups/
 ```
 
-Use the lump's real config file name (`config.ts` or `config.js`). If the check fails, the pull request is not merged yet. Stop and say so.
+Use the lump's real config file name (`config.ts` or `config.js`). If the first check fails, the pull request is not merged yet. Stop and say so. If `ls-tree` lists no group, the worker would schedule nothing: stop and say so.
 
 In the worker clone, move to the primary branch:
 
@@ -327,29 +309,19 @@ git fetch origin
 git switch <primary>
 ```
 
-Install dependencies again when `package.json` exists. Then rewrite the worker clone's `.lumpcode/local.json` for `dedicated` mode. For `worktree`:
+Rewrite the worker clone's `.lumpcode/local.json` for `dedicated` mode:
 
 ```json
 {
   "$schema": "https://lumpcode.com/schemas/localConfig.schema.json",
   "mode": "dedicated",
-  "workspaceStrategy": "worktree",
   "maxParallelRun": 1
 }
 ```
 
-If the user chose `checkout`, write only `mode` (omit `workspaceStrategy` and `maxParallelRun`):
+`maxParallelRun` stays `1` for the first runs. The user can raise it later. From now on the worker owns this clone: it moves its checkout between branches and discards any change in it. Each run works in its own worktree under `.lumpcode/worktrees/`.
 
-```json
-{
-  "$schema": "https://lumpcode.com/schemas/localConfig.schema.json",
-  "mode": "dedicated"
-}
-```
-
-`maxParallelRun` stays `1` for the first runs. The user can raise it later.
-
-In the worker clone, run `lumpcode start`. Verify with `lumpcode daemon-status`. Report the daemon status. If `start` fails, report the exact error and the command to retry. The worker's first pass runs the lump, pushes a `lump/<name>/…` branch, and opens a pull request when pull requests are on.
+In the worker clone, run `lumpcode start`. Verify with `lumpcode worker-status`: the worker is running and lists the `global` group. Report that status. If `start` fails, report the exact error and the command to retry. Within five minutes the group fires, the worker runs the lump, pushes a `lump/<name>/…` branch, and the template's hook opens a pull request when pull requests are on.
 
 If `lumpcode/setup` is still on `origin` after the merge, delete it with `git push origin --delete lumpcode/setup`.
 
@@ -359,11 +331,11 @@ Report, in plain text:
 
 - CLI version, agent tag, and model
 - Primary branch, template path, real lump name and config path, discovered contexts, and validation command
-- Worker path, workspace strategy, and whether pull requests are on
+- Worker path, `refreshCommand`, `envFiles`, and whether pull requests are on
 - Test-run result in the worker clone, and that its changes were discarded
 - Setup pull request URL and whether it is merged
-- Worker running (daemon status), or the step 11 commands to run after the merge
-- How to watch: `lumpcode daemon-status`, `lumpcode dashboard`, `lumpcode transcript --lumpName <name>`
+- Worker running (`worker-status`), or the step 11 commands to run after the merge
+- How to watch: `lumpcode worker-status`, `lumpcode dashboard`, `lumpcode transcript --lumpName <name>`
 - The next changes to make: edit the lump, push, and merge the branches
 
 ## Safety

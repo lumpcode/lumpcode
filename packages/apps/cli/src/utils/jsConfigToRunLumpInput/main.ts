@@ -14,6 +14,7 @@ import type {
     Context,
     ContextList,
     WorkflowFn,
+    LumpTrigger,
 } from "@lumpcode/core";
 import { execAsync, success, failure, pathExists, getCodeBasePaths } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
@@ -43,25 +44,19 @@ import { resolveImportable } from '../resolveImportable';
 import { resolveFnOrDefaultImport } from '../resolveFnOrDefaultImport';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { makeGatedGitFns } from '../makeGatedGitFns';
-import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { makeLumpWorkspaceFns } from '../makeLumpWorkspaceFns';
 import type { Mode } from '../../types/Mode';
-import type { WorkspaceStrategy } from '../../types/WorkspaceStrategy';
 import type { LocalConfig } from '../../types/LocalConfig';
 import { resolveLumpBaseBranch, resolveLumpDiscoveryBranch } from '../resolveLumpBranches';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
-import { lumpBranchName } from '../lumpBranchName';
+import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
+import { newLumpExecutionId } from '../executionQueue';
 import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
-import type { LumpLine } from '../lumpLine';
 import { createCliAgent } from '../createCliAgent';
 import { WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
-
-/** CLI-only reporter: set / clear `contextName` on the active daemon lump line. */
-export type DaemonRunTelemetry = {
-    setContextName: (input: LumpLine & { contextName: string | null }) => void | Promise<void>;
-};
 
 export async function jsConfigToRunLumpInput({
     config,
@@ -70,13 +65,16 @@ export async function jsConfigToRunLumpInput({
     globalConfigFolderPath,
     projectBaseBranch,
     executionWorkspacePath,
-    workspaceStrategy = 'checkout',
+    trigger = 'run',
+    branchSuffix,
+    executionWorktreePath,
+    mainWorktreePath,
+    afterExecutionWorktreeSwitch,
     logger = noopLogger,
     localConfig,
     effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
     gitLock,
     skipPostWorkspaceHooks = false,
-    daemonRunTelemetry,
     liveStepWrite,
 }: {
     config: LumpJsConfig;
@@ -87,7 +85,20 @@ export async function jsConfigToRunLumpInput({
     projectBaseBranch: string;
     /** Execution workspace (git repo root) resolved by pre-flight. */
     executionWorkspacePath: string;
-    workspaceStrategy?: WorkspaceStrategy;
+    /** What asked for the work; the author context sourcing receives it. Default `'run'`. */
+    trigger?: LumpTrigger;
+    /**
+     * The LumpExecution's fixed suffix: the work branch is `lump/<lump>/<branchSuffix>` whatever
+     * the context list. Omitted (legacy dedicated path): one context gives its name, several
+     * give 8 characters of a fresh LumpExecution id.
+     */
+    branchSuffix?: string;
+    /** The executor's worktree (created, detached): setup switches it in place, teardown leaves it. */
+    executionWorktreePath?: string;
+    /** The main worktree, given to the workflow as `projectRoot` (decision 5d) when the config loads from another tree. */
+    mainWorktreePath?: string;
+    /** Runs after the executor's switch, outside the git lock (second `refreshCommand`). */
+    afterExecutionWorktreeSwitch?: () => Promise<void>;
     logger?: Logger;
     /** When set, resolves lump baseBranch via the full discovery/base fallback chain. */
     localConfig?: LocalConfig;
@@ -100,8 +111,6 @@ export async function jsConfigToRunLumpInput({
     gitLock?: GitCommonDirLockContext;
     /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
     skipPostWorkspaceHooks?: boolean;
-    /** Daemon tick only: report the active context on the in-flight lump line. */
-    daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
     liveStepWrite?: (text: string) => void;
 }): Promise<Success<RunLumpInput> | Failure<string>> {
@@ -175,6 +184,7 @@ export async function jsConfigToRunLumpInput({
         getContextListFn,
         contextOptionsFn,
         discoveryBranch: concreteDiscovery,
+        trigger,
     });
     if (!getContextListFnResult.success) return getContextListFnResult;
 
@@ -202,6 +212,7 @@ export async function jsConfigToRunLumpInput({
         rawContextsForBaseBranch = await coreGetContextListFn({
             codeBasePaths: codeBasePathsResult.data,
             lumpVariables: config.lumpVariables ?? {},
+            trigger,
         });
     }
 
@@ -221,12 +232,11 @@ export async function jsConfigToRunLumpInput({
     const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
     const mode = localConfig?.mode;
     let { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
-        executionWorkspacePath: resolvedExecutionWorkspacePath, // TODO : why need path.resolve ?
-        projectBaseBranch,
-        lumpBaseBranch: baseBranch,
-        workspaceStrategy,
+        executionWorkspacePath: resolvedExecutionWorkspacePath,
         gitLock,
         mode,
+        ...(executionWorktreePath !== undefined ? { executionWorktreePath } : {}),
+        ...(afterExecutionWorktreeSwitch ? { afterExecutionWorktreeSwitch } : {}),
     });
 
     if (!skipPostWorkspaceHooks) {
@@ -250,7 +260,6 @@ export async function jsConfigToRunLumpInput({
             postSetupWorkspaceFn: postSetupResult.data,
             postTeardownWorkspaceFn: postTeardownResult.data,
             executionWorkspacePath: resolvedExecutionWorkspacePath,
-            workspaceStrategy,
             projectRoot,
             lumpVariables: config.lumpVariables ?? {},
         }));
@@ -262,8 +271,8 @@ export async function jsConfigToRunLumpInput({
         : gitLock
             ? makeGatedGitFns({ gitLock })
             : undefined;
-    const refreshRemoteTrackingRefsFn = gitLock
-        ? makeLockedRefreshRemoteTrackingRefsFn({ gitLock })
+    const refreshRemoteTrackingRefsFn: RunLumpInput['refreshRemoteTrackingRefsFn'] = gitLock
+        ? ({ projectRoot: refreshRoot }) => refreshRemoteTrackingRefs({ projectRoot: refreshRoot, gitLock })
         : undefined;
 
     const commandModules = new Map<string, AgentCommandModule>();
@@ -274,7 +283,7 @@ export async function jsConfigToRunLumpInput({
         logger,
     };
 
-    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, daemon launch)
+    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, an executor)
     // rather than at the first agent call. Other commands still load on first use.
     if (typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)) {
         try {
@@ -307,6 +316,7 @@ export async function jsConfigToRunLumpInput({
         lumpName,
         mode,
         cwd: resolvedExecutionWorkspacePath,
+        branchSuffix,
     });
     if (!branchFnResult.success) return branchFnResult;
 
@@ -316,13 +326,8 @@ export async function jsConfigToRunLumpInput({
         projectRoot,
     });
 
-    const { setupFn, teardownFn } = withDaemonContextTelemetry({
-        setupFn: composeSetupFn({ userSetupFn: resolvedUserSetupFn }),
-        teardownFn: composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules }),
-        daemonRunTelemetry,
-        lumpName,
-        effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
-    });
+    const setupFn = composeSetupFn({ userSetupFn: resolvedUserSetupFn });
+    const teardownFn = composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules });
 
     const liveStep = liveStepWrite
         ? createLiveStepOutput({ lumpName, write: liveStepWrite, logger })
@@ -331,8 +336,10 @@ export async function jsConfigToRunLumpInput({
 
     const retConf: RunLumpInput = {
         ...rest,
+        trigger,
         baseBranch,
         projectRoot,
+        ...(mainWorktreePath !== undefined ? { workflowProjectRoot: mainWorktreePath } : {}),
         branchFn: branchFnResult.data,
         getContextListFn: coreGetContextListFn,
         gitCommitMessageFn,
@@ -497,51 +504,11 @@ function composeTeardownFn({
     };
 }
 
-function withDaemonContextTelemetry({
-    setupFn,
-    teardownFn,
-    daemonRunTelemetry,
-    lumpName,
-    effectiveDiscoveryBranch,
-}: {
-    setupFn: SetupFn;
-    teardownFn: TeardownFn;
-    daemonRunTelemetry: DaemonRunTelemetry | undefined;
-    lumpName: string;
-    effectiveDiscoveryBranch?: string;
-}): { setupFn: SetupFn; teardownFn: TeardownFn } {
-    if (daemonRunTelemetry === undefined) {
-        return { setupFn, teardownFn };
-    }
-    const line: LumpLine = {
-        lumpName,
-        ...(effectiveDiscoveryBranch !== undefined ? { effectiveDiscoveryBranch } : {}),
-    };
-    const reportContextName = async (contextName: string | null) => {
-        await daemonRunTelemetry.setContextName({ ...line, contextName });
-    };
-    return {
-        setupFn: async (params) => {
-            const contextName = params.contextList[params.currentContextIndex]?.name;
-            if (contextName !== undefined) {
-                await reportContextName(contextName);
-            }
-            return setupFn(params);
-        },
-        teardownFn: async (params) => {
-            try {
-                await teardownFn(params);
-            } finally {
-                await reportContextName(null);
-            }
-        },
-    };
-}
-
 async function makeBranchFn(input: {
     lumpName: string;
     mode?: Mode;
     cwd: string;
+    branchSuffix?: string;
 }): Promise<Success<BranchFn> | Failure<string>> {
     if (input.mode === 'shared') {
         const headResult = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.cwd });
@@ -551,7 +518,18 @@ async function makeBranchFn(input: {
         const branchName = headResult.data.stdout.trim();
         return success(async () => branchName);
     }
-    return success(({ contextList }) => lumpBranchName({ lumpName: input.lumpName, contextList }));
+    const { lumpName, branchSuffix } = input;
+    if (branchSuffix !== undefined) {
+        const branchName = lumpBranchName({ lumpName, branchSuffix });
+        return success(() => branchName);
+    }
+    return success(({ contextList }) => lumpBranchName({
+        lumpName,
+        branchSuffix: lumpExecutionBranchSuffix({
+            lumpExecutionId: newLumpExecutionId(),
+            contextNames: contextList.map((context) => context.name),
+        }),
+    }));
 }
 
 function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitPushFn: GitPushFn } {
@@ -567,6 +545,7 @@ async function resolveGetContextListFn({
     getContextListFn,
     contextOptionsFn,
     discoveryBranch,
+    trigger,
 }: {
     contextListJson: LumpJsConfig['contextListJson'];
     contextMatchFn: LumpJsConfig['contextMatchFn'];
@@ -575,6 +554,7 @@ async function resolveGetContextListFn({
     getContextListFn: LumpJsConfig['getContextListFn'];
     contextOptionsFn: LumpJsConfig['contextOptionsFn'];
     discoveryBranch: string;
+    trigger: LumpTrigger;
 }): Promise<Success<GetContextListFn> | Failure<string>> {
     if (getContextListFn) {
         const authorResult = await resolveFnOrDefaultImport<AuthorGetContextListFn>(
@@ -583,15 +563,15 @@ async function resolveGetContextListFn({
         );
         if (!authorResult.success) return authorResult;
         const authorFn = authorResult.data;
-        return success(async ({ codeBasePaths, lumpVariables }) =>
-            authorFn({ codeBasePaths, lumpVariables, discoveryBranch }),
+        return success(async ({ codeBasePaths, lumpVariables, trigger: calledWith }) =>
+            authorFn({ codeBasePaths, lumpVariables, discoveryBranch, trigger: calledWith ?? trigger }),
         );
     }
 
     if (contextMatchFn) {
         const matchFnResult = await resolveFnOrDefaultImport<ContextMatchFn>(contextMatchFn, fnImportOptions);
         if (!matchFnResult.success) return matchFnResult;
-        return success(createGetContextListFromMatchFn(matchFnResult.data, discoveryBranch));
+        return success(createGetContextListFromMatchFn(matchFnResult.data, discoveryBranch, trigger));
     }
 
     if (contextListJson !== undefined) {
@@ -636,8 +616,9 @@ async function resolveGetContextListFn({
 function createGetContextListFromMatchFn(
     matchFn: ContextMatchFn,
     discoveryBranch: string,
+    defaultTrigger: LumpTrigger,
 ): GetContextListFn {
-    return async ({ codeBasePaths, lumpVariables }) => {
+    return async ({ codeBasePaths, lumpVariables, trigger = defaultTrigger }) => {
         const contextsRecord: Record<string, Context> = {};
         for (const codeBasePath of codeBasePaths) {
             const match = await matchFn({
@@ -645,6 +626,7 @@ function createGetContextListFromMatchFn(
                 codeBasePaths,
                 lumpVariables,
                 discoveryBranch,
+                trigger,
             });
             if (match) {
                 const contextName = match.contextName;

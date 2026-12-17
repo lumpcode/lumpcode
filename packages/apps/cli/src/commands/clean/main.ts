@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as z from 'zod';
 
@@ -26,6 +27,9 @@ import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpBranchGlob } from '../../utils/lumpBranchGlob';
 import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
+import { createCliLogger } from '../../utils/createCliLogger';
+import { getProjectName } from '../../utils/getProjectName';
+import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
@@ -245,7 +249,20 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!localConfigResult.success) return commandFailure(localConfigResult.data);
 
     const executionWorkspacePath = path.resolve(projectRoot);
-    await execAsync('git fetch --all', { cwd: executionWorkspacePath });
+    // Under the git lock (decision 5e): a worker on this clone updates the same tracking refs.
+    const nameResult = await getProjectName({ localConfigFolderPath: localConfigDir, projectRoot });
+    if (!nameResult.success) return commandFailure(nameResult.data);
+    const logger = createCliLogger({ verbose: !!input.options.verbose, json: !!input.options.json, prefix: '[lumpcode clean]' });
+    const gitLock = {
+        globalConfigFolderPath: injections.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
+        gitCwd: executionWorkspacePath,
+        lumpName: 'clean',
+        lockMode: 'wait' as const,
+        projectName: nameResult.data,
+        logger,
+    };
+    const refreshed = await refreshRemoteTrackingRefs({ projectRoot: executionWorkspacePath, gitLock });
+    if (!refreshed.success) return commandFailure(`cannot read the remote state, nothing deleted: ${refreshed.data}`);
 
     const refs = contextName && lumpName
         ? await discoverByContext(executionWorkspacePath, lumpName, contextName)

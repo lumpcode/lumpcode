@@ -54,6 +54,8 @@ const sharedLumpDefaultFields = {
 
 const sharedRefreshCommandField = {
     refreshCommand: z.string().min(1).optional(),
+    /** Globs of ignored files copied from the main worktree into every worktree Lumpcode creates. */
+    envFiles: z.array(z.string().min(1, 'envFiles entries must be non-empty glob strings')).optional(),
 } as const;
 
 const logRetentionField = {
@@ -90,12 +92,19 @@ export const localJsonConfigSchema = ignoredJsonSchemaKey(
     z
         .object({
             mode: z.enum(['shared', 'dedicated']),
-            workspaceStrategy: z.enum(['checkout', 'worktree']).optional(),
+            /** Removed in 0.12.0: accepted whatever its value, ignored with a warning (`readProjectLocalConfig`). */
+            workspaceStrategy: z.unknown().optional(),
             disabled: z.boolean().optional(),
             maxParallelRun: z
                 .number({ error: 'maxParallelRun must be a positive integer' })
                 .int({ error: 'maxParallelRun must be a positive integer' })
                 .positive({ error: 'maxParallelRun must be a positive integer' })
+                .optional(),
+            /** Discovery worktree pool size, main worktree included (local only). */
+            maxDiscoveryWorktrees: z
+                .number({ error: 'maxDiscoveryWorktrees must be a positive integer' })
+                .int({ error: 'maxDiscoveryWorktrees must be a positive integer' })
+                .positive({ error: 'maxDiscoveryWorktrees must be a positive integer' })
                 .optional(),
             ...sharedPrimaryFields,
             ...sharedLumpDefaultFields,
@@ -129,13 +138,13 @@ export const resolvedProjectLocalConfigSchema = z
                     'projectName must use only letters, digits, underscores (_), and hyphens (-), with no spaces',
             }),
         mode: z.enum(['shared', 'dedicated']),
-        workspaceStrategy: z.enum(['checkout', 'worktree']),
         disabled: z.boolean().optional(),
         maxParallelRun: z
             .number()
             .int()
             .positive()
             .optional(),
+        maxDiscoveryWorktrees: z.number().int().positive().optional(),
         ...sharedPrimaryFields,
         ...sharedLumpDefaultFields,
         ...sharedRefreshCommandField,

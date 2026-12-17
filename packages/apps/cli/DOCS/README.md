@@ -27,7 +27,7 @@ These pages are the same as [lumpcode.com/docs](https://www.lumpcode.com/docs/st
 
 **Config**
 
-- [Lump config](config/lump.md) · [Project config](config/project.md) · [Local config](config/local.md) · [Daemon files](config/daemons.md) · [Advanced](config/advanced.md) · [Types](config/types.md)
+- [Lump config](config/lump.md) · [Project config](config/project.md) · [Local config](config/local.md) · [Groups](config/groups.md) · [Advanced](config/advanced.md) · [Types](config/types.md)
 
 **Reference**
 

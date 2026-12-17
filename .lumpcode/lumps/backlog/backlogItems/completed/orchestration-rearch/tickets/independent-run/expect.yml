@@ -1,0 +1,230 @@
+desc: "lumpcode run (and setup's first run) on the planner and executor modules, worker or not: ref refresh, branch discovery in a child on a discovery worktree slot (ensureDiscoveryWorktreeLatest, built here with the main worktree as slot 0 and maxDiscoveryWorktrees), then under the context reservation lock orphan recovery, exclusion, the branch cap (error) and enqueueClaimed, then runExecutor with trigger 'run'; inspection commands read through the same child in dedicated mode; project.json read at origin/<primary>; the lock fail / wait split and run's dedicated-mode path go. Tests are in expect-test.yml."
+files:
+  # --- names queue-and-locks shipped before the umbrella's renames; this ticket is their first caller ------------
+  packages/apps/cli/src/utils/workerLocks/main.ts:
+    desc: "Renames: acquireDiscoverySlotLock({ slot }) becomes acquireDiscoveryWorktreeSlotLock({ index }), its folder locks/discovery/<slot>/ becomes locks/discoveryWorktreeSlots/<index>/; acquirePlannerLock becomes acquireContextReservationLock, its folder locks/planner/ becomes locks/contextReservation/ and its busy code plannerBusy becomes contextReservationBusy; the optional lumpRunId of the lock file content (acquireContextReservationLock input and LockFileContent) is removed: no lock has a LumpExecution id while it is held, and the content is for display only."
+    "-": 12
+    "+": 12
+    symbols:
+      acquireDiscoverySlotLock: delete
+      acquireDiscoveryWorktreeSlotLock: create
+      acquirePlannerLock: delete
+      acquireContextReservationLock: create
+  packages/apps/cli/src/utils/workerLocks/unit.test.ts:
+    desc: "Follow the renames: acquireContextReservationLock and contextReservationBusy, acquireDiscoveryWorktreeSlotLock with index, the discoveryWorktreeSlots/<index> folder, and the lumpRunId assertions removed."
+    "-": 10
+    "+": 10
+  packages/apps/cli/src/utils/workerPaths/main.ts:
+    desc: "WorkerQueueName 'discovery' | 'execution' becomes 'due' | 'execution' (queues/due/); the workerLocksDirPath comment names contextReservation and discoveryWorktreeSlots/<index>."
+    "-": 3
+    "+": 3
+  packages/apps/cli/src/utils/fileQueue/main.ts:
+    desc: "QueueOwner becomes ProcessOwner (same shape, { pid, startId }), exported for the lock reason and the leftovers; FileQueue's signatures follow."
+    "-": 12
+    "+": 12
+    symbols:
+      QueueOwner: delete
+      ProcessOwner: create
+  packages/apps/cli/src/utils/fileQueue/unit.test.ts:
+    desc: "Follow the QueueOwner -> ProcessOwner rename."
+    "-": 4
+    "+": 4
+  # --- core: codeBasePaths from git (slot 0 sees what any slot sees) -------------------------------------------------
+  packages/core/src/helpers/getCodeBasePaths/main.ts:
+    desc: "List files with git ls-files -co --exclude-standard -z in cwd (tracked plus untracked not ignored, every nested .gitignore, .git/info/exclude) and derive the parent directory entries (isDir); never walks the disk, so .git, nested worktrees and the other slots are never entered. Same CodeBasePath[] output and Failure on a git error."
+    "-": 105
+    "+": 45
+    symbols:
+      getCodeBasePaths: update
+      getGitignoresMap: delete
+      scanDirectory: delete
+  packages/core/package.json:
+    desc: "Drop the ignore dependency (its only user was the disk walk); package-lock.json follows."
+    "-": 1
+    "+": 0
+  # --- types and config -----------------------------------------------------------------------
+  packages/apps/cli/src/types/BranchDiscovery.ts:
+    desc: "New: BranchDiscoveryInput, BranchDiscoveryResult, BranchMoveFailure, BranchDiscoveryLines, DiscoveredLine (types.md), plus BranchInspectInput / BranchInspectResult for lump-plan, lump-status and context-status reads on a slot."
+    "-": 0
+    "+": 55
+    symbols:
+      BranchDiscoveryInput: create
+      BranchDiscoveryResult: create
+      BranchDiscoveryLines: create
+      BranchMoveFailure: create
+      DiscoveredLine: create
+      BranchInspectInput: create
+  packages/apps/cli/src/types/index.ts:
+    desc: "Export BranchDiscovery types."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/types/ResolvedProjectLocalConfig.ts:
+    desc: "maxDiscoveryWorktrees?: number (local.json only)."
+    "-": 0
+    "+": 1
+    symbols:
+      ResolvedProjectLocalConfig: update
+  packages/apps/cli/src/types/LocalJsonConfig.ts:
+    desc: "Pick maxDiscoveryWorktrees."
+    "-": 0
+    "+": 1
+    symbols:
+      LocalJsonConfig: update
+  packages/apps/cli/src/utils/projectLocalConfigSchema/main.ts:
+    desc: "maxDiscoveryWorktrees (positive integer) in the local and resolved schemas."
+    "-": 0
+    "+": 8
+    symbols:
+      localJsonConfigSchema: update
+      resolvedProjectLocalConfigSchema: update
+  packages/apps/cli/src/schemas/localConfig.schema.json:
+    desc: "maxDiscoveryWorktrees: pool size, main worktree included, default maxParallelRun, minimum 1."
+    "-": 0
+    "+": 8
+  packages/apps/cli/src/utils/readProjectLocalConfig/main.ts:
+    desc: "readProjectLocalConfig takes projectJsonSource: 'disk' (default, shared mode and setup) | 'originPrimary' (worker processes: git show origin/<primary>:.lumpcode/project.json through readCommittedProjectJson; <primary> from the disk copy); maxDiscoveryWorktrees copied from local."
+    "-": 4
+    "+": 20
+    symbols:
+      readProjectLocalConfig: update
+      mergeProjectAndLocalConfig: update
+  packages/apps/cli/src/utils/readCommittedProjectJson/main.ts:
+    desc: "New: readCommittedProjectJson({ projectRoot, primaryBranch }): git show origin/<primary>:.lumpcode/project.json, parsed with projectJsonConfigSchema."
+    "-": 0
+    "+": 35
+    symbols:
+      readCommittedProjectJson: create
+  packages/apps/cli/src/utils/readCommittedProjectJson/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/scaffoldLumpcodeProject/main.ts:
+    desc: "The scaffolded .lumpcode/.gitignore gains /discovery/ next to /worktrees/."
+    "-": 0
+    "+": 1
+  # --- discovery worktree pool -----------------------------------------------------------------------------
+  packages/apps/cli/src/utils/ensureDiscoveryWorktreeLatest/main.ts:
+    desc: "New, the pool module (5, 5a), reused by the orchestrator: pick the slot holding the branch, else the least recently used slot whose acquireDiscoveryWorktreeSlotLock is free (slot 0 = main worktree, slots 1+ at .lumpcode/discovery/<n>/, count maxDiscoveryWorktrees, default maxParallelRun), else wait up to a delay; under the slot lock: ls-remote the branch, read lumpcode-refreshed in the slot's private git dir; equal: done; else refreshRemoteTrackingRefs([branch]), create the slot (git worktree add -B <b> <path> origin/<b>) or git switch --discard-changes + reset --hard origin/<b> under the git lock, copyEnvFiles (not slot 0), runRefreshCommand with the git lock released, write the marker; write lumpcode-last-read; writes /.lumpcode/discovery/ and /.lumpcode/worktrees/ to .git/info/exclude before the first slot. One 15-minute timeout for the move; failures typed by stage (fetch, reset, envFiles, refresh, timeout). Returns { slot, path, sha, moved, release }."
+    "-": 0
+    "+": 260
+    symbols:
+      ensureDiscoveryWorktreeLatest: create
+      discoverySlotPath: create
+      readRefreshedMarker: create
+  packages/apps/cli/src/utils/ensureDiscoveryWorktreeLatest/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  # --- branch discovery ---------------------------------------------------------------------------------------
+  packages/apps/cli/src/utils/discoverBranch/main.ts:
+    desc: "New, the branch discovery child body: ensureDiscoveryWorktreeLatest(branch), then with cwd = the slot: per lump load the config, skip disabled, jsConfigToRunLumpInput with the trigger, getToDoContextList (contexts, statuses, toDo with dependsOnContexts finished), baseBranch, priority; a config or contexts error becomes the line's error; release the slot. Also the inspection reads (planLumpFromJsConfig, buildContextStatusRecord, setContextToFinishedStatus) run at the slot."
+    "-": 0
+    "+": 150
+    symbols:
+      discoverBranch: create
+      inspectBranch: create
+  packages/apps/cli/src/utils/discoverBranch/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/spawnBranchDiscovery/main.ts:
+    desc: "New: spawnBranchDiscovery({ input, projectRoot, logger }) spawnInternalEntry('branch-discovery', input) (same bundle, LUMPCODE_INTERNAL_ENTRY), sends the input as JSON on stdin, relays its stderr warnings, parses the result from stdout; a crash or a non-JSON answer is a Failure with the child's stderr."
+    "-": 0
+    "+": 80
+    symbols:
+      spawnBranchDiscovery: create
+  packages/apps/cli/src/utils/spawnBranchDiscovery/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/internalEntry/main.ts:
+    desc: "Add the 'branch-discovery' entry: reads BranchDiscoveryInput or an inspection input from stdin, runs discoverBranch / inspectBranch, prints the JSON result on stdout, warnings on stderr."
+    "-": 0
+    "+": 25
+    symbols:
+      runInternalEntry: update
+  # --- planning and run -----------------------------------------------------------------------------
+  packages/apps/cli/src/utils/planIndependentLumpExecution/main.ts:
+    desc: "New, under acquireContextReservationLock only: execution recoverOrphans (policy: killExecutionLeftovers from leftovers, result orphaned), exclude contexts of every queued/ and running/ LumpExecution of the lump, count open branches as decision 4 (ls-remote lump/<lump>/* union queued and running branchSuffix union done pushed after the ls-remote; reached: Failure naming the cap and the branches), pick the --discoveryBranch line or the best one (strict priority, ties in discoveryBranches order), up to numberOfContextsPerBranch contexts or the one --contextName, branchSuffix via lumpExecutionBranchSuffix, enqueueClaimed under the run's own pid and start id. A context reserved by a queued LumpExecution without a live worker is named with `lumpcode cancel <id>`. Returns the LumpExecution or nothing to do."
+    "-": 0
+    "+": 190
+    symbols:
+      planIndependentLumpExecution: create
+  packages/apps/cli/src/utils/planIndependentLumpExecution/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/countOpenLumpBranches/main.ts:
+    desc: "Takes extra branch names (queued, running and recently pushed LumpExecutions) and counts the union by branch name; the landed-markers rule unchanged."
+    "-": 4
+    "+": 15
+    symbols:
+      countOpenLumpBranches: update
+  packages/apps/cli/src/utils/runIndependentLumpExecution/main.ts:
+    desc: "New, the dedicated flow shared by run and setup: killExecutionLeftovers of dead runs (via recovery), refreshRemoteTrackingRefs, spawnBranchDiscovery without any lock (one line per discovery branch of the lump, trigger 'run'), planIndependentLumpExecution, release the context reservation lock, runExecutor({ claim: false }) with the terminal logger, live transcript and the abort signal (Ctrl-C, SIGTERM, SIGHUP -> cancelled, worktree removed). Never writes a due item, never imports user code."
+    "-": 0
+    "+": 150
+    symbols:
+      runIndependentLumpExecution: create
+  packages/apps/cli/src/utils/runIndependentLumpExecution/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/commands/run/main.ts:
+    desc: "Dedicated mode calls runIndependentLumpExecution; drop the in-process config preload (getJsConfigFromLumpName, applyLumpConfigDefaults, authoring warnings move to the child), the dedicatedRestoreBranch switch-back and the workspacePathBusy branch. Shared mode keeps runLumpFromLumpName and the shared run review."
+    "-": 80
+    "+": 40
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/setup/main.ts:
+    desc: "The first run in dedicated mode goes through runIndependentLumpExecution (shared mode unchanged)."
+    "-": 8
+    "+": 14
+  # --- inspection commands ------------------------------------------------------------------------
+  packages/apps/cli/src/commands/lump-plan/main.ts:
+    desc: "Dedicated mode: planLumpFromJsConfig runs in the branch discovery child at the lump's discovery branch (spawnBranchDiscovery inspection), never from the main worktree's tree; shared mode as today."
+    "-": 10
+    "+": 25
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/lump-status/main.ts:
+    desc: "Dedicated mode: each lump's status record is computed in the branch discovery child at its discovery branch; shared mode as today."
+    "-": 15
+    "+": 30
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/context-status/main.ts:
+    desc: "Dedicated mode: status (and --setToFinished) through the branch discovery child at the lump's discovery branch; shared mode as today."
+    "-": 10
+    "+": 25
+    symbols:
+      command: update
+  # --- removed: lock fail / wait split ------------------------------------------------------------
+  packages/apps/cli/src/utils/runLumpFromLumpName/main.ts:
+    desc: "Drop lockMode (always 'wait'); the dedicated path stays only for the daemon until orchestrator removes it."
+    "-": 4
+    "+": 1
+    symbols:
+      runLumpFromLumpName: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/main.ts:
+    desc: "Drop lockMode (always 'wait')."
+    "-": 4
+    "+": 1
+    symbols:
+      runLumpFromJsConfig: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/withWorkspaceLockHooks.ts:
+    desc: "Drop lockMode from the hook context."
+    "-": 3
+    "+": 1
+    symbols:
+      WorkspaceLockHooksContext: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/failures.ts:
+    desc: "Delete isRunLumpWorkspacePathBusyFailure (run was its only caller); isRunLumpLockWaitTimeoutFailure stays for the daemon."
+    "-": 6
+    "+": 0
+    symbols:
+      isRunLumpWorkspacePathBusyFailure: delete
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export readCommittedProjectJson, ensureDiscoveryWorktreeLatest, discoverBranch, spawnBranchDiscovery, planIndependentLumpExecution, runIndependentLumpExecution."
+    "-": 0
+    "+": 6

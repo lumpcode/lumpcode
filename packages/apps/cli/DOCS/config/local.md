@@ -11,17 +11,16 @@
 }
 ```
 
-Worker clone (prefer `worktree` when this repo can use linked git worktrees). Setup: [Leave a worker running](../start/worker.md).
+Worker clone. Setup: [Leave a worker running](../start/worker.md).
 
 ```json .lumpcode/local.json
 {
   "mode": "dedicated",
-  "workspaceStrategy": "worktree",
   "maxParallelRun": 2
 }
 ```
 
-There is no `--mode` on `run` or `start`. Change this file (and restart the worker) instead. Until you restart, `lumpcode daemon-status` reports `localConfigStale`.
+There is no `--mode` on `run` or `start`. Change this file instead. The worker reads it once, when it starts: run `lumpcode restart` after an edit.
 
 ## Modes
 
@@ -33,31 +32,30 @@ Use on laptops. Walkthrough: [First PR](../start/first-pr.md).
 
 ### `dedicated`
 
-This clone is owned by Lumpcode. Pre-flight fetch / switch / **hard reset** happens **in this folder**. Uncommitted work is wiped.
+This clone is owned by Lumpcode. The worker, and `lumpcode run` here, move its checkout between branches and **discard any change** in it. Each run works in its own execution worktree under `.lumpcode/worktrees/`. Needs linked git worktrees and git 2.33 or newer.
 
-Use on a [worker](../start/worker.md) you do not develop in.
+Use on a [worker](../start/worker.md) you do not develop in. How it uses its worktrees: [The worker's worktrees](../start/run.md#the-workers-worktrees).
 
-## Workspace strategy
+## Capacity
 
-| Value | Behavior |
+| Field | Role |
 | --- | --- |
-| `checkout` (default) | Switch the execution workspace onto the lump branch, then back. Sequential. |
-| `worktree` | Agent runs in `.lumpcode/worktrees/<branch>/` (slash segments become folders). Needed for `maxParallelRun` > 1. |
+| `maxParallelRun` | How many runs the worker has at once, for the whole project, every group included. Default `1`. `lumpcode start --maxParallelRun` overrides it; `restart` keeps that value, `stop` then `start` without the option drops it. A `lumpcode run` does not count. |
+| `maxDiscoveryWorktrees` | How many checkouts the worker may use to read lumps on their discovery branches, this clone included (the others live in `.lumpcode/discovery/<n>/`). Default `maxParallelRun`, minimum 1. Set `1` on a small disk. |
 
-On a [worker](../start/worker.md), prefer `worktree` when this repo can use linked git worktrees. Use `checkout` if worktrees fail for this tree, or you only ever run one lump.
-
-`maxParallelRun` in this file (or `--maxParallelRun` on `start`) only applies with `worktree` on a dedicated worker. Passing the flag with `checkout` fails. Checkout always runs one lump at a time. Shared `run` ignores `workspaceStrategy` and `maxParallelRun` (one checkout).
+`workspaceStrategy` was removed in 0.12.0: it prints a warning and is ignored. See [Migrate to 0.12](../reference/migrate-0-12.md#each-run-gets-its-own-worktree).
 
 ## Other local-only fields
 
 | Field | Role |
 | --- | --- |
-| `disabled` | Pause **every** lump on this machine’s worker. Manual `run` is unaffected. |
+| `disabled` | Pause **every** lump on this machine’s worker. Its groups still fire, and plan nothing. Manual `run` is unaffected. |
 | `verbose` | Lump default for engine logs. Not valid on `project.json`. |
 | `primaryBranch` / `primaryBranches` | Override the committed primary. Local wins. |
-| `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files and trims this project’s daemon and supervisor logs on `run` and each worker tick. Restart the worker to pick it up for ticks. |
+| `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files and trims the worker log and finished queue records, on `run` and on each worker cleanup pass. |
+| `envFiles` | Overrides the [project's `envFiles`](project.md#prepare-every-worktree) on this machine. |
 
-`command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.
+`command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). `refreshCommand` here overrides the project's on this machine. Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.
 
 Misplaced keys such as `projectName` fail the parse. Unknown keys fail.
 
@@ -71,8 +69,6 @@ Rules, short:
 - Each lump `discoveryBranch` rule must be allowlisted against the configured (unexpanded) list.
 - Same lump name on two different scan branches is fine. Two lumps with the same name on one scan branch fail worker launch.
 
-`refreshCommand` (merged project/local, local wins) is a shell string to run on each dedicated scan branch after pre-flight, before configs load: submodules, codegen, anything the tree needs before discovery. Failure skips that branch. Restart the worker after changing it.
-
-Committed [daemon files](daemons.md) under `.lumpcode/daemons/` are dedicated-only. Each file’s `discoveryBranch` must be an exact expanded primary. Each file starts one daemon.
+Committed [groups](groups.md) under `.lumpcode/groups/` are dedicated-only: they choose which lumps the worker runs and when. A group's `discoveryBranch` must be one of the branches `primaryBranches` expands to.
 
 More on workspaces and locks: [how a run works](../start/run.md).

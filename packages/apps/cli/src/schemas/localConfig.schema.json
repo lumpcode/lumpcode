@@ -14,7 +14,7 @@
     "mode": {
       "type": "string",
       "enum": ["shared", "dedicated"],
-      "description": "How Lumpcode handles the current checkout. `shared`: day-to-day clone; `run` rehearses in place on the current named branch (dirty allowed, no project copy). `dedicated`: Lumpcode-owned clone (typical daemon machine); destructive reset on the target branch before each tick."
+      "description": "How Lumpcode handles the current checkout. `shared`: day-to-day clone; `run` rehearses in place on the current named branch (dirty allowed). `dedicated`: a clone Lumpcode owns, the one a worker (`lumpcode start`) runs on: each run has its own execution worktree, and the main worktree is moved between branches with any change in it discarded."
     },
     "primaryBranch": {
       "type": "string",
@@ -28,26 +28,27 @@
         "minLength": 1
       },
       "uniqueItems": true,
-      "description": "Ordered list of integration lines the dedicated daemon scans each tick. Entries may be exact branch names or git ls-remote refname globs (e.g. feature/*). When non-empty, wins over singular primaryBranch. Local wins over project when both set.",
+      "description": "Ordered list of the branches the worker watches: it reads groups and lump names there, and discovers lines on them. Entries may be exact branch names or git ls-remote refname globs (e.g. feature/*); the first exact entry is the primary branch. When non-empty, wins over singular primaryBranch. Local wins over project when both set.",
       "examples": [["main"], ["dev", "feature/*"]]
     },
     "projectBaseBranch": {
       "type": "string",
       "description": "Deprecated alias for primaryBranch. Prefer primaryBranch or primaryBranches."
     },
-    "workspaceStrategy": {
-      "type": "string",
-      "enum": ["checkout", "worktree"],
-      "description": "How each lump run prepares git inside the preflight workspace. `checkout` (default): switch the main worktree to a fresh lump branch. `worktree`: run in a linked worktree under `.lumpcode/worktrees/<branch>/`."
-    },
     "disabled": {
       "type": "boolean",
-      "description": "When true, the background daemon (`lumpcode start`) skips every lump on this machine without stopping the scheduler. Manual `lumpcode run` is unaffected. Unrelated to per-lump `disabled`."
+      "description": "When true, the worker (`lumpcode start`) plans no lump on this machine; it keeps running. Manual `lumpcode run` is unaffected. Unrelated to per-lump `disabled`. Restart the worker after changing it."
     },
     "maxParallelRun": {
       "type": "integer",
       "minimum": 1,
-      "description": "Maximum concurrent lump runs in a single global-daemon tick when workspaceStrategy is \"worktree\". Omit or set to 1 for sequential ticks (default).",
+      "description": "The worker's capacity: how many LumpExecutions it runs at once, each in its own execution worktree, across every group. `lumpcode start --maxParallelRun` overrides it. A `lumpcode run` is not counted. Default 1. Restart the worker after changing it.",
+      "examples": [1, 2, 3]
+    },
+    "maxDiscoveryWorktrees": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Dedicated mode: size of the discovery worktree pool, the main worktree included (slot 0; slots 1 and up live in .lumpcode/discovery/<n>/). Lumpcode moves a slot to a discovery branch when it needs to read lumps there. Set 1 on a small disk: the main worktree alone. Default: maxParallelRun. Local only.",
       "examples": [1, 2, 3]
     },
     "command": {
@@ -71,21 +72,27 @@
       "type": "boolean",
       "description": "Default for lump `verbose` when the lump omits it. Local-only (not allowed on project.json)."
     },
+    "envFiles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Overrides envFiles from project.json on this machine: globs, relative to the main worktree, of ignored files copied from it into every discovery worktree slot and execution worktree Lumpcode creates. Copies, not links; a tracked file is never overwritten.",
+      "examples": [[".env", ".env.*", "**/.env", ".npmrc"]]
+    },
     "refreshCommand": {
       "type": "string",
       "minLength": 1,
-      "description": "Dedicated daemon only: shell command run after each scan-branch checkout and before lump discovery (e.g. npm i). Local wins over project. Ignored in shared mode and by manual run. Frozen at daemon start; restart to pick up changes."
+      "description": "Dedicated mode: shell command that prepares a fresh worktree, run in every discovery worktree slot after it moves and in every execution worktree before the config loads and after its switch (install dependencies with `npm install`, not `npm ci`; build what the config imports). Local wins over project. Ignored in shared mode."
     },
     "logRetention": {
       "type": "object",
       "additionalProperties": false,
       "required": ["maxAgeDays"],
-      "description": "How long this machine keeps Lumpcode transcript files, history files, and this project's daemon and supervisor logs. Omitted: 14 days. Applied on `lumpcode run` and each daemon tick. Restart the worker to change tick retention.",
+      "description": "How long this machine keeps Lumpcode transcript files, history files, the worker log and finished queue records. Omitted: 14 days. Applied on `lumpcode run` and by the worker's supervisor. Restart the worker after changing it.",
       "properties": {
         "maxAgeDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Delete transcript and history files older than this many days, and trim daemon and supervisor log lines with a leading ISO-8601 timestamp older than this window. `0` keeps everything."
+          "description": "Delete transcript, history and finished queue files older than this many days, and rotate worker.log once its first line is older. `0` keeps everything."
         }
       }
     }

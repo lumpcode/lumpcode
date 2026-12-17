@@ -6,7 +6,7 @@ export * from './createE2eProject';
 export * from './gitHelpers';
 export * from './runCli';
 export * from './subprocessEnv';
-export * from './daemonHelpers';
+export * from './workerHelpers';
 export * from './e2eCli';
 export * from './e2eScope';
 export * from './markerAssertions';

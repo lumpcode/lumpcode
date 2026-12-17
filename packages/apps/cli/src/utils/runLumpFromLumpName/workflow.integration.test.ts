@@ -5,16 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 import { noopLogger } from '../noopLogger';
 import { execGit } from '../execGit';
-import { getGitCommitMessage } from '../getGitCommitMessage';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
-import { lumpBranchName } from '../lumpBranchName';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { writeJsonFile } from '../writeJsonFile';
 import { runLumpFromJsConfigFailureMessage } from '../runLumpFromJsConfig';
 import { runLumpFromLumpName } from './main';
 
 describe('workflow config run', () => {
-    it('pushes a branch and gives teardown one ContextResult per context', async () => {
+    it('runs on the checked-out branch and gives teardown one ContextResult per context', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-workflow-run-' });
         const { projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = dirs;
         const lumpName = 'wf-lump';
@@ -24,7 +22,7 @@ describe('workflow config run', () => {
             await fs.mkdir(lumpDir, { recursive: true });
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'local.json'),
-                data: { mode: 'dedicated', primaryBranch: 'main' },
+                data: { mode: 'shared', primaryBranch: 'main' },
             });
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
@@ -60,6 +58,8 @@ export default {
                 'utf-8',
             );
             initBareRemoteAndCheckout({ projectRoot, remoteDir: remoteDir! });
+            // Shared mode works in place on the checked-out branch; `lumpcode run` commits after review.
+            execGit('checkout -b work', projectRoot);
 
             const result = await runLumpFromLumpName({
                 lumpName,
@@ -74,14 +74,8 @@ export default {
             if (result.data.skipped) throw new Error('unreachable');
             expect(result.data.result.contextNames).toEqual(['one', 'two']);
 
-            const branch = lumpBranchName({
-                lumpName,
-                contextList: [{ name: 'one' }, { name: 'two' }],
-            });
-            expect(execGit('show-ref --verify --quiet refs/heads/' + branch, remoteDir!)).toBe('');
-            const subjects = execGit(`log ${branch} --format=%s`, remoteDir!).split('\n');
-            expect(subjects).toContain(getGitCommitMessage({ lumpName, contextName: 'one' }));
-            expect(subjects).toContain(getGitCommitMessage({ lumpName, contextName: 'two' }));
+            const branch = result.data.result.branchName;
+            expect(branch).toBe('work');
 
             const setup = JSON.parse(await fs.readFile(hookOut + '.setup', 'utf8')) as unknown;
             const teardown = JSON.parse(await fs.readFile(hookOut, 'utf8')) as Array<{

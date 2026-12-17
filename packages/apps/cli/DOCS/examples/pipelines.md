@@ -38,15 +38,15 @@ export default defineConfig({
 })
 ```
 
-```json .lumpcode/daemons/triage.json
+```json .lumpcode/groups/triage.json
 {
   "discoveryBranch": "main",
   "include": ["triage"],
-  "cronSetup": "0 7 * * *"
+  "cron": "0 7 * * *"
 }
 ```
 
-- **A daily schedule.** The daemon file runs triage at 07:00; exclude it from your main daemon so it does not also run every five minutes. See [Different schedules per lump](building-blocks.md#different-schedules-per-lump).
+- **A daily schedule.** The group runs triage at 07:00 UTC; exclude it from your main group so it does not also run every five minutes. See [Different schedules per lump](building-blocks.md#different-schedules-per-lump).
 - **One context per day.** The context name is the date, so each day gets at most one triage branch, and a day that already ran is `finished` once you merge it.
 - **Back-pressure.** `disabled` is a function, evaluated every pass. When every lane has three tickets waiting, triage stops producing more.
 - **The skill holds the rules**: how to pick a lane, write a `desc.yml`, and remove the idea from the inbox. The config stays about scheduling.

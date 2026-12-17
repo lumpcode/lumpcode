@@ -4,7 +4,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { command } from './main';
 import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
-import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
 import {
     createIntegrationBranch,
     gitCurrentBranch,
@@ -14,6 +13,7 @@ import {
 } from '../../testing';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 describe('lump-status command', () => {
     let projectRoot: string;
@@ -51,8 +51,8 @@ describe('lump-status command', () => {
         });
     }
 
-    function makeHandler() {
-        return command.handlerMaker({ projectRoot, localConfigFolderPath });
+    function makeHandler(runner = inProcessBranchInspection({ projectRoot })) {
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, runBranchInspection: runner });
     }
 
     it(
@@ -117,16 +117,6 @@ describe('lump-status command', () => {
         60_000,
     );
 
-    it('does not call runProjectPreflight', async () => {
-        await writeLump('alpha');
-        const spy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-        await makeHandler()({
-            options: {},
-            arguments: {},
-        });
-        expect(spy).not.toHaveBeenCalled();
-    }, 60_000);
-
     it('leaves checkout branch unchanged', async () => {
         await writeLump('alpha');
         const before = gitCurrentBranch(projectRoot);
@@ -155,6 +145,9 @@ describe('lump-status command', () => {
                 command: 'claude',
             },
         });
+        execGit('add -A', projectRoot);
+        execGit('commit -m "unlisted lump"', projectRoot);
+        execGit('push origin main', projectRoot);
 
         const result = await makeHandler()({
             options: {},
@@ -216,8 +209,8 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
         await removeTempTestDirs({ projectRoot, remoteDir: bareDir });
     }, 60_000);
 
-    function makeHandler() {
-        return command.handlerMaker({ projectRoot, localConfigFolderPath });
+    function makeHandler(runner = inProcessBranchInspection({ projectRoot })) {
+        return command.handlerMaker({ projectRoot, localConfigFolderPath, runBranchInspection: runner });
     }
 
     async function setupMultiRuleDedicated() {
@@ -236,7 +229,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
 
     it('F1: flagless multi-rule lump succeeds with first exact discovery', async () => {
         await setupMultiRuleDedicated();
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({
             options: { lumpName: 'multi' },
@@ -244,7 +236,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
         });
 
         expect(result.success).toBe(true);
-        expect(preflightSpy).not.toHaveBeenCalled();
     }, 60_000);
 
     it('F2: pattern-only lump without flag fails with --discoveryBranch hint', async () => {
@@ -254,7 +245,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
             primaryBranches: ['main', 'feature/*'],
         });
         await writeMinimalLump(projectRoot, 'patternOnly', { discoveryBranch: 'feature/*' });
-        const preflightSpy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
 
         const result = await makeHandler()({
             options: { lumpName: 'patternOnly' },
@@ -264,7 +254,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
-        expect(preflightSpy).not.toHaveBeenCalled();
     }, 60_000);
 
     it('F3: discoveryBranch feature/a option succeeds for multi-rule lump', async () => {
@@ -323,4 +312,34 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
             }
         }, 60_000);
     });
+
+    it('dedicated mode lists lumps committed on origin/<primary> and reads each through the branch discovery inspection', async () => {
+        await setupMultiRuleDedicated();
+        // On disk only, not committed: not listed in dedicated mode.
+        await writeMinimalLump(projectRoot, 'localOnly');
+        const runner = inProcessBranchInspection({ projectRoot });
+
+        const result = await makeHandler(runner)({ options: {}, arguments: {} });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(Object.keys(result.data.data!.statusByLump)).toEqual(['multi']);
+        expect(runner.calls).toEqual([
+            { branch: 'main', explicitBranch: false, lumpName: 'multi', read: { kind: 'status' } },
+        ]);
+        await expect(fs.access(contextStatusRecordPath({ projectRoot, lumpName: 'multi' }))).resolves.toBeUndefined();
+    }, 60_000);
+
+    it('shared mode does not use the branch discovery inspection', async () => {
+        await writeJsonFile({
+            filePath: path.join(localConfigFolderPath, 'local.json'),
+            data: { mode: 'shared', primaryBranch: 'main' },
+        });
+        await writeMinimalLump(projectRoot, 'alpha');
+        const runner = inProcessBranchInspection({ projectRoot });
+        const result = await makeHandler(runner)({ options: {}, arguments: {} });
+        expect(result.success).toBe(true);
+        expect(runner.calls).toHaveLength(0);
+    }, 60_000);
 });
+

@@ -1,11 +1,5 @@
-export { daemonConfigFileJson } from './daemonConfigFileJson';
-export { aliveDaemonSpawnFn } from './aliveDaemonSpawn';
 export { createDaemonCommandTestProject, type DaemonCommandTestProject } from './createDaemonCommandTestProject';
 export { setDaemonTestGlobalConfigFolder } from './daemonTestEnv';
-export { waitForAliveDaemonChildMeta, waitForDaemonMetaFile, waitForDaemonPidFile } from './waitForDaemonPidFile';
-export { removeDaemonMetaUntilGone, writeDaemonMetaSticky } from './writeDaemonMetaSticky';
-export { withAliveDaemon } from './withAliveDaemon';
-export type { AliveDaemonTestPaths } from './withAliveDaemon';
 export {
     LUMP_PLAN_COMMAND_CONFIG_TS,
     LUMP_PLAN_UTIL_CONFIG_TS,

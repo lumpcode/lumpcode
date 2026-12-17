@@ -105,8 +105,8 @@ describe('writeJsonFile', () => {
         const doc = (n: number) => ({
             n,
             daemonId: 'nightly',
-            daemonConfigFile: {
-                path: '.lumpcode/daemons/nightly.json',
+            nested: {
+                path: '.lumpcode/groups/nightly.json',
                 discoveryBranch: 'main',
                 hash: 'abc',
             },
@@ -125,8 +125,8 @@ describe('writeJsonFile', () => {
             while (!stop) {
                 const raw = await readFile(filePath, 'utf-8');
                 try {
-                    const parsed = JSON.parse(raw) as { daemonConfigFile?: { path?: string } };
-                    if (parsed.daemonConfigFile?.path !== '.lumpcode/daemons/nightly.json') {
+                    const parsed = JSON.parse(raw) as { nested?: { path?: string } };
+                    if (parsed.nested?.path !== '.lumpcode/groups/nightly.json') {
                         invalid += 1;
                     }
                 } catch {

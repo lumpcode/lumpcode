@@ -12,6 +12,13 @@ import { resolveInspectBaseBranch } from '../../utils/resolveInspectBaseBranch';
 import { setContextToFinishedStatus } from '../../utils/setContextToFinishedStatus';
 import { updateContextStatusRecord } from '../../utils/updateContextStatusRecord';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
+import { createCliLogger } from '../../utils/createCliLogger';
+import { resolvePrimaryBranch } from '../../utils/resolvePrimaryBranches';
+import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
+import { inspectLumpOnDiscoveryBranch, type BranchInspectionRunner } from '../../utils/spawnBranchDiscovery';
+import { writeJsonFile } from '../../utils/writeJsonFile';
+import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants';
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
@@ -44,6 +51,19 @@ export type Output = {
 export interface Injections {
     projectRoot: string;
     localConfigFolderPath: string;
+    /** Default `~/.lumpcode`. */
+    globalConfigFolderPath?: string;
+    /** Dedicated mode's branch discovery inspection (unit tests inject a fake). */
+    runBranchInspection?: BranchInspectionRunner;
+}
+
+function itemFromRecord(record: Record<string, ContextStatusRecordItem>, contextName: string): ContextStatusRecordItem {
+    return record[contextName] || {
+        status: 'toDo',
+        contextName,
+        branchName: '',
+        commitMessage: '',
+    };
 }
 
 
@@ -55,6 +75,43 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
     const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
     if (!validationResult.success) return commandFailure(validationResult.data);
+
+    const configResult = await readProjectLocalConfig({ localConfigFolderPath });
+    if (!configResult.success) return commandFailure(configResult.data);
+    if (configResult.data.mode === 'dedicated') {
+        // Dedicated mode: status (and --setToFinished) in the branch discovery child, on a
+        // discovery worktree slot at the lump's discovery branch (decision 7).
+        let primaryBranch: string;
+        try {
+            primaryBranch = resolvePrimaryBranch(configResult.data);
+        } catch (error) {
+            return commandFailure(error instanceof Error ? error.message : String(error));
+        }
+        const globalConfigFolderPath = injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
+        const logger = createCliLogger({ json: !!input.options.json });
+        // Like lump-status: the child reads project.json and statuses from the tracking refs.
+        const refreshed = await refreshRemoteTrackingRefs({
+            projectRoot,
+            gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'context-status', lockMode: 'wait', logger },
+        });
+        if (!refreshed.success) return commandFailure(`Cannot read the remote state: ${refreshed.data}`);
+        const inspected = await inspectLumpOnDiscoveryBranch({
+            ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
+            projectRoot,
+            globalConfigFolderPath,
+            logger,
+            primaryBranch,
+            ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
+            lumpName,
+            read: { kind: 'contextStatus', contextName, setToFinished },
+        });
+        if (!inspected.success) return commandFailure(inspected.data);
+        const record = inspected.data.record ?? {};
+        const written = await writeJsonFile({ filePath: contextStatusRecordPath({ projectRoot, lumpName }), data: record, pretty: 2 });
+        if (!written.success) return commandFailure(`Failed to update context status record file: ${written.data}`);
+        const item = itemFromRecord(record, contextName);
+        return success({ messages: [JSON.stringify(item, null, 2)], data: { item } });
+    }
 
     const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
     if (!jsConfResult.success) return commandFailure(jsConfResult.data);
@@ -68,8 +125,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         });
     }
 
-    const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
-    if (!localConfigResult.success) return commandFailure(localConfigResult.data);
+    const localConfigResult = configResult;
 
     const baseResult = await resolveInspectBaseBranch({
         lumpName,
@@ -106,12 +162,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
 
     const record = updateResult.data;
-    const recordItem = record[contextName] || {
-        status: 'toDo',
-        contextName,
-        branchName: '',
-        commitMessage: '',
-    };
+    const recordItem = itemFromRecord(record, contextName);
 
     const jsonLine = JSON.stringify(recordItem, null, 2);
     const messages = [jsonLine];

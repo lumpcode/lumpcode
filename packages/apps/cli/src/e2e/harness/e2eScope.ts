@@ -2,24 +2,18 @@ import { afterEach } from 'vitest';
 
 import type { E2eProject } from './createE2eProject';
 import { createE2eProject, destroyE2eProject } from './createE2eProject';
-import { assertHomeIsolated, stopDaemonSafely } from './daemonHelpers';
-import { runE2eCli } from './e2eCli';
+import { assertHomeIsolated, stopWorkerSafely } from './workerHelpers';
 
 /**
  * Vitest hook that registers e2e projects for teardown after each test.
- * Optionally stops a running daemon before deleting temp directories.
+ * Optionally stops the project's worker (`stop --force`) before deleting temp directories.
  */
-export function useE2eProjects(input: { stopDaemonOnTeardown?: boolean } = {}) {
+export function useE2eProjects(input: { stopWorkerOnTeardown?: boolean } = {}) {
     const projects: E2eProject[] = [];
 
     afterEach(async () => {
         for (const project of projects) {
-            if (input.stopDaemonOnTeardown) {
-                await stopDaemonSafely({
-                    project,
-                    runCli: (args) => runE2eCli({ project, args }),
-                });
-            }
+            if (input.stopWorkerOnTeardown) await stopWorkerSafely(project).catch(() => undefined);
             await destroyE2eProject(project);
         }
         projects.length = 0;

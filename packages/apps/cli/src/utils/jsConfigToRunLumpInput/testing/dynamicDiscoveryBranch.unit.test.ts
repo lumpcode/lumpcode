@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { getCodeBasePaths, type Context, type GetContextListFn } from '@lumpcode/core';
 
 import type { ContextMatchFn, LumpJsConfig } from '../../../types';
+import { initLocalGitRepo } from '../../initLocalGitRepo';
 import {
     assertFailure,
     assertSuccess,
@@ -29,6 +30,8 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
             await mkdir(path.dirname(abs), { recursive: true });
             await writeFile(abs, contents);
         }
+        // getCodeBasePaths lists files with git.
+        initLocalGitRepo({ cwd: projectRoot });
         return projectRoot;
     }
 

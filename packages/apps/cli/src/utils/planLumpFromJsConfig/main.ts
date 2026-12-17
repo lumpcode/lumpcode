@@ -15,12 +15,13 @@ import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
 import { evaluateTooManyOpenBranchesSkip } from '../runLumpFromJsConfig/evaluateTooManyOpenBranchesSkip';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
-import { makeLockedRefreshRemoteTrackingRefsFn } from '../makeLockedRefreshRemoteTrackingRefsFn';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { lumpImportBasePath } from '../lumpDirPath';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import { resolveProjectExecutionContext } from '../resolveProjectExecutionContext';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 
 export type LumpPlanDepth = 'validate' | 'contexts' | 'plan';
 
@@ -40,7 +41,6 @@ export type PlanLumpOutput = {
     baseBranch: string;
     executionWorkspacePath: string;
     mode: string;
-    workspaceStrategy: string;
     contexts?: PlanLumpContextEntry[];
     todoContextNames?: string[];
     plan?: {
@@ -67,6 +67,12 @@ export async function planLumpFromJsConfig(input: {
     todoOnly?: boolean;
     contextName?: string;
     discoveryBranchOpt?: string;
+    /**
+     * The resolved project and local config, when the caller read it (the branch discovery
+     * child on a discovery worktree slot, which has no `local.json`). Default: read from
+     * `localConfigFolderPath`.
+     */
+    localConfig?: ResolvedProjectLocalConfig;
 }): Promise<Success<PlanLumpOutput> | Failure<string>> {
     const {
         lumpName,
@@ -79,7 +85,9 @@ export async function planLumpFromJsConfig(input: {
         discoveryBranchOpt,
     } = input;
 
-    const resolvedResult = await readProjectLocalConfig({ localConfigFolderPath });
+    const resolvedResult = input.localConfig
+        ? success(input.localConfig)
+        : await readProjectLocalConfig({ localConfigFolderPath });
     if (!resolvedResult.success) return resolvedResult;
     const localConfig = resolvedResult.data;
 
@@ -111,13 +119,13 @@ export async function planLumpFromJsConfig(input: {
         sourceProjectRoot: projectRoot,
         localConfigFolderPath,
         globalConfigFolderPath,
+        ...(input.localConfig ? { localConfig: input.localConfig } : {}),
     });
     if (!execContextResult.success) return execContextResult;
     const {
         executionWorkspacePath,
         projectBaseBranch,
         mode,
-        workspaceStrategy,
     } = execContextResult.data;
 
     const runLumpInputResult = await jsConfigToRunLumpInput({
@@ -127,7 +135,6 @@ export async function planLumpFromJsConfig(input: {
         globalConfigFolderPath,
         projectBaseBranch,
         executionWorkspacePath,
-        workspaceStrategy,
         localConfig,
         effectiveDiscoveryBranch: discoveryResult.data,
         skipPostWorkspaceHooks: true,
@@ -147,7 +154,6 @@ export async function planLumpFromJsConfig(input: {
         baseBranch,
         executionWorkspacePath,
         mode,
-        workspaceStrategy,
     };
 
     if (depth === 'validate') {
@@ -163,19 +169,14 @@ export async function planLumpFromJsConfig(input: {
     let contexts = await runLumpInput.getContextListFn({
         codeBasePaths: codeBasePathsResult.data,
         lumpVariables,
+        trigger: 'run',
     });
     const resolvedContextNames = new Set(contexts.map((c) => c.name));
 
     let todoContexts: typeof contexts | undefined;
     if (todoOnly || depth === 'plan') {
-        const refreshRemoteTrackingRefsFn = makeLockedRefreshRemoteTrackingRefsFn({
-            gitLock: {
-                globalConfigFolderPath,
-                gitCwd: projectRoot,
-                lumpName,
-                lockMode: 'wait',
-            },
-        });
+        const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' as const };
+        const refreshRemoteTrackingRefsFn = () => refreshRemoteTrackingRefs({ projectRoot, gitLock });
         const todoResult = await getToDoContextList({
             getContextListFn: runLumpInput.getContextListFn,
             lumpVariables,

@@ -11,6 +11,7 @@ import {
 } from '../../utils/validateLumpJsConfigFields';
 import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
 import { command } from './main';
+import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 const STEPS_CONFIG_JS = `export default {
   getContextListFn: () => [{ name: 'alpha', variables: {} }],
@@ -64,6 +65,8 @@ describe('lump-plan workflow', () => {
 
             const handler = command.handlerMaker({
                 projectRoot,
+
+                runBranchInspection: inProcessBranchInspection({ projectRoot }),
                 localConfigFolderPath,
                 globalConfigFolderPath: globalConfigFolderPath!,
             });

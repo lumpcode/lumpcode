@@ -9,21 +9,27 @@ import type { DashboardStatus } from './types';
 
 const idleStatus: DashboardStatus = {
     projectName: 'demo',
-    daemons: [],
-    supervisor: { running: false },
+    state: 'stopped',
+    notes: [],
+    processes: { supervisor: { up: false }, orchestrator: { up: false } },
+    capacity: { running: 0, queued: 0, maxParallelRun: 1, runLumpExecutions: 0 },
+    groups: [],
+    watchedBranches: [],
+    discoveryWorktreeSlots: [],
+    dueQueue: { queued: [], running: [] },
+    executionQueue: { queued: [], running: [] },
 };
 
 const richStatus: DashboardStatus = {
+    ...idleStatus,
     projectName: 'acme',
-    daemons: [
-        {
-            daemonId: 'global',
-            running: true,
-            pid: 7,
-            inFlightRuns: [{ lumpName: 'backlog', contextName: 'ctx-a' }],
-        },
-    ],
-    supervisor: { running: true, pid: 3 },
+    state: 'running',
+    processes: { supervisor: { up: true, pid: 3 }, orchestrator: { up: true, pid: 4 } },
+    capacity: { running: 1, queued: 0, maxParallelRun: 2, runLumpExecutions: 0 },
+    executionQueue: {
+        queued: [],
+        running: [{ id: 'le-a', lumpName: 'backlog', contextNames: ['ctx-a'], discoveryBranch: 'main', branch: 'lump/backlog/a', origin: 'worker', pid: 7, ownerAlive: true }],
+    },
 };
 
 async function freePort(): Promise<number> {
@@ -106,7 +112,7 @@ describe('startDashboardServer', () => {
                 expect(html).not.toMatch(/<button/i);
             });
             const view = await fetch(`${started.data.url}/view`);
-            expect(await view.text()).toContain('Supervisor: running (pid 3).');
+            expect(await view.text()).toContain('<span>Supervisor</span> up (pid 3)');
         } finally {
             await started.data.close();
         }
@@ -186,7 +192,7 @@ describe('startDashboardServer', () => {
             await vi.waitFor(async () => {
                 const body = await (await fetch(`${started.data.url}/snapshot`)).json() as {
                     readError?: string;
-                    status?: { projectName: string; daemons: unknown[] };
+                    status?: DashboardStatus;
                     fetchedAt?: string;
                 };
                 expect(body.status).toEqual(richStatus);

@@ -16,24 +16,24 @@ That pushes an empty marker commit on the base branch. Use sparingly.
 
 `branchPushed` is not `finished`. Dependencies wait on merge, not on a PR existing.
 
-## `lump-status` versus `daemon-status`
+## `lump-status` versus `worker-status`
 
 | Command | Question |
 | --- | --- |
-| `daemon-status` | Is that daemon running? Which lump lines are in flight, when is the next tick, did `local.json` change? |
+| `worker-status` | Is the worker running? Which groups fire when, what is queued and running? |
 | `lump-status` | What is each context’s git state? |
 
 They do not answer each other. [Commands](commands.md#three-commands-named-status).
 
 ## `workspacePathBusy` / `gitCommonDirBusy`
 
-Another `run` or worker holds the folder or the shared git lock. Manual `run` fails fast. A worker waits up to 15 minutes, then skips and tries next cron.
+On a laptop, another `run` holds this checkout or the shared git lock, and `run` fails fast. On a worker clone, a run whose execution worktree is held by another live process ends `failed` (`worktree busy`) and its contexts are planned again later.
 
-If you just `stop --force`d, the next acquire removes a stale lock when the PID is dead. You should not delete lock files by hand.
+If you just `stop --force`d, the next process removes a stale lock when the PID is dead. You should not delete lock files by hand.
 
 ## Dedicated mode wiped my files
 
-`mode: "dedicated"` hard-resets **this clone** to the remote branch before each run. That is why the [worker](../start/worker.md) is a second folder you never edit. Laptops stay on `shared`.
+`mode: "dedicated"` gives **this clone** to Lumpcode: the worker moves its checkout between branches and discards any change in it. That is why the [worker](../start/worker.md) is a second folder you never edit. Laptops stay on `shared`.
 
 There is no undo inside Lumpcode. Recover from git if the work was committed; if it was only in the working tree, it is gone.
 
@@ -41,18 +41,18 @@ There is no undo inside Lumpcode. Recover from git if the work was committed; if
 
 `run` and `start` require it. Run `lumpcode project-setup` on a new repo. On a worker clone, run `lumpcode setup` to write `local.json`; do not re-run `project-setup` if `.lumpcode/` is already in git.
 
-## Worker ignored my `local.json` edit
+## Worker ignored my config change
 
-`start` freezes project and local config. `lumpcode daemon-status --json` sets `localConfigStale: true` until you `lumpcode restart`. The running daemon still uses the old settings.
+The worker reads `local.json`, and `project.json` from your git remote's primary branch, once, when it starts. Run `lumpcode restart` after an edit or a push. Lumps and [groups](../config/groups.md) need no restart.
 
 ## Worker does not pick up my new lump
 
-1. The lump must be on the branch the worker tracks (usually the primary). Push and merge; wait for the next cron (default five minutes), or `lumpcode restart`.
-2. `--include` / `--exclude` on that worker may filter it out.
+1. The lump must be on a branch the worker watches (usually the primary). Push and merge, then wait for the next fire of its group (every five minutes for `global`).
+2. No group covers it: check `include` / `exclude` in your [groups](../config/groups.md), and that a group exists at all (`lumpcode worker-status`). See [A group never fires](#a-group-never-fires).
 3. Lump `"disabled": true` soft-skips (exit 0). Local `"disabled": true` pauses every lump on that machine.
 4. `maximumNumberOfConcurrentBranches` can skip while older `lump/<name>/*` branches are still open. A branch stops counting when its `LUMP:` lines are already on a non-lump branch, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
-5. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Launch fails closed on a mismatch; check the worker log.
-6. The lump fails to load on that clone: see [Cannot import a package](#cannot-import-a-package).
+5. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Check `lumpcode worker-log --process orchestrator:planner`.
+6. The lump fails to load in the worker's worktrees: a missing `.env` file or dependency needs [`envFiles` or `refreshCommand`](../config/project.md#prepare-every-worktree); a missing package, see [Cannot import a package](#cannot-import-a-package). A failed `refreshCommand` shows in `worker-status` under the discovery worktrees.
 
 ## Cannot import a package
 
@@ -70,7 +70,7 @@ Lumps import Lumpcode's helpers and recipes from `lumpcode`. [Packages](packages
 @lumpcode/cli-utils 0.11.0 from the project differs from CLI 0.12.0. Update it, or remove it to use the copy installed with lumpcode.
 ```
 
-The project installs its own copy of a Lumpcode package, and it is not the CLI's version. The lump still runs with the project copy; it is only a warning, and a worker writes it to its log once per lump. Update the project copy to the CLI's version. Or remove it from the project, import from `lumpcode` instead of `@lumpcode/*`, and the lump uses the copy installed with `lumpcode`. A project that pins `lumpcode` itself sees this after a global upgrade: upgrade both together.
+The project installs its own copy of a Lumpcode package, and it is not the CLI's version. The lump still runs with the project copy; it is only a warning, and a worker writes it to its log. Update the project copy to the CLI's version. Or remove it from the project, import from `lumpcode` instead of `@lumpcode/*`, and the lump uses the copy installed with `lumpcode`. A project that pins `lumpcode` itself sees this after a global upgrade: upgrade both together.
 
 ## `lump-plan` printed no contexts
 
@@ -80,7 +80,7 @@ Captures that include dots or spaces become illegal context names. Slug them in 
 
 ## `lump-plan` succeeded, `run` did not
 
-`lump-plan` does not pre-flight or take the workspace lock. `run` does. Typical deltas: missing `local.json`, git fetch failure, `workspacePathBusy`, agent binary missing from `PATH` on that machine, dedicated allowlist.
+`lump-plan` does not prepare a worktree, take a lock, or run the agent. `run` does. Typical deltas: missing `local.json`, git fetch failure, `workspacePathBusy`, a failed `refreshCommand`, agent binary missing from `PATH` on that machine, dedicated allowlist.
 
 `lump-plan` never calls the workflow, so a bug inside it shows up only on `run`. Watch the transcript, or set `keepHistory: true` to keep each call's prompt and output.
 
@@ -90,10 +90,11 @@ The preset needs `cursor-agent`, `copilot`, `claude`, `opencode`, or `codex` on 
 
 ## `systemd --user is not available`
 
-When an agent prompt or a `shell` call ends, fails, times out, or is stopped, Lumpcode kills the processes it left behind, such as an `npm run dev &` the agent started. On Linux with a `systemd --user` session, each call runs in its own scope and nothing it starts can escape. The daemon prints this warning at startup when it cannot create a scope:
+When an agent prompt or a `shell` call ends, fails, times out, or is stopped, Lumpcode kills the processes it left behind, such as an `npm run dev &` the agent started. On Linux with a `systemd --user` session, each call runs in its own scope and nothing it starts can escape. Lumpcode prints this warning when it cannot create a scope:
 
-- **macOS, or Linux without a user session bus:** each call runs in its own process group instead. Background processes are still killed, but a process that deliberately leaves its group (`setsid`, a tool that daemonizes) keeps running. On a Linux worker VM, enable lingering for the worker user (`loginctl enable-linger <user>`) and start the daemon from that user's session to get full cleanup.
-- **Windows:** leftover processes are not cleaned up.
+- **macOS, or Linux without a user session bus:** each call runs in its own process group instead. Background processes are still killed, but a process that deliberately leaves its group (`setsid`, a tool that detaches itself) keeps running. On a Linux worker VM, enable lingering for the worker user (`loginctl enable-linger <user>`) and run `lumpcode start` from that user's session to get full cleanup.
+
+Native Windows is not supported from 0.12.0. Use WSL 2, which runs as Linux: keep the WSL VM running, keep the repo on the Linux filesystem, and install your agent inside WSL.
 
 ## Context name rejected
 
@@ -103,19 +104,22 @@ Names must match `^[a-zA-Z0-9_-]+$` and be unique. No `/` in a context `name`. U
 
 The cap is **per lump name**, across every discovery line. A dedicated worker now picks the strongest remaining batch first (context `priority`), so a hotter `feature/*` line is not stuck behind the primary. You can still skip when the cap is already full of open `lump/<name>/*` branches. Keeping the `LUMP:` line is what frees a squashed branch. Merge, raise the cap, or split lumps. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
 
-## Committed daemon file never starts
+## A group never fires
 
-`.lumpcode/daemons/<id>.json` only starts daemons on a **dedicated worker**. Shared mode ignores the files. File shape: [Start daemons from git](../config/daemons.md#file-shape).
+Groups only run on a **dedicated worker**; shared mode ignores them. `lumpcode worker-status` lists every group it read, with its state. File shape: [Groups](../config/groups.md#file-shape).
 
-1. `discoveryBranch` must be exact (no globs) and equal the expanded primary the file was read from. Push the file on that branch.
-2. A `lumpcode start` daemon already using that id is left alone. Stop it, or pick another file stem.
-3. `maxParallelRun` in the file plus `workspaceStrategy: checkout` is refused.
-4. Wait for the next supervisor pass (about 30s, then every 5 minutes after a successful snapshot), or `lumpcode restart`.
-5. `lumpcode daemon-status` should show that id. `lumpcode supervisor-log --noFollow --lines 100` names parse and allowlist failures.
+1. **Not listed.** The file is not on a branch the worker watches, or not pushed. Groups are read from your git remote, never from the clone's files.
+2. **`invalidFile`.** The file does not parse or has an unknown key (`cronSetup` or `maxParallelRun` left from 0.11, for example: see [Migrate to 0.12](migrate-0-12.md#convert-daemon-files)). The error names the field.
+3. **`duplicateId`.** The same file name on two branches, or `<id>.json` beside `<id>.yml`. No copy runs: rename one.
+4. **Ignored copy.** `discoveryBranch` must equal the branch the file is committed on, exactly. A copy on another branch, for example a feature branch cut from `dev`, does nothing.
+5. **`disabled`.** The group has `"disabled": true`.
+6. **Fired, ran nothing.** Its lumps had nothing to do, were disabled, or hit `maximumNumberOfConcurrentBranches`. A new or re-enabled group also waits for its next occurrence. `lumpcode worker-log --process orchestrator` says which.
+
+Follow one run with `lumpcode worker-log --execution <id>`, the id from `worker-status` or `transcript --list`.
 
 ## A branch was not pushed
 
-The workflow returned `push: false`, threw, or ran past the lump's `timeoutMillis` (2 hours by default). The context stays `toDo` and runs again on the next pass; with several contexts per branch, the whole batch waits. The last line of that context in the transcript (`══ <context> · workflow: …, not pushed · "<message>" ══`) says why. See [How a run works](../start/run.md#when-a-context-is-not-pushed).
+The workflow returned `push: false`, threw, or ran past the lump's `timeoutMillis` (2 hours by default). The context stays `toDo` and runs again on a later run; with several contexts per branch, the whole batch waits. The last line of that context in the transcript (`══ <context> · workflow: …, not pushed · "<message>" ══`) says why. See [How a run works](../start/run.md#when-a-context-is-not-pushed).
 
 ## A branch was pushed, but the checks were red
 

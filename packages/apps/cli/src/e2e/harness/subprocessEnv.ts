@@ -7,6 +7,8 @@ export function subprocessEnv(homeDir: string, options?: { pathPrefix?: string }
         ...process.env,
         HOME: homeDir,
         [LUMPCODE_E2E_NODE_ENV]: process.execPath,
+        // The worker's tick and supervisor pass: 2 s instead of 30 s, so a worker round is short.
+        LUMPCODE_TEST_WORKER_INTERVAL_MS: process.env.LUMPCODE_TEST_WORKER_INTERVAL_MS ?? '2000',
     };
     if (options?.pathPrefix) {
         const delimiter = process.platform === 'win32' ? ';' : ':';

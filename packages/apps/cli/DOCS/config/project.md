@@ -18,17 +18,36 @@
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `projectName` | yes | Letters, digits, `_`, `-` only. Daemon filenames under `~/.lumpcode/daemons/`. |
+| `projectName` | yes | Letters, digits, `_`, `-` only. Names the worker's folder, `~/.lumpcode/workers/<projectName>/`. |
 | `primaryBranch` or `primaryBranches` | yes after merge with local | Integration line. Either this file or `local.json` may supply it; local wins. Deprecated alias: `projectBaseBranch`. |
 | `command` | no | Lump default. Tag only, not a `.ts` path. |
 | `maximumNumberOfConcurrentBranches` | no | Lump default. |
 | `keepHistory` | no | Lump default. |
 | `writeTranscripts` | no | Lump default. Omit means on. |
-| `refreshCommand` | no | Dedicated worker only. Shell to run after fetch on each scan branch before lumps load (submodules, codegen). Local wins. Ignored by `run` and by shared mode. |
+| `envFiles` | no | Dedicated only. Globs of ignored files copied into every worktree a run uses. See [Prepare every worktree](#prepare-every-worktree). Local wins. |
+| `refreshCommand` | no | Dedicated only. Shell command run in every worktree a run uses, before lumps load: installs, builds, codegen. See [Prepare every worktree](#prepare-every-worktree). Local wins. |
 
-Unknown keys fail. Do not put `mode`, `workspaceStrategy`, `disabled`, `maxParallelRun`, or `verbose` here. Those are [local](local.md).
+Unknown keys fail. Do not put `mode`, `disabled`, `maxParallelRun`, `maxDiscoveryWorktrees`, or `verbose` here. Those are [local](local.md).
 
 `project-setup` infers `projectName` from `git remote get-url origin` or the directory basename if you omit `--projectName`. `--primaryBranch` defaults to `main`.
+
+## Prepare every worktree
+
+A worker reads lumps and runs them in fresh git worktrees ([The worker's worktrees](../start/run.md#the-workers-worktrees)), and it loads each lump config, its imports and its contexts there before any workflow code runs. Two fields give every worktree what that needs:
+
+```json .lumpcode/project.json
+{
+  "projectName": "my-monorepo",
+  "primaryBranch": "dev",
+  "envFiles": [".env", ".env.*", "**/.env"],
+  "refreshCommand": "npm install && npm run build"
+}
+```
+
+- **`envFiles`** copies ignored files from the worker clone into each new worktree: `.env` files, `.npmrc`, a token file. Globs are relative to the clone. A folder ignored as a whole, such as `node_modules/`, is never searched: name a file inside one by its full path. Only files the branch ignores are copied; a tracked file is never overwritten.
+- **`refreshCommand`** runs with `sh -c` in each worktree after the copy, each time it moves to a new commit, and again after a run switches to its work branch. Install dependencies there with `npm install`, not `npm ci`, which deletes `node_modules` on every move. Build what the config imports. `LUMPCODE_PROJECT_ROOT` holds the path of the worker clone. If it fails or runs past 15 minutes, the worker skips that branch, or ends that run, and tries again later; `worker-status` shows the last error.
+
+What only the workflow needs, such as seeding a database or generating files, stays in the workflow or in `postSetupWorkspaceFn` ([Advanced](advanced.md)). A laptop `run` uses neither field: it works in your checkout as it is.
 
 ## Merge
 
@@ -36,12 +55,12 @@ Shared keys present on both project and local: **local wins**. After merge, a pr
 
 Lump defaults (`command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, `writeTranscripts`): **lump > local > project**, only when the lump leaves the field undefined.
 
-A worker process reads this merge **once** at `start`. Restart the worker after you change either file.
+On a worker, `project.json` is read from your git remote's primary branch, not from the clone, and `local.json` from the clone. The worker reads them **once**, when it starts: run `lumpcode restart` after you push a `project.json` change or edit `local.json`.
 
 ## What to commit
 
-A project root is a directory that contains both `.git/` and `.lumpcode/`. Commit `project.json`, `.lumpcode/.gitignore`, `.lumpcode/tsconfig.json`, and lump folders with the product code. Gitignore `local.json`.
+A project root is a directory that contains both `.git/` and `.lumpcode/`. Commit `project.json`, `.lumpcode/.gitignore`, `.lumpcode/tsconfig.json`, [groups](groups.md), and lump folders with the product code. Gitignore `local.json`.
 
-`.lumpcode/.gitignore` ignores `local.json`, `.cache/`, `.types/`, `worktrees/`, `contextStatusRecord.json`, `history/`, and `transcripts/` under `.lumpcode/`. `.types/` holds generated [editor types](../reference/packages.md#editor-types). `setup` and `project-setup` write that file once.
+`.lumpcode/.gitignore` ignores `local.json`, `.cache/`, `.types/`, `worktrees/`, `discovery/`, `contextStatusRecord.json`, `history/`, and `transcripts/` under `.lumpcode/`. `.types/` holds generated [editor types](../reference/packages.md#editor-types). `setup` and `project-setup` write that file once.
 
 An existing project adds the file itself. `run` and `start` do not.

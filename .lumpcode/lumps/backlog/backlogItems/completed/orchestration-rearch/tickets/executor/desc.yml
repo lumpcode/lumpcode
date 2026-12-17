@@ -1,0 +1,16 @@
+name: executor
+task: >-
+  The executor (5b): claim its file, claimExecutionWorktreePath, worktree add
+  --lock --reason in one call at .lumpcode/worktrees/<branch>/, envFiles,
+  refreshCommand, load the config and call contexts in itself, validate, switch
+  -C lump/<lump>/<branchSuffix>, second refresh, workflow, push, remove the
+  worktree before complete. ExecutorLeftovers (in its running/ file) and
+  killExecutionLeftovers (replacing killDaemonLeftovers and readDaemonMeta);
+  branchSuffix from the planner through makeBranchFn; operational lines in
+  worker.log. Remove the code and unit tests it replaces. See the
+  orchestration-rearch requirements.md, decisions 5b to 5d, 5g, 6a.
+priority: 20
+dependsOn:
+  - queue-and-locks
+  - ref-refresh
+completedAt: '2026-12-15T07:23:47.493Z'

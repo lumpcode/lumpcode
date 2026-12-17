@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import type { LocalConfig } from '../../types/LocalConfig';
+import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
 import { gitCommitAllAndPush, initLocalGitRepo, writeJsonFile } from '../../utils';
 import {
     createE2eAgentCommandModule,
@@ -96,7 +97,10 @@ function commandModuleFilename(moduleName: string, ext: 'ts' | 'js' = 'js'): str
  */
 export async function createE2eProject(input: {
     projectName?: string;
-    localJson?: Partial<LocalConfig>;
+    /** Merged into the default dedicated local.json; accepts the worker keys (`maxDiscoveryWorktrees`, `envFiles`). */
+    localJson?: Partial<LocalConfig> & Partial<Pick<LocalJsonConfig, 'maxDiscoveryWorktrees' | 'envFiles'>>;
+    /** Committed as `.lumpcode/groups/<id>.json` before the first push (a group's `discoveryBranch` defaults to main). */
+    groups?: Record<string, Record<string, unknown>>;
     /** Merged into default `{ projectName }` (F3 / clean-local-project-json-config). */
     projectJson?: Record<string, unknown>;
     lumps: E2eLumpSpec[];
@@ -121,6 +125,9 @@ export async function createE2eProject(input: {
     }
     const lumpcodeDir = path.join(projectRoot, '.lumpcode');
     await fs.mkdir(path.join(lumpcodeDir, 'lumps'), { recursive: true });
+    for (const [id, group] of Object.entries(input.groups ?? {})) {
+        await writeJsonFile({ filePath: path.join(lumpcodeDir, 'groups', `${id}.json`), data: { discoveryBranch: 'main', ...group }, mkdir: true });
+    }
     await writeJsonFile({
         filePath: path.join(lumpcodeDir, 'project.json'),
         data: { projectName, ...input.projectJson },
@@ -130,7 +137,6 @@ export async function createE2eProject(input: {
         data: {
             mode: 'dedicated',
             primaryBranch: 'main',
-            workspaceStrategy: 'checkout',
             ...input.localJson,
         },
         pretty: true,

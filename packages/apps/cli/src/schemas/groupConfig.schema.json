@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "groupConfig.schema.json",
+  "title": "Lumpcode group file",
+  "description": "Schema for committed `.lumpcode/groups/<id>.{json,yml,yaml}` files. The group id is the file stem ([a-zA-Z0-9_-]). The worker reads a group on the branch named by `discoveryBranch` only; copies on other branches are ignored. A group covers its lumps on all their discovery branches.",
+  "type": "object",
+  "required": ["discoveryBranch"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema URL for editors. Ignored at runtime."
+    },
+    "discoveryBranch": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^*?]+$",
+      "description": "The branch this group is defined on: exact, no glob. It must equal the branch the file is committed on, or the file is ignored.",
+      "examples": ["main", "dev"]
+    },
+    "include": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Lump-name globs the group covers. Omit for every lump."
+    },
+    "exclude": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Lump-name globs removed after include."
+    },
+    "weights": {
+      "type": "object",
+      "description": "Exact lump names to integers from 1 to 10: how many due items the lump gets in each cycle. A lump left out weighs 1.",
+      "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 10 },
+      "examples": [{ "backlog": 3, "docs": 1 }]
+    },
+    "cron": {
+      "description": "When the group fires. A string is one cron expression in UTC. Omit for every 5 minutes (*/5 * * * *).",
+      "oneOf": [
+        { "type": "string", "minLength": 1, "examples": ["*/5 * * * *", "0 * * * *"] },
+        {
+          "type": "object",
+          "required": ["expression"],
+          "additionalProperties": false,
+          "properties": {
+            "expression": { "type": "string", "minLength": 1, "description": "One cron expression." },
+            "timezone": { "type": "string", "minLength": 1, "description": "IANA timezone, for example Europe/Paris. Omit for UTC." }
+          }
+        }
+      ]
+    },
+    "disabled": {
+      "type": "boolean",
+      "description": "When true, the group does not fire."
+    }
+  }
+}

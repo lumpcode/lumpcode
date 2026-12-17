@@ -71,7 +71,9 @@
     "pretest": "npm run build -w=@lumpcode/core && npm run build -w=@lumpcode/cli-types && npm run build -w=@lumpcode/cli-utils",
     "test": "vitest run --config vitest.config.ts",
     "test:e2e": "node scripts/run-e2e.mjs",
-    "test:e2e:ci": "node scripts/run-e2e.mjs --ci"
+    "test:e2e:ci": "node scripts/run-e2e.mjs --ci",
+    "test:e2e:fast": "node scripts/run-e2e.mjs --group=fast",
+    "test:e2e:worker": "node scripts/run-e2e.mjs --group=worker"
   },
   "dependencies": {
     "@lumpcode/core": "^0.11.0",

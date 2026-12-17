@@ -50,7 +50,7 @@ export const docsNav: DocsNavSection[] = [
       { title: 'Lump config', path: '/docs/config/lump' },
       { title: 'Project config', path: '/docs/config/project' },
       { title: 'Local config', path: '/docs/config/local' },
-      { title: 'Daemon files', path: '/docs/config/daemons' },
+      { title: 'Groups', path: '/docs/config/groups' },
       { title: 'Advanced', path: '/docs/config/advanced' },
       { title: 'Types', path: '/docs/config/types' },
     ],
@@ -99,6 +99,7 @@ const docsRedirectSources: { from: string; to: string }[] = [
   { from: '/docs/examples', to: '/docs/examples/overview' },
   { from: '/docs/reference/examples', to: '/docs/examples/overview' },
   { from: '/docs/troubleshooting', to: '/docs/reference/troubleshooting' },
+  { from: '/docs/config/daemons', to: '/docs/config/groups' },
 ]
 
 export const docsRedirects = docsRedirectSources.flatMap((redirect) =>

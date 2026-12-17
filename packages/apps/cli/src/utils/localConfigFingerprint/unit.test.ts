@@ -11,7 +11,6 @@ function sampleConfig(
     return {
         projectName: 'demo',
         mode: 'dedicated',
-        workspaceStrategy: 'worktree',
         primaryBranch: 'dev',
         maxParallelRun: 2,
         ...overrides,
@@ -49,11 +48,9 @@ describe('fingerprintResolvedLocalConfig (daemon-snapshot-meta-schema)', () => {
             mode: 'dedicated',
             primaryBranch: 'dev',
             projectName: 'demo',
-            workspaceStrategy: 'worktree',
         };
         const insertionB: ResolvedProjectLocalConfig = {
             projectName: 'demo',
-            workspaceStrategy: 'worktree',
             primaryBranch: 'dev',
             mode: 'dedicated',
             maxParallelRun: 2,

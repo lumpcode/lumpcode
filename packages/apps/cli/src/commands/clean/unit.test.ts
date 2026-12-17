@@ -5,10 +5,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { command } from './main';
 import { LUMP_BRANCH_PREFIX, REFS_HEADS_PREFIX } from '../../consts';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
-import * as runProjectPreflightModule from '../../utils/runProjectPreflight';
 import { createLumpWorkBranch, gitCurrentBranch, writeLocalJson } from '../../testing';
 import { execGit, initBareRemoteAndCheckout, createTempTestDirs, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
+import { acquireGitCommonDirLock } from '../../utils/gitCommonDirLock';
 
 describe('clean command', () => {
     let projectRoot: string;
@@ -249,14 +249,6 @@ describe('clean command', () => {
         }
     });
 
-    it('does not call runProjectPreflight', async () => {
-        createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'button', useMarkerMessage: true });
-        const spy = vi.spyOn(runProjectPreflightModule, 'runProjectPreflight');
-        const handle = makeHandler();
-        await handle({ options: {}, arguments: {} });
-        expect(spy).not.toHaveBeenCalled();
-    });
-
     it('does not switch integration branch during clean', async () => {
         createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'button', useMarkerMessage: true });
         const branchBefore = gitCurrentBranch(projectRoot);
@@ -279,6 +271,30 @@ describe('clean command', () => {
         if (!result.success) throw new Error('unreachable');
         expect(result.data.data!.deletedBranches).toContain(`${LUMP_BRANCH_PREFIX}myLump/button`);
         await expect(fs.access(path.join(globalConfigFolderPath, 'project-copies'))).rejects.toBeDefined();
+    });
+
+    it('updates the tracking refs only under the git lock, so it never races a worker on this clone', async () => {
+        // A commit pushed from elsewhere: origin/main has to move.
+        const other = await fs.mkdtemp(path.join(os.tmpdir(), 'clean-other-'));
+        try {
+            execGit(`clone -q ${bareDir} ${other}`, os.tmpdir());
+            execGit('-c user.email=t@t -c user.name=t commit -q --allow-empty -m moved', other);
+            execGit('push -q origin HEAD:main', other);
+            const remoteSha = execGit('rev-parse HEAD', other);
+            const before = execGit('rev-parse origin/main', projectRoot);
+            const lock = await acquireGitCommonDirLock({ globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'worker', lockMode: 'fail', projectName: 'clean-test' });
+            if (!lock.success) throw new Error('the test could not take the git lock');
+
+            const run = command.handlerMaker({ projectRoot, globalConfigFolderPath })({ options: {}, arguments: {} });
+            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            expect(execGit('rev-parse origin/main', projectRoot)).toBe(before);
+            await lock.data();
+
+            expect((await run).success).toBe(true);
+            expect(execGit('rev-parse origin/main', projectRoot)).toBe(remoteSha);
+        } finally {
+            await fs.rm(other, { recursive: true, force: true });
+        }
     });
 
     async function writePreReceiveHook(script: string) {

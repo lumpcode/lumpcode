@@ -1,37 +1,31 @@
-import { spawn as nodeSpawn } from 'node:child_process';
 import * as z from 'zod';
 
 import { failure, success } from '@lumpcode/core';
 
-import { DAEMON_FORCE_STOP_WAIT_MS, DAEMON_IDLE_STOP_WAIT_MS } from '../../consts';
+import { WORKER_PROCESS_EXIT_WAIT_MS } from '../../consts';
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import {
-    assertDedicatedDaemonRequired,
+    assertDedicatedWorkerRequired,
+    commandFailure,
     createCliLogger,
-    fromMeta,
-    launchStartDaemon,
-    readDaemonMeta,
-    readDaemonPidIfAlive,
+    getProjectName,
+    listLiveWorkerProcessLockHolders,
     readProjectLocalConfig,
-    readStartDaemonDesired,
-    recipeFromDesired,
-    resolveDaemonCommandScope,
-    stopOneDaemon,
-    stopOneDaemonCliFailure,
-    stoppedDaemonCliMessage,
-    unlinkBestEffort,
-    type StartDaemonDesired,
-    type StartDaemonRecipe,
+    readWorkerState,
+    startWorker,
+    stopWorkerProcesses,
+    workerLogFilePath,
+    type StartWorkerOutput,
 } from '../../utils';
+import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
-        daemonId: z.string().optional().describe('Restart the daemon with this id'),
-        lumpName: z
-            .string()
+        maxParallelRun: z
+            .number()
             .optional()
-            .describe('Deprecated: treated as --daemonId'),
+            .describe('Override local.json maxParallelRun (default: the value the last start stored)'),
     }),
     arguments: z.object({}),
 });
@@ -41,13 +35,10 @@ export type Input = z.infer<typeof inputSchema>;
 export type Output = {
     messages: string[];
     data?: {
-        cronSetup: string;
-        lumpNames: string[];
-        ticks: number;
-        daemonId: string;
-        include?: string[];
-        exclude?: string[];
-        maxParallelRun?: number;
+        projectName: string;
+        status: StartWorkerOutput['status'];
+        /** The new supervisor's pid. */
+        pid: number;
     };
 };
 
@@ -55,162 +46,83 @@ export interface Injections {
     projectRoot: string;
     localConfigFolderPath: string;
     globalConfigFolderPath: string;
-    /** When set (e.g. in tests), forwarded to `start` */
-    waitForShutdownOverride?: () => Promise<void>;
-    /** When set (e.g. in tests), forwarded to `start` */
-    spawnFn?: typeof nodeSpawn;
-    /** Test-only: forwarded to `start`. */
-    skipEnsureSupervisor?: boolean;
+    /** Tests: the script the supervisor launch runs, the wait after SIGTERM, the lock wait. */
+    entryScript?: string;
+    processExitWaitMs?: number;
+    lockWaitMs?: number;
 }
 
+/**
+ * Restarts the worker's long-lived processes, each new one after the old one exited (decision
+ * 14), so a new CLI version takes over: SIGTERM the supervisor and wait for it (it stops its
+ * orchestrator), SIGTERM an orchestrator still alive, each wait bounded then SIGKILL, then
+ * `startWorker` with the stored `maxParallelRun` and `verbose` unless given new ones. Running
+ * executors go on.
+ */
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
-    const { projectRoot, localConfigFolderPath, globalConfigFolderPath, waitForShutdownOverride, spawnFn, skipEnsureSupervisor } =
-        injections;
-    const json = input.options.json === true;
-    const logger = createCliLogger({
-        verbose: !!input.options.verbose,
-        json,
-        prefix: '[lumpcode restart]',
-    });
+    const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
+    const waitMs = injections.processExitWaitMs ?? WORKER_PROCESS_EXIT_WAIT_MS;
+    const logger = createCliLogger({ verbose: !!input.options.verbose, json: input.options.json === true, prefix: '[lumpcode restart]' });
 
-    const scopeResult = await resolveDaemonCommandScope({
-        projectRoot,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-        daemonId: input.options.daemonId,
-        lumpName: input.options.lumpName,
-        logger,
-    });
-    if (!scopeResult.success) return scopeResult;
-
+    const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+    if (!validationResult.success) return commandFailure(validationResult.data);
     const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
-    if (!localConfigResult.success) {
-        return failure({ messages: [localConfigResult.data] });
-    }
-
-    const dedicatedRequired = assertDedicatedDaemonRequired({
-        mode: localConfigResult.data.mode,
-    });
+    if (!localConfigResult.success) return failure({ messages: [localConfigResult.data] });
+    const dedicatedRequired = assertDedicatedWorkerRequired({ mode: localConfigResult.data.mode, command: 'restart' });
     if (!dedicatedRequired.success) {
-        return failure({
-            messages: [dedicatedRequired.data.message],
-            data: { code: dedicatedRequired.data.code },
-        });
+        return failure({ messages: [dedicatedRequired.data.message], data: { code: dedicatedRequired.data.code } });
+    }
+    const cliMaxParallelRun = input.options.maxParallelRun;
+    if (cliMaxParallelRun !== undefined && (!Number.isInteger(cliMaxParallelRun) || cliMaxParallelRun < 1)) {
+        return failure({ messages: ['--maxParallelRun must be a positive integer.'] });
+    }
+    const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+    if (!nameResult.success) return commandFailure(nameResult.data);
+    const projectName = nameResult.data;
+    const worker = { globalConfigFolderPath, projectName };
+
+    const stored = await readWorkerState(worker);
+    const state = stored.success ? stored.data : undefined;
+    if (!stored.success) logger.warn(`${stored.data}: starting without the stored options`);
+
+    const messages: string[] = [];
+    const supervisors = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
+    if (supervisors.length > 0) {
+        await stopWorkerProcesses({ owners: supervisors, waitMs, logger, label: 'supervisor' });
+        messages.push(`Stopped the supervisor (pid ${supervisors.map((holder) => holder.pid).join(', ')}).`);
+    }
+    const orchestrators = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
+    if (orchestrators.length > 0) {
+        await stopWorkerProcesses({ owners: orchestrators, waitMs, logger, label: 'orchestrator' });
+        messages.push(`Stopped the orchestrator (pid ${orchestrators.map((holder) => holder.pid).join(', ')}).`);
     }
 
-    const daemonId = scopeResult.data.daemonId;
-    const { scopeLabel, paths } = scopeResult.data;
-    const { desiredFilePath, metaFilePath, pidFilePath, projectName } = paths;
-
-    const desiredResult = await readStartDaemonDesired(desiredFilePath);
-    if (!desiredResult.success) {
-        return failure({ messages: [desiredResult.data] });
-    }
-    const metaResult = await readDaemonMeta(metaFilePath);
-    const metaCorrupt = !metaResult.success;
-
-    let snapshot: StartDaemonDesired | undefined;
-    if (desiredResult.data !== undefined) {
-        snapshot = desiredResult.data;
-    } else if (metaResult.success) {
-        snapshot = fromMeta(metaResult.data, { projectRoot, daemonId });
-    }
-
-    const cliCtx = {
+    const maxParallelRun = cliMaxParallelRun ?? state?.maxParallelRun;
+    const verbose = input.options.verbose === true || state?.verbose === true;
+    const started = await startWorker({
+        projectRoot,
+        globalConfigFolderPath,
         projectName,
-        daemonId,
-        scopeLabel,
-        pidFilePath,
-        metaFilePath,
-        force: false,
-        waitMs: DAEMON_IDLE_STOP_WAIT_MS,
-    };
-
-    if (snapshot === undefined) {
-        const pidAliveResult = await readDaemonPidIfAlive(pidFilePath);
-        if (!pidAliveResult.success) {
-            return failure({ messages: [pidAliveResult.data] });
-        }
-        switch (pidAliveResult.data.status) {
-            case 'alive':
-                return failure({
-                    messages: [
-                        'Cannot restart: desired.json is missing and daemon meta is unreadable. Run `lumpcode start` with the intended flags.',
-                    ],
-                });
-            case 'stale':
-                await unlinkBestEffort([pidFilePath, metaFilePath, desiredFilePath]);
-                return stopOneDaemonCliFailure({ status: 'stale' }, cliCtx);
-            case 'missing':
-                return stopOneDaemonCliFailure({ status: 'missing' }, cliCtx);
-            default: {
-                const _exhaustive: never = pidAliveResult.data;
-                return _exhaustive;
-            }
-        }
-    }
-
-    const recipe: StartDaemonRecipe = recipeFromDesired(
-        snapshot,
-        localConfigResult.data.workspaceStrategy,
+        logger,
+        ...(maxParallelRun !== undefined ? { maxParallelRun } : {}),
+        ...(verbose ? { verbose: true } : {}),
+        ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
+        ...(injections.lockWaitMs !== undefined ? { lockWaitMs: injections.lockWaitMs } : {}),
+    });
+    if (!started.success) return commandFailure(started.data);
+    const { status, pid } = started.data;
+    messages.push(
+        status === 'started'
+            ? `The worker of "${projectName}" started (pid ${pid}). Follow it with \`lumpcode worker-status\` and \`lumpcode worker-log\` (${workerLogFilePath(worker)}).`
+            : `The worker of "${projectName}" is already running (pid ${pid}).`,
     );
-
-    const force = metaCorrupt;
-    const waitMs = force ? DAEMON_FORCE_STOP_WAIT_MS : DAEMON_IDLE_STOP_WAIT_MS;
-    const stopped = await stopOneDaemon({
-        pidFilePath,
-        metaFilePath,
-        desiredFilePath,
-        globalConfigFolderPath,
-        force,
-        waitMs,
-        logger,
-    });
-    if (stopped.status !== 'stopped') {
-        return stopOneDaemonCliFailure(stopped, {
-            ...cliCtx,
-            force,
-            waitMs,
-        });
-    }
-
-    const startResult = await launchStartDaemon({
-        recipe,
-        frozenLocalConfig: localConfigResult.data,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-        projectName,
-        json,
-        cliVerbose: !!input.options.verbose,
-        foreground: false,
-        logger,
-        waitForShutdownOverride,
-        spawnFn,
-        skipEnsureSupervisor,
-    });
-    if (!startResult.success) {
-        return failure(startResult.data);
-    }
-
-    return success({
-        messages: [
-            stoppedDaemonCliMessage({
-                force,
-                daemonId,
-                projectName,
-                scopeLabel,
-                pid: stopped.pid,
-            }),
-            ...startResult.data.messages,
-        ],
-        data: startResult.data.data,
-    });
+    return success({ messages, data: { projectName, status, pid } });
 };
 
 export const command = {
     handlerMaker,
     name: 'restart',
     description:
-        'Restart a background Lumpcode daemon (stop then start), preserving cron and filters from desired.json. Pass `--daemonId` to select a daemon (default: global).',
+        'Restart the project\'s worker (supervisor and orchestrator) so a new CLI version or a local.json edit applies; running lumps go on. Keeps the stored --maxParallelRun unless given a new one.',
     inputSchema,
 } satisfies Command;

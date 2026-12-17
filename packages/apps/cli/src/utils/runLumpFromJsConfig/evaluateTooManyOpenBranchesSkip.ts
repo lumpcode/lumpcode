@@ -1,12 +1,14 @@
 import type { LumpJsConfig } from '../../types';
 import type { Mode } from '../../types/Mode';
 import { countOpenLumpBranches } from '../countOpenLumpBranches';
-import type { RunLumpFromJsConfigSuccess } from './main';
-
-export type TooManyOpenBranchesSkip = Extract<
-    RunLumpFromJsConfigSuccess,
-    { skipped: true; reason: 'tooManyOpenBranches' }
->;
+/** `lump-plan`'s skip when the lump's open branches reach `maximumNumberOfConcurrentBranches`. */
+export type TooManyOpenBranchesSkip = {
+    skipped: true;
+    reason: 'tooManyOpenBranches';
+    reasonDetail: string;
+    openBranchCount: number;
+    maximumNumberOfConcurrentBranches: number;
+};
 
 export async function evaluateTooManyOpenBranchesSkip(input: {
     jsConfig: LumpJsConfig;
