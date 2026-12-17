@@ -8,7 +8,7 @@ import { runDispatcherLoop, type ExecutorStarter } from '../orchestratorDispatch
 import { createPlannerState, runPlannerLoop, type BranchDiscoveryRunner, type PlanBatchResult } from '../orchestratorPlanner';
 import { createOrchestratorStatus } from '../orchestratorStatus';
 import { createTickState, openDueQueue, runOrchestratorTick, type TickState } from '../orchestratorTick';
-import { readProcessStartId } from '../processStartId';
+import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
@@ -96,7 +96,7 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
         if (!stateRead.success) logger.warn(`${stateRead.data}: local.json applies`);
         // The planner, the dispatcher and the discovery pool all use this value until a restart.
         const { maxParallelRun, poolSize } = resolveWorkerCapacity({ state, localConfig });
-        const owner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
+        const owner = { pid: process.pid, startId: await readOwnStartId() };
         const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
         const dueQueue = openDueQueue({ globalConfigFolderPath, projectName, ...watch });
         const executionQueue = openExecutionQueue({ globalConfigFolderPath, projectName, ...watch });

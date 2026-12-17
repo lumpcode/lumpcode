@@ -212,6 +212,34 @@ describe('runExecutor', () => {
         await fs.rm(`${out}.teardown`, { force: true });
     });
 
+    it("gives the workflow the main worktree as projectRoot, and runs it in the execution worktree", async () => {
+        // A worker-local file the repo ignores, never copied by envFiles: only the main worktree has it.
+        const p = await setup({
+            gitignore: ['.worker-only.txt'],
+            lumpConfig: `export default {
+  getContextListFn: () => [{ name: 'a', variables: {} }],
+  async workflow({ projectRoot, workspacePath }) {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const seen = { projectRoot, workspacePath, local: fs.readFileSync(path.join(projectRoot, '.worker-only.txt'), 'utf8') };
+    fs.writeFileSync(path.join(workspacePath, 'seen.json'), JSON.stringify(seen));
+    return { message: 'seen' };
+  },
+};
+`,
+        });
+        await fs.writeFile(path.join(p.projectRoot, '.worker-only.txt'), 'local value');
+        const lumpExecution = await enqueue(p, 'le-root0001', ['a']);
+
+        expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+        expect((await doneResult(p, lumpExecution.id))?.status).toBe('pushed');
+        const seen = JSON.parse(execGit(`show lump/${LUMP}/a:seen.json`, p.remoteDir)) as { projectRoot: string; workspacePath: string; local: string };
+        expect(await fs.realpath(seen.projectRoot)).toBe(await fs.realpath(p.projectRoot));
+        expect(path.basename(seen.workspacePath)).toBe('a');
+        expect(seen.local).toBe('local value');
+    });
+
     it('never commits an env file the base branch does not ignore', async () => {
         const p = await setup({
             projectJson: { envFiles: ['.env.local'] },

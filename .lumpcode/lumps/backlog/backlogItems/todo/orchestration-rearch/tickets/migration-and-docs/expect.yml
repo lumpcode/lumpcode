@@ -259,6 +259,18 @@ files:
     desc: "Deleted with its folder once no caller is left (legacyDaemonProcesses inlines the SIGTERM and wait it needs), with supervisorPaths, readDaemonMeta, readDaemonPidIfAlive, resolveDaemonPaths, killDaemonLeftovers and the dead code daemonRunTelemetry; evaluateTooManyOpenBranchesSkip goes from runLumpFromJsConfig (shared mode only, always returns early there). List each folder deleted in the PR."
     "-": 600
     "+": 0
+  packages/apps/cli/src/utils/daemonSchedulerFiles/main.ts:
+    desc: "Deleted with its folder, with startDaemonDesired, listRunningProjectDaemons, resolveDaemonCommandScope and daemonFileBaseName once worker-commands removed their last callers (daemon-status, daemon-log), and withDaemonContextTelemetry and the DaemonRunTelemetry type (jsConfigToRunLumpInput, runLumpFromJsConfig, runLumpFromLumpName). The e2e harness drops its daemonSchedulerFiles use. List each folder deleted in the PR."
+    "-": 400
+    "+": 0
+  packages/apps/cli/src/utils/retainLumpcodeLogs/main.ts:
+    desc: "Drops the per-daemon log trimming (daemonSchedulerFiles, supervisorPaths); keeps worker.log rotation and transcripts. Must compile once supervisorPaths is deleted."
+    "-": 30
+    "+": 0
+  packages/apps/cli/src/utils/makeLumpWorkspaceFns/main.ts:
+    desc: "makeWorktreeWorkspaceFns deleted (0.11 git switch and worktree add in the main worktree; nothing reaches it on a worker). lump-plan in dedicated mode plans with the execution-worktree setup, so the setup command it prints is the one an executor runs."
+    "-": 60
+    "+": 5
   packages/apps/website/nuxt.config.ts:
     desc: "schemaCopies: publish groupConfig.schema.json with the other schemas the website serves (the orchestrator ticket added the schema, not its copy); daemonConfig.schema.json leaves the list."
     "-": 0

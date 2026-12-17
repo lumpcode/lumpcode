@@ -1,12 +1,11 @@
-import { isProcessAlive, type Logger } from '@lumpcode/core';
+import type { Logger } from '@lumpcode/core';
 
 import type { ExecutionQueue } from '../executionQueue';
-import type { ProcessOwner } from '../fileQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
 import { spawnInternalEntry, type ExecutorEntryInput } from '../internalEntry';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
-import { readProcessStartId } from '../processStartId';
+import { isOwnerProcessLive } from '../processStartId';
 import { workerLogFilePath } from '../workerPaths';
 import { readWorkerState } from '../workerState';
 
@@ -16,12 +15,6 @@ export type StartedExecutor = { pid: number; exited: Promise<number | null> };
 /** Starts one executor for a LumpExecution id (default: a detached `executor` internal entry). */
 export type ExecutorStarter = (input: { lumpExecutionId: string }) => StartedExecutor;
 
-async function isLive(owner: ProcessOwner): Promise<boolean> {
-    if (!isProcessAlive(owner.pid, { onProbeError: 'alive' })) return false;
-    const startId = await readProcessStartId(owner.pid);
-    return startId === undefined || startId === owner.startId;
-}
-
 /**
  * The worker's running LumpExecutions (decision 9): `running/` files with a `dueItemId` and a
  * live owner. A `lumpcode run` LumpExecution (no `dueItemId`) is not the worker's.
@@ -30,7 +23,7 @@ export async function countWorkerRunningLumpExecutions(queue: ExecutionQueue): P
     const ids = new Set<string>();
     for (const { item, owner } of await queue.list('running')) {
         if (item.dueItemId === undefined || !owner) continue;
-        if (await isLive(owner)) ids.add(item.id);
+        if (await isOwnerProcessLive(owner)) ids.add(item.id);
     }
     return { count: ids.size, ids };
 }

@@ -48,6 +48,9 @@ const SAFE_NAME = /^[A-Za-z0-9_-]+$/;
 const FOLDERS: readonly QueueFolder[] = ['queued', 'running', 'done'];
 const DEFAULT_WATCH_INTERVAL_MS = 5_000;
 
+/** Per queue folder, the recovery running in this process (see `recoverOrphans`). */
+const recoveriesInProcess = new Map<string, Promise<void>>();
+
 function assertSafeName(kind: string, value: string): void {
     if (!SAFE_NAME.test(value)) throw new Error(`FileQueue: invalid ${kind} "${value}" (allowed: [A-Za-z0-9_-])`);
 }
@@ -255,44 +258,60 @@ export function createFileQueue<T extends { id: string }, R>(input: {
             };
         },
 
-        async recoverOrphans(policy) {
-            await ensureDirs();
-            const recoverer: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
-            for (const fileName of await fs.readdir(dir('running'))) {
-                const parsed = parseRunningFileName(fileName);
-                if (!parsed) continue;
-                const { id, ...owner } = parsed;
-                if (await isOwnerProcessLive(owner)) continue;
-                // A crash in complete (done/ written) or requeue (queued/ written): that copy wins.
-                if ((await exists(donePath(id))) || (await exists(queuedPath(id)))) {
-                    await unlinkRunning(fileName);
-                    continue;
-                }
-                // Adopt the orphan in one rename, so exactly one concurrent recoverer handles it;
-                // if this recoverer dies too, the file is an orphan again, never lost.
-                const adopted = runningFileName(id, recoverer);
-                try {
-                    await fs.rename(runningPath(fileName), runningPath(adopted));
-                } catch (error) {
-                    ignoreEnoent(error);
-                    continue;
-                }
-                const item = await readJson<T>(runningPath(adopted));
-                if (item === undefined) continue;
-                let decision: Awaited<ReturnType<OrphanPolicy<T, R>>>;
-                try {
-                    decision = await policy(item, owner);
-                } catch (error) {
-                    await fs.rename(runningPath(adopted), runningPath(fileName)).catch(() => undefined);
-                    throw error;
-                }
-                if ('requeue' in decision) {
-                    await writeAtomic(queuedPath(id), item);
-                    await unlinkRunning(adopted);
-                } else {
-                    await finishRunning(adopted, item, decision.result);
-                }
-            }
+        recoverOrphans(policy) {
+            // Two recoverers in one process (the orchestrator's planner and dispatcher) adopt an
+            // orphan under the same name, and on macOS both renames of one file can succeed: one
+            // recovery at a time per queue folder in a process. Other processes adopt under other
+            // names, so there the rename alone picks one.
+            const key = path.resolve(input.queueDir);
+            const previous = recoveriesInProcess.get(key) ?? Promise.resolve();
+            const run = previous.then(() => recoverOrphansNow(policy));
+            const settled = run.catch(() => undefined);
+            recoveriesInProcess.set(key, settled);
+            void settled.then(() => {
+                if (recoveriesInProcess.get(key) === settled) recoveriesInProcess.delete(key);
+            });
+            return run;
         },
     };
+
+    async function recoverOrphansNow(policy: OrphanPolicy<T, R>): Promise<void> {
+        await ensureDirs();
+        const recoverer: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
+        for (const fileName of await fs.readdir(dir('running'))) {
+            const parsed = parseRunningFileName(fileName);
+            if (!parsed) continue;
+            const { id, ...owner } = parsed;
+            if (await isOwnerProcessLive(owner)) continue;
+            // A crash in complete (done/ written) or requeue (queued/ written): that copy wins.
+            if ((await exists(donePath(id))) || (await exists(queuedPath(id)))) {
+                await unlinkRunning(fileName);
+                continue;
+            }
+            // Adopt the orphan in one rename, so exactly one concurrent recoverer handles it;
+            // if this recoverer dies too, the file is an orphan again, never lost.
+            const adopted = runningFileName(id, recoverer);
+            try {
+                await fs.rename(runningPath(fileName), runningPath(adopted));
+            } catch (error) {
+                ignoreEnoent(error);
+                continue;
+            }
+            const item = await readJson<T>(runningPath(adopted));
+            if (item === undefined) continue;
+            let decision: Awaited<ReturnType<OrphanPolicy<T, R>>>;
+            try {
+                decision = await policy(item, owner);
+            } catch (error) {
+                await fs.rename(runningPath(adopted), runningPath(fileName)).catch(() => undefined);
+                throw error;
+            }
+            if ('requeue' in decision) {
+                await writeAtomic(queuedPath(id), item);
+                await unlinkRunning(adopted);
+            } else {
+                await finishRunning(adopted, item, decision.result);
+            }
+        }
+    }
 }

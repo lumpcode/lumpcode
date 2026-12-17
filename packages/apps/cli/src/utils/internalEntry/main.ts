@@ -31,6 +31,11 @@ export type BranchDiscoveryEntryInput = {
     globalConfigFolderPath?: string;
     slotWaitTimeoutMs?: number;
     verbose?: boolean;
+    /**
+     * Once the read starts, how long before the child exits on its own. Its parent stops a read
+     * sooner; this covers a parent gone mid-read (restart, crash), so the slot is never held for good.
+     */
+    readDeadlineMs?: number;
 } & ({ kind: 'discover'; discovery: BranchDiscoveryInput } | { kind: 'inspect'; inspect: BranchInspectInput });
 
 export type ExecutorEntryInput = {
@@ -158,7 +163,15 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
         globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
         logger: stderrLogger({ writeError: io.writeError, verbose: input.verbose ?? false }),
         ...(input.slotWaitTimeoutMs !== undefined ? { slotWaitTimeoutMs: input.slotWaitTimeoutMs } : {}),
-        onReading: () => writeResult(`${BRANCH_DISCOVERY_READING_LINE}\n`),
+        onReading: () => {
+            writeResult(`${BRANCH_DISCOVERY_READING_LINE}\n`);
+            if (input.readDeadlineMs === undefined) return;
+            // User code reading contexts has nothing to undo: exiting frees the slot lock.
+            setTimeout(() => {
+                io.writeError(`branch discovery: the read took more than ${input.readDeadlineMs} ms, exiting\n`);
+                io.exit(124);
+            }, input.readDeadlineMs).unref();
+        },
     };
     let result;
     try {
