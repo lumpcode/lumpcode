@@ -123,8 +123,8 @@ Read [references/pick-a-shape.md](references/pick-a-shape.md) if you have not al
 | Field | Use when | Form |
 |-------|----------|------|
 | `contextListJson` | Units are a **static list**, or map to file **path patterns** | Inline `ContextList` array, path-template object, or path to a JSON file of either |
-| `getContextListFn` | Units come from a **custom list** (tickets, an API, computed) | Inline function, or a string path to a module |
-| `contextMatchFn` | Units come from **scanning files** with skip logic | Inline function, or a string path to a module |
+| `getContextListFn` | Units come from a **custom list** (tickets, an API, computed) | Inline or imported function |
+| `contextMatchFn` | Units come from **scanning files** with skip logic | Inline or imported function |
 
 **`contextListJson`**: a static `ContextList` (`[{ name, variables, options? }]`) returned as written, or a path-template object. For templates, each key becomes a variable; each value is a path template. `{PLACEHOLDER}` captures a path segment from the real file tree; the context is created once per real match. The context **name** is the captured value(s). Naming-convention modifiers: `$upperFirst`, `$camel`, `$kebab`, `$snake`, `$lower`, `$pascal` (e.g. `$upperFirst{NAME}` requires the on-disk text to equal `UpperFirst(NAME)`). A template value with no placeholder fails; use a `ContextList`. `[]` and `{}` are empty plans.
 
@@ -195,7 +195,7 @@ The rules that matter most ([workflows.md](https://github.com/lumpcode/lumpcode/
 - **Return value decides the branch**: nothing → committed and pushed; `{ succeeded: false }` → pushed, marked as failing; `{ push: false }` → not pushed, the context stays to do; a thrown error → same as `push: false`. `message` shows in the run output and the dashboard.
 - Branching, loops and a second agent are ordinary TypeScript. Presets load the first time the workflow uses them.
 
-A lump written before 0.12 (`prompt`, `steps`, `registerCommands`, `config.json`, all removed in 0.12): those fields are ignored with a warning, a lump needs a `workflow`, and a `config.json` alone fails. Convert it with [migrate-0-12.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/migrate-0-12.md).
+A lump written before 0.12 (`prompt`, `steps`, `registerCommands`, `config.json`, all removed in 0.12): a config that still sets one (or `skipCommitAndPush`, or a module path string in a function field) fails to load, a lump needs a `workflow`, and a `config.json` alone fails. Convert it with [migrate-0-12.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/migrate-0-12.md).
 
 ### Step 6: Validate
 

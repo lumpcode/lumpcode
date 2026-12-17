@@ -16,7 +16,6 @@ import { evaluateTooManyOpenBranchesSkip } from '../runLumpFromJsConfig/evaluate
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
-import { lumpImportBasePath } from '../lumpDirPath';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
@@ -94,16 +93,14 @@ export async function planLumpFromJsConfig(input: {
     const warnings: string[] = [];
     const logger = planLogger(warnings);
 
-    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
+    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
     if (!jsConfResult.success) return failure([...warnings, jsConfResult.data].join('\n'));
     const jsConfig = applyLumpConfigDefaults({
         jsConfig: jsConfResult.data,
         resolved: resolvedResult.data,
     });
 
-    const disabledResult = await resolveLumpDisabled(jsConfig.disabled, {
-        importBasePath: lumpImportBasePath({ localConfigFolderPath, lumpName }),
-    });
+    const disabledResult = await resolveLumpDisabled(jsConfig.disabled);
     if (!disabledResult.success) return disabledResult;
 
     const discoveryResult = await resolveEffectiveDiscoveryBranch({

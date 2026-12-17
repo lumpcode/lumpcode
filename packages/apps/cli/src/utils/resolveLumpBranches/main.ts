@@ -92,7 +92,7 @@ export function resolveLumpBaseBranch(input: {
     if (typeof lumpConfig.baseBranch === 'string') {
         return lumpConfig.baseBranch;
     }
-    // Fn / FilePath baseBranch is resolved at jsConfigToRunLumpInput bind time.
+    // A function baseBranch is resolved at jsConfigToRunLumpInput bind time.
     if (effectiveDiscoveryBranch !== undefined) {
         return effectiveDiscoveryBranch;
     }

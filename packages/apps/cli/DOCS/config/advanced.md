@@ -2,7 +2,7 @@
 
 When hooks run around the workflow, how state flows through a context, and what happens on failure. Read [Write a lump](../author/write-a-lump.md) and [Write a workflow](../author/workflows.md) first.
 
-Every `*Fn` is an inline function in `config.js` / `config.ts`, or a string path to a module whose default export is that function. Paths are relative to the lump folder.
+Every `*Fn` is a function: inline in `config.ts`, or imported there from another file.
 
 ## When hooks run
 

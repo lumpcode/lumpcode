@@ -5,7 +5,6 @@ import type { BaseBranchFn } from "./BaseBranchFn";
 import type { CommandTag } from "./CommandTag";
 import type { ContextMatchFn } from "./ContextMatchFn";
 import type { ContextOptionsFn } from "./ContextOptionsFn";
-import { FilePath } from "./FilePath";
 import type { GetContextListFn } from "./GetContextListFn";
 import { MergeObjs } from "./MergeObjs";
 import type { PostSetupWorkspaceFn } from "./PostSetupWorkspaceFn";
@@ -21,7 +20,7 @@ export type LumpJsConfig<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
 > = MergeObjs<Omit<{
-    [K in keyof RunLumpInput<V, RV>]?: NonNullable<RunLumpInput<V, RV>[K]> extends Function ? (RunLumpInput<V, RV>[K] | FilePath) : RunLumpInput<V, RV>[K];
+    [K in keyof RunLumpInput<V, RV>]?: RunLumpInput<V, RV>[K];
 }, 
     | 'gitCommitMessageFn' 
     | 'projectRoot' 
@@ -38,10 +37,10 @@ export type LumpJsConfig<
     | 'createAgent'
 >, {
     /**
-     * Execution integration branch. Exact string, `BaseBranchFn`, or FilePath to a module.
+     * Execution integration branch. Exact string or `BaseBranchFn`.
      * Omit → concrete effective discovery branch. Pattern strings are rejected at resolve.
      */
-    baseBranch?: string | BaseBranchFn | FilePath;
+    baseBranch?: string | BaseBranchFn;
     /** Which integration line this lump is discovered and scheduled on (defaults to primary). Exact or git-glob. */
     discoveryBranch?: string;
     /**
@@ -49,39 +48,33 @@ export type LumpJsConfig<
      */
     discoveryBranches?: string[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    command?: CommandTag | FilePath | AgentCommandModule<any> | AgentCommandFn<any>;
-    contextListJson?: FilePath | ContextListJsonValue;
-    contextMatchFn?: FilePath | ContextMatchFn<V>;
-    contextOptionsFn?: FilePath | ContextOptionsFn;
+    command?: CommandTag | AgentCommandModule<any> | AgentCommandFn<any>;
+    contextListJson?: string | ContextListJsonValue;
+    contextMatchFn?: ContextMatchFn<V>;
+    contextOptionsFn?: ContextOptionsFn;
     /** Author context list fn (CLI shape with required `discoveryBranch`). */
-    getContextListFn?: FilePath | GetContextListFn<V>;
-    disabled?: boolean | (() => MaybePromise<boolean>) | FilePath;
+    getContextListFn?: GetContextListFn<V>;
+    disabled?: boolean | (() => MaybePromise<boolean>);
     maximumNumberOfConcurrentBranches?: number;
-    /** The lump's work: one function per context. A module path loads that file's default export. */
-    workflow: FilePath | WorkflowFn<V, RV>;
+    /** The lump's work: one function per context. */
+    workflow: WorkflowFn<V, RV>;
     /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
     timeoutMillis?: number;
     keepHistory?: boolean;
     writeTranscripts?: boolean;
     verbose?: boolean;
     /**
-     * Dedicated runs only. `true` still builds the branch workspace and runs
-     * the workflow, and does not commit or push. Omit or `false` keeps the commit
-     * and the push. Shared mode never auto-commits or pushes.
-     */
-    skipCommitAndPush?: boolean;
-    /**
      * After generated checkout/worktree setup. Mutually exclusive with
      * `postSetupWorkspaceCommand`.
      */
-    postSetupWorkspaceFn?: FilePath | PostSetupWorkspaceFn<V>;
+    postSetupWorkspaceFn?: PostSetupWorkspaceFn<V>;
     /** Shell fragment in the branch workspace. Mutually exclusive with `postSetupWorkspaceFn`. */
     postSetupWorkspaceCommand?: string;
     /**
      * Before generated workspace teardown. Mutually exclusive with
      * `postTeardownWorkspaceCommand`.
      */
-    postTeardownWorkspaceFn?: FilePath | PostTeardownWorkspaceFn<V>;
+    postTeardownWorkspaceFn?: PostTeardownWorkspaceFn<V>;
     /** Shell fragment in the branch workspace. Mutually exclusive with `postTeardownWorkspaceFn`. */
     postTeardownWorkspaceCommand?: string;
 }>;

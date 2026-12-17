@@ -215,7 +215,7 @@ async function execute(ctx: {
 
     // Steps 3 and 4: config and contexts loaded here, before the switch; runLump validates.
     const worktreeConfigFolder = path.join(worktreePath, '.lumpcode');
-    const jsConfigResult = await getJsConfigFromLumpName({ lumpName: lumpExecution.lumpName, localConfigFolderPath: worktreeConfigFolder, logger });
+    const jsConfigResult = await getJsConfigFromLumpName({ lumpName: lumpExecution.lumpName, localConfigFolderPath: worktreeConfigFolder });
     if (!jsConfigResult.success) throw new StepFailure('failed', jsConfigResult.data);
     const jsConfig = applyLumpConfigDefaults({ jsConfig: jsConfigResult.data, resolved });
 

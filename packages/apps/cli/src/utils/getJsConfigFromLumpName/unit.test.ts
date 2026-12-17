@@ -150,7 +150,7 @@ describe('getJsConfigFromLumpName', () => {
         });
     });
 
-    it.skip('G8 fails a config.ts with steps, prompt and registerCommands, naming the three in one line', async () => {
+    it('G8 fails a config.ts with steps, prompt and registerCommands, naming the three in one line', async () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
             await writeLumpConfigTs(
                 lumpDir,
@@ -172,7 +172,7 @@ describe('getJsConfigFromLumpName', () => {
         });
     });
 
-    it.skip('G9 fails a config.ts with skipCommitAndPush, naming it', async () => {
+    it('G9 fails a config.ts with skipCommitAndPush, naming it', async () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
             await writeLumpConfigTs(
                 lumpDir,
@@ -192,7 +192,7 @@ describe('getJsConfigFromLumpName', () => {
         });
     });
 
-    it.skip('G10 fails a module path workflow, saying to import it', async () => {
+    it('G10 fails a module path workflow, saying to import it', async () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
             await fs.writeFile(
                 path.join(lumpDir, 'workflow.ts'),
