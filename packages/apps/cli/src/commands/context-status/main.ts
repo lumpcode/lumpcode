@@ -15,6 +15,7 @@ import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpP
 import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
 import { createCliLogger } from '../../utils/createCliLogger';
 import { resolvePrimaryBranch } from '../../utils/resolvePrimaryBranches';
+import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
 import { inspectLumpOnDiscoveryBranch, type BranchInspectionRunner } from '../../utils/spawnBranchDiscovery';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants';
@@ -86,11 +87,19 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         } catch (error) {
             return commandFailure(error instanceof Error ? error.message : String(error));
         }
+        const globalConfigFolderPath = injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
+        const logger = createCliLogger({ json: !!input.options.json });
+        // Like lump-status: the child reads project.json and statuses from the tracking refs.
+        const refreshed = await refreshRemoteTrackingRefs({
+            projectRoot,
+            gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'context-status', lockMode: 'wait', logger },
+        });
+        if (!refreshed.success) return commandFailure(`Cannot read the remote state: ${refreshed.data}`);
         const inspected = await inspectLumpOnDiscoveryBranch({
             ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
             projectRoot,
-            globalConfigFolderPath: injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath,
-            logger: createCliLogger({ json: !!input.options.json }),
+            globalConfigFolderPath,
+            logger,
             primaryBranch,
             ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
             lumpName,

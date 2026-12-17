@@ -10,7 +10,7 @@ import { expandPrimaryBranches } from '../expandPrimaryBranches';
 import type { ProcessOwner } from '../fileQueue';
 import { isGitRefGlob } from '../isGitRefGlob';
 import { planIndependentLumpExecution } from '../planIndependentLumpExecution';
-import { readProcessStartId } from '../processStartId';
+import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranches } from '../resolvePrimaryBranches';
@@ -148,7 +148,7 @@ export async function runIndependentLumpExecution(
         return failure(`Lump "${lumpName}" gave no line on ${branches.join(', ')}.`);
     }
 
-    const owner: ProcessOwner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
+    const owner: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
     const planned = await planIndependentLumpExecution({
         projectRoot,
         globalConfigFolderPath,

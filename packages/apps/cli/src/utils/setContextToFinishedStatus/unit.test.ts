@@ -7,6 +7,7 @@ import { getContextStatus } from '../getContextStatus';
 import { getGitCommitMessage } from '../getGitCommitMessage';
 import { execGit } from '../execGit';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
+import { acquireGitCommonDirLock } from '../gitCommonDirLock';
 
 function headAndLocalBranches(cwd: string): string {
     const head = execGit('rev-parse HEAD', cwd);
@@ -195,5 +196,22 @@ describe('setContextToFinishedStatus', () => {
             baseBranch,
         });
         expect(status).toBe('finished');
+    });
+    it('with a git lock, pushes only once the lock is free', async () => {
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), `lump-set-finished-global-${dateId}-`));
+        const gitLock = { globalConfigFolderPath, gitCwd: tmpDir, lumpName, lockMode: 'wait' as const };
+        const remoteBefore = execGit(`rev-parse ${baseBranch}`, remoteDir);
+        const held = await acquireGitCommonDirLock(gitLock);
+        if (!held.success) throw new Error('lock');
+        try {
+            const finishing = setContextToFinishedStatus({ projectRoot: tmpDir, contextName: 'locked', lumpName, baseBranch, gitLock });
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            expect(execGit(`rev-parse ${baseBranch}`, remoteDir)).toBe(remoteBefore);
+            await held.data();
+            expect((await finishing).success).toBe(true);
+            expect(execGit(`rev-parse ${baseBranch}`, remoteDir)).not.toBe(remoteBefore);
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
     });
 });

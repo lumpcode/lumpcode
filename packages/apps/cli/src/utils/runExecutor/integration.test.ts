@@ -212,6 +212,33 @@ describe('runExecutor', () => {
         await fs.rm(`${out}.teardown`, { force: true });
     });
 
+    it('never commits an env file the base branch does not ignore', async () => {
+        const p = await setup({
+            projectJson: { envFiles: ['.env.local'] },
+            gitignore: ['.env.local'],
+            lumpConfig: writingLumpConfig({ contexts: [{ name: 'a' }] }),
+        });
+        await fs.writeFile(path.join(p.projectRoot, '.env.local'), 'SECRET=1\n');
+        // A base branch whose .gitignore no longer ignores .env.local.
+        execGit('switch -q -c base-without-ignore', p.projectRoot);
+        const gitignorePath = path.join(p.projectRoot, '.gitignore');
+        const ignores = readFileSync(gitignorePath, 'utf8').split('\n').filter((line) => line !== '.env.local');
+        await fs.writeFile(gitignorePath, ignores.join('\n'));
+        execGit('commit -q -am "stop ignoring .env.local"', p.projectRoot);
+        execGit('push -q origin HEAD:refs/heads/base', p.projectRoot);
+        execGit('switch -q main', p.projectRoot);
+        const lumpExecution = await enqueue(p, 'le-envbase01', ['a'], { baseBranch: 'base' });
+
+        expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+        const done = await doneResult(p, lumpExecution.id);
+        expect(done?.status, done?.message).toBe('pushed');
+        expect(execGit(`ls-tree -r --name-only lump/${LUMP}/a`, p.remoteDir).split('\n')).not.toContain('.env.local');
+        expect(readFileSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }), 'utf8')).toContain(
+            'envFiles: .env.local is not ignored in the base branch',
+        );
+    });
+
     it('writes operational lines to worker.log and the transcript at transcripts/<discoveryBranch>/<id>.log', async () => {
         const p = await setup({ lumpConfig: writingLumpConfig({ contexts: [{ name: 'a' }] }) });
         await enqueue(p, 'le-logs0001', ['a']);

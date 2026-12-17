@@ -301,6 +301,14 @@ export async function inspectBranch(
                 contextName: inspect.read.contextName,
                 lumpName: inspect.lumpName,
                 baseBranch: baseBranch.data,
+                gitLock: {
+                    globalConfigFolderPath: input.globalConfigFolderPath,
+                    gitCwd: slot.data.path,
+                    lumpName: inspect.lumpName,
+                    lockMode: 'wait',
+                    projectName: resolved.projectName,
+                    logger,
+                },
             });
             if (!finished.success) return done({ error: finished.data });
         }

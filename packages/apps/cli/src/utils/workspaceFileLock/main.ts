@@ -13,7 +13,7 @@ import {
     type Logger,
 } from '@lumpcode/core';
 
-import { readProcessStartId } from '../processStartId';
+import { readOwnStartId, readProcessStartId, UNKNOWN_START_ID } from '../processStartId';
 import { formatJsonFileContent } from '../writeJsonFile';
 
 export type WorkspaceLockMode = 'wait' | 'fail';
@@ -204,7 +204,6 @@ const LOCK_FILE_NAME = /^([0-9a-f]{64})\.(\d+)\.([^.]+)\.([^.]+)\.lock$/;
 const FOLDER_LOCK_FILE_NAME = /^(\d+)\.([^.]+)\.([^.]+)\.lock$/;
 const LEGACY_LOCK_FILE_NAME = /^[0-9a-f]{64}\.lock\.json$/;
 /** Start id placeholder when the platform cannot read one (Windows); liveness falls back to pid only. */
-const UNKNOWN_START_ID = 'x';
 const BACKOFF_JITTER_MS = 250;
 /**
  * Fail mode looks this many times before reporting busy: a live-looking file may belong to a
@@ -226,11 +225,7 @@ const START_ID_CACHE_MS = 1_000;
  */
 const heldTokens = new Set<string>();
 
-let ownStartIdPromise: Promise<string> | undefined;
-function ownStartId(): Promise<string> {
-    ownStartIdPromise ??= readProcessStartId(process.pid).then((id) => id ?? UNKNOWN_START_ID);
-    return ownStartIdPromise;
-}
+const ownStartId = readOwnStartId;
 
 const startIdCache = new Map<number, { startId: string | undefined; readAt: number }>();
 
