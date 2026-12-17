@@ -15,13 +15,15 @@ import {
     stopWorkerProcesses,
 } from '../../utils';
 import type { ProcessOwner } from '../../utils/fileQueue';
+import { recoverExecutionOrphans } from '../../utils/lumpExecutionPlanning';
+import { pollUntil } from '../../utils/pollUntil';
 import { isOwnerProcessLive } from '../../utils/processStartId';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema.extend({
         lumpName: z.string().optional().describe('Cancel every queued due item and every queued or running LumpExecution of this lump'),
-        force: z.boolean().optional().describe('SIGKILL a running executor that does not stop in time (it becomes an orphan the worker cleans)'),
+        force: z.boolean().optional().describe('SIGKILL a running executor that does not stop in time, then stop its agents, remove its worktree and free its contexts'),
     }),
     arguments: z.object({
         id: z.string().optional().describe('LumpExecution or due item id from worker-status (a unique prefix is enough)'),
@@ -167,11 +169,31 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (toKill.length > 0) {
         // SIGTERM again is harmless; stopWorkerProcesses waits, then SIGKILLs the ones left.
         const { killed } = await stopWorkerProcesses({ owners: toKill.map((entry) => entry.owner), waitMs: injections.forceWaitMs ?? EXECUTOR_FORCE_STOP_WAIT_MS, logger, label: 'executor' });
-        for (const entry of toKill) {
-            if (!killed.includes(entry.owner.pid)) continue;
+        const killedEntries = toKill.filter((entry) => killed.includes(entry.owner.pid));
+        if (killedEntries.length > 0) {
+            // The killed executors' agents may still run: cancel cleans up at once (agents, worktree,
+            // contexts) instead of leaving it to the worker's next recovery. A killed process can
+            // show as live until its parent reaps it.
+            await pollUntil({
+                timeoutMs: 5_000,
+                poll: async () => {
+                    for (const entry of killedEntries) if (await isOwnerProcessLive(entry.owner)) return false;
+                    return true;
+                },
+            });
+            const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'cancel', lockMode: 'wait' as const, projectName: worker.projectName, logger };
+            await recoverExecutionOrphans({
+                queue: executionQueue,
+                projectRoot,
+                gitLock,
+                logger,
+                cancelledIds: new Set(killedEntries.map((entry) => entry.candidate.id)),
+            }).catch((error: unknown) => logger.warn(`cleanup after the kill failed, the worker's next recovery does it: ${error instanceof Error ? error.message : String(error)}`));
+        }
+        for (const entry of killedEntries) {
             const outcome = outcomes.find((candidate) => candidate.id === entry.candidate.id)!;
             outcome.outcome = 'killed';
-            outcome.message = `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait: it is an orphan, the worker cleans its worktree and frees its contexts.`;
+            outcome.message = `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait, then stopped its agents, removed its worktree and freed its contexts.`;
         }
     }
 

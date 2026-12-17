@@ -17,6 +17,19 @@ import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoo
 /** Set on a child process to run an internal entry instead of a command. */
 export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
 
+/**
+ * Tests only, never documented: the orchestrator's tick and the supervisor's pass interval in
+ * milliseconds (default 30 s each), so the worker E2E suites do not wait 30 s per round.
+ */
+export const TEST_WORKER_INTERVAL_ENV = 'LUMPCODE_TEST_WORKER_INTERVAL_MS';
+
+function testWorkerIntervalMs(): number | undefined {
+    const raw = process.env[TEST_WORKER_INTERVAL_ENV];
+    if (raw === undefined || !/^\d+$/.test(raw)) return undefined;
+    const value = Number(raw);
+    return value >= 500 ? value : undefined;
+}
+
 export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator' | 'supervisor';
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
@@ -213,11 +226,13 @@ async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<Ent
     const onSignal = () => controller.abort();
     for (const name of LONG_LIVED_SIGNALS) io.signals.on(name, onSignal);
     try {
+        const interval = testWorkerIntervalMs();
         const ran = await runOrchestrator({
             projectRoot: input.projectRoot,
             globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
             signal: controller.signal,
             ...(input.verbose !== undefined ? { verbose: input.verbose } : {}),
+            ...(interval !== undefined ? { tickIntervalMs: interval } : {}),
         });
         if (!ran.success) {
             io.writeError(`${ran.data}\n`);
@@ -250,10 +265,12 @@ async function supervisorEntry(input: SupervisorEntryInput, io: Required<EntryIo
     const onSignal = () => controller.abort();
     for (const name of LONG_LIVED_SIGNALS) io.signals.on(name, onSignal);
     try {
+        const interval = testWorkerIntervalMs();
         const ran = await runWorkerSupervisor({
             projectRoot: input.projectRoot,
             globalConfigFolderPath: input.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),
             signal: controller.signal,
+            ...(interval !== undefined ? { passIntervalMs: interval } : {}),
         });
         if (!ran.success) {
             io.writeError(`${ran.data}\n`);

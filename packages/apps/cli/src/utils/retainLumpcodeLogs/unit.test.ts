@@ -158,7 +158,7 @@ describe('retainLumpcodeLogs', () => {
         expect(result.success).toBe(true);
     });
 
-    it('worker: rotates worker.log instead of rewriting it, and never loses a line a live writer appends', async () => {
+    it('worker: rotates worker.log, and a live writer\'s next lines land in worker.log, where worker-log reads', async () => {
         const workerLog = workerLogFilePath({ globalConfigFolderPath, projectName: PROJECT_NAME });
         await fs.mkdir(path.dirname(workerLog), { recursive: true });
         await fs.writeFile(workerLog, `2020-01-01T00:00:00.000Z [orchestrator] info old line\n${new Date().toISOString()} [orchestrator] info recent line\n`);
@@ -173,11 +173,11 @@ describe('retainLumpcodeLogs', () => {
         const rotated = await fs.readFile(`${workerLog}.1`, 'utf8');
         expect(rotated).toContain('old line');
         expect(rotated).toContain('recent line');
-        expect(rotated).toContain('written after the rotation');
-        await expect(fs.access(workerLog)).rejects.toThrow();
+        expect(rotated).not.toContain('written after the rotation');
+        expect(await fs.readFile(workerLog, 'utf8')).toBe('written after the rotation\n');
 
-        // Fresh lines go to a new worker.log; the rotated file goes once its last write is old.
-        await fs.writeFile(workerLog, `${new Date().toISOString()} [supervisor] info new line\n`);
+        // The rotated file goes once it is older than the retention period.
+        await fs.appendFile(workerLog, `${new Date().toISOString()} [supervisor] info new line\n`);
         expect((await retainLumpcodeLogs({ ...input({ maxAgeDays: 14 }), worker: true })).success).toBe(true);
         await expect(fs.access(`${workerLog}.1`)).resolves.toBeUndefined();
         await setMtime(`${workerLog}.1`, 15);

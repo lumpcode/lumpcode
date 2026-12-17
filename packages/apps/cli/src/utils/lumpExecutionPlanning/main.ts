@@ -34,11 +34,17 @@ export async function recoverExecutionOrphans(input: {
     gitLock: GitCommonDirLockContext;
     logger: Logger;
     killLeftovers?: typeof killExecutionLeftovers;
+    /** LumpExecutions whose executor `cancel --force` killed: they end `cancelled`, not `orphaned`. */
+    cancelledIds?: ReadonlySet<string>;
 }): Promise<void> {
     const killLeftovers = input.killLeftovers ?? killExecutionLeftovers;
     await input.queue.recoverOrphans(async (item) => {
         if (item.leftovers) {
             await killLeftovers({ projectRoot: input.projectRoot, lumpExecutionId: item.id, leftovers: item.leftovers, gitLock: input.gitLock, logger: input.logger });
+        }
+        if (input.cancelledIds?.has(item.id)) {
+            input.logger.info(`LumpExecution ${item.id} cancelled: executor killed by lumpcode cancel --force`);
+            return { result: { status: 'cancelled', finishedAt: new Date().toISOString(), message: 'cancelled by lumpcode cancel --force: executor killed' } };
         }
         input.logger.info(`LumpExecution ${item.id} orphaned: executor died`);
         return { result: { status: 'orphaned', finishedAt: new Date().toISOString(), message: 'orphaned: executor died' } };

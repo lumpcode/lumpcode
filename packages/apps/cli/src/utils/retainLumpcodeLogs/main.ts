@@ -114,8 +114,13 @@ async function rotateWorkerLog(filePath: string, cutoffMs: number): Promise<void
     if (await fs.access(rotated).then(() => true, () => false)) return;
     const first = await firstLineTimestampMs(filePath);
     if (first === undefined || first >= cutoffMs) return;
+    // Copied then truncated, not renamed: the supervisor, the orchestrator and running executors
+    // write through descriptors they keep (opened in append mode), so after a rename they would
+    // go on writing to worker.log.1 while `worker-log` follows worker.log. A line appended between
+    // the copy and the truncation is lost; this happens once per retention period.
     try {
-        await fs.rename(filePath, rotated);
+        await fs.copyFile(filePath, rotated);
+        await fs.truncate(filePath, 0);
     } catch (error: unknown) {
         if (nodeErrnoCode(error) !== 'ENOENT') throw error;
     }
