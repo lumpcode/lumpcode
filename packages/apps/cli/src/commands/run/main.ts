@@ -166,13 +166,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         });
     }
 
-    // Shared mode: today's in-process run on the current tree. First load of the config:
-    // removed-field warnings print here, also when the load then fails.
-    const jsConfForVerbose = await getJsConfigFromLumpName({
-        lumpName,
-        localConfigFolderPath,
-        logger: createCliLogger({ json: !!json }),
-    });
+    // Shared mode: today's in-process run on the current tree.
+    const jsConfForVerbose = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
 
     const discoveryResult = await resolveEffectiveDiscoveryBranch({
         discoveryBranchOpt,

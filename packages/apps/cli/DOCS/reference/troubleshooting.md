@@ -127,9 +127,11 @@ That is `succeeded: false`: the work is pushed so you can finish it, marked as f
 
 ## "removed in 0.12.0"
 
-`steps was removed in 0.12.0`, `prompt was removed …` and `registerCommands was removed …` are warnings: the field is ignored and the lump still runs on its `workflow`. Delete the field.
+`Lump fields removed in 0.12.0: …` fails the lump (`run`, `lump-plan`; the worker skips it). The line names each removed field the config still sets (`steps`, `prompt`, `registerCommands`, `skipCommitAndPush`) and its replacement. Delete or replace each one.
 
-`workflow is required.` fails the lump: a lump that only had `steps` or `prompt` has no work left. `JSON lump configs were removed in 0.12.0` fails a folder that has only a `config.json`. Rewrite either as a `config.ts` with a `workflow`. See [Migrate to 0.12](migrate-0-12.md).
+`Function fields take a function since 0.12.0, not a module path: …` fails a lump that gives a field such as `workflow` or `disabled` a path string. Import the module in `config.ts` and pass the function.
+
+`workflow is required.` fails a lump with no `workflow`. `JSON lump configs were removed in 0.12.0` fails a folder that has only a `config.json`. Rewrite either as a `config.ts` with a `workflow`. See [Migrate to 0.12](migrate-0-12.md).
 
 ## First PR looks like the prompt is wrong
 

@@ -1,6 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { FilePath } from '@lumpcode/cli-utils';
 import type { Context, LumpVariables, WorkflowFn } from '@lumpcode/core';
 
 import {
@@ -45,8 +44,7 @@ describe('workflow recipe types', () => {
                         return 'implement';
                     },
                 },
-            // removed-fields impl: WorkflowFn alone once FilePath leaves cli-utils (kept so check-types passes until then).
-            }).workflow).toEqualTypeOf<FilePath | WorkflowFn>();
+            }).workflow).toEqualTypeOf<WorkflowFn>();
 
             const promptInput = null as unknown as FeatureBacklogPromptInput;
             expectTypeOf(promptInput).toEqualTypeOf<{ context: Context; lumpVariables: LumpVariables }>();

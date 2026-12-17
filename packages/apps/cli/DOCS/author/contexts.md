@@ -72,7 +72,7 @@ async getContextListFn() {
 },
 ```
 
-A `*Fn` field can also be a path to a module next to the config (`getContextListFn: './tickets.ts'`) whose default export is the function.
+To keep the function in its own file, import it in `config.ts` (`import getContextListFn from './tickets.ts'`). A module path string (`getContextListFn: './tickets.ts'`) fails to load.
 
 The function receives `codeBasePaths` (every file in the repo), `lumpVariables`, and the `discoveryBranch` being scanned, so one lump can return different work per branch. Real versions of this: [Fix what a tool reports](../examples/issue-queues.md). For ticket folders, use the [folder backlog](backlog.md) recipe instead of writing your own.
 
@@ -109,7 +109,7 @@ Matches that return the same `contextName` merge into one context, so you can gr
 
 To wait on another lump, write `<otherLumpName>/<contextName>`. The `/` is only allowed there, never in a context `name`.
 
-Path patterns cannot carry options inline. Attach them with `contextOptionsFn`, a function (or module path) that receives each context and returns its options:
+Path patterns cannot carry options inline. Attach them with `contextOptionsFn`, a function that receives each context and returns its options:
 
 ```ts config.ts
 contextOptionsFn({ name }) {

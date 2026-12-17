@@ -12,7 +12,7 @@ Run `lumpcode` from the repo root that contains `.lumpcode/` and a git checkout 
 
 ### `lumpcode run <lumpName>`
 
-One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs one LumpExecution in its own execution worktree, then commits and pushes `lump/…` unless the lump sets `skipCommitAndPush`. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
+One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs one LumpExecution in its own execution worktree, then commits and pushes `lump/…` unless the workflow returns `{ push: false }`. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
 
 | Option | Role |
 | --- | --- |

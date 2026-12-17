@@ -18,7 +18,6 @@ import { ensureDiscoveryWorktreeLatest, type DiscoveryWorktree } from '../ensure
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { authoringVersionWarnings, lumpAuthoringPackages } from '../lumpAuthoringPackages';
-import { lumpImportBasePath } from '../lumpDirPath';
 import { planLumpFromJsConfig } from '../planLumpFromJsConfig';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveInspectBaseBranch } from '../resolveInspectBaseBranch';
@@ -82,7 +81,7 @@ async function loadLumpAtSlot(input: {
     logger: Logger;
 }): Promise<Success<LoadedLump> | Failure<string>> {
     const slotConfigFolder = path.join(input.slot.path, '.lumpcode');
-    const loaded = await getJsConfigFromLumpName({ lumpName: input.lumpName, localConfigFolderPath: slotConfigFolder, logger: input.logger });
+    const loaded = await getJsConfigFromLumpName({ lumpName: input.lumpName, localConfigFolderPath: slotConfigFolder });
     if (!loaded.success) return loaded;
     const jsConfig = applyLumpConfigDefaults({ jsConfig: loaded.data, resolved: input.resolved });
     for (const warning of authoringVersionWarnings(lumpAuthoringPackages({ localConfigFolderPath: slotConfigFolder, lumpName: input.lumpName }))) {
@@ -90,9 +89,7 @@ async function loadLumpAtSlot(input: {
     }
     const rules = normalizeDiscoveryRules({ lumpConfig: jsConfig, primaryBranch: resolvePrimaryBranch(input.resolved) });
     if (!rules.success) return rules;
-    const disabled = await resolveLumpDisabled(jsConfig.disabled, {
-        importBasePath: lumpImportBasePath({ localConfigFolderPath: slotConfigFolder, lumpName: input.lumpName }),
-    });
+    const disabled = await resolveLumpDisabled(jsConfig.disabled);
     if (!disabled.success) return disabled;
     return success({ jsConfig, rules: rules.data, disabled: disabled.data.disabled, slotConfigFolder });
 }

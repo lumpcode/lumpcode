@@ -120,7 +120,7 @@ describe('workflow lump config', () => {
         );
     });
 
-    it.skip('rejects a module path string as a non-function workflow', async () => {
+    it('rejects a module path string as a non-function workflow', async () => {
         assertFailure(await resolveWorkflow({ workflow: './workflow.ts' }), 'workflow must be a function (got string).');
     });
 

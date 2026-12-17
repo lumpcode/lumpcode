@@ -18,7 +18,6 @@ On a worker, and for `lumpcode run` on a worker clone (`mode: "dedicated"`), eac
 3. **Branch.** Switch that worktree to `lump/myLump/<context>`, cut from the base branch, and run the `refreshCommand` again.
 4. **Run the workflow** for each context, one after the other.
 5. **Commit** each context with `LUMP: myLump - <context>`, then **push** the branch.
-   A lump with `skipCommitAndPush: true` still runs the workflow on the local `lump/…` branch, but does not commit or push.
    Anything that must survive has to be done by the workflow.
 6. **Clean up.** Remove the execution worktree and its local branch.
 
