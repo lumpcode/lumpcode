@@ -24,6 +24,7 @@ import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
 import { discoverLumpNames } from '../../utils/discoverLoadableLumpNames';
+import { ensurePresetCommandsInstalled } from '../../utils/ensurePresetCommandsInstalled';
 import { getCommandPath } from '../../utils/getCommandPath';
 import { getProjectName, isValidProjectName, resolveInferredProjectName } from '../../utils/getProjectName';
 import { installRunAbortHandlers } from '../../utils/installRunAbortHandlers';
@@ -226,7 +227,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
 
     if (!skipStub) {
-        const commandPaths = { localConfigFolderPath: lumpcodeDir, globalConfigFolderPath };
+        const commandPaths = { localConfigFolderPath: lumpcodeDir, globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath };
         const configFormat = await chooseConfigFormat(prompter);
         await writeEditorTypes({ projectRoot, logger, messages });
 
@@ -569,6 +570,8 @@ async function waitForCustomCommandTag(input: {
     prompter: SetupPrompter;
     commandPaths: { localConfigFolderPath: string; globalConfigFolderPath: string };
 }): Promise<Success<string> | Failure<string>> {
+    // The preset tier is read from this CLI's versioned folder, which a config load would install; setup may run before any.
+    await ensurePresetCommandsInstalled({ globalConfigFolderPath: input.commandPaths.globalConfigFolderPath });
     while (true) {
         const tag = (await input.prompter.input({ message: 'Command tag (agent module name)' })).trim();
         if (!tag) continue;

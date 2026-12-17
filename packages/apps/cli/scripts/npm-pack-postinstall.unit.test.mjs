@@ -115,7 +115,7 @@ describe('npm pack postinstall', () => {
         expect(output).toMatch(/reinstalled \d+ preset command module/);
     });
 
-    it.skip('postinstall writes presets/<packed package.json version>/', () => {
+    it('postinstall writes presets/<packed package.json version>/', () => {
         const homeDir = fs.mkdtempSync(path.join(packWorkDir, 'home-versioned-'));
         const env = { ...process.env, HOME: homeDir, USERPROFILE: homeDir };
         delete env.CI;

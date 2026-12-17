@@ -5,7 +5,8 @@ import { success } from '@lumpcode/core';
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import { commandFailure } from '../../utils/commandFailure';
-import { ensurePresetCommandsInstalled } from '../../utils/ensurePresetCommandsInstalled';
+import { CLI_VERSION } from '../../utils/cliVersion';
+import { ensurePresetCommandsInstalled, resolveInstalledPresetsDir } from '../../utils/ensurePresetCommandsInstalled';
 
 const inputSchema = z.object({
     options: baseCommandOptionsSchema,
@@ -32,14 +33,15 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         return commandFailure(result.data);
     }
 
+    const presetsDir = resolveInstalledPresetsDir({ globalConfigFolderPath: injections.globalConfigFolderPath, version: CLI_VERSION });
     return success({
-        messages: ['Reinstalled shipped preset command modules into ~/.lumpcode/commands/presets/.'],
+        messages: [`Reinstalled shipped preset command modules into ${presetsDir}.`],
     });
 };
 
 export const command = {
     handlerMaker,
     name: 'reset-presets',
-    description: 'Reinstall shipped preset command modules into ~/.lumpcode/commands/presets/.',
+    description: 'Reinstall shipped preset command modules into ~/.lumpcode/commands/presets/<version>/.',
     inputSchema,
 } satisfies Command;
