@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { isProcessAlive } from '@lumpcode/core';
 
-import { createDaemonCommandTestProject, writeLocalJson } from '../../testing';
+import { createWorkerCommandTestProject, writeLocalJson } from '../../testing';
 import { killFixtures, spawnWorkerProcessFixture, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
 import { CLI_VERSION } from '../../utils/cliVersion';
 import { openExecutionQueue } from '../../utils/executionQueue';
@@ -25,7 +25,7 @@ describe('restart command', () => {
     const pids: number[] = [];
 
     beforeEach(async () => {
-        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-restart-', projectName }));
+        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-restart-', projectName }));
         vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
 

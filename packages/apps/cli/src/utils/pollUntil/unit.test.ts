@@ -92,4 +92,13 @@ describe('pollUntilPathExists', () => {
             pollUntilPathExists({ filePath, timeoutMs: 1000, intervalMs: 10 }),
         ).resolves.toBeUndefined();
     });
+
+    it.skip('names the timeout label and path when the file never appears', async () => {
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'poll-until-path-'));
+        const filePath = path.join(dir, 'never.lock');
+        await expect(
+            pollUntilPathExists({ filePath, timeoutMs: 50, intervalMs: 10, timeoutLabel: 'supervisor lock' }),
+        ).rejects.toThrow(`Timed out waiting for supervisor lock at ${filePath}`);
+        await fs.rm(dir, { recursive: true, force: true });
+    });
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createDaemonCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject } from '../../testing';
 import { killFixtures, spawnWorkerProcessFixture } from '../../testing/workerProcessFixture';
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { CLI_VERSION } from '../../utils/cliVersion';
@@ -19,7 +19,7 @@ describe('worker-status command', () => {
     const pids: number[] = [];
 
     beforeEach(async () => {
-        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-worker-status-', projectName }));
+        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-worker-status-', projectName }));
     });
 
     afterEach(async () => {

@@ -27,7 +27,7 @@ vi.mock('../../utils/executionQueue', async (importOriginal) => {
 
 import { isProcessAlive, type Logger } from '@lumpcode/core';
 
-import { createDaemonCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject } from '../../testing';
 import { killFixtures } from '../../testing/workerProcessFixture';
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { openDueQueue, openExecutionQueue, removeTempTestDirs } from '../../utils';
@@ -43,7 +43,7 @@ describe('cancel command', () => {
     const pids: number[] = [];
 
     beforeEach(async () => {
-        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-cancel-', projectName }));
+        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-cancel-', projectName }));
     });
 
     afterEach(async () => {

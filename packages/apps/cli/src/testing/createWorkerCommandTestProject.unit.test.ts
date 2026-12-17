@@ -2,14 +2,10 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createDaemonCommandTestProject } from './createDaemonCommandTestProject';
-import {
-    getDaemonTestGlobalConfigFolder,
-    setDaemonTestGlobalConfigFolder,
-} from './daemonTestEnv';
+import { createWorkerCommandTestProject } from './createWorkerCommandTestProject';
 import { removeTempTestDirs } from '../utils';
 
-describe('createDaemonCommandTestProject', () => {
+describe('createWorkerCommandTestProject', () => {
     let projectRoot: string | undefined;
     let globalConfigFolderPath: string | undefined;
 
@@ -22,8 +18,8 @@ describe('createDaemonCommandTestProject', () => {
     });
 
     it('scaffolds a dedicated project with alpha lump, project.json, local.json, and README', async () => {
-        const result = await createDaemonCommandTestProject({
-            prefix: 'lump-daemon-cmd-fixture-',
+        const result = await createWorkerCommandTestProject({
+            prefix: 'lump-worker-cmd-fixture-',
             projectName: 'fixture-project',
         });
         projectRoot = result.projectRoot;
@@ -35,7 +31,6 @@ describe('createDaemonCommandTestProject', () => {
             localConfigFolderPath: path.join(result.projectRoot, '.lumpcode'),
             projectName: 'fixture-project',
         });
-        expect(getDaemonTestGlobalConfigFolder()).toBe(result.globalConfigFolderPath);
 
         await expect(fs.access(path.join(result.projectRoot, '.git'))).resolves.toBeUndefined();
         await expect(
@@ -55,19 +50,15 @@ describe('createDaemonCommandTestProject', () => {
         expect(await fs.readFile(path.join(result.projectRoot, 'README.md'), 'utf-8')).toBe('# test\n');
     });
 
-    it('honors lumpName and skips daemon env binding when bindDaemonTestEnv is false', async () => {
-        setDaemonTestGlobalConfigFolder('sentinel-unbound');
-
-        const result = await createDaemonCommandTestProject({
-            prefix: 'lump-daemon-cmd-fixture-',
-            projectName: 'no-bind-project',
+    it('honors lumpName', async () => {
+        const result = await createWorkerCommandTestProject({
+            prefix: 'lump-worker-cmd-fixture-',
+            projectName: 'beta-project',
             lumpName: 'beta',
-            bindDaemonTestEnv: false,
         });
         projectRoot = result.projectRoot;
         globalConfigFolderPath = result.globalConfigFolderPath;
 
-        expect(getDaemonTestGlobalConfigFolder()).toBe('sentinel-unbound');
         await expect(
             fs.access(path.join(result.localConfigFolderPath, 'lumps', 'beta', 'config.ts')),
         ).resolves.toBeUndefined();

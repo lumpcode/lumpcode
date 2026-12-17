@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isProcessAlive, success } from '@lumpcode/core';
 
-import { createDaemonCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject } from '../../testing';
 import { killFixtures, spawnWorkerProcessFixture, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
 import type { LumpExecution } from '../../types/LumpExecution';
 import { CLI_VERSION } from '../../utils/cliVersion';
@@ -25,7 +25,7 @@ describe('stop command', () => {
     const pids: number[] = [];
 
     beforeEach(async () => {
-        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-stop-', projectName }));
+        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-stop-', projectName }));
     });
 
     afterEach(async () => {
