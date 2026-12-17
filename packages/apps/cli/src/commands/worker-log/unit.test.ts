@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDaemonCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject } from '../../testing';
 import { removeTempTestDirs } from '../../utils';
 import { workerLogFilePath } from '../../utils/workerPaths';
 import { command } from './main';
@@ -26,7 +26,7 @@ describe('worker-log command', () => {
     const projectName = 'worker-log-project';
 
     beforeEach(async () => {
-        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-worker-log-', projectName }));
+        ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-worker-log-', projectName }));
     });
 
     afterEach(async () => {

@@ -13,7 +13,7 @@ async function sleep(ms: number): Promise<void> {
 
 /**
  * Starts a detached process group (`groupWithOrphan.cjs`) whose orphan is out
- * of the leader's tree. `leader-stay` stands in for a live daemon,
+ * of the leader's tree. `leader-stay` stands in for a live executor,
  * `leader-exit` for a step whose agent already exited.
  */
 export async function startGroupWithOrphan(input: {

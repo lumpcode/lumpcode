@@ -101,10 +101,10 @@ describe('writeJsonFile', () => {
 
     it('replaces an existing file so readers never see a truncated document', async () => {
         const dir = await mkdtemp(join(tmpdir(), 'write-json-file-'));
-        const filePath = join(dir, 'daemon.meta.json');
+        const filePath = join(dir, 'state.json');
         const doc = (n: number) => ({
             n,
-            daemonId: 'nightly',
+            desired: 'running',
             nested: {
                 path: '.lumpcode/groups/nightly.json',
                 discoveryBranch: 'main',
