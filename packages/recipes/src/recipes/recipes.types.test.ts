@@ -45,6 +45,7 @@ describe('workflow recipe types', () => {
                         return 'implement';
                     },
                 },
+            // removed-fields impl: WorkflowFn alone once FilePath leaves cli-utils (kept so check-types passes until then).
             }).workflow).toEqualTypeOf<FilePath | WorkflowFn>();
 
             const promptInput = null as unknown as FeatureBacklogPromptInput;

@@ -37,8 +37,10 @@ describe('E2E TypeScript config scenarios', () => {
         const project = await createProject({
             lumps: [{
                 name: lumpName,
-                configTs: `export default {
-  getContextListFn: './getContextList.ts',
+                configTs: `import getContextListFn from './getContextList.ts';
+
+export default {
+  getContextListFn,
   command: 'e2e-agent',
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);

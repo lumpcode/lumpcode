@@ -1,14 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, initLocalGitRepo, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
-import {
-    REMOVED_FIELD_MESSAGES,
-    resetRemovedFieldWarnings,
-    WORKFLOW_REQUIRED,
-} from '../../utils/validateLumpJsConfigFields';
+import { MIGRATE_0_12_DOCS_URL } from '../../utils/validateLumpJsConfigFields';
 import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
 import { command } from './main';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
@@ -85,47 +81,77 @@ describe('lump-plan workflow', () => {
         }
     }
 
-    function outputOf(result: Awaited<ReturnType<ReturnType<typeof command.handlerMaker>>>) {
-        expect(result.success, result.success ? '' : result.data.messages.join('\n')).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        return result.data;
+    async function expectLoadFailure(
+        plan: (options: { json?: boolean }) => ReturnType<ReturnType<typeof command.handlerMaker>>,
+        message: string,
+    ) {
+        for (const json of [false, true]) {
+            const result = await plan({ json });
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data.messages).toEqual([message]);
+        }
     }
 
-    beforeEach(() => {
-        resetRemovedFieldWarnings();
-    });
-
-    for (const [field, source] of [
-        ['steps', `steps: ['do it']`],
-        ['prompt', `prompt: { promptFn: () => 'hello' }`],
-        ['registerCommands', `registerCommands: ['cursor']`],
+    for (const [source, entry] of [
+        [`steps: ['do it']`, "steps (write the lump's work as workflow)"],
+        [`prompt: { promptFn: () => 'hello' }`, 'prompt (call agent.prompt() inside workflow)'],
+        [`registerCommands: ['cursor']`, 'registerCommands (delete it: presets and command modules load on first use)'],
+        ['skipCommitAndPush: true', 'skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump)'],
     ] as const) {
-        it(`warns that ${field} is ignored in text and --json, and the lump plans`, async () => {
+        it.skip(`fails in text and --json on ${source.split(':')[0]}, with no plan`, async () => {
             await withProject(async ({ lumpDir, plan }) => {
                 await fs.writeFile(path.join(lumpDir, 'config.js'), workflowConfigWith(source), 'utf-8');
-
-                const human = outputOf(await plan({}));
-                expect(human.messages).toContain(REMOVED_FIELD_MESSAGES[field]);
-
-                resetRemovedFieldWarnings();
-                const json = outputOf(await plan({ json: true }));
-                expect(json.data).toMatchObject({
-                    valid: true,
-                    warnings: [REMOVED_FIELD_MESSAGES[field]],
-                });
+                await expectLoadFailure(
+                    plan,
+                    `Lump fields removed in 0.12.0: ${entry}. See ${MIGRATE_0_12_DOCS_URL}`,
+                );
             });
         });
     }
 
-    it('fails a lump with no workflow, after the removed-field warning', async () => {
+    it.skip('fails a prompt lump with no workflow with the removed-fields message only', async () => {
         await withProject(async ({ lumpDir, plan }) => {
             await fs.writeFile(path.join(lumpDir, 'config.js'), STEPS_CONFIG_JS, 'utf-8');
-            const result = await plan({ json: true });
-            expect(result.success).toBe(false);
-            if (result.success) throw new Error('unreachable');
-            expect(result.data.messages.join('\n')).toBe(
-                [REMOVED_FIELD_MESSAGES.prompt, WORKFLOW_REQUIRED].join('\n'),
+            await expectLoadFailure(
+                plan,
+                `Lump fields removed in 0.12.0: prompt (call agent.prompt() inside workflow). See ${MIGRATE_0_12_DOCS_URL}`,
             );
+        });
+    });
+
+    it.skip('fails a module path workflow with the import hint', async () => {
+        await withProject(async ({ lumpDir, plan }) => {
+            await fs.writeFile(path.join(lumpDir, 'workflow.js'), 'export default async () => ({ message: \'ok\' });\n', 'utf-8');
+            await fs.writeFile(
+                path.join(lumpDir, 'config.js'),
+                `export default {
+  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  workflow: './workflow.js',
+};
+`,
+                'utf-8',
+            );
+            await expectLoadFailure(
+                plan,
+                "Function fields take a function since 0.12.0, not a module path: workflow ('./workflow.js'). "
+                    + "Import the module in config.ts and pass the function, for example: import workflow from './workflow.js'. "
+                    + `See ${MIGRATE_0_12_DOCS_URL}`,
+            );
+        });
+    });
+
+    it('plans a lump with an unknown key and a lumpVariables key named steps', async () => {
+        await withProject(async ({ lumpDir, plan }) => {
+            await fs.writeFile(
+                path.join(lumpDir, 'config.js'),
+                workflowConfigWith(`toto: 1,\n  lumpVariables: { model: 'x', steps: 1 }`),
+                'utf-8',
+            );
+            const result = await plan({ json: true });
+            expect(result.success, result.success ? '' : result.data.messages.join('\n')).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.data).toMatchObject({ valid: true });
         });
     });
 

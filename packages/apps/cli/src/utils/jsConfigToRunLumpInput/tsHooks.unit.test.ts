@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { AgentCommandFn, GetContextListFn } from '@lumpcode/core';
+import type { GetContextListFn } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { agentCommandOf, seedGlobalConfigFixture, stubWorkflow } from './testing/testHelpers';
@@ -12,7 +12,6 @@ const LOCAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'local-config');
 const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
-const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 
 const commandFnCallArgs = {
@@ -54,64 +53,6 @@ function assertSuccess<T>(result: { success: true; data: T } | { success: false;
 }
 
 describe('jsConfigToRunLumpInput TypeScript file-backed hooks', () => {
-    const hooksDir = path.join(LOCAL_CONFIG_PATH, 'hooks');
-    const lumpDir = path.join(LOCAL_CONFIG_PATH, 'lumps', 'my-lump');
-
-    it('J1 should resolve setupFn and teardownFn from .ts FilePath', async () => {
-        const data = assertSuccess(await resolveWithFixtures({
-            setupFn: path.join(hooksDir, 'setup.ts'),
-            teardownFn: path.join(hooksDir, 'teardown.ts'),
-            command: stubCommandFn,
-        }));
-
-        const setupResult = await data.setupFn!({
-            contextList: [{ name: 'ctx', variables: {} }],
-            lumpVariables: {},
-            currentContextIndex: 0,
-        });
-        expect(setupResult?.contextRunState).toMatchObject({ fromSetupHook: true });
-    });
-
-    it('J3 should resolve getContextListFn from .ts relative FilePath', async () => {
-        const data = assertSuccess(await resolveWithFixtures({
-            getContextListFn: './getContextList.ts',
-            contextMatchFn: undefined,
-            contextListJson: undefined,
-        }));
-        const contexts = await data.getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-        });
-        expect(contexts).toEqual([{ name: 'from-file', variables: { FILE: 'via-relative-path.ts' } }]);
-    });
-
-    it('J4 should resolve contextMatchFn and contextOptionsFn from .ts paths', async () => {
-        const matchData = assertSuccess(await resolveWithFixtures({
-            getContextListFn: undefined,
-            contextListJson: undefined,
-            contextMatchFn: path.join(lumpDir, 'contextMatch.ts'),
-            command: stubCommandFn,
-        }));
-        const matched = await matchData.getContextListFn({
-            codeBasePaths: [{ isDir: false, path: 'src/app.ts' }],
-            lumpVariables: {},
-        });
-        expect(matched).toEqual([{ name: 'ts-match', variables: { FILE: 'src/app.ts' } }]);
-
-        const optionsData = assertSuccess(await resolveWithFixtures({
-            getContextListFn: undefined,
-            contextMatchFn: undefined,
-            contextListJson: { NAME: '{NAME}.md' },
-            contextOptionsFn: path.join(lumpDir, 'contextOptions.ts'),
-            command: stubCommandFn,
-        }));
-        const contexts = await optionsData.getContextListFn({
-            codeBasePaths: [{ isDir: false, path: 'README.md' }],
-            lumpVariables: {},
-        });
-        expect(contexts[0]?.options).toEqual({ dependsOnContexts: ['other/ctx'] });
-    });
-
     it('J5 should load command module backed by local .ts command file through a workflow', async () => {
         const data = assertSuccess(await resolveWithFixtures({ command: 'test-agent' }));
         const commandFn = await agentCommandOf(data);

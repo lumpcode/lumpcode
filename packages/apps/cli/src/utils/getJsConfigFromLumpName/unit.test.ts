@@ -2,20 +2,13 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { Logger } from '@lumpcode/core';
-
 import {
     withTsLumpProject,
     writeLumpConfigTs,
 } from '../../testing/tsLumpFixtures';
 import { discoverLoadableLumpNames } from '../discoverLoadableLumpNames';
-import { noopLogger } from '../noopLogger';
-import { REMOVED_FIELD_MESSAGES, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
+import { MIGRATE_0_12_DOCS_URL, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 import { getJsConfigFromLumpName, JSON_LUMP_CONFIG_REMOVED } from './main';
-
-function collectingLogger(warnings: string[]): Logger {
-    return { ...noopLogger, warn: (message) => { warnings.push(message); } };
-}
 
 const minimalJsonConfig = `{
   "contextListJson": { "NAME": "{NAME}.md" },
@@ -125,14 +118,8 @@ describe('getJsConfigFromLumpName', () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
             await fs.writeFile(path.join(lumpDir, 'config.json'), minimalJsonConfig, 'utf-8');
 
-            const warnings: string[] = [];
-            const result = await getJsConfigFromLumpName({
-                lumpName,
-                localConfigFolderPath,
-                logger: collectingLogger(warnings),
-            });
+            const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
             expect(result).toEqual({ success: false, data: JSON_LUMP_CONFIG_REMOVED });
-            expect(warnings).toEqual([]);
         });
     });
 
@@ -163,35 +150,94 @@ describe('getJsConfigFromLumpName', () => {
         });
     });
 
-    it('G8 warns about removed fields through the logger and drops them from the config', async () => {
+    it.skip('G8 fails a config.ts with steps, prompt and registerCommands, naming the three in one line', async () => {
         await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
   contextListJson: { NAME: '{NAME}.md' },
-  steps: ['one'],
-  prompt: 'two',
   registerCommands: ['claude'],
+  prompt: 'two',
+  steps: ['one'],
   workflow: async () => ({ message: 'ok' }),
 };`,
             );
 
-            const warnings: string[] = [];
-            const result = await getJsConfigFromLumpName({
-                lumpName,
-                localConfigFolderPath,
-                logger: collectingLogger(warnings),
+            const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+            expect(result).toEqual({
+                success: false,
+                data: "Lump fields removed in 0.12.0: steps (write the lump's work as workflow), prompt (call agent.prompt() inside workflow), registerCommands (delete it: presets and command modules load on first use). "
+                    + `See ${MIGRATE_0_12_DOCS_URL}`,
             });
+        });
+    });
+
+    it.skip('G9 fails a config.ts with skipCommitAndPush, naming it', async () => {
+        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
+            await writeLumpConfigTs(
+                lumpDir,
+                `export default {
+  contextListJson: { NAME: '{NAME}.md' },
+  skipCommitAndPush: true,
+  workflow: async () => ({ message: 'ok' }),
+};`,
+            );
+
+            const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+            expect(result).toEqual({
+                success: false,
+                data: 'Lump fields removed in 0.12.0: skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump). '
+                    + `See ${MIGRATE_0_12_DOCS_URL}`,
+            });
+        });
+    });
+
+    it.skip('G10 fails a module path workflow, saying to import it', async () => {
+        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
+            await fs.writeFile(
+                path.join(lumpDir, 'workflow.ts'),
+                `export default async () => ({ message: 'from-module' });\n`,
+                'utf-8',
+            );
+            await writeLumpConfigTs(
+                lumpDir,
+                `export default {
+  contextListJson: { NAME: '{NAME}.md' },
+  workflow: './workflow.ts',
+};`,
+            );
+
+            const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+            expect(result).toEqual({
+                success: false,
+                data: "Function fields take a function since 0.12.0, not a module path: workflow ('./workflow.ts'). "
+                    + "Import the module in config.ts and pass the function, for example: import workflow from './workflow.ts'. "
+                    + `See ${MIGRATE_0_12_DOCS_URL}`,
+            });
+        });
+    });
+
+    it('G11 loads the same workflow module imported in config.ts', async () => {
+        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
+            await fs.writeFile(
+                path.join(lumpDir, 'workflow.ts'),
+                `export default async () => ({ message: 'from-module' });\n`,
+                'utf-8',
+            );
+            await writeLumpConfigTs(
+                lumpDir,
+                `import workflow from './workflow.ts';
+
+export default {
+  contextListJson: { NAME: '{NAME}.md' },
+  workflow,
+};`,
+            );
+
+            const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
-            expect(result.data).not.toHaveProperty('steps');
-            expect(result.data).not.toHaveProperty('prompt');
-            expect(result.data).not.toHaveProperty('registerCommands');
-            expect(warnings).toEqual([
-                REMOVED_FIELD_MESSAGES.steps,
-                REMOVED_FIELD_MESSAGES.prompt,
-                REMOVED_FIELD_MESSAGES.registerCommands,
-            ]);
+            expect(await result.data.workflow({} as never)).toEqual({ message: 'from-module' });
         });
     });
 });

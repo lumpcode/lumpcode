@@ -2,13 +2,38 @@
  * Type-level contracts for CLI authoring types (A1–A6; A4 is in AgentCommandModule.types.test.ts).
  * Source of truth: backlog typed-lump-and-step-variables testPlan §5.3.
  */
-import { describe, it, expectTypeOf } from 'vitest';
+import * as path from 'node:path';
+import ts from 'typescript';
+import { describe, expect, it, expectTypeOf } from 'vitest';
 import type { WorkflowFn } from '@lumpcode/core';
 import type { AgentCommandModule } from './AgentCommandModule';
 import type { ContextMatchFn } from './ContextMatchFn';
 import type { LumpJsConfig } from './LumpJsConfig';
 import type { PostSetupWorkspaceFn } from './PostSetupWorkspaceFn';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
+
+/** Type-checks one in-memory module next to this folder and returns its error messages. */
+function semanticErrors(source: string): string[] {
+  const fileName = path.join(__dirname, '__probe__.ts');
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+  };
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists, readFile } = host;
+  host.fileExists = (f) => f === fileName || fileExists(f);
+  host.readFile = (f) => (f === fileName ? source : readFile(f));
+  host.getSourceFile = (f, ...rest) =>
+    f === fileName ? ts.createSourceFile(f, source, ts.ScriptTarget.ES2020, true) : getSourceFile(f, ...rest);
+  const program = ts.createProgram([fileName], options, host);
+  return program
+    .getSemanticDiagnostics(program.getSourceFile(fileName))
+    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+}
 
 type V = { model?: string; myHookFlag: boolean };
 type RV = { model?: string; newChat?: boolean; stepOnly: number };
@@ -30,6 +55,21 @@ describe('CLI authoring types <V, RV> (A1–A6)', () => {
     const noWorkflow: LumpJsConfig<V, RV> = { lumpVariables: { myHookFlag: true } };
     void noWorkflow;
   });
+
+  // testImpl: unskip when removed-fields drops FilePath and skipCommitAndPush from LumpJsConfig.
+  // Compiled at run time so the @ts-expect-error lines do not fail check-types before then.
+  it.skip('A1: LumpJsConfig rejects module path strings and skipCommitAndPush', () => {
+    expect(semanticErrors(`import type { LumpJsConfig } from './LumpJsConfig';
+const workflow = async () => {};
+// @ts-expect-error a function field takes a function, not a module path
+export const pathWorkflow: LumpJsConfig = { workflow: './workflow.ts' };
+// @ts-expect-error disabled is a boolean or a function, not a module path
+export const pathDisabled: LumpJsConfig = { disabled: './off.ts', workflow };
+// @ts-expect-error skipCommitAndPush was removed in 0.12.0
+export const skip: LumpJsConfig = { skipCommitAndPush: true, workflow };
+export const branch: LumpJsConfig = { baseBranch: 'main', workflow };
+`)).toEqual([]);
+  }, 60_000);
 
   it('A5: ContextMatchFn<V> refines lumpVariables', () => {
     const match: ContextMatchFn<V> = (params) => {

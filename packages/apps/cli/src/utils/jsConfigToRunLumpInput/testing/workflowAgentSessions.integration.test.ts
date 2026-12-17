@@ -84,7 +84,6 @@ describe('workflow agent sessions', () => {
                 command: 'alpha',
                 getContextListFn: () => [{ name: 'ctx', variables: {} }],
                 keepHistory: true,
-                skipCommitAndPush: true,
                 workflow: async ({ agent }: { agent: Agent }) => {
                     await agent.prompt('via-default');
                     const beta = await agent.session('beta');
@@ -159,7 +158,6 @@ describe('workflow agent sessions', () => {
                 command: 'tiered',
                 lumpVariables: { agentPermissions: { mode: 'lump' } },
                 getContextListFn: () => [{ name: 'ctx', variables: {} }],
-                skipCommitAndPush: true,
                 workflow: async ({ agent }: { agent: Agent }) => {
                     await agent.prompt('via-default');
                     const session = await agent.session('tiered', { options: { tier: 'session' } });
