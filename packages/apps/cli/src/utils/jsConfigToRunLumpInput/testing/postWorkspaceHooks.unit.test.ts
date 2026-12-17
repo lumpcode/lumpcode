@@ -6,9 +6,7 @@ import { atDirectory } from '../../atDirectory';
 import {
     assertFailure,
     assertSuccess,
-    LOCAL_CONFIG_PATH,
     resolveJsConf,
-    resolveWithFixtures,
 } from './testHelpers';
 
 const branchWorktree = (root: string) => path.join(path.resolve(root), '.lumpcode', 'worktrees', 'lump', 'foo', 'ctx');
@@ -34,17 +32,6 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
         expect(setupOut.command.endsWith(` && ${atDirectory(branchWorktree('/wkspace'), 'npm i')}`)).toBe(
             true,
         );
-    });
-
-    it('resolves postSetupWorkspaceFn from FilePath', async () => {
-        const data = assertSuccess(
-            await resolveWithFixtures({
-                postSetupWorkspaceFn: path.join(LOCAL_CONFIG_PATH, 'hooks', 'postSetupWorkspace.js'),
-            }),
-        );
-
-        const setupOut = await data.setupWorkspaceFn!(setupCall);
-        expect(setupOut.command).toContain(atDirectory(branchWorktree('/tmp/project'), 'npm ci'));
     });
 
     it('invokes an inline postSetupWorkspaceFn with projectRoot, execution path, strategy, and lumpVariables', async () => {
@@ -114,19 +101,5 @@ describe('jsConfigToRunLumpInput post workspace hooks', () => {
         const setupOut = await data.setupWorkspaceFn!(setupCall);
         expect(setupOut.command).not.toContain('npm i');
         expect(setupOut.command).toContain('git switch -C');
-    });
-
-    it('resolves postTeardownWorkspaceFn from FilePath', async () => {
-        const data = assertSuccess(
-            await resolveWithFixtures({
-                postTeardownWorkspaceFn: path.join(
-                    LOCAL_CONFIG_PATH,
-                    'hooks',
-                    'postTeardownWorkspace.js',
-                ),
-            }),
-        );
-
-        expect(typeof data.teardownWorkspaceFn).toBe('function');
     });
 });

@@ -1,91 +1,170 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-
-import type { Logger } from '@lumpcode/core';
+import { describe, expect, it } from 'vitest';
 
 import type { LumpJsConfig } from '../../types';
-import { noopLogger } from '../noopLogger';
-import {
-    MIGRATE_0_12_DOCS_URL,
-    REMOVED_FIELD_MESSAGES,
-    resetRemovedFieldWarnings,
-    validateLumpJsConfigFields,
-    WORKFLOW_REQUIRED,
-} from './main';
+import * as validateModule from './main';
+import { MIGRATE_0_12_DOCS_URL, validateLumpJsConfigFields, WORKFLOW_REQUIRED } from './main';
+
+/**
+ * testImpl: REMOVED_IN_0_12, removedFieldsMessage and MODULE_PATH_FIELDS land with the impl
+ * stage; read them through the namespace so this file loads before they exist.
+ */
+type RemovedLumpField = { field: string; replacement: string };
+const {
+    REMOVED_IN_0_12,
+    removedFieldsMessage,
+    MODULE_PATH_FIELDS,
+} = validateModule as unknown as {
+    REMOVED_IN_0_12: readonly RemovedLumpField[];
+    removedFieldsMessage: (found: readonly RemovedLumpField[]) => string;
+    MODULE_PATH_FIELDS: readonly string[];
+};
 
 const workflow = async () => ({ message: 'ok' });
 
-function validate(config: Record<string, unknown>, warnings?: string[], lumpName = 'my-lump') {
-    const logger: Logger | undefined = warnings
-        ? { ...noopLogger, warn: (message) => { warnings.push(message); } }
-        : undefined;
+function validate(config: Record<string, unknown>) {
     return validateLumpJsConfigFields({
         config: config as LumpJsConfig,
-        lumpName,
+        lumpName: 'my-lump',
         localConfigFolderPath: '/tmp/project/.lumpcode',
-        ...(logger ? { logger } : {}),
+    });
+}
+
+function removed(...fields: string[]): RemovedLumpField[] {
+    return fields.map((field) => {
+        const entry = REMOVED_IN_0_12.find((candidate) => candidate.field === field);
+        if (!entry) throw new Error(`${field} is not in REMOVED_IN_0_12`);
+        return entry;
     });
 }
 
 describe('validateLumpJsConfigFields', () => {
-    beforeEach(() => {
-        resetRemovedFieldWarnings();
-    });
-
-    it('passes a workflow config through unchanged and quiet', () => {
-        const warnings: string[] = [];
-        const result = validate({ command: 'claude', workflow }, warnings);
-        expect(result).toEqual({ success: true, data: { command: 'claude', workflow } });
-        expect(warnings).toEqual([]);
-    });
-
-    it('uses the exact removal messages', () => {
-        expect(REMOVED_FIELD_MESSAGES).toEqual({
-            steps: `steps was removed in 0.12.0 and is ignored: write the lump's work as workflow. See ${MIGRATE_0_12_DOCS_URL}`,
-            prompt: `prompt was removed in 0.12.0 and is ignored: call agent.prompt() inside workflow. See ${MIGRATE_0_12_DOCS_URL}`,
-            registerCommands: 'registerCommands was removed in 0.12.0 and is ignored: presets and command modules load on first use. Delete it.',
+    it('passes a workflow config through unchanged', () => {
+        expect(validate({ command: 'claude', workflow })).toEqual({
+            success: true,
+            data: { command: 'claude', workflow },
         });
+    });
+
+    it('keeps the docs link and the required-workflow message', () => {
         expect(MIGRATE_0_12_DOCS_URL).toBe('https://www.lumpcode.com/docs/reference/migrate-0-12');
         expect(WORKFLOW_REQUIRED).toBe('workflow is required.');
     });
 
-    for (const [field, value] of [
-        ['steps', ['do it']],
-        ['prompt', 'hello'],
-        ['registerCommands', ['claude']],
-    ] as const) {
-        it(`warns that ${field} is ignored and strips it`, () => {
-            const warnings: string[] = [];
-            const result = validate({ workflow, [field]: value }, warnings);
-            expect(result).toEqual({ success: true, data: { workflow } });
-            expect(warnings).toEqual([REMOVED_FIELD_MESSAGES[field]]);
-        });
-    }
-
-    it('stays quiet on a second load of the same lump, and warns for another lump', () => {
-        const warnings: string[] = [];
-        validate({ workflow, steps: ['a'] }, warnings);
-        const second = validate({ workflow, steps: ['a'] }, warnings);
-        expect(second).toEqual({ success: true, data: { workflow } });
-        expect(warnings).toEqual([REMOVED_FIELD_MESSAGES.steps]);
-
-        validate({ workflow, steps: ['a'] }, warnings, 'other-lump');
-        expect(warnings).toEqual([REMOVED_FIELD_MESSAGES.steps, REMOVED_FIELD_MESSAGES.steps]);
-    });
-
-    it('does not count a load without a logger as warned', () => {
-        validate({ workflow, prompt: 'hi' });
-        const warnings: string[] = [];
-        validate({ workflow, prompt: 'hi' }, warnings);
-        expect(warnings).toEqual([REMOVED_FIELD_MESSAGES.prompt]);
-    });
-
     it('fails with no workflow', () => {
-        expect(validate({ command: 'claude' }, [])).toEqual({ success: false, data: WORKFLOW_REQUIRED });
+        expect(validate({ command: 'claude' })).toEqual({ success: false, data: WORKFLOW_REQUIRED });
     });
 
-    it('prints the steps warning and then fails a steps lump with no workflow', () => {
-        const warnings: string[] = [];
-        expect(validate({ steps: ['do it'] }, warnings)).toEqual({ success: false, data: WORKFLOW_REQUIRED });
-        expect(warnings).toEqual([REMOVED_FIELD_MESSAGES.steps]);
+    it('never checks unknown keys or lumpVariables keys', () => {
+        const config = { workflow, toto: 1, lumpVariables: { model: 'x', steps: 1 } };
+        expect(validate(config)).toEqual({ success: true, data: config });
+    });
+
+    it('accepts a string baseBranch, a string command and a function or boolean disabled', () => {
+        for (const config of [
+            { workflow, baseBranch: 'main' },
+            { workflow, command: 'claude' },
+            { workflow, disabled: () => true },
+            { workflow, disabled: false },
+        ]) {
+            expect(validate(config)).toEqual({ success: true, data: config });
+        }
+    });
+
+    describe('REMOVED_IN_0_12', () => {
+        it.skip('lists this ticket\'s fields in order with their replacements', () => {
+            expect(REMOVED_IN_0_12.slice(0, 4)).toEqual([
+                { field: 'steps', replacement: "write the lump's work as workflow" },
+                { field: 'prompt', replacement: 'call agent.prompt() inside workflow' },
+                { field: 'registerCommands', replacement: 'delete it: presets and command modules load on first use' },
+                { field: 'skipCommitAndPush', replacement: 'return { push: false } from the workflow; mode: "shared" to try a lump' },
+            ]);
+            for (const { replacement } of REMOVED_IN_0_12) {
+                expect(replacement).toBe(replacement.toLowerCase());
+                expect(replacement).not.toMatch(/\.$|`|\*\*/);
+            }
+        });
+
+        it.skip('builds one line in the given order, with the migration link', () => {
+            expect(removedFieldsMessage(removed('steps', 'skipCommitAndPush'))).toBe(
+                'Lump fields removed in 0.12.0: steps (write the lump\'s work as workflow), skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump). See https://www.lumpcode.com/docs/reference/migrate-0-12',
+            );
+        });
+
+        for (const [field, value] of [
+            ['steps', ['do it']],
+            ['prompt', 'hello'],
+            ['registerCommands', ['claude']],
+            ['skipCommitAndPush', true],
+        ] as const) {
+            it.skip(`fails a config with ${field}, naming it`, () => {
+                expect(validate({ workflow, [field]: value })).toEqual({
+                    success: false,
+                    data: removedFieldsMessage(removed(field)),
+                });
+            });
+        }
+
+        it.skip('names every removed field found in list order, whatever the key order', () => {
+            const result = validate({ skipCommitAndPush: false, workflow, steps: [] });
+            expect(result).toEqual({
+                success: false,
+                data: 'Lump fields removed in 0.12.0: steps (write the lump\'s work as workflow), skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump). See https://www.lumpcode.com/docs/reference/migrate-0-12',
+            });
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).not.toContain('\n');
+        });
+
+        it('does not count a key set to undefined', () => {
+            expect(validate({ workflow, steps: undefined, skipCommitAndPush: undefined }).success).toBe(true);
+        });
+    });
+
+    describe('module paths', () => {
+        it.skip('lists the function fields', () => {
+            expect(MODULE_PATH_FIELDS).toEqual(expect.arrayContaining([
+                'workflow',
+                'disabled',
+                'postTeardownWorkspaceFn',
+            ]));
+            expect(MODULE_PATH_FIELDS).not.toContain('baseBranch');
+            expect(MODULE_PATH_FIELDS).not.toContain('command');
+        });
+
+        it.skip('fails a string workflow with the import hint', () => {
+            const expected = 'Function fields take a function since 0.12.0, not a module path: workflow (\'./workflow.ts\'). Import the module in config.ts and pass the function, for example: import workflow from \'./workflow.ts\'. See https://www.lumpcode.com/docs/reference/migrate-0-12';
+            expect(validate({ workflow: './workflow.ts' })).toEqual({ success: false, data: expected });
+        });
+
+        it.skip('names two string fields in one line, the first in the import example', () => {
+            const result = validate({ workflow: './workflow.ts', disabled: './off.ts' });
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toBe(
+                'Function fields take a function since 0.12.0, not a module path: workflow (\'./workflow.ts\'), disabled (\'./off.ts\'). Import the module in config.ts and pass the function, for example: import workflow from \'./workflow.ts\'. See https://www.lumpcode.com/docs/reference/migrate-0-12',
+            );
+        });
+
+        it.skip('fails a string disabled with no workflow at the module-path check', () => {
+            const result = validate({ disabled: './off.ts' });
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toMatch(/^Function fields take a function since 0\.12\.0, not a module path: disabled \('\.\/off\.ts'\)\./);
+        });
+    });
+
+    describe('check order', () => {
+        it.skip('a removed field wins over a module path', () => {
+            expect(validate({ workflow: './workflow.ts', steps: ['a'] })).toEqual({
+                success: false,
+                data: removedFieldsMessage(removed('steps')),
+            });
+        });
+
+        it.skip('a removed field wins over a missing workflow', () => {
+            expect(validate({ steps: ['do it'] })).toEqual({
+                success: false,
+                data: removedFieldsMessage(removed('steps')),
+            });
+        });
     });
 });

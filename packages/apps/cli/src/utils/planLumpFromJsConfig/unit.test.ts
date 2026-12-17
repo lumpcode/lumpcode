@@ -306,8 +306,10 @@ describe('planLumpFromJsConfig', () => {
         );
         await fs.writeFile(
             path.join(lumpDir, 'config.ts'),
-            `export default {
-  getContextListFn: './getContextList.ts',
+            `import getContextListFn from './getContextList.ts';
+
+export default {
+  getContextListFn,
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
