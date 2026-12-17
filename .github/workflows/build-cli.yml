@@ -30,6 +30,14 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # A featureBacklog testImpl PR into a feature branch: the worker already ran build, typecheck,
+          # unit and E2E before pushing, and its new tests are skipped until impl. impl PRs and the
+          # feature branch's PR into dev keep the full suite.
+          if [[ "${{ github.head_ref }}" == *_testImpl && "${{ github.base_ref }}" == feature/* ]]; then
+            echo "testImpl PR into a feature branch: skipping tests and builds"
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$changed"
           pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$)'
