@@ -29,7 +29,8 @@ import { getCommandPath } from '../../utils/getCommandPath';
 import { getProjectName, isValidProjectName, resolveInferredProjectName } from '../../utils/getProjectName';
 import { installRunAbortHandlers } from '../../utils/installRunAbortHandlers';
 import { assertValidLumpName } from '../../utils/isValidLumpName';
-import { launchOrchestrator } from '../../utils/launchOrchestrator';
+import { startWorker } from '../../utils/startWorker';
+import { workerLogFilePath } from '../../utils/workerPaths';
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpDirPath } from '../../utils/lumpDirPath';
@@ -74,6 +75,9 @@ export interface Injections {
     prompter?: SetupPrompter;
     /** Dedicated mode's first run (unit tests inject a fake). */
     runIndependentLumpExecution?: RunIndependentLumpExecutionFn;
+    /** Tests: the worker folder (default `~/.lumpcode`) and the script the supervisor launch runs (the unit suite has no CLI bundle). */
+    globalConfigFolderPath?: string;
+    entryScript?: string;
 }
 
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
@@ -260,6 +264,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             note,
             logger,
             verbose: !!input.options.verbose,
+            globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath,
+            ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
         });
         if (!startResult.success) return startResult;
         return success({ messages, data: { projectRoot, lumpName, ...startResult.data }, printed: printedLive });
@@ -291,6 +297,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         note,
         logger,
         verbose: !!input.options.verbose,
+        globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath,
+        ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
     });
     if (!startResult.success) return startResult;
     return success({ messages, data: { ...runResult.data, ...startResult.data }, printed: printedLive });
@@ -933,13 +941,15 @@ async function maybeStartDedicatedDaemon(input: {
     note: (line: string) => void;
     logger: ReturnType<typeof createCliLogger>;
     verbose: boolean;
+    globalConfigFolderPath: string;
+    entryScript?: string;
 }): Promise<Success<{ startedDaemon?: boolean }> | Failure<Output>> {
     if (input.mode !== 'dedicated') return success({});
-    const startWorker = await input.prompter.confirm({
+    const leaveWorker = await input.prompter.confirm({
         message: 'Leave a worker running?',
         defaultValue: true,
     });
-    if (!startWorker) return success({});
+    if (!leaveWorker) return success({});
 
     const nameResult = await getProjectName({
         localConfigFolderPath: input.lumpcodeDir,
@@ -947,15 +957,18 @@ async function maybeStartDedicatedDaemon(input: {
     });
     if (!nameResult.success) return commandFailure(nameResult.data);
 
-    const launched = await launchOrchestrator({
+    const started = await startWorker({
         projectRoot: input.projectRoot,
-        globalConfigFolderPath,
+        globalConfigFolderPath: input.globalConfigFolderPath,
         projectName: nameResult.data,
         logger: input.logger,
-        verbose: input.verbose,
+        ...(input.verbose ? { verbose: true } : {}),
+        ...(input.entryScript ? { entryScript: input.entryScript } : {}),
     });
-    // launchOrchestrator logs the pid and worker.log itself.
-    if (!launched.success) return commandFailure(launched.data);
-    input.note('Later: lumpcode daemon-status, lumpcode daemon-log, lumpcode stop.');
+    if (!started.success) return commandFailure(started.data);
+    const logPath = workerLogFilePath({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: nameResult.data });
+    input.note(
+        `${started.data.status === 'started' ? 'Worker started' : 'Worker already running'} (supervisor pid ${started.data.pid}). Log: ${logPath}. Stop it with lumpcode stop.`,
+    );
     return success({ startedDaemon: true });
 }

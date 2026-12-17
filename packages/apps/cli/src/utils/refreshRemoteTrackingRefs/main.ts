@@ -11,6 +11,9 @@ export const mirrorRefPrefix = 'refs/lumpcode/mirror/';
 
 const TRACKING_PREFIX = 'refs/remotes/origin/';
 
+/** git's error when a fetched branch no longer exists on the remote. */
+const MISSING_REMOTE_REF = /couldn't find remote ref/i;
+
 /** Distinguishes overlapping refreshes of one process (daemon lines share a pid). */
 let refreshSequence = 0;
 
@@ -139,17 +142,23 @@ export async function refreshRemoteTrackingRefs(input: {
     const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
     if (!firstRead.success) return firstRead;
     const local = firstRead.data;
-    const lsRemote = await runGit({
-        cwd: projectRoot,
-        args: ['ls-remote', '--heads', 'origin', ...[...(filter ?? [])].map((b) => `${REFS_HEADS_PREFIX}${b}`)],
-        timeoutMs,
-        ...(input.signal ? { signal: input.signal } : {}),
-    });
-    if (!lsRemote.success) return lsRemote;
-    const remote = parseRefLines({ stdout: lsRemote.data, prefix: REFS_HEADS_PREFIX, branches: filter });
-
-    const changed = [...remote.keys()].filter((b) => remote.get(b) !== local.get(b));
-    const gone = [...local.keys()].filter((b) => !remote.has(b));
+    const listRemote = async () => {
+        const lsRemote = await runGit({
+            cwd: projectRoot,
+            args: ['ls-remote', '--heads', 'origin', ...[...(filter ?? [])].map((b) => `${REFS_HEADS_PREFIX}${b}`)],
+            timeoutMs,
+            ...(input.signal ? { signal: input.signal } : {}),
+        });
+        if (!lsRemote.success) return lsRemote;
+        const remote = parseRefLines({ stdout: lsRemote.data, prefix: REFS_HEADS_PREFIX, branches: filter });
+        return success({
+            changed: [...remote.keys()].filter((b) => remote.get(b) !== local.get(b)),
+            gone: [...local.keys()].filter((b) => !remote.has(b)),
+        });
+    };
+    const listed = await listRemote();
+    if (!listed.success) return listed;
+    let { changed, gone } = listed.data;
     if (changed.length === 0 && gone.length === 0) return success(undefined);
 
     const startId = await readOwnStartId();
@@ -157,9 +166,10 @@ export async function refreshRemoteTrackingRefs(input: {
     const gitLock = { ...input.gitLock, gitCwd: projectRoot };
     let mirror: RefValues = new Map();
     let committed = false;
+    let fetchedInto = false;
     try {
-        if (changed.length > 0) {
-            const fetched = await runGit({
+        const fetch = (branches: string[]) =>
+            runGit({
                 cwd: projectRoot,
                 args: [
                     'fetch',
@@ -167,11 +177,21 @@ export async function refreshRemoteTrackingRefs(input: {
                     '--no-auto-gc',
                     '--refmap=',
                     'origin',
-                    ...changed.map((b) => `+${REFS_HEADS_PREFIX}${b}:${mirrorPrefix}${b}`),
+                    ...branches.map((b) => `+${REFS_HEADS_PREFIX}${b}:${mirrorPrefix}${b}`),
                 ],
                 timeoutMs,
                 ...(input.signal ? { signal: input.signal } : {}),
             });
+        if (changed.length > 0) {
+            fetchedInto = true;
+            let fetched = await fetch(changed);
+            // A branch ls-remote listed was deleted before the fetch: list again, retry once with the branches still there.
+            if (!fetched.success && MISSING_REMOTE_REF.test(fetched.data)) {
+                const again = await listRemote();
+                if (!again.success) return again;
+                ({ changed, gone } = again.data);
+                fetched = changed.length > 0 ? await fetch(changed) : success('');
+            }
             if (!fetched.success) return fetched;
             const mirrorRead = await readRefs({ cwd: projectRoot, prefix: mirrorPrefix });
             if (!mirrorRead.success) return mirrorRead;
@@ -206,7 +226,7 @@ export async function refreshRemoteTrackingRefs(input: {
         });
         return locked.success ? locked.data : failure(lockFailureMessage(locked.data));
     } finally {
-        if (!committed && changed.length > 0) {
+        if (!committed && fetchedInto) {
             await removeMirrorRefs({ projectRoot, gitLock, prefix: mirrorPrefix }).catch(() => undefined);
         }
     }

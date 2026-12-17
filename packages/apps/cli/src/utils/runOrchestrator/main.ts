@@ -15,6 +15,7 @@ import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { acquireWorkerProcessLock } from '../workerLocks';
 import { createWorkerLogLogger } from '../workerLog';
 import { orchestratorStatusPath } from '../workerPaths';
+import { readWorkerState, resolveWorkerCapacity } from '../workerState';
 
 export type RunOrchestratorInput = {
     /** The main worktree. */
@@ -23,9 +24,7 @@ export type RunOrchestratorInput = {
     /** Aborted: the loops stop and the process lock is released. */
     signal: AbortSignal;
     verbose?: boolean;
-    /** `start --maxParallelRun`: overrides `local.json`. */
-    maxParallelRun?: number;
-    /** Also receives every line (`start --foreground` prints them in the terminal). */
+    /** Also receives every line (tests). */
     logger?: Logger;
     /** Tests: the tick period (default 30 s), the 4b delay, branch discovery and executors in process, queue watch period. */
     tickIntervalMs?: number;
@@ -76,7 +75,10 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
     const onDisk = await readProjectLocalConfig({ localConfigFolderPath });
     if (!onDisk.success) return onDisk;
     const { projectName } = onDisk.data;
-    const verbose = input.verbose ?? onDisk.data.verbose ?? false;
+    // `state.json` once, at start (decision 14): `start --maxParallelRun` and `--verbose` win over `local.json`.
+    const stateRead = await readWorkerState({ globalConfigFolderPath, projectName });
+    const state = stateRead.success ? stateRead.data : undefined;
+    const verbose = input.verbose ?? state?.verbose ?? onDisk.data.verbose ?? false;
     const log = (process: string) => tee(createWorkerLogLogger({ globalConfigFolderPath, projectName, process, verbose }), input.logger, process);
     const logger = log('orchestrator');
 
@@ -91,7 +93,9 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
         const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
         if (!config.success) return config;
         const localConfig = config.data;
-        const maxParallelRun = Math.max(1, Math.floor(input.maxParallelRun ?? localConfig.maxParallelRun ?? 1));
+        if (!stateRead.success) logger.warn(`${stateRead.data}: local.json applies`);
+        // The planner, the dispatcher and the discovery pool all use this value until a restart.
+        const { maxParallelRun, poolSize } = resolveWorkerCapacity({ state, localConfig });
         const owner = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
         const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
         const dueQueue = openDueQueue({ globalConfigFolderPath, projectName, ...watch });
@@ -99,7 +103,7 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
         const status = createOrchestratorStatus({ filePath: orchestratorStatusPath({ globalConfigFolderPath, projectName }) });
         const tickState = createTickState();
         const tickLogger = log('orchestrator:tick');
-        logger.info(`orchestrator of "${projectName}" started (pid ${process.pid}, maxParallelRun ${maxParallelRun}, primary ${primary})`);
+        logger.info(`orchestrator of "${projectName}" started (pid ${process.pid}, maxParallelRun ${maxParallelRun}, ${poolSize} discovery worktrees, primary ${primary})`);
 
         const tick = async () => {
             try {
@@ -119,7 +123,7 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
             projectRoot,
             globalConfigFolderPath,
             projectName,
-            localConfig,
+            localConfig: { ...localConfig, maxDiscoveryWorktrees: poolSize },
             maxParallelRun,
             owner,
             dueQueue,

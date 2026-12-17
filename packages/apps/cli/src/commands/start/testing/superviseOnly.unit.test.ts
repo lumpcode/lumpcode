@@ -1,175 +1,57 @@
-import * as fs from 'node:fs/promises';
-import { spawn as nodeSpawn } from 'node:child_process';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import { aliveDaemonSpawnFn, writeLocalJson } from '../../../testing';
-import {
-    SHARED_MODE_NO_DAEMON_MESSAGE,
-    daemonSchedulerFiles,
-    daemonsDirPath,
-    stopSupervisor,
-    supervisorMetaPath,
-    supervisorPidPath,
-} from '../../../utils';
-import { command as stopCommand } from '../../stop/main';
-import type { Input } from '../main';
-import {
-    localConfigFolderPath,
-    makeStartHandler,
-    setupStartTestRepo,
-    teardownStartTestRepo,
-    writeDefaultLocalJson,
-} from './testHelpers';
+import { writeLocalJson } from '../../../testing';
+import { SHARED_MODE_NO_DAEMON_MESSAGE } from '../../../utils';
+import { listLiveWorkerProcessLockHolders } from '../../../utils/workerLocks';
+import { readWorkerState } from '../../../utils/workerState';
+import { localConfigFolderPath, makeStartHandler, setupStartTestRepo, teardownStartTestRepo } from './testHelpers';
 
 const PROJECT_NAME = 'supervise-only-project';
 
-type SuperviseOnlyData = { projectName: string; supervisorPid?: number };
-
-function startHandleOptions(options: Input['options'] & { superviseOnly?: boolean }): Input['options'] {
-    return options;
-}
-
-function isSuperviseOnlyData(data: unknown): data is SuperviseOnlyData {
-    return typeof data === 'object' && data !== null && 'projectName' in data && !('daemonId' in data);
-}
-
-async function stopDaemon(
-    deps: { projectRoot: string; globalConfigFolderPath: string },
-    options: { daemonId?: string } = {},
-) {
-    const handle = stopCommand.handlerMaker({
-        projectRoot: deps.projectRoot,
-        localConfigFolderPath: localConfigFolderPath(deps.projectRoot),
-        globalConfigFolderPath: deps.globalConfigFolderPath,
-    });
-    await handle({
-        options: {
-            ...(options.daemonId !== undefined ? { daemonId: options.daemonId } : {}),
-            force: true,
-        },
-        arguments: {},
-    });
-}
-
+/** `--superviseOnly` takes the same path as `start` until `worker-commands` removes it. */
 describe('start --superviseOnly', () => {
     let projectRoot: string;
     let remoteDir: string;
     let globalConfigFolderPath: string;
 
     beforeEach(async () => {
-        const project = await setupStartTestRepo({
-            tmpPrefix: 'lump-start-supervise-only',
-            projectName: PROJECT_NAME,
-        });
-        projectRoot = project.projectRoot;
-        remoteDir = project.remoteDir;
-        globalConfigFolderPath = project.globalConfigFolderPath;
-        await writeDefaultLocalJson(projectRoot);
+        ({ projectRoot, remoteDir, globalConfigFolderPath } = await setupStartTestRepo({ tmpPrefix: 'lump-supervise-only', projectName: PROJECT_NAME }));
+        await writeLocalJson(localConfigFolderPath(projectRoot), { mode: 'dedicated', primaryBranch: 'main' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
 
     afterEach(async () => {
-        await stopDaemon(deps(), { daemonId: 'global' });
-        await stopSupervisor({
-            pidFilePath: supervisorPidPath({ globalConfigFolderPath, projectName: PROJECT_NAME }),
-            metaFilePath: supervisorMetaPath({ globalConfigFolderPath, projectName: PROJECT_NAME }),
-            force: true,
-            waitMs: 2000,
-        });
-        await teardownStartTestRepo({ projectRoot, remoteDir, globalConfigFolderPath });
+        vi.restoreAllMocks();
+        await teardownStartTestRepo({ projectRoot, remoteDir, globalConfigFolderPath, projectName: PROJECT_NAME });
     });
-
     const deps = () => ({ projectRoot, remoteDir, globalConfigFolderPath });
+    const supervisors = () => listLiveWorkerProcessLockHolders({ globalConfigFolderPath, projectName: PROJECT_NAME, process: 'supervisor' });
 
-    async function runSuperviseOnly(spawnFn: typeof nodeSpawn = aliveDaemonSpawnFn) {
-        const handle = makeStartHandler(deps(), {
-            spawnFn,
-            skipEnsureSupervisor: false,
-        });
-        return handle({
-            options: startHandleOptions({ superviseOnly: true }),
-            arguments: {},
-        });
-    }
-
-    it.each([
-        { label: '--include', options: { include: 'alpha' } },
-        { label: '--exclude', options: { exclude: '*' } },
-        { label: '--daemonId', options: { daemonId: 'nightly' } },
-        { label: '--cronSetup', options: { cronSetup: '*/5 * * * *' } },
-        { label: '--maxParallelRun', options: { maxParallelRun: 2 } },
-        { label: '--lumpName', options: { lumpName: 'alpha' } },
-        { label: '--foreground', options: { foreground: true } },
-    ] as const)('fails when combined with $label', async ({ options, label }) => {
-        const handle = makeStartHandler(deps());
-        const result = await handle({
-            options: startHandleOptions({ superviseOnly: true, ...options }),
-            arguments: {},
-        });
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data.messages[0]).toContain('--superviseOnly cannot be combined with');
-        expect(result.data.messages[0]).toContain(label);
-    });
-
-    it('fails sharedModeNoDaemon in shared mode (shared-mode-no-daemon)', async () => {
-        await writeLocalJson(localConfigFolderPath(projectRoot), {
-            mode: 'shared',
-            primaryBranch: 'main',
-        });
-        const spawnSpy = vi.fn(aliveDaemonSpawnFn) as unknown as typeof nodeSpawn;
-        const result = await runSuperviseOnly(spawnSpy);
+    it('fails sharedModeNoDaemon in shared mode', async () => {
+        await writeLocalJson(localConfigFolderPath(projectRoot), { mode: 'shared', primaryBranch: 'main' });
+        const result = await makeStartHandler(deps())({ options: { superviseOnly: true }, arguments: {} });
         expect(result.success).toBe(false);
         if (result.success) throw new Error('unreachable');
         expect(result.data.messages[0]).toBe(SHARED_MODE_NO_DAEMON_MESSAGE);
-        expect(JSON.stringify(result.data)).toContain('sharedModeNoDaemon');
-        expect((spawnSpy as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+        expect(await supervisors()).toEqual([]);
     });
 
-    it('starts supervise without writing daemon desired or pid files', async () => {
-        const spawnSpy = vi.fn(aliveDaemonSpawnFn) as unknown as typeof nodeSpawn;
-        const result = await runSuperviseOnly(spawnSpy);
+    it('launches the worker the same way: a supervisor lock holder and state.json running', async () => {
+        const result = await makeStartHandler(deps())({ options: { superviseOnly: true }, arguments: {} });
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
-        expect(result.data.data).toEqual({
-            projectName: PROJECT_NAME,
-            supervisorPid: expect.any(Number),
-        });
-        expect('daemonId' in (result.data.data ?? {})).toBe(false);
-
-        const spawnCalls = (spawnSpy as unknown as ReturnType<typeof vi.fn>).mock.calls;
-        expect(spawnCalls.some((call) => (call[1] as string[]).includes('supervise'))).toBe(true);
-        expect(spawnCalls.every((call) => !(call[1] as string[]).includes('--daemonId'))).toBe(true);
-
-        const daemonFiles = daemonSchedulerFiles({
-            daemonsDir: daemonsDirPath({ globalConfigFolderPath }),
-            projectName: PROJECT_NAME,
-            daemonId: 'global',
-        });
-        await expect(fs.access(daemonFiles.desiredFilePath)).rejects.toMatchObject({ code: 'ENOENT' });
-        await expect(fs.access(daemonFiles.pidFilePath)).rejects.toMatchObject({ code: 'ENOENT' });
-
-        if (!isSuperviseOnlyData(result.data.data)) throw new Error('unreachable');
-        const supervisorPid = result.data.data.supervisorPid;
-        expect(supervisorPid).toBeTypeOf('number');
-        await expect(
-            fs.readFile(supervisorPidPath({ globalConfigFolderPath, projectName: PROJECT_NAME }), 'utf8'),
-        ).resolves.toBe(String(supervisorPid));
+        const holders = await supervisors();
+        expect(holders).toHaveLength(1);
+        expect(result.data.data).toMatchObject({ status: 'started', pid: holders[0]!.pid });
+        expect((await readWorkerState({ globalConfigFolderPath, projectName: PROJECT_NAME })).data?.desired).toBe('running');
     });
 
-    it('is idempotent when supervise is already alive', async () => {
-        const first = await runSuperviseOnly();
-        expect(first.success).toBe(true);
-        if (!first.success) throw new Error('unreachable');
-        if (!isSuperviseOnlyData(first.data.data)) throw new Error('unreachable');
-        const firstPid = first.data.data.supervisorPid;
-        expect(firstPid).toBeTypeOf('number');
-
-        const spawnSpy = vi.fn(aliveDaemonSpawnFn) as unknown as typeof nodeSpawn;
-        const second = await runSuperviseOnly(spawnSpy);
+    it('is a no-op naming the live supervisor when run again', async () => {
+        const first = await makeStartHandler(deps())({ options: { superviseOnly: true }, arguments: {} });
+        const second = await makeStartHandler(deps())({ options: { superviseOnly: true }, arguments: {} });
         expect(second.success).toBe(true);
-        if (!second.success) throw new Error('unreachable');
-        if (!isSuperviseOnlyData(second.data.data)) throw new Error('unreachable');
-        expect(second.data.data.supervisorPid).toBe(firstPid);
-        expect((spawnSpy as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+        if (!first.success || !second.success) throw new Error('unreachable');
+        expect(second.data.data).toMatchObject({ status: 'alreadyRunning', pid: first.data.data!.pid });
+        expect(await supervisors()).toHaveLength(1);
     });
 });

@@ -12,10 +12,10 @@ import {
     removeTempTestDirs,
 } from '../../../utils';
 import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as launchOrchestratorModule from '../../../utils/launchOrchestrator';
 import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
 import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
+import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
 import { command, type Injections, type SetupPrompter } from '../main';
 
 const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
@@ -160,7 +160,7 @@ describe('setup command', () => {
         let binDir: string;
         let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
         let planSpy: MockInstance<typeof planLumpFromJsConfigModule.planLumpFromJsConfig>;
-        let startSpy: MockInstance<typeof launchOrchestratorModule.launchOrchestrator>;
+        let globalConfigFolderPath: string;
 
         beforeEach(async () => {
             ({ projectRoot, remoteDir } = await createTempTestDirs({
@@ -189,9 +189,7 @@ describe('setup command', () => {
                     },
                 }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
             );
-            startSpy = vi.spyOn(launchOrchestratorModule, 'launchOrchestrator').mockResolvedValue(
-                core.success({ status: 'started' as const, pid: 4242 }),
-            );
+            globalConfigFolderPath = await fs.mkdtemp(path.join(path.dirname(projectRoot), 'lump-setup-global-'));
             vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
             const actualExecAsync = core.execAsync;
             vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
@@ -205,6 +203,8 @@ describe('setup command', () => {
         afterEach(async () => {
             process.env.PATH = ORIGINAL_PATH;
             vi.restoreAllMocks();
+            await killWorkerFixtures(globalConfigFolderPath);
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
             await removeTempTestDirs({ projectRoot, remoteDir });
         });
 
@@ -217,7 +217,7 @@ describe('setup command', () => {
         }
 
         async function runSetup(prompter: SetupPrompter = defaultPrompter()) {
-            return makeHandler({ prompter })({
+            return makeHandler({ prompter, globalConfigFolderPath, entryScript: WORKER_PROCESS_FIXTURE })({
                 options: { projectPath: projectRoot },
                 arguments: {},
             });
@@ -245,7 +245,7 @@ describe('setup command', () => {
             expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('Add Lumpcode setup and myFirstLump');
 
             expect(runSpy).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump' }));
-            expect(startSpy).not.toHaveBeenCalled();
+            expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
             expect(result.data.data?.branchName).toBe('main');
             expect(result.data.messages.join('\n')).toMatch(/main/);
             expect(result.data.messages.join('\n')).toContain('leave a worker running');
@@ -350,9 +350,35 @@ describe('setup command', () => {
             expect(runSpy).not.toHaveBeenCalled();
         });
 
+        const dedicated = (confirmWorker: boolean) =>
+            defaultPrompter({
+                confirm: async ({ message, defaultValue }) => (/worker running/i.test(message) ? confirmWorker : /cli-utils|recipes/i.test(message) ? false : defaultValue),
+                select: async ({ message, choices }) => (/mode/i.test(message) ? 'dedicated' : choices[0]!.value),
+            });
+
+        it('accepting "Leave a worker running?" launches the worker: a supervisor lock holder and state.json running', async () => {
+            const result = await runSetup(dedicated(true));
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            const workers = await workerSnapshot(globalConfigFolderPath);
+            expect(workers).toEqual([{ projectName: expect.any(String), desired: 'running', supervisors: [expect.any(Number)] }]);
+            const messages = result.data.messages.join('\n');
+            expect(messages).toContain(`supervisor pid ${workers[0]!.supervisors[0]}`);
+            expect(messages).toContain('worker.log');
+            expect(messages).toContain('lumpcode stop');
+        });
+
+        it('declining "Leave a worker running?" launches nothing', async () => {
+            const result = await runSetup(dedicated(false));
+            expect(result.success).toBe(true);
+            expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
+        });
+
         it('runs the dedicated first run through runIndependentLumpExecution', async () => {
             const firstRun = pushedFirstRun();
             const result = await makeHandler({
+                globalConfigFolderPath,
+                entryScript: WORKER_PROCESS_FIXTURE,
                 runIndependentLumpExecution: firstRun,
                 prompter: defaultPrompter({
                     select: async ({ message, choices }) => (/mode/i.test(message) ? 'dedicated' : choices[0]!.value),

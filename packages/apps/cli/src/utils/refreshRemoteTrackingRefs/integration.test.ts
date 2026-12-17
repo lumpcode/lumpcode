@@ -171,6 +171,28 @@ describe('refreshRemoteTrackingRefs', () => {
         expect(rev('origin/lump/l/c')).toBe(pushed);
     });
 
+    it('a branch deleted between ls-remote and the fetch: the refresh lists again, retries once, and refreshes the others', async () => {
+        pushFromOther('doomed');
+        const moved = pushFromOther('main');
+        const deletedMarker = path.join(otherClone, 'doomed-deleted');
+        const script = path.join(otherClone, 'delete-after-ls-remote.sh');
+        // The first upload-pack (ls-remote) answers with doomed, then the branch is deleted before the fetch.
+        await fs.writeFile(
+            script,
+            `#!/bin/sh\ngit-upload-pack "$@"\ncode=$?\nif [ ! -f "${deletedMarker}" ]; then touch "${deletedMarker}"; git --git-dir="${remoteDir}" update-ref -d refs/heads/doomed; fi\nexit $code\n`,
+            { mode: 0o755 },
+        );
+        execGit(`config remote.origin.uploadpack ${script}`, projectRoot);
+
+        const refreshed = await refreshRemoteTrackingRefs({ projectRoot, gitLock });
+
+        expect(refreshed.success).toBe(true);
+        expect(await fs.access(deletedMarker).then(() => true, () => false)).toBe(true);
+        expect(rev('origin/main')).toBe(moved);
+        expect(rev('origin/doomed')).toBeUndefined();
+        expect(mirrorRefs()).toEqual([]);
+    });
+
     it('two overlapping refreshes never move a ref back', async () => {
         const v0 = rev('origin/main');
         const held = await acquireGitCommonDirLock(gitLock);
