@@ -27,7 +27,6 @@ import {
 export type { WorkspacePathBusyError } from '../workspacePathLock';
 export type { RunLumpFromJsConfigFailure } from './failures';
 export {
-    isRunLumpLockWaitTimeoutFailure,
     runLumpFromJsConfigFailureMessage,
     toRunLumpMessageFailure,
     workspacePathBusyFailure,

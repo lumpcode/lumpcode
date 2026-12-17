@@ -93,7 +93,7 @@ describe('pollUntilPathExists', () => {
         ).resolves.toBeUndefined();
     });
 
-    it.skip('names the timeout label and path when the file never appears', async () => {
+    it('names the timeout label and path when the file never appears', async () => {
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'poll-until-path-'));
         const filePath = path.join(dir, 'never.lock');
         await expect(

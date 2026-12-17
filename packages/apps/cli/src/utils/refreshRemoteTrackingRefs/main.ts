@@ -14,7 +14,7 @@ const TRACKING_PREFIX = 'refs/remotes/origin/';
 /** git's error when a fetched branch no longer exists on the remote. */
 const MISSING_REMOTE_REF = /couldn't find remote ref/i;
 
-/** Distinguishes overlapping refreshes of one process (daemon lines share a pid). */
+/** Distinguishes overlapping refreshes of one process (they share its pid). */
 let refreshSequence = 0;
 
 type RefValues = Map<string, string>;

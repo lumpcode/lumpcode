@@ -123,7 +123,7 @@ type CacheMeta = BuildKey & {
     dependencyMtimes?: Record<string, number>;
 };
 
-/** Authoring packages used by each transpiled module in this process (last transpile wins). Read by `lump-plan`, `run` and the daemon. */
+/** Authoring packages used by each transpiled module in this process (last transpile wins). Read by `lump-plan`, `run` and the worker processes. */
 const authoringPackagesBySource = new Map<string, AuthoringPackageSource[]>();
 
 /** The authoring package copies the last transpile of `sourcePath` used, or `undefined` when it was not transpiled in this process. */

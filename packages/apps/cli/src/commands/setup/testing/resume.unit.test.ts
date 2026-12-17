@@ -209,7 +209,7 @@ describe('setup resume and dedicated worker', () => {
         expect(result.data.messages.join('\n')).not.toContain(WORKER_URL);
     });
 
-    it.skip('writes local.json and can start a dedicated worker when a lump exists but local.json does not', async () => {
+    it('writes local.json and can start a dedicated worker when a lump exists but local.json does not', async () => {
         await seedExisting({ local: false });
         const result = await runSetup(
             trackingPrompter({
