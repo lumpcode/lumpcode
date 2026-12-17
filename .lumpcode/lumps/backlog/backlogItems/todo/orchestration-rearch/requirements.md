@@ -4,7 +4,7 @@
 | --- | --- |
 | **Backlog** | `orchestration-rearch` · priority **20** · umbrella |
 | **Order** | `remove-steps` → `agent-command-module` → **`orchestration-rearch`** → `lean-api` → `lump-sessions` → `followup`. In 0.12.0, before `lean-api` (decided 2026-12-14): `lean-api` then lands on the worker code instead of the daemon code this umbrella removes, and users get one breaking release |
-| **Decided** | 2026-12-12/13, grilled, then reviewed by an independent agent |
+| **Decided** | 2026-12-12/13, grilled, then reviewed by an independent agent; launch, lifecycle, freshness and git minimum decided 2026-12-16 after the `orchestrator` review |
 | **Packages** | `@lumpcode/cli` (supervisor, orchestrator with tick, planner and dispatcher, executor, `FileQueue`, `start` / `stop` / `restart` / `run` / `worker-status` / `worker-log` / `transcript` / `cancel`, the `global` group in the scaffold), `@lumpcode/core` (execution of an explicit context list), `cli-types` / `cli-utils` (`trigger` in `GetContextListFnInput` and the `ContextMatchFn` input, carried into `ContextsInput` by `lean-api`; group types), docs (worker pages) |
 | **Supersedes** | `keep/daemon-orchestration` (per-lump priority and weight in a daemon), deleted 2026-12-12 (git history) |
 | **Related** | `keep/webhook-trigger` (the webhook trigger: server, `webhook` due items, `trigger: 'webhook'` with a payload), `keep/run-parameters` (new `lumpcode run` options) |
@@ -89,13 +89,20 @@ One section per decision, one rule per bullet. Fields, paths and writers are in 
 
 ### <a id="d1a"></a>1a. Supervisor and worker folder
 
-- **Supervisor**: a tiny loop, no user code, no network. Its only git use is local maintenance under the git lock: `git --version` at start (refuses below the minimum), dead owners' mirror refs ([5e](#d5e)), stale worktrees and local branches ([6a](#d6a)). It keeps the orchestrator (later the followup hosts) alive and cleans dead processes' leftovers.
-- `lumpcode start` launches it detached, as today. No systemd or launchd unit: after a reboot nothing runs until the next `start` or command, as today.
+- **Supervisor**: a tiny loop, no user code, no network. Its git use: `git --version` at start (refuses below the minimum, no lock), and local maintenance under the git lock: dead owners' mirror refs ([5e](#d5e)), stale worktrees, discovery slots and local branches ([6a](#d6a)). It keeps the orchestrator (later the followup hosts) alive and cleans dead processes' leftovers.
+- **Only `start` and `restart` launch the worker** (decided 2026-12-16), detached, as today; `setup` calls the same function when the user accepts to leave a worker running. No other command relaunches it: when `desired` is `running` and no supervisor holds its lock, `worker-status` says so ("the worker should run but does not: run `lumpcode start`") and the project's other commands print a one-line warning. No systemd or launchd unit: after a reboot nothing runs until the next `start`, as today.
+- **Minimum git: 2.33** (decided 2026-12-16), set by `git worktree add --lock --reason` (2.33); `worktree list --porcelain` `locked` / `prunable` lines need 2.31, `fetch --no-auto-gc` and `switch --discard-changes` 2.23. `start` checks it before launching anything (a detached supervisor's refusal would go unseen), and the supervisor checks it again at its start.
+- **Lifecycle** (decided 2026-12-16):
+  - An orchestrator that exits while `desired` is `running` is a crash: the supervisor relaunches it after a backoff of 5 s, doubling up to 5 min, back to 5 s once an orchestrator stayed up 10 min. `launchOrchestrator` returns the child, so the supervisor sees the exit.
+  - SIGTERM or SIGHUP to the supervisor: it stops its orchestrator, then exits. It never writes `desired`; only `start`, `stop` and `restart` do.
+  - Every wait on a long-lived process (takeover, `stop` once nothing drains, `restart`) is bounded: 30 s after SIGTERM, then SIGKILL.
+  - Without `state.json` the supervisor exits; the orchestrator's dispatcher reads a missing `state.json` as `running` (only the supervisor launches an orchestrator on a worker).
+  - The orchestrator reads `project.json` (at `origin/<primary>`), `local.json` and `state.json` once, at its start: a pushed `project.json` change or a `local.json` edit applies after `restart`.
+  - At its start, before launching the orchestrator, the supervisor recovers both queues' orphans ([10](#d10)).
 - **Worker folder** `~/.lumpcode/workers/<project>/` ([`types.md`](types.md#worker-folder-lumpcodeworkersproject)). `state.json` is worker state, nothing about contexts, so not a status store.
 - **Every lock there uses today's `workspaceFileLock` protocol**: each attempt creates its own file named `<pid>.<startId>.<token>.lock` and holds the lock while its file is the only live one; a dead file is deleted by name, never reused, so nobody deletes a live holder's file.
-- **Process locks** keep one copy of each long-lived process. A second copy exits only after the module's fail-mode re-checks still show another live file; if two copies started together both exit, the next supervisor pass or command relaunches one.
-- Any `lumpcode` command relaunches a dead supervisor **only when `desired` is `running`**, so `stop` then `worker-status` does not restart the worker.
-- At start, the supervisor SIGTERMs long-lived processes left by an earlier supervisor (live lock owners that are not its children) before starting its own. It never touches executors.
+- **Process locks** keep one copy of each long-lived process. A second copy exits only after the module's fail-mode re-checks still show another live file; if two copies started together both exit, `start` sees no supervisor lock holder after its launch and launches one more.
+- At start, once it holds its own lock, the supervisor SIGTERMs a live orchestrator left by an earlier supervisor (no other supervisor can be alive then) and waits for it to exit before starting its own. It never touches executors.
 
 ### <a id="d1b"></a>1b. Processes, through one internal entry, never a command
 
@@ -108,16 +115,16 @@ One section per decision, one rule per bullet. Fields, paths and writers are in 
 - `FileQueue<T, R>` (CLI util, [`types.md`](types.md#queues)) serves `queues/due/` and `queues/execution/`, each with `queued/`, `running/`, `done/`.
 - **The owner is in the file name**: `claim` renames `queued/<id>.json` to `running/<id>.<pid>.<startId>.json` in one atomic rename (one process wins; a failed rename means taken or cancelled). `enqueueClaimed` writes straight into `running/` under the caller's name (`lumpcode run`). A file is never ownerless.
 - `recoverOrphans(policy)` handles `running/` files whose owner is dead ([10](#d10)). No recovery on a timeout.
-- `done/` is trimmed by `logRetention`. Queue files are job records, never a status: context status stays in git.
+- `done/` is trimmed by `logRetention`, by the supervisor's cleanup pass ([6a](#d6a)). Queue files are job records, never a status: context status stays in git.
 
 ### <a id="d3"></a>3. Tick (orchestrator, every 30 s)
 
 - One `git ls-remote --heads origin`, no lock; on failure it keeps the last shas. It watches only `primaryBranches`.
 - A watched branch whose sha changed gets its refs refreshed ([5f](#d5f)), its groups read with `git show origin/<b>:…` ([13](#d13)) and its lump names with `git ls-tree origin/<b> .lumpcode/lumps`. **No worktree, no user code, no slot move.**
-- **Due groups**: `lastFiredAt` per group (`groups/<id>.cron.json`, tick only). A group is due when the cron's next occurrence after `lastFiredAt` (croner `nextRun`, paused) is past. Missed occurrences fire once; a new group starts at `lastFiredAt = now`; a future `lastFiredAt` is clamped to now; precision ≤ 30 s.
+- **Due groups**: `lastFiredAt` per group (`groups/<id>.cron.json`, tick only). A group is due when the cron's next occurrence after `lastFiredAt` (croner `nextRun`, paused) is past. Missed occurrences fire once; a new group starts at `lastFiredAt = now`, and a `disabled`, invalid or `duplicateId` group has its `lastFiredAt` moved to now at each tick, while a deleted group's cron state is deleted (decided 2026-12-16: re-enabling a group never fires at once); a future `lastFiredAt` is clamped to now; precision ≤ 30 s.
 - **A due group writes its cycle** ([4a](#d4a)) to the due queue: one due item per lump occurrence, from the group file and lump names only. Its lumps are the union of the lump folders on every watched branch, filtered by `include` / `exclude`. `dueAt` is the scheduled occurrence; ids are `cron-<group>-<dueAt>-<cyclePosition>`. Then it writes `lastFiredAt`.
 - Before writing, it skips ids already in any queue folder, so a crash between the writes never fires an occurrence twice.
-- **A group with cron due items still queued or running does not fire**: the occurrence is coalesced (`lastFiredAt` advances, nothing written). The due queue never grows faster than the work and holds at most one cycle per group.
+- **A group with cron due items still queued or running does not fire**: the occurrence is coalesced (`lastFiredAt` advances, nothing written). Except a half-written cycle (a crash between its due items, so `lastFiredAt` still names the occurrence before it): the tick first writes that cycle's missing positions, then coalesces the new occurrence, so no lump loses its turn. The due queue never grows faster than the work and holds at most one cycle per group.
 - The tick never waits for the planner.
 
 ### <a id="d4"></a>4. Planner (orchestrator, second loop): just in time
@@ -128,7 +135,9 @@ One section per decision, one rule per bullet. Fields, paths and writers are in 
 - **Under the context reservation lock only** ([6](#d6)): orphan recovery of the execution queue, exclusion of reserved contexts, then one **planning queue** per lump: its next LumpExecutions, each one line and up to `numberOfContextsPerBranch` contexts, taking each time the best free contexts across its lines ([12](#d12)); a context is runnable once its `dependsOnContexts` are `finished`, so a context never shares a LumpExecution with its dependency.
 - **Branch cap** `maximumNumberOfConcurrentBranches` counts, by branch name, the union of: the `lump/<lump>/*` branches in the last `ls-remote`, those of queued and running LumpExecutions, and those of done LumpExecutions that pushed after that `ls-remote`. Unchanged: a branch whose markers are already on a non-lump branch stops counting.
 - **Fill**: each due item, in order, takes the next entry of its lump's planning queue and becomes a LumpExecution (context names only, with `dueItemId`). An empty queue (no work, cap reached, no ready line [4b](#d4b)) ends the item `nothingToDo`; its share goes to nobody.
-- **Group checked at the fill**: an item whose group is gone, `disabled` or no longer covers its lump ends `cancelled` with that reason. The check uses the tick's last read (no git read), at most one tick old: an item planned in that window runs, and the next tick corrects the view.
+- **Group checked at the fill**: an item whose group is gone, `disabled` or no longer covers its lump ends `cancelled` with that reason. The check runs right before the item's LumpExecution is written, not before branch discovery, and uses the tick's last read (no git read), at most one tick old: an item planned in that window runs, and the next tick corrects the view.
+- **Fresh at the moment of acting** (decided 2026-12-16): each step re-checks what it depends on when it acts, against the files on disk and the tick's last `ls-remote` (at most 30 s old), never a network call per action. Never plan from a read older than that `ls-remote`: a branch read (a child's `DiscoveredLine`s) is fresh when its child started after that `ls-remote` (the child resolves its target with its own, newer `ls-remote`, [5a](#d5a)) or read the sha that `ls-remote` lists; a stale read is dropped and a new child reads the branch. A read serves only the lumps it read.
+- **After a restart, unseen does not mean gone**: until every watched branch has been read once (the groups and lump names of the first ticks), the planner neither claims nor cancels a due item whose group or lump it has not seen; the item waits. A sha that moved since that `ls-remote` is caught by the executor's validation ([5b](#d5b)).
 - **The planner fixes the branch**: `branchSuffix` is the context name when the LumpExecution holds one, else the 8 characters after `le-` in its id (today's 12-character hash goes). Branch `lump/<lump>/<branchSuffix>`, execution worktree `.lumpcode/worktrees/<branch>/`. Neither a lump name nor a context name holds `/`, so the path is never ambiguous; `git worktree add` creates the parent folders (git 2.54).
 - Validation dropping contexts keeps that branch: `makeBranchFn` (CLI-internal) returns the fixed branch and ignores the context list. `lump-plan` shows `lump/<lump>/<context>`, or a placeholder for several contexts.
 - `contexts` runs here to rank lines and avoid empty runs, in the discovery worktree ([5d](#d5d)). The LumpExecution keeps its `trigger`, and the executor validates with the same one.
@@ -147,7 +156,7 @@ One section per decision, one rule per bullet. Fields, paths and writers are in 
 - The planner waits **60 seconds** (fixed) for each branch discovery child: enough for a current slot or a move without a long `refreshCommand`, never a worker frozen behind an `npm ci`.
 - A child still waiting for its slot or still moving after 60 s, or whose move failed, makes its lines **not ready**: the batch is planned without them, and the log names them.
 - The child is not stopped: it finishes its move on its own timeout ([5a](#d5a), 15 minutes) and writes the marker.
-- **One child per branch at a time**: a late child counts in the `maxDiscoveryWorktrees` cap, and the next batch that needs the branch waits for that child's result (again at most 60 s) instead of starting a second one, and uses that read.
+- **One child per branch at a time**: a late child counts in the `maxDiscoveryWorktrees` cap, and the next batch that needs the branch waits for that child's result (again at most 60 s) instead of starting a second one, and uses that read when it is fresh ([4](#d4)).
 - The skipped line comes back at the next batch with a due item of that lump, or at a `lumpcode run` (which waits on the slot lock), never with a second refresh.
 - A batch is planned once: no partial batch, no extra wake when a late child ends.
 - While a branch refreshes after a push, a lump with lines on several branches may run a lower-priority context from a ready line: a bounded exception to [12](#d12).
@@ -156,7 +165,7 @@ One section per decision, one rule per bullet. Fields, paths and writers are in 
 
 - **Pool**: `maxDiscoveryWorktrees` slots (`local.json`, the machine knows its disk; default `maxParallelRun`, minimum 1). Slot 0 is the main worktree, slots 1 and up are `.lumpcode/discovery/<index>/`. Disk stays bounded however many branches the globs match, and a small disk runs with the main worktree alone.
 - **Slots move only on demand**, when a branch discovery or a `lumpcode run` needs a branch, never on a push alone. `ensureDiscoveryWorktreeLatest(branch)` ([5a](#d5a)) gives the slot already holding the branch, else the least recently used free slot, switched to it, else it waits (past 60 s the line is skipped, [4b](#d4b)). No slot is pinned to a branch.
-- Slot 0 differs only in that it already exists and receives no `envFiles` (it is their source). A slot is created when first needed, never removed; a slot whose branch is gone is reused.
+- Slot 0 differs only in that it already exists and receives no `envFiles` (it is their source). A slot is created when first needed. The supervisor detaches a slot whose branch is gone on the remote (so its local branch can be pruned) and removes slots at an index at or above the pool size after `maxDiscoveryWorktrees` is lowered; it never removes slot 0 ([6a](#d6a)). A detached slot is reused like any free slot.
 - **Each slot checks out its branch**: `git switch --discard-changes <b>` (created from `origin/<b>` if missing), then `git reset --hard origin/<b>` under the git lock, so it mirrors the remote, force-push included. A slot that leaves a branch keeps the local branch; coming back resets it.
 - **Discovery worktrees are dedicated, the main worktree included**: only the pool writes there, and any change is discarded by the next move. No dirty check.
 - **`codeBasePaths` honors every ignore file**: `getCodeBasePaths` (core) lists with `git ls-files -co --exclude-standard` (nested `.gitignore` such as `.lumpcode/.gitignore`, `.git/info/exclude`) and never enters `.git` or a nested worktree, so slot 0 sees the same files as any slot.
@@ -207,7 +216,7 @@ A non-deterministic `contexts` (a context named after the date) fails validation
 
 - The network never holds the git lock. Every fetch goes through [5f](#d5f) into private refs only: `git fetch --no-write-fetch-head --no-auto-gc --refmap= origin +refs/heads/<b>:refs/lumpcode/mirror/<pid>-<startId>/<b>`. `--refmap=` is required, or git also updates `refs/remotes/origin/<b>` outside the lock (checked with git 2.54).
 - Private refs carry their owner in their name; the transaction that applies them deletes them, and the supervisor deletes dead owners' refs (git lock, at start and on each pass), so a crash leaks nothing.
-- **Push stays under the git lock**, as today (git updates the tracking ref at the end of a push). To check at implementation: pushing outside the lock, and the git version for `--no-auto-gc`.
+- **Push stays under the git lock**, as today (git updates the tracking ref at the end of a push). To check at implementation: pushing outside the lock.
 
 ### <a id="d5f"></a>5f. Remote-tracking refs stay current
 
@@ -217,10 +226,11 @@ A non-deterministic `contexts` (a context named after the date) fails validation
 - `refs/remotes/origin/HEAD` (a symref) is excluded: deleting it would delete its target.
 - **A failed refresh never means "every context `toDo`"** (today's fallback): the executor ends `failed` ("cannot read the remote state") without validating; in a move it is a failed move ([4b](#d4b)).
 - Callers: `lumpcode run` before planning; the tick when something changed (refs at most 30 s old); a slot move, for its branch; the executor at step 1, with its own `ls-remote`. Without it, a merge into another base branch or a closed branch would never change a status.
+- A fetch that fails because a branch listed by `ls-remote` was deleted meanwhile lists the remote again and retries once with the branches still there.
 
 ### <a id="d5g"></a>5g. Which branch each worktree checks out
 
-- Git refuses one local branch in two worktrees (checked with git 2.54), but any number can sit detached on one sha.
+- Git refuses one local branch in two worktrees (checked with git 2.54; true since worktrees exist), but any number can sit detached on one sha.
 - **A discovery branch is checked out only in the slot that holds it**. An execution worktree is detached in steps 1 to 4 and checks out its own `lump/<lump>/<branchSuffix>` from step 5, created from `origin/<baseBranch>`.
 - That branch is unique: one context name (two live LumpExecutions never share a context, [6](#d6)) or the LumpExecution's id. A leftover at its path is cleaned at step 1 unless a live owner holds it (then "worktree busy"); a followup worktree holds a `branchPushed` context, never replanned. If a guarantee breaks anyway, git refuses the `switch` and the LumpExecution ends `failed`.
 
@@ -237,7 +247,9 @@ A non-deterministic `contexts` (a context named after the date) fails validation
 - **The executor cleans up after itself**, on every exit path (push, failure, cancel, clean stop): it unlocks and removes its worktree and deletes its local `lump/…` branch, **before** completing its queue file, so a replanned context never finds the path held. Later, `followup` recreates the worktree on demand.
 - **Whoever does the work owns the claim**: the executor runs the workflow and the push, and its pid is in its `running/` file name, so an orphaned file never has a live process that can still push.
 - **Stale worktree** = unlocked under `.lumpcode/worktrees/`, or its owner (lock reason) is dead and there is no followup record. On each pass the supervisor first runs `killExecutionLeftovers` for every dead executor, the worker's or a `run`'s, then removes stale worktrees, so it never removes a folder a dead run's agent still writes to. It lists them with `git worktree list --porcelain` (lock reasons are C-quoted) and reads a worktree's lock state and removes it in one git-lock section.
-- **Local branch pruning** (supervisor, each pass, git lock): delete local branches checked out in no worktree that are `lump/*` or have a gone upstream. Never a branch with no upstream, or one checked out. Slots create their branches from `origin/<b>`, so each tracks its upstream. Until then, a leftover `lump/…` is overwritten by `switch -C`.
+- **Discovery slots** (supervisor, each pass, under each slot's lock, skipped while held): a slot whose branch is gone on the remote is detached; slots beyond the pool size are removed; slot 0 never.
+- **Retention** (supervisor, each pass): `logRetention` trims `worker.log`, transcripts, history and both queues' `done/` on a worker; `run` keeps trimming its own as today.
+- **Local branch pruning** (supervisor, each pass, git lock, after the slots): delete local branches checked out in no worktree that are `lump/*` or have a gone upstream. Never a branch with no upstream, or one checked out. Slots create their branches from `origin/<b>`, so each tracks its upstream. Until then, a leftover `lump/…` is overwritten by `switch -C`.
 - **`claimExecutionWorktreePath(path)`** is the only way to get an execution worktree path (executors now, followup later). It reads the owner without the git lock. No owner: free. Live owner: busy. Dead owner or no lock: `killExecutionLeftovers`, then free (a run already in `done/` leaves only its worktree to remove). Slots do not use it ([5a](#d5a)).
 - **Agent calls** run in their own process group (or systemd scope on Linux), inherited by their children; the executor lists them in its `running/` file (`ExecutorLeftovers`). Nothing kills the executor's own group.
 - **`killExecutionLeftovers`** replaces `killDaemonLeftovers`. It kills the listed calls whose start id still matches, then removes the worktree only if its lock reason still names the dead LumpExecution (a path belongs to a branch and may already hold a new run). It changes no queue file, takes the git lock itself (never called holding it), and tolerates a run already cleaned. Callers: the supervisor, `claimExecutionWorktreePath`, `run` and `start` (dead `run`, no supervisor while stopped), the executor on a clean stop (Ctrl-C reaches only the executor, which relays it).
@@ -264,12 +276,13 @@ A non-deterministic `contexts` (a context named after the date) fails validation
 - A loop, not a process: no user code, no git; a separate process only added a lock, a log prefix and a restart window.
 - Watches `execution/queued/` and executor exits; starts a detached executor with the LumpExecution id. **The executor claims its own file** ([2](#d2)) and exits if the claim fails.
 - Starts executors while running < `maxParallelRun` (`local.json` or `start --maxParallelRun`; no per-group cap). Running = the worker's `running/` files (with a `dueItemId` and a live owner; a `run` LumpExecution is not the worker's) plus executors started but not yet claimed (in memory). A restart in that window may start two executors for one file; one claim wins.
+- An executor that exits before claiming its file (a broken `project.json`, a failed spawn) is started again after 5 s, doubling up to 5 min; other files go first meanwhile. After 5 such exits the LumpExecution ends `failed` with the reason.
 - While the orchestrator is down, no executor starts; running ones go on.
 
 ### <a id="d10"></a>10. Orphans
 
 - An orphan is a `running/` file whose owner (pid and start id in the name) is dead. A restart orphans only the restarted process's own files: executors own theirs, so a restarted orchestrator orphans only the due items its planner held.
-- **Who recovers**: the planner (due queue before its batch, execution queue under the context reservation lock), `lumpcode run` (under that lock, before it plans), the dispatcher (execution) and `start`. Each checks at start and on each loop. Recoverers run concurrently: a file already moved or completed is skipped, ENOENT tolerated.
+- **Who recovers**: the planner (due queue before its batch, execution queue under the context reservation lock), `lumpcode run` (under that lock, before it plans), the dispatcher (execution) and the supervisor at its start. Each checks at start and on each loop. Recoverers run concurrently: a file already moved or completed is skipped, ENOENT tolerated.
 - **Due item**: re-queued. One that already has a LumpExecution with its `dueItemId` goes to `done/` with it, so nothing runs twice.
 - **LumpExecution**: `killExecutionLeftovers` ([6a](#d6a)) first, then `done/` as "orphaned: executor died". No automatic retry (a dying executor is often out of memory or failing its refresh; retrying would loop). Its contexts stay `toDo` and a later batch replans them; `run` shows the failure.
 
@@ -297,12 +310,12 @@ Not a reason to drop it: the executor loads the latest workflow and validates ([
 ### <a id="d14"></a>14. Worker lifecycle commands
 
 - The worker is the project's fixed set of processes; groups are config, so `--daemonId`, `--include`, `--exclude`, `--cronSetup` and `--superviseOnly` go.
-- **`start`** starts the supervisor (already running: no-op, said). It does not check the main worktree: its first move discards changes, including a legacy `checkout` daemon's branch. Keeps `--maxParallelRun` (overrides `local.json`) and `--foreground`.
-- **`stop`** drains: no new executor, running ones finish (push included), then everything stops; the execution queue stays on disk for the next `start`. It never waits for or touches a `lumpcode run`. `--force` makes the worker's executors stop cleanly (agent calls killed, worktree removed, `cancelled`, contexts `toDo`); one that does not exit in time is killed and becomes an orphan ([10](#d10)). An executor started but not yet claimed may be missed; the next `start` cleans it.
-- **How the drain works**: the dispatcher re-reads `state.json` each loop; `desired: 'stopped'` means no new executor. The supervisor re-reads `desired` at start and on each pass; once `stopped` and no worker executor is alive, it stops the long-lived processes. A command that read `running` just before may relaunch a supervisor, which reads `stopped` and exits.
-- **`restart`** restarts the long-lived processes, supervisor included, each new one after the old one exits (so a new CLI version takes over); running executors go on. Use it after `npm i -g lumpcode` or a `local.json` edit.
+- **`start`** starts the supervisor (already running: no-op, said). It does not check the main worktree: its first move discards changes, including a legacy `checkout` daemon's branch. Keeps `--maxParallelRun` (overrides `local.json`): `start` writes it in `state.json`, and without the option writes none, so `local.json` applies; the orchestrator reads `state.json` at its start, else `local.json`, and uses that value everywhere (planner, dispatcher, discovery pool). `--foreground` goes (decided 2026-12-16): `start` then `worker-log`, which follows, does the same. Live 0.11 processes refuse `start` ([17](#d17)).
+- **`stop`** drains: no new executor, running ones finish (push included), then everything stops. It writes `desired: stopped` and returns at once when executors still run ("draining: N executors running, the worker stops when they end; `worker-status` to follow"); with none, it waits for the long-lived processes to exit (30 s, then SIGKILL) and says stopped. With no supervisor lock holder, it still SIGTERMs a live orchestrator; the execution queue stays on disk for the next `start`. It never waits for or touches a `lumpcode run`. `--force` makes the worker's executors stop cleanly (agent calls killed, worktree removed, `cancelled`, contexts `toDo`); one that does not exit in time is killed and becomes an orphan ([10](#d10)). An executor started but not yet claimed may be missed; the next `start` cleans it.
+- **How the drain works**: the dispatcher re-reads `state.json` each loop; `desired: 'stopped'` means no new executor. The supervisor re-reads `desired` at start and on each pass; once `stopped` and no worker executor is alive, it re-reads `desired` one last time while holding its lock, then stops the long-lived processes. A `start` during the drain writes `running` and finds the supervisor alive ("already running"): the supervisor reads `running` and goes on, so the drain is cancelled.
+- **`restart`** restarts the long-lived processes, supervisor included, each new one after the old one exits (so a new CLI version takes over); running executors go on. Order: SIGTERM the supervisor and wait for it (it stops its orchestrator), SIGTERM a live orchestrator still left, then launch as `start` does. It keeps the `maxParallelRun` stored in `state.json` unless given a new one: after `start --maxParallelRun N`, a `local.json` change to `maxParallelRun` applies only after `stop` then `start` without the option. Use it after `npm i -g lumpcode` or a `local.json` edit.
 - Stopping one group means disabling or deleting its file, then pushing. A worker-local override (disabled group ids in `local.json`) is a likely follow-up.
-- `worker-status` shows the worker as running when the supervisor lock names a live process and `desired` is `running`.
+- `worker-status` shows the worker as running when the supervisor lock names a live process and `desired` is `running`; as draining when `desired` is `stopped` and the supervisor is still alive (with the executors it waits for); as stopped when no supervisor is alive and `desired` is `stopped`; and says "should run but does not" when `desired` is `running` and no supervisor is alive.
 
 ### <a id="d15"></a>15. Observation commands
 
@@ -330,18 +343,18 @@ Part of the 0.12.0 breaking release: a "Daemons become groups" section in `DOCS/
 - **The section** gives the mechanical conversion (move to `.lumpcode/groups/`; `cronSetup` becomes `cron`; `discoveryBranch`, `include`, `exclude`, `disabled` unchanged; a daemon's `maxParallelRun` is dropped), the group equivalent of the old `global` daemon, and a ready-to-paste agent prompt that converts and opens nothing. An omitted `cronSetup` needs nothing: a group's default is the same 5 minutes. One warning: a group covers its lumps on every discovery branch, so a daemon filtered by branch widens. No conversion command.
 - A worker without groups schedules nothing; `worker-status` says only `lumpcode run` starts work.
 - **Scaffold** (`setup`, `project-setup`) writes `.lumpcode/groups/global.json` (`{ "discoveryBranch": <primary> }`, all lumps, every 5 minutes) and says it must be committed and pushed.
-- **Removed commands and options fail with their replacement named**: `daemon-status` → `worker-status`; `daemon-log`, `supervisor-log` → `worker-log`; `start --include` / `--daemonId` / `--cronSetup` / `--exclude` / `--superviseOnly` → "commit a group". No aliases.
+- **Removed commands and options fail with their replacement named**: `daemon-status` → `worker-status`; `daemon-log`, `supervisor-log` → `worker-log`; `start --include` / `--daemonId` / `--cronSetup` / `--exclude` / `--superviseOnly` → "commit a group"; `start --foreground` → "`start` then `worker-log`". No aliases.
 - **`workspaceStrategy` is removed**: on a worker every LumpExecution has its own execution worktree and the main worktree is slot 0. The key gives a warning and is ignored. Repos that cannot use linked worktrees cannot run a worker. Shared-mode `run` still uses the current checkout. The page also says the main worktree is dedicated ([5](#d5)) and introduces `maxDiscoveryWorktrees`.
-- **Legacy processes after `npm i -g`**: `start` finds live files under `~/.lumpcode/daemons/<project>.*` and refuses, asking for `stop`, which stops legacy daemons and supervisor (SIGTERM, same wait as today) and removes their files; `start` removes dead ones.
+- **Legacy processes after `npm i -g`** (ticket `supervisor`): `start` finds live files under `~/.lumpcode/daemons/<project>.*` and refuses, asking for `stop`, which stops legacy daemons and supervisor (SIGTERM, same wait as today) and removes their files; `start` removes dead ones.
 - Branches and markers are unchanged. Legacy `worktree`-strategy worktrees are unlocked, so the first `start` removes them as stale.
 
 ## Process map
 
 | Process | Lifetime | User code | Git | Role |
 | --- | --- | --- | --- | --- |
-| Supervisor | Long, launched by `start`, relaunched by commands while `desired` is `running` | No | `--version`, local maintenance under the git lock | Keep the others alive, clean leftovers |
+| Supervisor | Long, launched by `start` and `restart` | No | `--version`, local maintenance under the git lock | Keep the others alive, clean leftovers |
 | Orchestrator: tick | Long | No | `ls-remote`, [5f](#d5f) refresh, `git show` of groups, `ls-tree` | Shas, groups, due groups → due items |
-| Orchestrator: planner | Long | Only in branch discovery children (`refreshCommand` of a move, lump configs, `contexts`) | In branch discovery children: fetch, `switch` and `reset --hard` of a slot under the git lock | Due items → LumpExecutions, a batch the size of the free capacity |
+| Orchestrator: planner | Long | Only in branch discovery children (`refreshCommand` of a move, lump configs, `contexts`) | In branch discovery children: fetch of a slot's branch (no lock), then `switch` and `reset --hard` under the git lock | Due items → LumpExecutions, a batch the size of the free capacity |
 | Orchestrator: dispatcher | Long (a loop of the orchestrator) | No | No | Execution queue → executors within capacity |
 | Executor | One LumpExecution | Yes, in itself (it is a fresh process) | Worktree, revalidation, switch, commit, push | Execute exactly the reserved contexts |
 | `lumpcode run` | One LumpExecution, in the user's terminal | Branch discovery in a child, then in itself as an executor | [5f](#d5f) refresh, a move if needed, then as an executor | Plan and execute one LumpExecution, independent of the worker (decision [7](#d7)) |
@@ -355,9 +368,10 @@ Part of the 0.12.0 breaking release: a "Daemons become groups" section in `DOCS/
 | `executor` | 20 | `queue-and-locks`, `ref-refresh` | The executor, `claimExecutionWorktreePath`, `killExecutionLeftovers`, `branchSuffix`, operational logs ([5b](#d5b)–[5d](#d5d), [5g](#d5g), [6a](#d6a)) |
 | `independent-run` | 20 | `executor` | `lumpcode run` on the planner and executor code, and the discovery worktree pool module `ensureDiscoveryWorktreeLatest` ([5](#d5), [5a](#d5a), [7](#d7)) |
 | `orchestrator` | 21 | `independent-run` | Tick, groups, cron, planner, weights, branch discovery on the pool (main worktree as slot 0), dispatcher, `OrchestratorStatus` (3–[5a](#d5a), 9, 11–13) |
-| `supervisor` | 21 | `orchestrator` | Supervisor, `state.json`, cleanup order ([1a](#d1a), [6a](#d6a), [10](#d10)) |
-| `worker-commands` | 21 | `supervisor` | Worker commands, dashboard, worker E2E scenarios (14–16) |
-| `migration-and-docs` | 21 | `worker-commands` | Migration, docs, website, skill, this repo's group, VM script ([14](#d14), [17](#d17)) |
+| `supervisor` | 21 | `orchestrator` | Supervisor, `state.json`, cleanup order, `startWorker`, `stop` / `restart` mechanics, legacy 0.11 processes ([1a](#d1a), [6a](#d6a), [10](#d10), [14](#d14), [17](#d17)) |
+| `worker-commands` | 21 | `supervisor` | Worker observation commands, removed commands and options, dashboard, worker E2E scenarios (14–16) |
+| `planner-followups` | 21 | `supervisor` | Fresh at the moment of acting, a half-written cycle resumed, a re-enabled group ([3](#d3), [4](#d4)) |
+| `migration-and-docs` | 21 | `worker-commands`, `planner-followups` | Migration, docs, website, skill, this repo's group, VM script ([14](#d14), [17](#d17)) |
 
 Each ticket removes the code and the tests of what it replaces (below), so the tree never keeps two implementations. After `independent-run`, `run` works without a worker.
 
@@ -369,8 +383,9 @@ Each ticket removes the code and the tests of what it replaces (below), so the t
 | Daemon configs (`.lumpcode/daemons/*.json`, `daemonConfig.schema.json`) and their utils (`daemonConfigFile`, `discoverDaemonConfigFiles`, `reconcileDaemonConfigFiles`, `daemonsDirPath`, `resolveDaemonId`, `daemonFileBaseName`) | Groups, `groupConfig.schema.json` | `orchestrator`, `migration-and-docs` |
 | Per-daemon tick and scheduling (`daemonTickScheduler`, `daemonSchedulerFiles`, `startDaemonDesired`, `launchStartDaemon`, `validateDaemonLaunch`, `assertDaemonStartAllowed`, `listRunningProjectDaemons`, `resolveDaemonCommandScope`) | Tick, planner, dispatcher (orchestrator loops) | `orchestrator` |
 | Dedicated-mode discovery (`discoverDedicatedLumpsForScanBranch`, `scoreDedicatedLumpLine`, `reorderDedicatedLumpLines`, `preflightDiscoveryBranchWithLock`, `runPreflight`, `runProjectPreflight`) | Branch discovery on the discovery worktree pool | `orchestrator` |
-| Per-daemon supervisor and meta (`ensureProjectSupervisor`, `runSuperviseLocalPass`, `supervisorPaths`, `daemonLiveMeta`, `readDaemonMeta`, `readDaemonPidIfAlive`, `installDaemonProcessGuards`, `stopDaemon`, `resolveDaemonPaths`) | Supervisor, process locks, `state.json` | `supervisor` |
-| `killDaemonLeftovers` | `killExecutionLeftovers` | `executor` |
+| Per-daemon supervisor and meta (`ensureProjectSupervisor`, `runSuperviseLocalPass`, `daemonLiveMeta`, `installDaemonProcessGuards`) | Supervisor, process locks, `state.json` | `supervisor` |
+| `start --foreground` and the in-process path of `launchOrchestrator` | `start`, then `worker-log` | `supervisor` |
+| 0.11 helpers kept for stopping live 0.11 processes (`supervisorPaths`, `readDaemonMeta`, `readDaemonPidIfAlive`, `stopDaemon`, `resolveDaemonPaths`, `killDaemonLeftovers`), `spawnDetachedLumpcodeWithPidFile`, `claimPidAndWriteMeta` | `legacyDaemonProcesses` (inlined), `killExecutionLeftovers` | `worker-commands` (the last two), `migration-and-docs` (the rest) |
 | `makeLockedRefreshRemoteTrackingRefsFn` (full fetch) | Ref refresh ([5f](#d5f)) | `ref-refresh` |
 | `workspaceStrategy` (`checkout`, `worktree`) and its branches in `makeLumpWorkspaceFns`, `runLumpFromJsConfig`, `runLumpFromLumpName`, `planLumpFromJsConfig` | One execution worktree per LumpExecution | `executor` |
 | The lock `fail` / `wait` split of `run` | Reservation by queue files | `independent-run` |
@@ -383,7 +398,7 @@ The exact list is checked against the code when each ticket starts: a util still
 
 E2E on real temporary repos (a bare remote and the CLI bundle):
 
-- Each long-lived process killed in turn (`kill -9`): the supervisor restarts it; no context runs twice; no due item is lost; leftovers are cleaned.
+- The orchestrator killed (`kill -9`): the supervisor restarts it. The supervisor killed: nothing relaunches it, `worker-status` and the other commands say so, and `start` brings it back. Either way no context runs twice, no due item is lost, leftovers are cleaned.
 - An executor killed mid-run: its agent processes die, its worktree is removed, its contexts run again in a later batch.
 - `stop` drains (a running LumpExecution pushes), then `start` resumes the queue; `stop --force` cancels.
 - `npm i -g` of a new version, then `restart` while an executor runs: the executor finishes; the new processes take over.
@@ -405,7 +420,7 @@ E2E on real temporary repos (a bare remote and the CLI bundle):
 1. `refreshCommand` skip key (for example the hash of `package-lock.json`); a refresh that updates submodules writes `.git/modules` outside the git lock.
 2. Execution worktrees are bounded by `maxParallelRun` only (plus a `lumpcode run`); discovery has `maxDiscoveryWorktrees` ([5](#d5)). No slot is pinned to a branch (decided 2026-12-14). A shared dependency store (copy-on-write) is the next disk saving.
 3. Template worktree: clone a prepared worktree's dependencies copy-on-write (APFS, btrfs, XFS).
-4. Minimum git version.
+4. ~~Minimum git version.~~ Decided: 2.33 ([1a](#d1a)).
 5. Version skew after `npm i -g`: restart long-lived processes when the installed binary changes.
 6. Followup on top of this: worktree hand-over (lock reason rewritten with the host pid and start id), host relaunch by the supervisor, removing idle followup worktrees and recreating them on the next event (through `claimExecutionWorktreePath`, [6a](#d6a)), followup hosts and capacity.
 7. Same context name on two lines with different `baseBranch`: both map to `lump/<lump>/<name>` (already true today).
@@ -416,11 +431,9 @@ E2E on real temporary repos (a bare remote and the CLI bundle):
   - `postTeardownWorkspace*` hooks (where `openPrPostTeardown` lives) run in the executor before its worktree is removed, on `cancel` and `stop --force` too; skipped on orphan cleanup.
   - `keepHistory` files go to the main worktree (as transcripts), never to the execution worktree, which is removed.
   - `local.json` `disabled` (pause every lump on this worker) still applies, through the local config hash.
-  - `logRetention` of `worker.log`, transcripts, history and `done/`: run by the orchestrator's tick and by `run`, as today by each tick and `run`.
-  - The supervisor restarts a crash-looping orchestrator with a backoff (disk full, bad upgrade).
   - Network down for hours: each cycle starts executors that fail at step 1 (noisy `done/`); consider skipping cycles while `ls-remote` fails.
   - Version skew after `npm i -g` (open question 5): any command warns when the running processes' `cliVersion` differs.
-  - A removed group leaves `groups/<id>.cron.json`; a renamed group restarts its cron history. Harmless; clean on start.
+  - A renamed group restarts its cron history (its old cron state is deleted with the old file, [3](#d3)).
   - The dispatcher picks LumpExecutions in creation order (FIFO); say it, since it shapes weight shares in practice ([4a](#d4a)).
   - `start` stays refused in shared mode (today's `sharedModeNoDaemon`).
 - An executor that dies after its push but before completing its file is reported "orphaned" instead of "pushed"; harmless (the marker is on the remote). Recovery could check the remote branch to report it right.

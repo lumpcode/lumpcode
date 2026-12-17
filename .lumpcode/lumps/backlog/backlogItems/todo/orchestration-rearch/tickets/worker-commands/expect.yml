@@ -1,17 +1,17 @@
-desc: "Operators drive one worker per project: start, stop (drain, --force), restart, worker-status, worker-log, transcript by LumpExecution, cancel and the dashboard read the supervisor, the orchestrator status and the queues; the daemon commands, their per-daemon options and their helpers go. Assumes the supervisor, orchestrator, executor and FileQueue tickets landed. Tests are in expect-test.yml."
+desc: "Operators drive one worker per project: start, stop (drain, --force), restart, worker-status, worker-log, transcript by LumpExecution, cancel and the dashboard read the supervisor, the orchestrator status and the queues; the daemon commands, their per-daemon options and their helpers go. Launching, stop and restart mechanics are the supervisor ticket's (startWorker); this ticket adds what the operator reads and removes the daemon names. Assumes the supervisor, orchestrator, executor and FileQueue tickets landed. Tests are in expect-test.yml."
 files:
   # --- CLI: lifecycle commands (decision 14) ------------------------------------
   packages/apps/cli/src/commands/start/main.ts:
-    desc: "Rewritten: refused in shared mode (assertDedicatedWorkerRequired); already running (supervisor lock live and desired running): no-op, said; else startWorker. Options: --maxParallelRun, --foreground, --verbose (stored in state.json). No --cronSetup, --include, --exclude, --daemonId, --lumpName, --superviseOnly; no main worktree check."
-    "-": 290
-    "+": 80
+    desc: "Created by supervisor (update; the launch is startWorker's): refused in shared mode (assertDedicatedWorkerRequired); the alreadyRunning result prints 'the worker of <project> is already running (pid N)'. Options left: --maxParallelRun, --verbose (stored in state.json). --cronSetup, --include, --exclude, --daemonId, --lumpName, --superviseOnly and their code go (migration-and-docs names their replacement); no main worktree check."
+    "-": 220
+    "+": 30
     symbols:
       command: update
       defaultCronPattern: delete
   packages/apps/cli/src/commands/stop/main.ts:
-    desc: "Rewritten: writes desired stopped (drain: the dispatcher starts nothing new, running executors push, the queue stays on disk) and waits for the long-lived processes to exit; --force sends SIGTERM to each worker executor (running/ files with a dueItemId and a live owner), SIGKILL after EXECUTOR_FORCE_STOP_WAIT_MS. Never touches a lumpcode run LumpExecution. No --daemonId, --lumpName, --all."
-    "-": 130
-    "+": 95
+    desc: "Created by supervisor (update; drain, --force and 0.11 processes are the supervisor ticket's): --daemonId, --lumpName, --all and their per-daemon code go."
+    "-": 90
+    "+": 10
     symbols:
       command: update
   packages/apps/cli/src/commands/stop/stopAllProjectDaemons.ts:
@@ -21,22 +21,11 @@ files:
     symbols:
       stopAllProjectDaemons: delete
   packages/apps/cli/src/commands/restart/main.ts:
-    desc: "Rewritten: refused in shared mode; SIGTERM to the supervisor and the orchestrator, waits for each old process to exit (WORKER_PROCESS_EXIT_WAIT_MS), then startWorker with the stored state.json; executors left running. No --daemonId / --lumpName."
-    "-": 200
-    "+": 70
+    desc: "Created by supervisor (update; the restart order is the supervisor ticket's): refused in shared mode; --daemonId / --lumpName and their per-daemon code go."
+    "-": 150
+    "+": 10
     symbols:
       command: update
-  packages/apps/cli/src/utils/startWorker/main.ts:
-    desc: "New, shared by start, restart and setup: writes state.json (desired running, projectRoot, maxParallelRun, verbose, startedAt, cliVersion) and launches the supervisor detached, or runs it in the terminal with foreground; reports already running."
-    "-": 0
-    "+": 90
-    symbols:
-      startWorker: create
-      StartWorkerInput: create
-  packages/apps/cli/src/utils/startWorker/index.ts:
-    desc: "Barrel."
-    "-": 0
-    "+": 1
   # --- CLI: observation commands (decision 15) ----------------------------------
   packages/apps/cli/src/utils/readWorkerStatus/main.ts:
     desc: "New, shared by worker-status and dashboard: WorkerStatus from state.json, the process locks (supervisor, orchestrator: up, pid, cliVersion), status/orchestrator.json (groups, watched branches, slots), both queues (queued with position, running with lump, contexts, branch, start time); capacity counts worker LumpExecutions against maxParallelRun, run LumpExecutions listed apart; no group: says only lumpcode run starts work."
@@ -50,7 +39,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/commands/worker-status/main.ts:
-    desc: "New command worker-status (--json): prints readWorkerStatus as sections (processes, capacity, groups, watched branches, discovery worktree slots, due queue, execution queue); works with the worker stopped."
+    desc: "New command worker-status (--json): prints readWorkerStatus as sections (processes, capacity, groups, watched branches, discovery worktree slots, due queue, execution queue); works with the worker stopped; when desired is running and no supervisor holds its lock, its first line is 'the worker should run but does not: run lumpcode start'. It never launches anything."
     "-": 0
     "+": 130
     symbols:
@@ -188,21 +177,16 @@ files:
     symbols:
       main: update
   packages/apps/cli/src/utils/index.ts:
-    desc: "Export startWorker, readWorkerStatus, assertDedicatedWorkerRequired; drop assertDedicatedDaemonRequired and formatDeamonLumpScopeCliOutput."
+    desc: "Export readWorkerStatus, assertDedicatedWorkerRequired; drop assertDedicatedDaemonRequired and formatDeamonLumpScopeCliOutput."
     "-": 2
     "+": 3
   packages/apps/cli/src/consts.ts:
-    desc: "EXECUTOR_FORCE_STOP_WAIT_MS and WORKER_PROCESS_EXIT_WAIT_MS; STOP_ALL_DRAIN_TIMEOUT_MS goes (the DAEMON_* stop waits stay for the legacy stop of migration-and-docs)."
+    desc: "STOP_ALL_DRAIN_TIMEOUT_MS goes (the DAEMON_* stop waits stay for the 0.11 stop until migration-and-docs)."
     "-": 2
-    "+": 4
+    "+": 0
     symbols:
       STOP_ALL_DRAIN_TIMEOUT_MS: delete
-      EXECUTOR_FORCE_STOP_WAIT_MS: create
-      WORKER_PROCESS_EXIT_WAIT_MS: create
   packages/apps/cli/src/commands/setup/main.ts:
-    desc: "Leave a worker running? calls startWorker instead of launchStartDaemon; the note names worker-status, worker-log, stop."
-    "-": 40
-    "+": 25
-    symbols:
-      maybeStartDedicatedDaemon: delete
-      maybeStartWorker: create
+    desc: "Created by supervisor (update; the launch already goes through startWorker): the note names worker-status, worker-log, stop instead of daemon-status, daemon-log."
+    "-": 2
+    "+": 2

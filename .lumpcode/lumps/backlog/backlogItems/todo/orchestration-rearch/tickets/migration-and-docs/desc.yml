@@ -14,3 +14,4 @@ task: >-
 priority: 21
 dependsOn:
   - worker-commands
+  - planner-followups

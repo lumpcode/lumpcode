@@ -14,22 +14,14 @@ files:
     desc: "New, real repos: daemons and no group at origin/<primary> warns; a group present, an empty daemons folder, or daemons only in the main worktree's disk do not."
     "-": 0
     "+": 80
-  packages/apps/cli/src/utils/legacyDaemonProcesses/unit.test.ts:
-    desc: "New: a live legacy pid file is found and stopped (fixture child process), files removed; stale files removed without a signal."
-    "-": 0
-    "+": 90
   packages/apps/cli/src/utils/removedCliNames/unit.test.ts:
     desc: "New: each removed command and option maps to its replacement; current commands and options return undefined."
     "-": 0
     "+": 50
   packages/apps/cli/src/commands/start/unit.test.ts:
-    desc: "Created by worker-commands (update). A live legacy daemon refuses start and names stop; stale legacy files are removed."
+    desc: "Created by worker-commands (update). With daemon files and no group on origin/<primary>, start warns once with the migrate-0-12 link (the 0.11 process cases are the supervisor ticket's)."
     "-": 0
-    "+": 45
-  packages/apps/cli/src/commands/stop/unit.test.ts:
-    desc: "Created by worker-commands (update). stop also stops a live legacy daemon and removes its files."
-    "-": 0
-    "+": 35
+    "+": 25
   packages/apps/cli/src/utils/readProjectLocalConfig/unit.test.ts:
     desc: "M5 / M6 (workspaceStrategy default and local wins) become: workspaceStrategy in local.json warns and is ignored."
     "-": 15
@@ -39,9 +31,9 @@ files:
     "-": 6
     "+": 25
   packages/apps/cli/src/commands/setup/testing/general.unit.test.ts:
-    desc: "No workspace strategy prompt; the scaffold writes the global group and the output says to commit and push it."
+    desc: "No workspace strategy prompt; the scaffold writes the global group and the output says to commit and push it; dedicated mode: an edit made after 'Plan has no contexts' is pushed before the first run, which runs the edited lump, and the main worktree keeps no uncommitted edit."
     "-": 15
-    "+": 15
+    "+": 35
   packages/apps/cli/src/commands/project-setup/unit.test.ts:
     desc: "project-setup writes groups/global.json and names it in its message."
     "-": 0

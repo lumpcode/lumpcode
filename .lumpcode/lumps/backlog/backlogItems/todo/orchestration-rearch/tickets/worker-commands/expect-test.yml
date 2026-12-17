@@ -11,7 +11,7 @@ files:
       stopDaemonSafely: delete
       runForegroundUntilMarkers: delete
   packages/apps/cli/src/e2e/harness/workerHelpers.ts:
-    desc: "New: worker folder paths under the isolated HOME, waitForPath, assertHomeIsolated (moved), readWorkerStatusJson (worker-status --json), waitForWorkerStatus (poll a predicate), runWorkerUntilMarkers (start --foreground with a committed every-minute group, wait for markers, stop), stopWorkerSafely (stop --force for teardown), killWorkerProcess (kill -9 the supervisor, the orchestrator or an executor by the pid in its lock or running/ file), listLocalWorktreesAndLumpBranches."
+    desc: "New: worker folder paths under the isolated HOME, waitForPath, assertHomeIsolated (moved), readWorkerStatusJson (worker-status --json), waitForWorkerStatus (poll a predicate), runWorkerUntilMarkers (the supervisor ticket's detached round, renamed: start with a committed every-minute group, wait for markers, stop), stopWorkerSafely (stop --force for teardown), killWorkerProcess (kill -9 the supervisor, the orchestrator or an executor by the pid in its lock or running/ file), listLocalWorktreesAndLumpBranches."
     "-": 0
     "+": 260
     symbols:
@@ -76,28 +76,8 @@ files:
     "+": 35
   # --- Unit: lifecycle commands ---------------------------------------------------------
   packages/apps/cli/src/commands/start/testing/general.unit.test.ts:
-    desc: "Deleted with the daemon start."
-    "-": 573
-    "+": 0
-  packages/apps/cli/src/commands/start/testing/daemonInFlightMeta.unit.test.ts:
-    desc: "Deleted."
-    "-": 661
-    "+": 0
-  packages/apps/cli/src/commands/start/testing/sparseCronCatchUp.unit.test.ts:
-    desc: "Deleted (cron catch-up is the tick's, orchestrator ticket)."
-    "-": 216
-    "+": 0
-  packages/apps/cli/src/commands/start/testing/multiDiscoveryBranches.unit.test.ts:
-    desc: "Deleted (branch discovery on the pool, orchestrator ticket)."
-    "-": 857
-    "+": 0
-  packages/apps/cli/src/commands/start/testing/parallelGlobalDaemon.unit.test.ts:
-    desc: "Deleted (dispatcher capacity, orchestrator ticket)."
-    "-": 628
-    "+": 0
-  packages/apps/cli/src/commands/start/testing/runForegroundStart.unit.test.ts:
-    desc: "Deleted, foreground covered in start/unit.test.ts."
-    "-": 92
+    desc: "Created by supervisor (update): the per-daemon option cases go; the launch cases written by the supervisor ticket stay."
+    "-": 450
     "+": 0
   packages/apps/cli/src/commands/start/testing/superviseOnly.unit.test.ts:
     desc: "Deleted with --superviseOnly."
@@ -108,17 +88,17 @@ files:
     "-": 168
     "+": 0
   packages/apps/cli/src/commands/start/unit.test.ts:
-    desc: "New: refused in shared mode (sharedModeNoWorker); writes state.json with desired running, --maxParallelRun and --verbose; already running: no-op and says so; a dirty main worktree does not block start."
+    desc: "New: refused in shared mode (sharedModeNoWorker); already running says so with the pid; a dirty main worktree does not block start; --daemonId and the other removed options fail naming their replacement."
     "-": 0
-    "+": 140
+    "+": 60
   packages/apps/cli/src/commands/stop/unit.test.ts:
-    desc: "Rewritten: drain writes desired stopped and leaves queued files; --force signals only the worker's executors (a run LumpExecution untouched), SIGKILL after the wait; stop with the worker stopped says so."
-    "-": 985
-    "+": 200
+    desc: "Created by supervisor (update): the per-daemon cases (--daemonId, --lumpName, --all, stopAllProjectDaemons) go; the drain, --force and 0.11 cases written by the supervisor ticket stay; stop with the worker stopped says so."
+    "-": 900
+    "+": 20
   packages/apps/cli/src/commands/restart/unit.test.ts:
-    desc: "Rewritten: waits for the old supervisor and orchestrator to exit before the new supervisor starts; keeps state.json options; leaves executor processes alone."
-    "-": 230
-    "+": 120
+    desc: "Created by supervisor (update): the per-daemon cases go; the order and maxParallelRun cases written by the supervisor ticket stay."
+    "-": 180
+    "+": 0
   # --- Unit: observation and cancel -------------------------------------------------------
   packages/apps/cli/src/commands/daemon-status/unit.test.ts:
     desc: "Deleted with the command."
@@ -137,7 +117,7 @@ files:
     "-": 0
     "+": 180
   packages/apps/cli/src/commands/worker-status/unit.test.ts:
-    desc: "New: human sections and the --json envelope; worker stopped still prints queues."
+    desc: "New: human sections and the --json envelope; worker stopped still prints queues; desired running with a killed supervisor: says the worker should run but does not, and no supervisor appears."
     "-": 0
     "+": 100
   packages/apps/cli/src/commands/worker-log/unit.test.ts:
@@ -187,10 +167,10 @@ files:
     "+": 0
   # --- Unit: setup ------------------------------------------------------------------------
   packages/apps/cli/src/commands/setup/testing/resume.unit.test.ts:
-    desc: "Leave a worker running? calls startWorker; the note names worker-status and worker-log."
+    desc: "The note after an accepted 'Leave a worker running?' names worker-status and worker-log."
     "-": 15
     "+": 12
   packages/apps/cli/src/commands/setup/testing/general.unit.test.ts:
-    desc: "The started-worker case asserts startWorker input instead of a daemon recipe."
+    desc: "The started-worker case checks the note names worker-status and worker-log."
     "-": 8
     "+": 6
