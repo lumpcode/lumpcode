@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type * as z from 'zod';
 
 import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
@@ -11,7 +11,9 @@ import { LOCAL_CONFIG_FILE_NAME } from '../readLocalConfig';
 import { PROJECT_JSON_FILE_NAME } from '../readProjectJson';
 import { resolvePrimaryBranches } from '../resolvePrimaryBranches';
 import { writeJsonFile } from '../writeJsonFile';
-import { readProjectLocalConfig, resolvedProjectLocalConfigSchema } from './main';
+import { noopLogger } from '../noopLogger';
+import { runInternalEntry } from '../internalEntry';
+import { readProjectLocalConfig, resetWorkspaceStrategyWarnings, resolvedProjectLocalConfigSchema, WORKSPACE_STRATEGY_REMOVED_WARNING } from './main';
 
 /**
  * clean-local-project-json-config M* / T* — skipped until merge + Zod land.
@@ -70,23 +72,67 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
         expect(result.data).toMatch(/primaryBranch|primaryBranches/i);
     });
 
-    it('M5: workspaceStrategy defaults to checkout when omitted', async () => {
+    it('M5: no workspaceStrategy in the resolved config', async () => {
         await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'shared' });
         const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
-        expect(result.data.workspaceStrategy).toBe('checkout');
+        expect(result.data).not.toHaveProperty('workspaceStrategy');
     });
 
-    it('M6: local workspaceStrategy wins', async () => {
+    it('M6: a local.json workspaceStrategy warns once (removed in 0.12.0, link to migrate-0-12) and is ignored', async () => {
+        resetWorkspaceStrategyWarnings();
         await writePair(
             { projectName: 'demo', primaryBranch: 'main' },
             { mode: 'dedicated', workspaceStrategy: 'worktree' },
         );
-        const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.workspaceStrategy).toBe('worktree');
+        const warnings: string[] = [];
+        const logger = { ...noopLogger, warn: (message: string) => warnings.push(message) };
+        const first = await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
+        const second = await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
+        expect(first.success && second.success).toBe(true);
+        if (!first.success) throw new Error('unreachable');
+        expect(first.data).not.toHaveProperty('workspaceStrategy');
+        expect(first.data.mode).toBe('dedicated');
+        expect(warnings).toEqual([WORKSPACE_STRATEGY_REMOVED_WARNING]);
+        expect(WORKSPACE_STRATEGY_REMOVED_WARNING).toContain('removed in 0.12.0');
+        expect(WORKSPACE_STRATEGY_REMOVED_WARNING).toContain('https://www.lumpcode.com/docs/reference/migrate-0-12');
+    });
+
+    it('M6b: without a logger the warning goes to stderr, once', async () => {
+        resetWorkspaceStrategyWarnings();
+        await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'shared', workspaceStrategy: 'checkout' });
+        const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        try {
+            await readProjectLocalConfig({ localConfigFolderPath: dir });
+            await readProjectLocalConfig({ localConfigFolderPath: dir });
+            const lines = stderr.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('workspaceStrategy'));
+            expect(lines).toEqual([`Warning: ${WORKSPACE_STRATEGY_REMOVED_WARNING}\n`]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
+    it('M6c: in a worker process (internal entry) the warning never reaches stderr, whose lines would land unprefixed in worker.log; a logger still gets it once', async () => {
+        resetWorkspaceStrategyWarnings();
+        await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'dedicated', workspaceStrategy: 'worktree' });
+        const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        try {
+            // What every worker process runs first (an unknown name stops right after).
+            await runInternalEntry({ name: 'not-an-entry', readInput: async () => '{}', exit: () => undefined, writeError: () => undefined });
+            // An executor or branch discovery child reads the config without a logger: nothing on stderr.
+            await readProjectLocalConfig({ localConfigFolderPath: dir });
+            expect(stderr.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('workspaceStrategy'))).toEqual([]);
+            // The orchestrator reads it again with its worker.log logger: one prefixed warning.
+            const warnings: string[] = [];
+            const logger = { ...noopLogger, warn: (message: string) => warnings.push(message) };
+            await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
+            await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
+            expect(warnings).toEqual([WORKSPACE_STRATEGY_REMOVED_WARNING]);
+        } finally {
+            resetWorkspaceStrategyWarnings();
+            stderr.mockRestore();
+        }
     });
 
     it('M7: local wins shared lump-default command', async () => {

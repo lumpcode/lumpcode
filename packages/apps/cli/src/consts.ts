@@ -3,8 +3,8 @@ import * as os from 'node:os';
 
 export const AUTH_FILE_PATH = path.join(os.homedir(), '.lumpcode', 'auth.json');
 
-/** Default cron for `lumpcode start` and adopted start-daemons. */
-export const DEFAULT_DAEMON_CRON_SETUP = '*/5 * * * *';
+/** A group's cron when its file sets none, and the scaffolded `global` group's: every 5 minutes. */
+export const DEFAULT_GROUP_CRON = '*/5 * * * *';
 
 export const REFS_HEADS_PREFIX = "refs/heads/";
 
@@ -50,8 +50,5 @@ export const ORCHESTRATOR_TICK_INTERVAL_MS = 30_000;
 /** How long the planner waits for one branch discovery child before its lines are not ready (decision 4b). */
 export const PASS_TWO_READY_DELAY_MS = 60_000;
 
-/** How long idle `stop` waits for SIGTERM to reap one daemon. */
-export const DAEMON_IDLE_STOP_WAIT_MS = 5000;
-
-/** How long `stop --force` waits after tree-kill for one daemon to exit. */
-export const DAEMON_FORCE_STOP_WAIT_MS = 5000;
+/** How long `stop` waits for a live 0.11 daemon or supervisor after SIGTERM (0.11's wait), then kills it. */
+export const LEGACY_DAEMON_STOP_WAIT_MS = 5000;

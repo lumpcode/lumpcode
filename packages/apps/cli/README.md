@@ -69,16 +69,17 @@ More shapes: the [examples](https://www.lumpcode.com/docs/examples/overview).
 
 ## Leave a worker running
 
-On a second clone you never edit (another folder is enough), set `"mode": "dedicated"` in `.lumpcode/local.json` and start the scheduler:
+Commit and push `.lumpcode/`, including the `global` group `setup` wrote (`.lumpcode/groups/global.json`: every lump, every five minutes). On a second clone you never edit (another folder is enough), set `"mode": "dedicated"` in `.lumpcode/local.json` and start the worker:
 
 ```bash
-lumpcode start           # runs every lump on a schedule, in the background
-lumpcode dashboard       # live view in the browser
+lumpcode start           # runs the lumps of your groups on their schedules, in the background
+lumpcode worker-status   # is it running, what is queued and running
+lumpcode dashboard       # the same, live in the browser
 lumpcode transcript --lumpName portToVue   # follow the agent
 lumpcode stop
 ```
 
-Each pass takes the next unfinished context, runs the agent, and pushes `lump/portToVue/<context>`. Open the PR yourself, or have it [opened automatically after the push](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md#open-a-pull-request-after-push); then review and merge. New lumps are picked up when you merge them, with no restart. Another folder is enough to start; an always-on machine is what the worker is built for. Guide: [Leave a worker running](https://www.lumpcode.com/docs/start/worker).
+Each run takes the next unfinished context, runs the agent, and pushes `lump/portToVue/<context>`. Open the PR yourself, or have it [opened automatically after the push](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md#open-a-pull-request-after-push); then review and merge. New lumps and [groups](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/groups.md) are picked up when you merge them, with no restart. Another folder is enough to start; an always-on machine is what the worker is built for. Guide: [Leave a worker running](https://www.lumpcode.com/docs/start/worker).
 
 ## Docs
 

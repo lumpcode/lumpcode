@@ -9,6 +9,7 @@ import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLoca
 import { branchMatchesGitGlob } from '../branchMatchesGitGlob';
 import { createFileQueue, parseRunningFileName, type FileQueue } from '../fileQueue';
 import { filterLumpNames } from '../filterLumpNames';
+import { DEFAULT_GROUP_CRON } from '../groupConfig';
 import { dueCronOccurrence, dueItemId, readGroupCronState, writeGroupCronState } from '../groupCronState';
 import { isGitRefGlob } from '../isGitRefGlob';
 import { buildWeightedCycle } from '../orchestratorPlanner/weightedCycle';
@@ -288,7 +289,7 @@ export async function runOrchestratorTick(input: {
     let written = 0;
     const statuses: OrchestratorGroupStatus[] = [];
     for (const group of state.groups) {
-        const cron = group.config?.cron ?? { expression: '*/5 * * * *', timezone: 'UTC' };
+        const cron = group.config?.cron ?? DEFAULT_GROUP_CRON;
         const groupStatus: OrchestratorGroupStatus = {
             id: group.id,
             discoveryBranch: group.discoveryBranch,

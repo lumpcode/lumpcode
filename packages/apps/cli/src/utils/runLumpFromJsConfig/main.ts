@@ -10,10 +10,9 @@ import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalC
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { getExecutionWorkspacePath } from '../getExecutionWorkspacePath';
 import { getProjectName } from '../getProjectName';
-import { jsConfigToRunLumpInput, type DaemonRunTelemetry } from '../jsConfigToRunLumpInput';
+import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { updateContextStatusRecord } from '../updateContextStatusRecord';
-import { evaluateTooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 import type { RunLumpFromJsConfigFailure } from './failures';
 import {
     toRunLumpMessageFailure,
@@ -36,15 +35,7 @@ export {
 export { evaluateTooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 export type { TooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 
-export type RunLumpFromJsConfigSuccess =
-    | {
-        skipped: true;
-        reason: 'tooManyOpenBranches';
-        reasonDetail: string;
-        openBranchCount: number;
-        maximumNumberOfConcurrentBranches: number;
-    }
-    | ({ skipped: false } & RunLumpOutput);
+export type RunLumpFromJsConfigSuccess = { skipped: false } & RunLumpOutput;
 
 export async function runLumpFromJsConfig(input: {
     jsConfig: LumpJsConfig;
@@ -55,12 +46,10 @@ export async function runLumpFromJsConfig(input: {
     sourceProjectRoot: string;
     projectName?: string;
     logger: Logger;
-    /** When set, skips re-reading local.json (e.g. daemon frozen merged config). */
+    /** When set, skips re-reading local.json. */
     localConfig?: LocalConfig | ResolvedProjectLocalConfig;
     /** When aborted, in-flight commands are killed and the lump run stops. */
     signal?: AbortSignal;
-    /** Daemon tick only: report the active context on the in-flight lump line. */
-    daemonRunTelemetry?: DaemonRunTelemetry;
     /** When set, step output is written here as it arrives. */
     liveStepWrite?: (text: string) => void;
     /** Run this context. Depends-on still applies. Priority does not. */
@@ -76,7 +65,6 @@ export async function runLumpFromJsConfig(input: {
         logger,
         localConfig: providedLocalConfig,
         signal,
-        daemonRunTelemetry,
         liveStepWrite,
         contextName,
     } = input;
@@ -133,12 +121,11 @@ export async function runLumpFromJsConfig(input: {
             globalConfigFolderPath,
             projectBaseBranch,
             executionWorkspacePath: tentativeExecutionWorkspacePath,
-            // The daemon's ticks are cron fires; every other caller is `lumpcode run`.
-            trigger: daemonRunTelemetry ? 'cron' : 'run',
+            // Shared-mode `lumpcode run` (and `setup`'s first run): the worker runs through its executor.
+            trigger: 'run',
             logger,
             localConfig,
             gitLock,
-            daemonRunTelemetry,
             liveStepWrite,
         });
 
@@ -158,16 +145,6 @@ export async function runLumpFromJsConfig(input: {
                     `You are on the execution base (${resolvedBaseBranch}). A LUMP commit you accept, then push, will mark contexts finished on origin/${resolvedBaseBranch}.`,
                 );
             }
-        }
-
-        const tooManySkip = await evaluateTooManyOpenBranchesSkip({
-            jsConfig,
-            lumpName,
-            executionWorkspacePath: tentativeExecutionWorkspacePath,
-            mode: localConfig.mode,
-        });
-        if (tooManySkip) {
-            return success(tooManySkip);
         }
 
         const runLumpInput = {

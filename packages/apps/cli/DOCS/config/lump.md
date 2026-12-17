@@ -11,7 +11,7 @@ Preview with `lumpcode lump-plan <lumpName>` before you spend tokens.
 ├── config.ts                 # or config.js
 ├── contextStatusRecord.json  # cache, refreshed from git
 ├── history/                  # optional, gitignored, keepHistory
-└── transcripts/              # daemon live feed, gitignored, gated on writeTranscripts
+└── transcripts/              # worker live feed, gitignored, gated on writeTranscripts
 ```
 
 Load precedence: **`config.ts` > `config.js`**. `lump-create` scaffolds `config.ts` by default, or `config.js` with `--config js`: a `workflow` stub.
@@ -90,11 +90,11 @@ command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
 | `lumpVariables` | Bag for the workflow and hooks. Its `model`, `extraArgs`, `agentPermissions` and `outputDetail` are the lump level of the agent's call settings (`options.permissions`, `options.outputDetail`): [Agents](../author/agents.md#model-and-permissions). |
 | `verbose` | Extra engine logs. Also on with `lumpcode run --verbose`. |
 | `keepHistory` | Write each call's prompt and output as YAML per context. Gitignored. |
-| `writeTranscripts` | Daemon only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |
+| `writeTranscripts` | Worker clone only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |
 | `skipCommitAndPush` | `true` skips the worker commit and push. The workflow still runs in the branch workspace. [How a run works](../start/run.md). |
 | `branchFn` | Custom work-branch name. Default `lump/<lumpName>/<contexts…>`. |
 | `setupFn` / `teardownFn` | Per-context hooks. Teardown always runs; failures are logged and do not block git. |
-| `postSetupWorkspaceFn` / `Command` | After generated git setup, in the branch workspace (`npm ci`). Not under the git lock; do not put git mutations here. Mutually exclusive pairs. The function receives `contextResults: []`. |
+| `postSetupWorkspaceFn` / `Command` | After generated git setup, in the branch workspace: preparation only the workflow needs (seed data, generated files). Dependency installs belong in [`refreshCommand`](project.md#prepare-every-worktree). Not under the git lock; do not put git mutations here. Mutually exclusive pairs. The function receives `contextResults: []`. |
 | `postTeardownWorkspaceFn` / `Command` | Before generated teardown. Same rules. `openPrPostTeardown` hooks in here. The function receives `contextResults`, one per context run on this branch, in run order. The command string does not. |
 | `contextOptionsFn` | Only with a `contextListJson` path-template object: attach `priority` / `dependsOnContexts`. |
 
@@ -114,7 +114,7 @@ export default defineConfig({
   maximumNumberOfConcurrentBranches: 3,
   keepHistory: true,
   disabled: false,
-  postSetupWorkspaceCommand: 'npm ci',
+  postSetupWorkspaceCommand: 'npm run db:seed',
 })
 ```
 
@@ -149,7 +149,7 @@ Not configurable, so `clean` and status stay aligned. Matched **anywhere in the 
 
 `keepHistory: true` appends one YAML object per call to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml` (gitignored): each prompt and `shell` call of a workflow with its output, then the workflow's result. Agent output can contain secrets. History is the after-the-fact record.
 
-A daemon writes the live feed to `.lumpcode/lumps/<lumpName>/transcripts/<branch>/<stamp>.log` (gitignored, beside `history/`). That file is gated on `writeTranscripts` (omit = on), not `keepHistory`. Read it with `lumpcode transcript`, not by opening the path by hand. `lumpcode run` prints the same feed in the terminal and does not write a transcript.
+On a worker clone, each LumpExecution writes the live feed to `.lumpcode/lumps/<lumpName>/transcripts/<discoveryBranch>/<lumpExecutionId>.log` (gitignored, beside `history/`). That file is gated on `writeTranscripts` (omit = on), not `keepHistory`. Read it with `lumpcode transcript`, not by opening the path by hand. `lumpcode run` also prints the feed in the terminal; a laptop `run` writes no transcript.
 
 ```yaml history/foo.yaml
 - kind: prompt

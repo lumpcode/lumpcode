@@ -86,7 +86,6 @@ function planOk(
         baseBranch: 'main',
         executionWorkspacePath: projectRoot,
         mode: 'shared',
-        workspaceStrategy: 'checkout',
         contexts: [README_CONTEXT],
         todoContextNames: [README_CONTEXT.name],
     });

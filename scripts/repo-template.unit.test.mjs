@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -27,15 +26,6 @@ function tempRoot(prefix) {
     return root;
 }
 
-function write(path, contents) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, contents);
-}
-
-function git(cwd, args) {
-    return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
-}
-
 async function loadTemplate() {
     const dir = tempRoot('lump-repo-template-bundle-');
     const outfile = join(dir, 'defineLump.mjs');
@@ -52,19 +42,6 @@ async function loadTemplate() {
     return import(pathToFileURL(outfile).href);
 }
 
-function hookInput(projectRoot, workspacePath, workspaceStrategy) {
-    return {
-        baseBranch: 'dev',
-        branchName: 'lump/backlog/example',
-        contextList: [],
-        workspacePath,
-        executionWorkspacePath: projectRoot,
-        workspaceStrategy,
-        projectRoot,
-        lumpVariables: {},
-    };
-}
-
 const TEMPLATE_AGENT_VARIABLES = {
     model: 'claude-opus-5-5',
     extraArgs: ['--effort', 'medium'],
@@ -72,13 +49,15 @@ const TEMPLATE_AGENT_VARIABLES = {
 };
 
 describe('defineLump', () => {
-    it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions, worktree preparation, and GitHub PR opening', async () => {
+    it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions and GitHub PR opening, and no worktree preparation', async () => {
         const { defineLump } = await loadTemplate();
         const source = readFileSync(templatePath, 'utf8');
         expect(source).toContain("const COMMAND = 'claude-code'");
         expect(source).toContain("const MODEL = 'claude-opus-5-5'");
         expect(source).toContain("const EFFORT = 'medium'");
-        expect(source).toContain("const INSTALL_COMMAND: string = 'npm ci'");
+        expect(source).not.toContain('INSTALL_COMMAND');
+        expect(source).not.toContain('copyEnvFiles');
+        expect(source).not.toContain('npm ci');
         expect(source).toContain('const OPEN_PR = true');
         expect(source).toContain("openPrPostTeardown({ provider: 'github' })");
 
@@ -86,7 +65,8 @@ describe('defineLump', () => {
         expect(config.command).toBe('claude-code');
         expect(config.lumpVariables).toEqual(TEMPLATE_AGENT_VARIABLES);
         expect(config.steps).toBeUndefined();
-        expect(config.postSetupWorkspaceFn).toEqual(expect.any(Function));
+        expect(config.postSetupWorkspaceFn).toBeUndefined();
+        expect(config.postSetupWorkspaceCommand).toBeUndefined();
         expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function));
         await expect(config.postTeardownWorkspaceFn({
             baseBranch: 'dev',
@@ -127,50 +107,39 @@ describe('defineLump', () => {
         expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done');
     });
 
-    it('copies env files on worktree and returns npm ci, and does nothing otherwise', async () => {
-        const { defineLump } = await loadTemplate();
-        const projectRoot = tempRoot('lump-repo-template-root-');
-        const workspacePath = tempRoot('lump-repo-template-wt-');
-        write(join(projectRoot, '.env'), 'ROOT=1\n');
-        write(join(projectRoot, '.env.backup'), 'backup=1\n');
-        write(join(projectRoot, 'config/.env.production'), 'prod=1\n');
-        write(join(projectRoot, 'notes.env'), 'nope\n');
-        write(join(projectRoot, '.environment'), 'nope\n');
-        write(join(projectRoot, 'node_modules/.env'), 'skip\n');
-        write(join(projectRoot, '.git/.env'), 'skip\n');
-        write(join(projectRoot, '.worktrees/foo/.env'), 'skip\n');
-        write(join(projectRoot, '.lumpcode/.env'), 'skip\n');
-        write(join(workspacePath, 'src/.env.local'), 'keep\n');
-        write(join(projectRoot, 'src/.env.local'), 'replace-me\n');
+});
 
-        git(projectRoot, ['init', '-b', 'main']);
-        git(projectRoot, ['config', 'user.email', 'test@example.com']);
-        git(projectRoot, ['config', 'user.name', 'Test']);
-        git(projectRoot, ['add', '.env']);
-        git(projectRoot, ['commit', '-m', 'env']);
-        const head = git(projectRoot, ['rev-parse', 'HEAD']);
-        const status = git(projectRoot, ['status', '--porcelain']);
+describe('this repo on a worker (project.json and groups)', () => {
+    const readJson = (relativePath) => JSON.parse(readFileSync(join(repoRoot, relativePath), 'utf8'));
 
-        const prepare = defineLump({}).postSetupWorkspaceFn;
-        const prepared = await prepare(hookInput(projectRoot, workspacePath, 'worktree'));
-        expect(prepared).toEqual({ command: 'npm ci' });
-        expect(readFileSync(join(workspacePath, '.env'), 'utf8')).toBe('ROOT=1\n');
-        expect(readFileSync(join(workspacePath, '.env.backup'), 'utf8')).toBe('backup=1\n');
-        expect(readFileSync(join(workspacePath, 'config/.env.production'), 'utf8')).toBe('prod=1\n');
-        expect(readFileSync(join(workspacePath, 'src/.env.local'), 'utf8')).toBe('keep\n');
-        expect(existsSync(join(workspacePath, 'notes.env'))).toBe(false);
-        expect(existsSync(join(workspacePath, '.environment'))).toBe(false);
-        expect(existsSync(join(workspacePath, 'node_modules/.env'))).toBe(false);
-        expect(existsSync(join(workspacePath, '.git/.env'))).toBe(false);
-        expect(existsSync(join(workspacePath, '.worktrees/foo/.env'))).toBe(false);
-        expect(existsSync(join(workspacePath, '.lumpcode/.env'))).toBe(false);
-        expect(git(projectRoot, ['status', '--porcelain'])).toBe(status);
-        expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head);
+    it('project.json prepares every worktree: envFiles copies the .env files, refreshCommand installs then builds', () => {
+        const project = readJson('.lumpcode/project.json');
+        expect(project.envFiles).toEqual(['.env', '.env.*', '**/.env']);
+        expect(project.refreshCommand).toMatch(/^npm install && /);
+        expect(project.refreshCommand).toContain('npm run build');
+        expect(project.refreshCommand).not.toContain('npm ci');
+    });
 
-        const checkoutPath = tempRoot('lump-repo-template-checkout-');
-        const skipped = await prepare(hookInput(projectRoot, checkoutPath, 'checkout'));
-        expect(skipped).toBeUndefined();
-        expect(existsSync(join(checkoutPath, '.env'))).toBe(false);
-        expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head);
+    it('.lumpcode/groups/main.json is a valid group and no daemon file is left', async () => {
+        const groupConfigModule = join(repoRoot, 'packages/apps/cli/src/utils/groupConfig/main.ts');
+        const dir = tempRoot('lump-repo-template-group-');
+        const outfile = join(dir, 'groupConfig.mjs');
+        await build({
+            absWorkingDir: repoRoot,
+            bundle: true,
+            entryPoints: [groupConfigModule],
+            format: 'esm',
+            packages: 'external',
+            platform: 'node',
+            target: 'node22',
+            outfile,
+        });
+        const { parseGroupConfigFile } = await import(pathToFileURL(outfile).href);
+        const text = readFileSync(join(repoRoot, '.lumpcode/groups/main.json'), 'utf8');
+        const parsed = parseGroupConfigFile({ path: '.lumpcode/groups/main.json', text });
+        expect(parsed.success).toBe(true);
+        expect(parsed.data.config).toMatchObject({ discoveryBranch: 'dev', include: ['backlog', 'bugfixes'] });
+        expect(parsed.data.config.cron.expression).toBe('*/5 * * * *');
+        expect(() => readFileSync(join(repoRoot, '.lumpcode/daemons/main.json'))).toThrow();
     });
 });

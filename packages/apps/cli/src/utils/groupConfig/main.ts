@@ -6,6 +6,7 @@ import * as z from 'zod';
 
 import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
+import { DEFAULT_GROUP_CRON as DEFAULT_GROUP_CRON_EXPRESSION } from '../../consts';
 import type { GroupCron } from '../../types/GroupConfig';
 import { isGitRefGlob } from '../isGitRefGlob';
 
@@ -13,7 +14,7 @@ import { isGitRefGlob } from '../isGitRefGlob';
 export const GROUP_ID_CHARSET = /^[a-zA-Z0-9_-]+$/;
 
 /** The group's cron when the file has none: every 5 minutes, UTC. */
-export const DEFAULT_GROUP_CRON: Required<GroupCron> = { expression: '*/5 * * * *', timezone: 'UTC' };
+export const DEFAULT_GROUP_CRON: Required<GroupCron> = { expression: DEFAULT_GROUP_CRON_EXPRESSION, timezone: 'UTC' };
 
 function isTimezone(value: string): boolean {
     try {

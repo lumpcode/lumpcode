@@ -4,19 +4,25 @@ What happens when you type `lumpcode run`, how a worker differs, and how Lumpcod
 
 ## One run, step by step
 
-`lumpcode run myLump` does the same thing on every machine, except where the mode says otherwise:
+On a laptop (`mode: "shared"`), `lumpcode run myLump`:
 
-1. **Prepare** (worker only). Fetch, switch, and hard-reset the clone to the remote branch.
-2. **Load** the lump config. A `disabled` lump stops here with exit code 0.
-3. **Pick work.** Build the context list, ask git which contexts are still `toDo`, skip those waiting on a dependency, sort by `priority`, take the next batch (one context unless `numberOfContextsPerBranch` says more). `lumpcode run myLump --contextName <name>` runs that context instead: it still has to be `toDo` with its dependencies `finished`, and priority does not move it behind another context.
-4. **Branch** (worker only). Cut `lump/myLump/<context>` from the base branch, in place or in a worktree.
-5. **Run the workflow** for each context, one after the other: your prompts, your agent, your checks.
-6. **Commit** (worker only) each context with `LUMP: myLump - <context>`, then **push** the branch.
-   A lump with `skipCommitAndPush: true` still cuts the local `lump/…` workspace and runs the workflow.
-   It does not commit and does not push. The next dedicated setup deletes that local branch and recreates it from `origin/<base>`.
+1. **Loads** the lump config. A `disabled` lump stops here with exit code 0.
+2. **Picks work.** Builds the context list, asks git which contexts are still `toDo`, skips those waiting on a dependency, sorts by `priority`, and takes the next batch (one context unless `numberOfContextsPerBranch` says more). `lumpcode run myLump --contextName <name>` runs that context instead: it still has to be `toDo` with its dependencies `finished`, and priority does not move it behind another context.
+3. **Runs the workflow** for each context, one after the other, on your current branch: your prompts, your agent, your checks.
+4. **Asks** at the end: `c` to commit with markers (no push), or `e` to leave the tree as is.
+
+On a worker, and for `lumpcode run` on a worker clone (`mode: "dedicated"`), each run is one **LumpExecution**:
+
+1. **Read.** In a discovery worktree brought to the latest commit of the discovery branch, load the lump and pick work as above. The picked contexts are reserved, so no other run takes them.
+2. **Prepare.** Create an execution worktree at that commit, copy the `envFiles`, run the `refreshCommand`, load the config again, and drop any reserved context that is no longer `toDo`.
+3. **Branch.** Switch that worktree to `lump/myLump/<context>`, cut from the base branch, and run the `refreshCommand` again.
+4. **Run the workflow** for each context, one after the other.
+5. **Commit** each context with `LUMP: myLump - <context>`, then **push** the branch.
+   A lump with `skipCommitAndPush: true` still runs the workflow on the local `lump/…` branch, but does not commit or push.
    Anything that must survive has to be done by the workflow.
+6. **Clean up.** Remove the execution worktree and its local branch.
 
-On a laptop (`shared`), steps 1, 4, and 6 are skipped. The agent edits your current branch. At the end a terminal prompt offers `c` to commit with markers (no push) or `e` to leave the tree as is.
+Both worktrees are described in [The worker's worktrees](#the-workers-worktrees).
 
 > [!TIP]
 > `lumpcode lump-plan myLump --contexts` does steps 2 and 3 and prints the contexts, without calling the agent or touching git.
@@ -32,7 +38,7 @@ The workflow's return value decides what happens to its context ([Write a workfl
 | returns `push: false` | No commit. Stays `toDo`. | The ones after it do not run, and the branch is **not pushed**, so the ones already committed on it stay `toDo` too. |
 | throws, or runs past `timeoutMillis` | Same as `push: false`, with the error as the message. | Same as `push: false`. |
 
-With the default of one context per branch, `push: false` simply means no branch this time; the context runs again on the next pass. With `numberOfContextsPerBranch` above one, one held-back context holds back the whole batch. On a worker, the next run recreates the branch from the base, so nothing half-done is left behind. On a laptop the edits stay in your working tree.
+With the default of one context per branch, `push: false` simply means no branch this time; the context runs again on a later run. With `numberOfContextsPerBranch` above one, one held-back context holds back the whole batch. On a worker, the execution worktree is removed and the next run starts from the base again, so nothing half-done is left behind. On a laptop the edits stay in your working tree.
 
 ## Where "done" lives
 
@@ -59,16 +65,26 @@ Lumpcode looks for it anywhere in the full commit message (`foo` does not match 
 | One lump, one batch, then your shell back | `lumpcode run <lumpName>` |
 | Every lump, on a schedule, unattended | `lumpcode start` on a [worker](worker.md) |
 
-`start` runs every five minutes by default (`--cronSetup` to change). Each pass finds every lump on the branch it tracks, so a merged lump is picked up without a restart. Filter with `--include` / `--exclude`. Manage it with `daemon-status`, `daemon-log`, `stop`, `restart`, and see it with [`dashboard` and `transcript`](observe.md).
+On a worker, committed [groups](../config/groups.md) decide which lumps run and when; the scaffolded `global` group runs every lump every five minutes. A merged lump or a pushed group change is picked up without a restart. Manage the worker with `worker-status`, `worker-log`, `stop`, `restart` and `cancel`, and see it with [`dashboard` and `transcript`](observe.md).
 
-## Checkout or worktree
+`lumpcode run` does not need the worker: running or stopped, it plans and executes its own run in the terminal, and it does not count toward `maxParallelRun`. On a worker clone it reserves its contexts like the worker does, so the two never take the same context.
 
-`workspaceStrategy` in `local.json` decides where a worker's agent runs:
+## The worker's worktrees
 
-- **`checkout`** (default): the clone itself switches to the lump branch, then back. One lump at a time.
-- **`worktree`**: each run gets a linked git worktree at `.lumpcode/worktrees/<branch>/`. The clone stays on the base branch, and `maxParallelRun` can run several lumps at once.
+A worker clone belongs to Lumpcode. It uses two kinds of git worktrees:
 
-Laptop `run` ignores this and always uses your current checkout.
+- **Discovery worktrees** are where the worker reads lumps. Each holds one discovery branch at its latest commit, after the `envFiles` copy and the `refreshCommand`. The clone's own checkout (the **main worktree**) is the first one; the others live in `.lumpcode/discovery/<n>/`. `maxDiscoveryWorktrees` in [local config](../config/local.md) caps how many there are (default `maxParallelRun`; `1` on a small disk uses the main worktree alone). A discovery worktree moves to another branch only when a run needs that branch, and any change in it is discarded, the main worktree included.
+- **Execution worktrees** are where the agent works: one per run, at `.lumpcode/worktrees/<work branch>/`, removed after the push. `maxParallelRun` caps how many runs the worker has at once.
+
+`lumpcode lump-plan`, `lump-status` and `context-status` on a worker clone also read through a discovery worktree, never from the files you see in the clone. `project.json` is read from your git remote's primary branch, and `local.json` from the clone.
+
+A laptop `run` uses neither: it works in your current checkout.
+
+### Files a run reads
+
+The lump config and everything it imports load from the latest commit of the discovery branch, before the run switches to its work branch. When the lump's `baseBranch` differs from its discovery branch, a file the workflow reads later comes from the base branch, or is missing there. Such a lump reads what it needs when the config loads.
+
+In the config, `codeBasePaths` and the current directory point to the tree the config was loaded from: the discovery worktree while picking work, the execution worktree while running it. `projectRoot` in the workflow's input is the main worktree: use it only for files that exist on that machine alone, such as a gitignored token. Everything the config, its imports and its contexts need before the workflow starts (`.env` files, dependencies, a build the config imports) must come from `envFiles` and `refreshCommand` in [project config](../config/project.md).
 
 ## Several branches
 
@@ -101,6 +117,8 @@ A lump whose discovery rules are only globs needs `--discoveryBranch <branch>` f
 
 ## When two runs collide
 
-Lumpcode locks the folder it is about to change, and separately locks the shared git database so worktrees do not race. A manual `run` **fails fast** if something holds the lock (`workspacePathBusy` or `gitCommonDirBusy`). A worker **waits** up to 15 minutes, then skips and retries next pass.
+Two runs never take the same context: on a worker clone, the worker and `lumpcode run` reserve contexts before they start. A context held by a run the worker left queued is skipped, and `run` names `lumpcode cancel`.
 
-Locks left by a crash or `stop --force` clear themselves when the next run sees the holder is dead. Do not delete lock files by hand.
+Lumpcode also locks each worktree it moves and the shared git database. A run whose execution worktree is still held by another live process ends `failed` (`worktree busy`), and its contexts are planned again later. A laptop `run` fails fast if another run holds the checkout (`workspacePathBusy`).
+
+Locks left by a crash or `stop --force` clear themselves when the next process sees the holder is dead. Do not delete lock files by hand.

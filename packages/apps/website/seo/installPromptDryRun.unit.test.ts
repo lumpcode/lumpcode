@@ -14,8 +14,6 @@ const projectRoot = join(parent, 'scratch')
 const remoteDir = join(parent, 'origin.git')
 const bundleDir = join(parent, 'bundle')
 const globalConfig = join(parent, 'global')
-const worktreeDir = join(parent, 'worktree')
-const checkoutDir = join(parent, 'checkout')
 const stubDir = join(parent, 'bin')
 
 function assertUnderTmp(dir: string): void {
@@ -161,19 +159,6 @@ afterAll(() => {
   rmSync(parent, { recursive: true, force: true })
 })
 
-function hookInput(workspacePath: string, workspaceStrategy: 'worktree' | 'checkout') {
-  return {
-    baseBranch: 'main',
-    branchName: 'lump/noteHello/hello',
-    contextList: [],
-    workspacePath,
-    executionWorkspacePath: projectRoot,
-    workspaceStrategy,
-    projectRoot,
-    lumpVariables: {},
-  }
-}
-
 describe('defineLump from the runbook', () => {
   it('injects the command, keeps the agent default model, and does not inject validation', () => {
     const workflow = async () => undefined
@@ -185,7 +170,7 @@ describe('defineLump from the runbook', () => {
     expect(config.lumpVariables).toEqual({})
     expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
-    expect(config.postSetupWorkspaceFn).toEqual(expect.any(Function))
+    expect(config.postSetupWorkspaceFn).toBeUndefined()
     expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function))
   })
 
@@ -233,35 +218,16 @@ describe('defineLump from the runbook', () => {
     expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done')
   })
 
-  it('prepares a worktree and does nothing for checkout, without git changes', async () => {
-    mkdirSync(worktreeDir, { recursive: true })
-    write(join(worktreeDir, 'src/.env.local'), 'keep\n')
+  it('leaves worktree preparation to project.json, without git changes', async () => {
     const before = gitStatus()
-    const prepared = await defineLumpModule.defineLump({
+    const config = defineLumpModule.defineLump({
       contextListJson: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
-    }).postSetupWorkspaceFn?.(hookInput(worktreeDir, 'worktree'))
-    expect(prepared).toEqual({ command: 'npm ci' })
-    expect(readFileSync(join(worktreeDir, '.env'), 'utf8')).toBe('ROOT=1\n')
-    expect(readFileSync(join(worktreeDir, 'src/.env.local'), 'utf8')).toBe('keep\n')
-    expect(readFileSync(join(worktreeDir, 'config/.env.production'), 'utf8')).toBe('prod=1\n')
-    expect(readFileSync(join(worktreeDir, '.env.backup'), 'utf8')).toBe('backup=1\n')
-    expect(existsSync(join(worktreeDir, 'notes.env'))).toBe(false)
-    expect(existsSync(join(worktreeDir, '.environment'))).toBe(false)
-    expect(existsSync(join(worktreeDir, 'node_modules/.env'))).toBe(false)
-    expect(existsSync(join(worktreeDir, '.lumpcode/.env'))).toBe(false)
-    expect(existsSync(join(worktreeDir, '.worktrees/foo/.env'))).toBe(false)
+    })
+    expect(config.postSetupWorkspaceFn).toBeUndefined()
+    expect(config.postSetupWorkspaceCommand).toBeUndefined()
+    expect(extractDefineLump(readFileSync(promptPath, 'utf8'))).not.toContain('npm ci')
     expect(gitStatus()).toBe(before)
-    expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head)
-
-    mkdirSync(checkoutDir, { recursive: true })
-    const skipped = await defineLumpModule.defineLump({
-      contextListJson: [{ name: 'one', variables: {} }],
-      workflow: async () => undefined,
-    }).postSetupWorkspaceFn?.(hookInput(checkoutDir, 'checkout'))
-    expect(skipped).toBeUndefined()
-    expect(existsSync(join(checkoutDir, '.env'))).toBe(false)
-    expect(gitStatus()).toBe('')
     expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head)
   })
 

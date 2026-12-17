@@ -4,7 +4,7 @@ import { success } from '@lumpcode/core';
 
 import { Command, CommandHandlerMaker } from '../../types';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
-import { commandFailure, getProjectName, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
+import { commandFailure, getProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
 import type { WorkerProcessStatus, WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
 import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
@@ -113,6 +113,9 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     if (!nameResult.success) return commandFailure(nameResult.data);
 
     const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: localConfig.data });
+    const legacyWarning = await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data });
+    // stderr, so `--json` stays parseable.
+    if (legacyWarning) process.stderr.write(`Warning: ${legacyWarning}\n`);
     return success({ messages: formatWorkerStatus(status), data: status });
 };
 

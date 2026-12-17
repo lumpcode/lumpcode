@@ -11,13 +11,17 @@ const MISSING_HINT =
 
 export const LOCAL_CONFIG_FILE_NAME = 'local.json';
 
+/** Keys `local.json` may still hold that 0.12.0 removed: accepted, stripped, reported to `onIgnoredKey`. */
+export type IgnoredLocalJsonKey = 'workspaceStrategy';
+
 /**
  * Strict-validate `.lumpcode/local.json`.
  * Primary branch is optional here; merged presence is enforced by `readProjectLocalConfig`.
- * `workspaceStrategy` defaults to `checkout` when omitted (same as today).
+ * `workspaceStrategy` (removed in 0.12.0) is stripped and reported to `onIgnoredKey`.
  */
 export async function readLocalConfig(input: {
     localConfigFolderPath: string;
+    onIgnoredKey?: (key: IgnoredLocalJsonKey) => void;
 }): Promise<Success<LocalConfig> | Failure<string>> {
     const filePath = path.join(input.localConfigFolderPath, LOCAL_CONFIG_FILE_NAME);
 
@@ -34,10 +38,8 @@ export async function readLocalConfig(input: {
         return failure(`Invalid .lumpcode/local.json: ${formatZodIssues(validated.error)}`);
     }
 
-    const data: LocalConfig = {
-        ...validated.data,
-        workspaceStrategy: validated.data.workspaceStrategy ?? 'checkout',
-    };
+    const { workspaceStrategy, ...data } = validated.data;
+    if (workspaceStrategy !== undefined) input.onIgnoredKey?.('workspaceStrategy');
 
     return success(data);
 }

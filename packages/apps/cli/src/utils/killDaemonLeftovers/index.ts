@@ -1,1 +1,0 @@
-export { killDaemonLeftovers } from './main';

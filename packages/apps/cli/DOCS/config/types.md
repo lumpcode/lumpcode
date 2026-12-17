@@ -199,7 +199,7 @@ type PostSetupWorkspaceFn<V = LumpVariables> = (input: {
   contextList: Context[]
   workspacePath: string
   executionWorkspacePath: string
-  workspaceStrategy: 'checkout' | 'worktree'
+  workspaceStrategy: 'checkout' | 'worktree' // always 'worktree' on a worker clone
   projectRoot: string
   lumpVariables: V
 }) => MaybePromise<{ command?: string } | void>

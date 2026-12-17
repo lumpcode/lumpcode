@@ -2,6 +2,7 @@
 
 /local.json
 /.cache/
+/.types/
 /worktrees/
 /discovery/
 **/contextStatusRecord.json

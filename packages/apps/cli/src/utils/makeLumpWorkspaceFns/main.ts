@@ -13,7 +13,6 @@ import {
     withGitCommonDirLock,
 } from '../gitCommonDirLock';
 import { lumpWorktreePath } from '../getLumpWorktreePath';
-import { shellBestEffort } from '../shellBestEffort';
 
 export interface MakeLumpWorkspaceFnsInput {
     /** Execution workspace (absolute): git repo root (source checkout in both modes). */
@@ -21,18 +20,9 @@ export interface MakeLumpWorkspaceFnsInput {
     /** Shared: no git in setup/teardown; workspacePath stays the source checkout. */
     mode?: Mode;
     /**
-     * Project-wide base branch declared in `.lumpcode/local.json`. Used for setup
-     * switch-back when no per-lump override is provided.
-     */
-    projectBaseBranch: string;
-    /**
-     * Lump resolved integration branch. Teardown switches back to this branch
-     * when set (may differ from `projectBaseBranch`).
-     */
-    lumpBaseBranch?: string;
-    /**
      * The executor's worktree, already created (detached, locked) at its final path. Setup
      * switches it to the work branch in place; teardown leaves it (the executor removes it).
+     * Omitted in dedicated mode (lump-plan): the path the planner fixes for the branch.
      */
     executionWorktreePath?: string;
     /** Runs after the switch, outside the git lock (the executor's second `refreshCommand`). */
@@ -51,10 +41,9 @@ export interface MakeLumpWorkspaceFnsOutput {
 
 /**
  * Builds the per-lump setup/teardown that the engine runs around a single lump
- * execution. Executor: switches its existing execution worktree to the work branch.
- * Legacy dedicated (daemon, today's run): pre-flight has already reset `projectBaseBranch`;
- * here we add the lump branch worktree and teardown back to a known state. Shared: no git,
- * the walk stays on the current named branch at `executionWorkspacePath`.
+ * execution. Dedicated: switches the execution worktree (`.lumpcode/worktrees/<branch>/`,
+ * created by the executor) to the work branch; teardown leaves it, the executor removes it.
+ * Shared: no git, the walk stays on the current named branch at `executionWorkspacePath`.
  *
  * When `gitLock` is provided, git runs inside the fn under that lock and the
  * engine receives an empty command. Otherwise a compound shell string is returned
@@ -63,32 +52,26 @@ export interface MakeLumpWorkspaceFnsOutput {
 export function makeLumpWorkspaceFns(input: MakeLumpWorkspaceFnsInput): MakeLumpWorkspaceFnsOutput {
     const {
         executionWorkspacePath,
-        projectBaseBranch,
-        lumpBaseBranch,
         gitLock,
         mode,
         executionWorktreePath,
         afterExecutionWorktreeSwitch,
     } = input;
     const resolvedExecutionWorkspace = path.resolve(executionWorkspacePath);
-    const switchBackBranch = lumpBaseBranch ?? projectBaseBranch;
 
     if (mode === 'shared') {
         return makeSharedInPlaceWorkspaceFns(resolvedExecutionWorkspace);
     }
 
-    if (executionWorktreePath !== undefined) {
-        return makeExecutionWorktreeWorkspaceFns({
-            worktreePath: path.resolve(executionWorktreePath),
-            gitLock,
-            afterSwitch: afterExecutionWorktreeSwitch,
-        });
-    }
-
-    return makeWorktreeWorkspaceFns({
-        executionWorkspacePath: resolvedExecutionWorkspace,
-        switchBackBranch,
+    // Dedicated: the executor's worktree, or (lump-plan) the path the planner fixes for the
+    // branch, so the setup command shown is the one an executor runs.
+    return makeExecutionWorktreeWorkspaceFns({
+        worktreePathFor: (branchName) =>
+            executionWorktreePath !== undefined
+                ? path.resolve(executionWorktreePath)
+                : lumpWorktreePath({ executionWorkspacePath: resolvedExecutionWorkspace, branchName }),
         gitLock,
+        afterSwitch: afterExecutionWorktreeSwitch,
     });
 }
 
@@ -123,15 +106,16 @@ async function runGitBodyUnderLock(input: {
 }
 
 function makeExecutionWorktreeWorkspaceFns({
-    worktreePath,
+    worktreePathFor,
     gitLock,
     afterSwitch,
 }: {
-    worktreePath: string;
+    worktreePathFor: (branchName: string) => string;
     gitLock?: GitCommonDirLockContext;
     afterSwitch?: () => Promise<void>;
 }): MakeLumpWorkspaceFnsOutput {
     const setupWorkspaceFn: SetupWorkspaceFn = async ({ baseBranch, branchName }) => {
+        const worktreePath = worktreePathFor(branchName);
         const gitBody = `git switch -C ${shellSingleQuote(branchName)} ${shellSingleQuote(`origin/${baseBranch}`)}`;
         if (!gitLock) {
             return { command: atDirectory(worktreePath, gitBody), workspacePath: worktreePath };
@@ -142,91 +126,4 @@ function makeExecutionWorktreeWorkspaceFns({
     };
 
     return { setupWorkspaceFn, teardownWorkspaceFn: async () => '' };
-}
-
-function makeWorktreeWorkspaceFns({
-    executionWorkspacePath,
-    switchBackBranch,
-    gitLock,
-}: {
-    executionWorkspacePath: string;
-    switchBackBranch: string;
-    gitLock?: GitCommonDirLockContext;
-}): MakeLumpWorkspaceFnsOutput {
-    const buildSetupGitBody = ({
-        baseBranch,
-        branchName,
-        branchWorkspacePath,
-    }: {
-        baseBranch: string;
-        branchName: string;
-        branchWorkspacePath: string;
-    }) => {
-        const quotedWorktree = shellSingleQuote(branchWorkspacePath);
-        const quotedBranch = shellSingleQuote(branchName);
-        const quotedOriginBase = shellSingleQuote(`origin/${baseBranch}`);
-        const quotedBase = shellSingleQuote(baseBranch);
-        const quotedSwitchBack = shellSingleQuote(switchBackBranch);
-
-        return [
-            `git fetch --no-write-fetch-head origin ${quotedBase}`,
-            `git switch ${quotedSwitchBack}`,
-            shellBestEffort(`git worktree remove --force ${quotedWorktree}`),
-            shellRemoveDirectory(quotedWorktree),
-            shellBestEffort(`git branch -D ${quotedBranch}`),
-            shellBestEffort(shellEnsureDirectory(path.dirname(branchWorkspacePath))),
-            `git worktree add -B ${quotedBranch} ${quotedWorktree} ${quotedOriginBase}`,
-        ].join(' && ');
-    };
-
-    const setupWorkspaceFn: SetupWorkspaceFn = async ({ baseBranch, branchName }) => {
-        const branchWorkspacePath = lumpWorktreePath({ executionWorkspacePath, branchName });
-        const gitBody = buildSetupGitBody({ baseBranch, branchName, branchWorkspacePath });
-
-        if (gitLock) {
-            await runGitBodyUnderLock({ executionWorkspacePath, gitBody, gitLock });
-            return { command: '', workspacePath: branchWorkspacePath };
-        }
-
-        return {
-            command: atDirectory(executionWorkspacePath, gitBody),
-            workspacePath: branchWorkspacePath,
-        };
-    };
-
-    const teardownWorkspaceFn: TeardownWorkspaceFn = async ({ branchName }) => {
-        const quotedWorktree = shellSingleQuote(
-            lumpWorktreePath({ executionWorkspacePath, branchName }),
-        );
-        const gitBody = [
-            shellBestEffort(`git worktree remove --force ${quotedWorktree}`),
-            `git switch ${shellSingleQuote(switchBackBranch)}`,
-        ].join(' && ');
-
-        if (gitLock) {
-            await runGitBodyUnderLock({ executionWorkspacePath, gitBody, gitLock });
-            return '';
-        }
-
-        return atDirectory(executionWorkspacePath, gitBody);
-    };
-
-    return { setupWorkspaceFn, teardownWorkspaceFn };
-}
-
-/** Best-effort removal of a quoted directory path for execAsync (cmd.exe on Windows). */
-function shellRemoveDirectory(quotedPath: string): string {
-    if (process.platform === 'win32') {
-        return shellBestEffort(`if exist ${quotedPath} rmdir /s /q ${quotedPath}`);
-    }
-    return shellBestEffort(`rm -rf ${quotedPath}`);
-}
-
-/** Creates parent dirs before `git worktree add` (best-effort so a stale path does not block add). */
-function shellEnsureDirectory(absolutePath: string): string {
-    const quoted = shellSingleQuote(absolutePath);
-    if (process.platform === 'win32') {
-        return `if not exist ${quoted} mkdir ${quoted}`;
-    }
-    return `mkdir -p ${quoted}`;
 }

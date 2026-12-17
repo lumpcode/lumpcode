@@ -1,6 +1,23 @@
 # Migrate to 0.12
 
-0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone. A lump that already uses `workflow` in `config.ts` or `config.js` runs with no change.
+0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone. A lump that already uses `workflow` in `config.ts` or `config.js` runs with no change. On a worker, daemons are replaced by committed groups: see [Daemons become groups](#daemons-become-groups).
+
+Each section below is one change, with its before and after. To migrate a repo in one pass, give this prompt to your coding agent:
+
+```text prompt
+Migrate this repo's Lumpcode setup to 0.12. Follow https://www.lumpcode.com/docs/reference/migrate-0-12.md: read the whole page first, then apply each section that matches something in this repo.
+
+Look through .lumpcode/ (lumps, templates, commands, daemons) and project.json, and convert:
+1. A lump config with steps, prompt or registerCommands: write its work as one workflow ("Steps become a workflow"). Keep the agent calls, their order, their models and their sessions.
+2. A lump with only config.json: rewrite it as config.ts ("JSON configs become config.ts").
+3. A custom command module: type it AgentCommandModule and use the 0.12 input ("Command modules become AgentCommandModule"); move permissions to options.permissions.
+4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Keep in postSetupWorkspaceFn only what the workflow alone needs.
+5. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
+
+Then run `lumpcode lump-plan <lumpName>` for every lump and fix what fails to load.
+
+Do not commit, push, or open a pull request. Show me the diff and a summary: what you converted, and every value you dropped.
+```
 
 ## Steps become a workflow
 
@@ -102,7 +119,7 @@ export default defineConfig({
 })
 ```
 
-Then delete `config.json`. A `config.json` left beside a `config.ts` or `config.js` is ignored. `lumpcode lump-create --config` accepts `ts` (the default) or `js`. `https://lumpcode.com/schemas/lumpConfig.schema.json` is no longer published; drop the `$schema` line with the file. The project, local and daemon JSON files are unchanged.
+Then delete `config.json`. A `config.json` left beside a `config.ts` or `config.js` is ignored. `lumpcode lump-create --config` accepts `ts` (the default) or `js`. `https://lumpcode.com/schemas/lumpConfig.schema.json` is no longer published; drop the `$schema` line with the file. `project.json` and `local.json` stay JSON; daemon files become [groups](#daemons-become-groups).
 
 ## Command modules become `AgentCommandModule`
 
@@ -179,3 +196,141 @@ Most configs passed only `V`; they need no change. Drop a second argument that w
 
 - `runLump` requires `workflow`. `steps`, `Step`, `Steps`, `PromptFn`, `PostCommandExecFn` and `ExecuteSteps*` are removed.
 - `ExecuteStepsFailureData` is `RunLumpFailureData` and `ExecuteStepsFailureReason` is `RunLumpFailureReason`. The abort and timeout reason `stepWalkFailed` is `aborted`.
+
+## Daemons become groups
+
+0.12.0 replaces daemons with one **worker** per project: background processes that `lumpcode start` launches, and that run the lumps of the committed [groups](../config/groups.md) on their schedules. Branches and marker commits are unchanged, so every context keeps its status.
+
+### Stop the 0.11 daemons once
+
+After `npm i -g lumpcode`, `lumpcode start` refuses while a 0.11 daemon or supervisor of the project is still alive. On each worker, once:
+
+```bash
+npm i -g lumpcode
+lumpcode stop    # stops the 0.11 daemons and their supervisor, removes their files
+```
+
+Then convert your daemon files (below), push the groups, and run `lumpcode start`.
+
+### Convert daemon files
+
+Files under `.lumpcode/daemons/` are no longer read. While your primary branch has daemon files and no group, `start`, `worker-status` and `worker-log` print a warning that links here. A worker without any group schedules nothing: only `lumpcode run` starts work.
+
+The conversion is mechanical. For each `.lumpcode/daemons/<id>.json` (or `.yml`, `.yaml`):
+
+1. Move it to `.lumpcode/groups/<id>.json`, same name and format.
+2. Rename `cronSetup` to `cron`. A file without `cronSetup` needs nothing: a group also fires every five minutes by default. A `cron` string runs in UTC, where 0.11 ran `cronSetup` in the worker host's local time: on a host not set to UTC, a cron at fixed hours (`0 7 * * *`) becomes `{ "expression": "0 7 * * *", "timezone": "Europe/Paris" }` with the host's time zone, or it fires at another hour. A cron with no fixed hour (`*/5 * * * *`) needs no time zone.
+3. Keep `discoveryBranch`, `include`, `exclude` and `disabled` as they are.
+4. Delete `maxParallelRun`. Concurrency is per project now: `maxParallelRun` in each worker's [local config](../config/local.md), or `lumpcode start --maxParallelRun`.
+5. Delete `maxRunsPerTrigger`. It is ignored with a warning; [weights](../config/groups.md#weights) share runs between lumps instead.
+6. Point `$schema` at `https://lumpcode.com/schemas/groupConfig.schema.json`. `daemonConfig.schema.json` is no longer published.
+
+```json .lumpcode/daemons/triage.json (0.11)
+{
+  "$schema": "https://lumpcode.com/schemas/daemonConfig.schema.json",
+  "discoveryBranch": "main",
+  "include": ["triage"],
+  "cronSetup": "0 7 * * *",
+  "maxParallelRun": 2
+}
+```
+
+```json .lumpcode/groups/triage.json (0.12)
+{
+  "$schema": "https://lumpcode.com/schemas/groupConfig.schema.json",
+  "discoveryBranch": "main",
+  "include": ["triage"],
+  "cron": "0 7 * * *"
+}
+```
+
+> [!WARNING]
+> A group covers its lumps on every branch they are discovered on, whatever branch the group file is committed on. A daemon only ran the lumps of its own `discoveryBranch`, so a lump that also has lines on other branches (`primaryBranches` with globs, a lump with several `discoveryBranches`) now runs there too. To keep such a lump on one branch, narrow the lump's `discoveryBranch`.
+
+**The global daemon.** A plain `lumpcode start`, without a daemon file, ran every lump every five minutes. Its group is:
+
+```json .lumpcode/groups/global.json
+{
+  "$schema": "https://lumpcode.com/schemas/groupConfig.schema.json",
+  "discoveryBranch": "<your primary branch>",
+  "cron": "*/5 * * * *"
+}
+```
+
+`lumpcode setup` and `lumpcode project-setup` write that file for new projects. A daemon started with `--include`, `--exclude` or `--cronSetup` on the command line becomes a group file with the same values. A lump covered by two groups gets turns from both, so add it to one group or `exclude` it from the other.
+
+Commit the groups on the branch their `discoveryBranch` names and push. There is no conversion command; this prompt does it with your coding agent:
+
+```text prompt
+Convert this repo's Lumpcode daemon files to groups (Lumpcode 0.12). Follow https://www.lumpcode.com/docs/reference/migrate-0-12.md, section "Daemons become groups".
+
+For every file in .lumpcode/daemons/ (.json, .yml, .yaml):
+1. Write .lumpcode/groups/<same file name>, in the same format.
+2. Copy discoveryBranch, include, exclude and disabled unchanged.
+3. Rename cronSetup to cron, same value. Without cronSetup, leave cron out. Lumpcode 0.11 ran cronSetup in the worker host's local time and 0.12 runs a cron string in UTC: when the cron has fixed hours, ask me the workers' time zone and, unless it is UTC, write cron as { "expression": <the value>, "timezone": <that IANA time zone> }.
+4. Drop maxParallelRun and maxRunsPerTrigger. Name every dropped value in your summary.
+5. In a JSON file, set "$schema" to "https://lumpcode.com/schemas/groupConfig.schema.json".
+6. Delete the daemon file, then .lumpcode/daemons/ once it is empty.
+
+The only keys a group accepts are $schema, discoveryBranch, include, exclude, weights, cron and disabled.
+
+If there is no daemon file, write .lumpcode/groups/global.json with "$schema" as above and "discoveryBranch" set to the primary branch of .lumpcode/project.json (primaryBranch, or the first exact entry of primaryBranches). If there are daemon files, ask me whether the workers also run a plain `lumpcode start`; only then add that global group, with an exclude for the lumps another group already covers.
+
+Tell me which lumps have lines on more than one discovery branch: a group runs its lumps on all of them.
+
+Do not commit, push, or open a pull request. Show me the diff and the summary.
+```
+
+### Removed commands and options
+
+They fail with a message naming the replacement. There are no aliases.
+
+| Removed | Use instead |
+| --- | --- |
+| `daemon-status` | `worker-status` |
+| `daemon-log`, `supervisor-log` | `worker-log` (`--process supervisor` for the supervisor's lines) |
+| `supervise` | `start` |
+| `start --include`, `--exclude`, `--lumpName`, `--daemonId`, `--cronSetup`, `--superviseOnly` | Commit a [group](../config/groups.md) |
+| `start --foreground` | `start`, then `worker-log`, which follows the log |
+| `stop --all`, `stop --daemonId` | `stop` stops the whole worker. To stop one schedule, set `"disabled": true` in its group and push. |
+
+`restart` takes no `--daemonId` either. `transcript --stamp` became `transcript --execution <id>`; ids come from `transcript --list` and `worker-status`. See [Commands](commands.md#worker).
+
+### Each run gets its own worktree
+
+- **`workspaceStrategy` is removed.** A worker gives every run its own execution worktree under `.lumpcode/worktrees/`. The key in `local.json` prints a warning and is ignored; delete it. `maxParallelRun` now applies to every worker. Shared `run` still works in your current checkout.
+- **A worker needs linked git worktrees.** A repo that cannot use them cannot run a worker. It also needs git 2.33 or newer.
+- **The main worktree is dedicated.** The worker switches the clone's own checkout between discovery branches to read lumps there, and discards any change in it. It was already wiped before each run in 0.11; never edit in it.
+- **`maxDiscoveryWorktrees`** in `local.json` caps the checkouts the worker reads lumps in: the clone itself plus `.lumpcode/discovery/<n>/`. It defaults to `maxParallelRun`. On a small disk, set it to `1`. The worker keeps `.lumpcode/discovery/` out of git itself; new projects also get `/discovery/` in `.lumpcode/.gitignore`.
+- **Old worktrees.** A 0.11 `worktree` worker left unlocked worktrees under `.lumpcode/worktrees/`. The worker's first cleanup pass after `start` removes them. Nothing to do.
+
+How the worker uses its worktrees: [The worker's worktrees](../start/run.md#the-workers-worktrees).
+
+### Preparation moves from templates to `project.json`
+
+Every discovery worktree and execution worktree starts fresh, and the worker loads the lump config, its imports and its contexts there before any workflow code runs. A template's `postSetupWorkspaceFn` that copies `.env` files or runs `npm ci` comes too late. Move it to [project config](../config/project.md):
+
+| In the 0.11 template | In `project.json` |
+| --- | --- |
+| Copy `.env` files into the worktree | `envFiles`: globs of ignored files to copy, for example `[".env", ".env.*", "**/.env"]` |
+| `npm ci` (or another install) | `refreshCommand`: `npm install`, not `npm ci`, which deletes `node_modules` every time the worktree moves |
+
+```json .lumpcode/project.json
+{
+  "$schema": "https://lumpcode.com/schemas/projectConfig.schema.json",
+  "projectName": "my-monorepo",
+  "primaryBranch": "dev",
+  "envFiles": [".env", ".env.*", "**/.env"],
+  "refreshCommand": "npm install && npm run build"
+}
+```
+
+Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, stays in `postSetupWorkspaceFn`.
+
+### A dedicated `lumpcode run` runs in its own worktree
+
+On a worker clone, `lumpcode run` now executes in its own execution worktree, like the worker, not in the clone's checkout. Setup hooks (`setupFn`, `postSetupWorkspaceFn`, `postSetupWorkspaceCommand`) still run in the `run` process, whose current directory is the main worktree. A hook that writes files through relative paths must write them under its `workspacePath` instead, or move that work into the workflow.
+
+### Native Windows
+
+Native Windows is not supported from 0.12.0, and CI no longer runs on it. WSL 2 is supported as Linux: keep the WSL VM running while the worker works, keep the repo on the Linux filesystem (not under `/mnt/c`), and install your agent CLI inside WSL.

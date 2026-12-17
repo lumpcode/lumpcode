@@ -11,7 +11,6 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
     const baseResolved: ResolvedProjectLocalConfig = {
         projectName: 'demo',
         mode: 'shared',
-        workspaceStrategy: 'checkout',
         primaryBranch: 'main',
         command: 'cursor',
         maximumNumberOfConcurrentBranches: 2,
@@ -96,7 +95,6 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         const resolved: ResolvedProjectLocalConfig = {
             projectName: 'demo',
             mode: 'shared',
-            workspaceStrategy: 'checkout',
             primaryBranch: 'main',
             command: 'cursor',
         };

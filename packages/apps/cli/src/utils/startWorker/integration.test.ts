@@ -8,8 +8,6 @@ import { isProcessAlive } from '@lumpcode/core';
 import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import { killFixtures, spawnWorkerProcessFixture, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
 import { CLI_VERSION } from '../cliVersion';
-import { daemonsDirPath } from '../daemonsDirPath';
-import { supervisorMetaPath, supervisorPidPath } from '../supervisorPaths';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
 import { readWorkerState, writeWorkerState } from '../workerState';
@@ -116,14 +114,14 @@ describe('startWorker', () => {
     });
 
     it('removes stale 0.11 files (dead pids) before launching', async () => {
-        const daemonsDir = daemonsDirPath(worker);
+        const daemonsDir = path.join(worker.globalConfigFolderPath, 'daemons');
         await fs.mkdir(daemonsDir, { recursive: true });
         const stale = [
             path.join(daemonsDir, `${EXECUTOR_TEST_PROJECT}.global.daemon.pid`),
             path.join(daemonsDir, `${EXECUTOR_TEST_PROJECT}.global.daemon.meta.json`),
             path.join(daemonsDir, `${EXECUTOR_TEST_PROJECT}.global.daemon.desired.json`),
-            supervisorPidPath(worker),
-            supervisorMetaPath(worker),
+            path.join(worker.globalConfigFolderPath, 'supervisor', `${worker.projectName}.pid`),
+            path.join(worker.globalConfigFolderPath, 'supervisor', `${worker.projectName}.meta.json`),
         ];
         const otherProject = path.join(daemonsDir, 'another-project.global.daemon.pid');
         for (const file of [...stale, otherProject]) {
