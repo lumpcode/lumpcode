@@ -24,6 +24,7 @@ Each one returns a full lump config, so a lump can be a single call. Pass `confi
 | `primaryDiscoveryBranch` | `dev` | Your integration branch. Items without a test stage run from here. |
 | `itemDiscoveryBranchPrefix` | `feature` | Items with a test stage, and tickets, run on `feature/<item>`. List `feature/*` in `primaryBranches`. |
 | `prompts` | built-in | Replace the prompt of one stage (`req`, `testPlan`, `testImpl`, `impl`, `directImpl`). A string, or `({ context, lumpVariables }) => string`. Defaults are exported (`defaultImplPrompt`, …). |
+| `workflows` | built-in | Replace the whole workflow of one stage (same names as `prompts`), for example to add a review by a second agent session before the checks. That stage's `prompts` entry and `implValidateCommand` no longer apply; its completion is unchanged. |
 
 Per item, in `desc.yml`:
 
