@@ -1,0 +1,124 @@
+desc: "Memory, the project skills and the root AGENTS.md describe the worker as built: ontology/worker.md and domain/worker.md replace the daemon files, every other memory line about daemons, ticks, lump lines, workspaceStrategy, preflight phases, supervise or daemonConfig states the worker rule, the indexes list the new files, and 'daemon' stays only for the 0.11 migration. Text only."
+files:
+  # --- new worker files, daemon files deleted ----------------------------------------
+  .agents/memory/ontology/worker.md:
+    desc: "New: worker, supervisor, orchestrator (tick, planner, dispatcher), executor, branch discovery child, group (with the 'Groups replace daemons' preference from AGENTS.md), cycle and due item, LumpExecution, line, discovery worktree pool and slot, execution worktree, transcript, dashboard; each with its code path; vocabulary rule ('daemon' only for 0.11)."
+    "-": 0
+    "+": 22
+  .agents/memory/ontology/worker-and-daemon.md:
+    desc: "Deleted, replaced by ontology/worker.md."
+    "-": 9
+    "+": 0
+  .agents/memory/domain/worker.md:
+    desc: "New: launch, lifecycle and drain, capacity, groups and the tick, planner batches and weights, dispatcher, executor, independent run, orphans and killExecutionLeftovers, supervisor cleanup and retention, cancel, observation, the 0.11 migration in one bullet, and the still-valid rules from daemon.md rewritten; links to types.md and to locks, workspaces, branch-resolution and project-config for their topics."
+    "-": 0
+    "+": 30
+  .agents/memory/domain/daemon.md:
+    desc: "Deleted, replaced by domain/worker.md."
+    "-": 29
+    "+": 0
+  # --- indexes ------------------------------------------------------------------------
+  .agents/memory/AGENTS.md:
+    desc: "ontology/ and domain/ rows say worker instead of daemon."
+    "-": 2
+    "+": 2
+  .agents/memory/ontology/AGENTS.md:
+    desc: "worker.md row replaces worker-and-daemon.md; branches.md row says lines."
+    "-": 2
+    "+": 2
+  .agents/memory/domain/AGENTS.md:
+    desc: "Intro says worker; worker.md row replaces daemon.md; workspaces.md and locks.md rows describe the worker's worktrees and locks."
+    "-": 4
+    "+": 4
+  # --- ontology -----------------------------------------------------------------------
+  .agents/memory/ontology/branches.md:
+    desc: "Lump line becomes Line (DiscoveredLine, ranked by the planner); work branch lump/<lump>/<branchSuffix>."
+    "-": 2
+    "+": 2
+  .agents/memory/ontology/project.md:
+    desc: "No WorkspaceStrategy; .lumpcode/groups/ instead of daemon files."
+    "-": 2
+    "+": 2
+  .agents/memory/ontology/workspaces.md:
+    desc: "Branch workspace: current checkout in shared mode, the LumpExecution's execution worktree on a worker; discovery worktrees named; no checkout / worktree strategy."
+    "-": 2
+    "+": 3
+  .agents/memory/ontology/lump.md:
+    desc: "disabled: on a worker the lump gives no line; no daemon runTick. lean-api docs edits the file later."
+    "-": 1
+    "+": 1
+  # --- domain -------------------------------------------------------------------------
+  .agents/memory/domain/branch-resolution.md:
+    desc: "Allowlist, shared-mode, watched-branch and refreshCommand bullets rewritten for the worker (no validateDaemonLaunch, scan-branch discovery, tick or workspaceStrategy; sharedModeNoWorker; refresh on each slot move and executor, read at origin/<primary>)."
+    "-": 4
+    "+": 4
+  .agents/memory/domain/context-sourcing.md:
+    desc: "Branch discovery instead of daemon/CLI discovery matching. lean-api docs rewrites the file later."
+    "-": 1
+    "+": 1
+  .agents/memory/domain/engine-lifecycle.md:
+    desc: "Ref refresh through refreshRemoteTrackingRefs; a failed refresh fails the executor, no all-toDo fallback on a worker; transcripts per LumpExecution. lean-api docs edits the file later."
+    "-": 2
+    "+": 2
+  .agents/memory/domain/locks.md:
+    desc: "Rewritten around the worker's locks and their order (link to types.md), keeping the workspaceFileLock protocol, liveness, assumptions, tests and internal-only bullets; phase 1 / phase 2, scan-branch preflight, fail versus daemon wait and killDaemonLeftovers go."
+    "-": 14
+    "+": 10
+  .agents/memory/domain/project-config.md:
+    desc: "projectName names the worker folder; local.json without workspaceStrategy (ignored with a warning), maxParallelRun as worker capacity, maxDiscoveryWorktrees, envFiles, disabled; project.json envFiles / refreshCommand read at origin/<primary>; restart applies a change."
+    "-": 2
+    "+": 2
+  .agents/memory/domain/repo-lumps.md:
+    desc: "Ops lines: the worker runs .lumpcode/groups/main.json (its lumps, branch and cron); lumps outside every group run through lumpcode run; no --include / --exclude / --cronSetup or global daemon. lean-api docs edits the file later."
+    "-": 2
+    "+": 2
+  .agents/memory/domain/workspaces.md:
+    desc: "Execution worktree per LumpExecution, discovery worktree pool (slot 0 the main worktree), envFiles, claimExecutionWorktreePath, stale-worktree cleanup; checkout / worktree strategy and preflight bullets go; shared mode and clean bullets stay."
+    "-": 5
+    "+": 4
+  # --- code conventions and writing ---------------------------------------------------
+  .agents/memory/code-conventions/build-and-release.md:
+    desc: "E2E teardown through useE2eProjects({ stopWorkerOnTeardown }); 'after bundle or worker changes'; the VM bullet says worker and keeps the script paths."
+    "-": 3
+    "+": 3
+  .agents/memory/code-conventions/cli-conventions.md:
+    desc: "supervise bullet goes (internal entries are never commands); ~/.lumpcode holds workers, presets, locks, auth.json. lean-api docs edits the file later."
+    "-": 2
+    "+": 2
+  .agents/memory/code-conventions/code-style.md:
+    desc: "Util cluster examples name current utils (workerLocks, groupConfig)."
+    "-": 1
+    "+": 1
+  .agents/memory/code-conventions/testing.md:
+    desc: "'Worker and lock unit tests' instead of 'Daemon/lock'."
+    "-": 1
+    "+": 1
+  .agents/memory/writing/articles.md:
+    desc: "'the worker picks it up' instead of 'the next daemon tick'."
+    "-": 1
+    "+": 1
+  .agents/memory/writing/docs.md:
+    desc: "Published schemas: groupConfig instead of daemonConfig. lean-api docs edits the file later."
+    "-": 1
+    "+": 1
+  .agents/memory/writing/website.md:
+    desc: "Deploy path filter lists groupConfig.schema.json instead of daemonConfig.schema.json. lean-api docs edits the file later."
+    "-": 1
+    "+": 1
+  # --- skills, root guide, pointer ----------------------------------------------------
+  .agents/skills/find-cli-abstractions/SKILL.md:
+    desc: "Worker state and git/worker fixture setup instead of daemon; the wait-helper example names an existing helper."
+    "-": 3
+    "+": 3
+  .agents/skills/write-requirements/SKILL.md:
+    desc: "Keying and owner examples use live names (lumpName, killExecutionLeftovers) instead of daemonId, resolveDaemonPaths and listRunningProjectDaemons."
+    "-": 2
+    "+": 2
+  AGENTS.md:
+    desc: "Memory table and layout line say worker; the supervise rule becomes login / logout plus the worker's internal processes; the 'Groups replace daemons' learned preference moves to ontology/worker.md. lean-api docs edits the file later (postSetupWorkspace* rule, Lean API preference)."
+    "-": 5
+    "+": 3
+  .lumpcode/lumps/backlog/backlogItems/todo/followup/tickets/docs/desc.yml:
+    desc: "Memory pointer: 'domain worker' instead of 'domain daemon'."
+    "-": 1
+    "+": 1

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: removed-fields
+task: >-
+  In 0.12.x a removed lump field still present fails the load (lump-plan,
+  run, the worker) with one message listing every removed field found and
+  its replacement. Add the list (REMOVED_IN_0_12) to
+  validateLumpJsConfigFields; the other lean-api tickets add their fields to
+  it. Move steps, prompt and registerCommands from warning to error (update
+  DOCS/reference/migrate-0-12.md, which says they are ignored). Unknown
+  fields never fail; lumpVariables keys are never checked; the local config's workspaceStrategy stays a warning.
+  Remove skipCommitAndPush (replacement: return { push: false } from the
+  workflow; shared mode to try a lump), with no run option or local setting.
+  Remove the FilePath form of every function field (workflow, disabled,
+  baseBranch, postTeardownWorkspaceFn and the others) and the loader code
+  that only served it: a string where a function is expected fails, saying to
+  import the module. See the lean-api requirements.md, decisions 12, 13 and
+  15.
+priority: 24
+dependsOn:
+  - preset-version-sync

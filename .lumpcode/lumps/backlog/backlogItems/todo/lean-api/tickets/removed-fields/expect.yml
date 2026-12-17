@@ -1,0 +1,109 @@
+desc: "Removed lump fields fail the load with one message from the REMOVED_IN_0_12 list (steps, prompt, registerCommands, skipCommitAndPush here; sibling tickets append), function fields reject module path strings, and resolveFnOrDefaultImport, the FilePath types and skipCommitAndPush go. Tests are in expect-test.yml."
+files:
+  # --- the shared load check -------------------------------------------------------------
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/main.ts:
+    desc: "RemovedLumpField type, REMOVED_IN_0_12 (steps, prompt, registerCommands, skipCommitAndPush with their replacements), removedFieldsMessage, MODULE_PATH_FIELDS and modulePathFieldsMessage; validateLumpJsConfigFields checks removed fields, then module paths, then WORKFLOW_REQUIRED, first failure wins, and takes no logger. Keeps MIGRATE_0_12_DOCS_URL and WORKFLOW_REQUIRED."
+    "-": 35
+    "+": 75
+    symbols:
+      RemovedLumpField: create
+      REMOVED_IN_0_12: create
+      removedFieldsMessage: create
+      MODULE_PATH_FIELDS: create
+      modulePathFieldsMessage: create
+      validateLumpJsConfigFields: update
+      REMOVED_FIELD_MESSAGES: delete
+      resetRemovedFieldWarnings: delete
+  packages/apps/cli/src/utils/getJsConfigFromLumpName/main.ts:
+    desc: "Drop the logger input (only the removed-field warnings used it)."
+    "-": 3
+    "+": 1
+    symbols:
+      getJsConfigFromLumpName: update
+  packages/apps/cli/src/commands/run/main.ts:
+    desc: "First config load passes no logger; the comment about removed-field warnings goes."
+    "-": 4
+    "+": 1
+  packages/apps/cli/src/utils/discoverLoadableLumpNames/main.ts:
+    desc: "getJsConfigFromLumpName without logger; the skip warning stays."
+    "-": 1
+    "+": 1
+  packages/apps/cli/src/utils/runExecutor/main.ts:
+    desc: "getJsConfigFromLumpName without logger."
+    "-": 1
+    "+": 1
+  # --- no module paths -----------------------------------------------------------------
+  packages/apps/cli/src/utils/resolveFnOrDefaultImport/main.ts:
+    desc: "Deleted with its folder: no caller loads a function from a path any more."
+    "-": 9
+    "+": 0
+    symbols:
+      resolveFnOrDefaultImport: delete
+  packages/apps/cli/src/utils/resolveFnOrDefaultImport/index.ts:
+    desc: "Deleted (empty barrel)."
+    "-": 0
+    "+": 0
+  packages/apps/cli/src/utils/resolveLumpDisabled/main.ts:
+    desc: "disabled is a boolean or a function; the options argument and the import go."
+    "-": 6
+    "+": 2
+    symbols:
+      resolveLumpDisabled: update
+  packages/apps/cli/src/utils/runLumpFromLumpName/main.ts:
+    desc: "resolveLumpDisabled(jsConfig.disabled) without importBasePath (lumpImportBasePath import goes); getJsConfigFromLumpName without logger."
+    "-": 5
+    "+": 2
+  packages/apps/cli/src/utils/planLumpFromJsConfig/main.ts:
+    desc: "Same as runLumpFromLumpName."
+    "-": 5
+    "+": 2
+  packages/apps/cli/src/utils/discoverBranch/main.ts:
+    desc: "Same as runLumpFromLumpName."
+    "-": 5
+    "+": 2
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "No resolveFnOrDefaultImport: setupFn, teardownFn, getContextListFn, contextMatchFn, contextOptionsFn and the post-workspace hooks are used as functions; resolveWorkflowField keeps only its non-function check; the dead FilePath branch of resolveConcreteBaseBranch goes; fnImportOptions narrows to the command module base path. skipCommitAndPush is gone: shared -> makeSharedNoopGitFns, git lock -> makeGatedGitFns, else core defaults."
+    "-": 50
+    "+": 15
+    symbols:
+      jsConfigToRunLumpInput: update
+      resolveWorkflowField: update
+      resolveConcreteBaseBranch: update
+      resolveGetContextListFn: update
+      resolvePostWorkspaceHook: update
+  packages/apps/cli/src/utils/resolveLumpBranches/main.ts:
+    desc: "Comment: a function baseBranch is resolved at bind time (no FilePath)."
+    "-": 1
+    "+": 1
+  # --- types ---------------------------------------------------------------------------
+  packages/apps/cli/src/types/LumpJsConfig.ts:
+    desc: "No FilePath: the mapped RunLumpInput keys keep their own types; baseBranch string | BaseBranchFn; disabled boolean | function; workflow WorkflowFn; hooks and sourcing fields functions only; contextListJson string | ContextListJsonValue (contexts-migrate removes it). skipCommitAndPush removed."
+    "-": 16
+    "+": 8
+    symbols:
+      LumpJsConfig: update
+  packages/apps/cli/src/types/FilePath.ts:
+    desc: "Deleted."
+    "-": 1
+    "+": 0
+    symbols:
+      FilePath: delete
+  packages/apps/cli/src/types/FilePathOrString.ts:
+    desc: "Deleted (no user)."
+    "-": 3
+    "+": 0
+    symbols:
+      FilePathOrString: delete
+  packages/apps/cli/src/types/index.ts:
+    desc: "Drop the FilePath and FilePathOrString exports."
+    "-": 2
+    "+": 0
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Drop the FilePath and FilePathOrString type exports (public authoring types, so the lumpcode package root too)."
+    "-": 2
+    "+": 0
+  # --- docs: the strings this ticket prints ----------------------------------------------
+  packages/apps/cli/DOCS/reference/migrate-0-12.md:
+    desc: "Steps become a workflow: steps, prompt and registerCommands fail the load (run, lump-plan; the worker skips the lump) with the one-line removed-fields message, shown as printed; a steps lump no longer prints a warning then workflow is required."
+    "-": 8
+    "+": 6

@@ -1,0 +1,83 @@
+desc: "Tests for workflow-once, written first (testImpl): createOnce semantics, once across the contexts of one branch through runLump on a real repo and through runExecutor on a worker (warning in worker.log), the removed postSetupWorkspace* fields failing the load, and the updates to tests that used postSetupWorkspace* or build a WorkflowInput by hand."
+files:
+  # --- core -----------------------------------------------------------------------------
+  packages/core/src/helpers/createOnce/unit.test.ts:
+    desc: "New: first call runs fn and returns its value; a second call with the key returns the same value (same object identity) without running fn; default key 'default'; two keys are independent; two concurrent calls run fn once and both get its value; a sync fn and an async fn both resolve; fn throws or rejects -> every waiter gets the error, nothing stored, the next call runs fn again; a different callback (other source text) on a used key returns the stored value and calls logger.warn once with 'once: key \"k\" was first used with a different callback; returning its stored value.'; a repeated different callback does not warn again; same source text with another captured value does not warn; no logger -> no throw."
+    "-": 0
+    "+": 120
+  packages/core/src/usages/runLump/workflow.unit.test.ts:
+    desc: "New cases on a real repo with a bare remote in os.tmpdir(): a branch of three contexts whose workflow calls once(() => counter++) runs fn once and all three contexts see the same value; a second runLump call (a new batch) runs fn again; the first context catches a throwing once and returns, the second context's once runs fn again; an uncaught once throw is a workflow throw (context failed, branch stops); a different callback on the key warns through the run logger."
+    "-": 0
+    "+": 90
+  packages/core/src/helpers/createWorkflowRuntime/unit.test.ts:
+    desc: "New cases: runtime.once uses the store passed as input (two runtimes sharing one store run fn once); without one, the runtime has its own store."
+    "-": 0
+    "+": 30
+  packages/core/src/helpers/runContextList/testing/general.unit.test.ts:
+    desc: "The recorded workflow input omits once (like agent, shell, log, signal); new case: two contexts get the same once value."
+    "-": 1
+    "+": 18
+  packages/core/src/types/typedVariables.types.test.ts:
+    desc: "Type cases: WorkflowInput.once(() => 1) is Promise<number>; once(async () => 'x', 'k') is Promise<string>; fn takes no argument."
+    "-": 0
+    "+": 12
+  # --- CLI --------------------------------------------------------------------------------
+  packages/apps/cli/src/testing/executorProject.ts:
+    desc: "writingLumpConfig gains an optional workflowPrelude string inserted at the start of the workflow body."
+    "-": 1
+    "+": 3
+    symbols:
+      writingLumpConfig: update
+  packages/apps/cli/src/utils/runExecutor/integration.test.ts:
+    desc: "The worktree-and-hooks case records worktree list, branch and workspacePath from once(() => …) in the workflow instead of postSetupWorkspaceFn, with no workspaceStrategy; postTeardownWorkspaceFn assertions unchanged. New case: one LumpExecution of three contexts whose workflow calls once(() => append to a file outside the repo) pushes the three and the file has one line; a second key reused with a different callback writes the once warning naming the key to worker.log."
+    "-": 12
+    "+": 55
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/unit.test.ts:
+    desc: "New cases: postSetupWorkspaceFn, and postSetupWorkspaceCommand, each fail the load with a message naming the field and once; both in one config are listed in one message."
+    "-": 0
+    "+": 25
+  packages/apps/cli/src/utils/composeLumpWorkspaceFns/unit.test.ts:
+    desc: "Remove the postSetup cases (invoke, workspacePath kept, command wrap and chain, afterExec); keep 'returns built-in setup unchanged' and every teardown case; the teardown bag has no workspaceStrategy."
+    "-": 120
+    "+": 3
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/postWorkspaceHooks.unit.test.ts:
+    desc: "Remove the postSetupWorkspaceCommand, postSetupWorkspaceFn and setup mutual-exclusion cases; skipPostWorkspaceHooks case checks the teardown is not composed; teardown cases stay."
+    "-": 70
+    "+": 8
+  packages/apps/cli/src/utils/planLumpFromJsConfig/unit.test.ts:
+    desc: "Replace the two postSetupWorkspace plan cases with one: the plan does not invoke postTeardownWorkspaceFn."
+    "-": 50
+    "+": 25
+  packages/apps/cli/src/utils/runLumpFromLumpName/workflow.integration.test.ts:
+    desc: "Drop postSetupWorkspaceFn and the .setup file assertion; the postTeardown contextResults assertion stays."
+    "-": 6
+    "+": 0
+  packages/apps/cli/src/types/typedVariables.types.test.ts:
+    desc: "The postSetupWorkspaceFn typing case becomes postTeardownWorkspaceFn; LumpJsConfig has no postSetupWorkspaceFn key (expectTypeOf ... not.toHaveProperty)."
+    "-": 8
+    "+": 8
+  # --- recipes and repo ----------------------------------------------------------------
+  packages/recipes/src/kit/openPrPostTeardown/unit.test.ts:
+    desc: "The hook input fixture drops workspaceStrategy."
+    "-": 1
+    "+": 0
+  packages/recipes/src/recipes/featureBacklog/main.unit.test.ts:
+    desc: "The hand-built WorkflowInput passes once: createOnce()."
+    "-": 0
+    "+": 2
+  packages/recipes/src/recipes/abstractionBacklog/main.unit.test.ts:
+    desc: "The hand-built WorkflowInput passes once: createOnce()."
+    "-": 0
+    "+": 2
+  packages/recipes/src/recipes/abstractionFinder/main.unit.test.ts:
+    desc: "The hand-built WorkflowInput passes once: createOnce()."
+    "-": 0
+    "+": 2
+  packages/recipes/src/recipes/backlog/main.unit.test.ts:
+    desc: "The hand-built workflow input passes once: createOnce()."
+    "-": 0
+    "+": 2
+  scripts/repo-template.unit.test.mjs:
+    desc: "Drop the postSetupWorkspaceFn / postSetupWorkspaceCommand pass-through assertions; postTeardown assertions stay."
+    "-": 7
+    "+": 0

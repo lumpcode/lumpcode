@@ -9,6 +9,7 @@ Notes from the `orchestration-rearch` grilling on 2026-12-13. Not a requirements
   - `--lumpVariables '<json>'`: override the lump's values for this run, with the `lean-api` spread rule (decision 7).
   - Several contexts in one run (`--contextName` repeatable, or a list). A reserved or finished context is skipped and reported.
   - `--group <id>`: fire a group by hand, as its cron would. A group without `cron` never fires until this exists.
+  - `--no-push` on a worker: run without commit or push, for testing (from the `lean-api` regrilling on 2026-12-17, which removed `skipCommitAndPush` with no replacement option). Weak: the execution worktree is removed at the end, so only logs and transcripts remain; shared mode covers trying a lump on a laptop.
 
 ## Open questions
 

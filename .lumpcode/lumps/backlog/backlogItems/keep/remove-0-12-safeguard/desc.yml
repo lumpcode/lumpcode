@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: remove-0-12-safeguard
+stages: [impl]
+task: >-
+  Delete REMOVED_IN_0_12 from validateLumpJsConfigFields and its error: lump
+  fields removed in 0.12.0 then load like any unknown field. Decided in the
+  lean-api requirements.md, decision 15; the version is decided at release.
+priority: 70
+dependsOn:
+  - lean-api

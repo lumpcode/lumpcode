@@ -1,0 +1,200 @@
+desc: "Contract step of contexts: recipes, kit, the setup and lump-create scaffolds, this repo's lumps and template move to contexts (written before workflow), then getContextListFn, contextMatchFn, contextListJson and contextOptionsFn, their types, define helpers and the CLI's internal conversion are deleted, and the four fields join REMOVED_IN_0_12; contexts becomes required (CONTEXTS_REQUIRED). Tests are in expect-test.yml."
+files:
+  # --- recipes and kit ------------------------------------------------------------------------
+  packages/recipes/src/kit/ephemeralContextListFn/main.ts:
+    desc: "Returns ContextsFn<JsonObject, V>; the contextCount getter gets ContextsInput. Name kept."
+    "-": 6
+    "+": 6
+    symbols:
+      ephemeralContextListFn: update
+      EphemeralContextListFnOptions: update
+  packages/recipes/src/kit/folderBacklogContexts/main.ts:
+    desc: "Returns ContextsFn; discoveryBranch from ContextsInput."
+    "-": 2
+    "+": 2
+    symbols:
+      folderBacklogContexts: update
+  packages/recipes/src/kit/ymlBacklogContexts/main.ts:
+    desc: "Returns ContextsFn."
+    "-": 2
+    "+": 2
+    symbols:
+      ymlBacklogContexts: update
+  packages/recipes/src/recipes/backlog/getContextListFn.ts:
+    desc: "Deleted (renamed contexts.ts)."
+    "-": 97
+    "+": 0
+    symbols:
+      backlogGetContextListFn: delete
+  packages/recipes/src/recipes/backlog/contexts.ts:
+    desc: "backlogContexts: backlogGetContextListFn's code, returning ContextsFn (discoveryBranch from ContextsInput)."
+    "-": 0
+    "+": 97
+    symbols:
+      backlogContexts: create
+  packages/recipes/src/recipes/backlog/main.ts:
+    desc: "contexts: backlogContexts(...), written before workflow."
+    "-": 3
+    "+": 3
+    symbols:
+      backlog: update
+  packages/recipes/src/recipes/backlog/types.ts:
+    desc: "BacklogOptions omits contexts instead of the old fields."
+    "-": 1
+    "+": 1
+    symbols:
+      BacklogOptions: update
+  packages/recipes/src/recipes/abstractionFinder/finder.ts:
+    desc: "abstractionFinderContextList returns ContextsFn."
+    "-": 2
+    "+": 2
+    symbols:
+      abstractionFinderContextList: update
+  packages/recipes/src/recipes/abstractionFinder/main.ts:
+    desc: "contexts: abstractionFinderContextList(...), before workflow; AbstractionFinderOptions omits contexts."
+    "-": 2
+    "+": 2
+    symbols:
+      AbstractionFinderOptions: update
+  packages/recipes/src/recipes/abstractionBacklog/main.ts:
+    desc: "AbstractionBacklogOptions omits contexts."
+    "-": 1
+    "+": 1
+    symbols:
+      AbstractionBacklogOptions: update
+  packages/recipes/src/recipes/featureBacklog/types.ts:
+    desc: "FeatureBacklogOptions omits contexts."
+    "-": 3
+    "+": 1
+    symbols:
+      FeatureBacklogOptions: update
+  # --- scaffolds --------------------------------------------------------------------------------
+  packages/apps/cli/src/commands/setup/main.ts:
+    desc: "contextMatchFnStubSource becomes contextsStubSource: an async contexts({ files }) keeping today's filter (suffix, no dir, no node_modules) and name rule, before workflow; type-only import kept."
+    "-": 8
+    "+": 10
+    symbols:
+      contextMatchFnStubSource: delete
+      contextsStubSource: create
+  packages/apps/cli/src/commands/lump-create/main.ts:
+    desc: "workflowStubSource writes an async contexts({ files }) for src/*.ts files (FILE variable) before workflow, instead of contextListJson; type-only import kept."
+    "-": 3
+    "+": 6
+    symbols:
+      workflowStubSource: update
+  # --- this repo's lumps and template -----------------------------------------------------------
+  .lumpcode/templates/main.ts:
+    desc: "defineLump<V, RV, CV> forwards CV to defineConfig."
+    "-": 4
+    "+": 5
+    symbols:
+      defineLump: update
+  .lumpcode/lumps/autoTriage/config.ts:
+    desc: "getContextListFn becomes contexts, before workflow."
+    "-": 1
+    "+": 1
+  .lumpcode/lumps/bugHunter/config.ts:
+    desc: "getContextListFn becomes contexts, before workflow."
+    "-": 1
+    "+": 1
+  .lumpcode/lumps/ideasToBacklog/config.ts:
+    desc: "getContextListFn becomes contexts, before workflow."
+    "-": 1
+    "+": 1
+  .lumpcode/lumps/polisher/config.ts:
+    desc: "contexts: ephemeralContextListFn(...)."
+    "-": 1
+    "+": 1
+  .lumpcode/lumps/presetSmoke/config.ts:
+    desc: "getContextListFn becomes contexts."
+    "-": 1
+    "+": 1
+  .lumpcode/lumps/trimmer/config.ts:
+    desc: "contexts: ephemeralContextListFn(...)."
+    "-": 1
+    "+": 1
+  .lumpcode/lumps/writer/config.ts:
+    desc: "contexts: ephemeralContextListFn(...)."
+    "-": 1
+    "+": 1
+  # --- website install prompt (minimal; the docs ticket polishes prose) -------------------------
+  packages/apps/website/app/assets/install-prompt.md:
+    desc: "The first-lump snippet sets contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }) (imported from lumpcode) before workflow instead of contextListJson; the instruction line says 'one contexts source'."
+    "-": 3
+    "+": 3
+  # --- CLI: removal -----------------------------------------------------------------------------
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/main.ts:
+    desc: "Four REMOVED_IN_0_12 entries (getContextListFn, contextMatchFn, contextListJson, contextOptionsFn) with the ticket's replacements; getContextListFn, contextMatchFn, contextOptionsFn leave MODULE_PATH_FIELDS; CONTEXTS_REQUIRED replaces the 'Either contexts, ...' check; the 'not both' check goes."
+    "-": 15
+    "+": 12
+    symbols:
+      validateLumpJsConfigFields: update
+      CONTEXTS_REQUIRED: create
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "Only the contexts field: resolveLegacyContexts and the contextListJson parsing go (readJsonFile and the old-field imports with them)."
+    "-": 110
+    "+": 3
+    symbols:
+      jsConfigToRunLumpInput: update
+      resolveLegacyContexts: delete
+      parseContextListJsonValue: delete
+      parseStaticContextList: delete
+  packages/apps/cli/src/types/LumpJsConfig.ts:
+    desc: "contexts: Contexts<CV, V> required; contextListJson, contextMatchFn, contextOptionsFn, getContextListFn and the ContextListJson* types go."
+    "-": 16
+    "+": 1
+    symbols:
+      LumpJsConfig: update
+      ContextListJsonTemplate: delete
+      ContextListJsonValue: delete
+  packages/apps/cli/src/types/GetContextListFn.ts:
+    desc: "Deleted."
+    "-": 23
+    "+": 0
+    symbols:
+      GetContextListFn: delete
+      GetContextListFnInput: delete
+      GetContextListFnOutput: delete
+  packages/apps/cli/src/types/ContextMatchFn.ts:
+    desc: "Deleted."
+    "-": 14
+    "+": 0
+    symbols:
+      ContextMatchFn: delete
+  packages/apps/cli/src/types/ContextOptionsFn.ts:
+    desc: "Deleted."
+    "-": 2
+    "+": 0
+    symbols:
+      ContextOptionsFn: delete
+  packages/apps/cli/src/types/index.ts:
+    desc: "Drop the three deleted type modules."
+    "-": 3
+    "+": 0
+  # --- cli-types --------------------------------------------------------------------------------
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Drop GetContextListFn, GetContextListFnInput, GetContextListFnOutput, ContextMatchFn, ContextOptionsFn."
+    "-": 7
+    "+": 0
+  packages/apps/cli/cli-types/src/helpers/defineGetContextListFn.ts:
+    desc: "Deleted."
+    "-": 9
+    "+": 0
+    symbols:
+      defineGetContextListFn: delete
+  packages/apps/cli/cli-types/src/helpers/defineContextMatchFn.ts:
+    desc: "Deleted."
+    "-": 9
+    "+": 0
+    symbols:
+      defineContextMatchFn: delete
+  packages/apps/cli/cli-types/src/helpers/defineContextOptionsFn.ts:
+    desc: "Deleted."
+    "-": 4
+    "+": 0
+    symbols:
+      defineContextOptionsFn: delete
+  packages/apps/cli/cli-types/src/helpers/index.ts:
+    desc: "Drop the three deleted helpers."
+    "-": 3
+    "+": 0

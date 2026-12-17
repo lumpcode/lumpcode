@@ -4,20 +4,44 @@ on:
   push:
     branches: [main, dev]
     tags: ['v*']
+  # No paths filter: the required check "ci" must report on every PR, including docs-only ones.
   pull_request:
     branches: [main, dev, 'feature/**']
-    paths:
-      - 'packages/apps/cli/**'
-      - 'packages/apps/dashboard/**'
-      - 'packages/core/**'
-      - 'packages/recipes/**'
-      - 'packages/apps/cli-meta/**'
-      - 'scripts/**'
-      - '.github/**'
   workflow_dispatch:
 
 jobs:
+  # Decides whether the PR touches code; unit-test and build are skipped when it does not.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect code changes
+        id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$changed"
+          pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$)'
+          if echo "$changed" | grep -Eq "$pattern"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   unit-test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -76,7 +100,8 @@ jobs:
         run: npm run test:scripts
 
   build:
-    needs: unit-test
+    needs: [changes, unit-test]
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -122,12 +147,21 @@ jobs:
         run: npm run test:e2e:ci
 
   # Single check name for branch protection (ruleset: require status check "ci").
+  # Runs even when unit-test and build are skipped (docs-only PR); fails if either failed or was cancelled.
   ci:
     name: ci
+    if: always()
     runs-on: ubuntu-latest
-    needs: [unit-test, build]
+    needs: [changes, unit-test, build]
     steps:
-      - run: echo "unit-test and build matrix passed"
+      - name: Check results
+        shell: bash
+        run: |
+          echo "changes=${{ needs.changes.result }} code=${{ needs.changes.outputs.code }} unit-test=${{ needs.unit-test.result }} build=${{ needs.build.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.changes.outputs.code }}" = "true" ]; then
+            [ "${{ needs.unit-test.result }}" = "success" ] && [ "${{ needs.build.result }}" = "success" ]
+          fi
 
   release:
     needs: build

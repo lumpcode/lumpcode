@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: code-leftovers
+task: >-
+  CLI code stops naming daemons outside the 0.11 migration path: the lock busy
+  message says "stop the worker", pollUntilPathExists drops "daemon" from its
+  timeout, setup returns startedWorker, createDaemonCommandTestProject becomes
+  createWorkerCommandTestProject (the dead daemonTestEnv goes), daemon comments
+  describe the worker processes, and the daemon-era exports with no caller
+  (lumpLine, installProcessShutdown, isRunLumpLockWaitTimeoutFailure) are
+  deleted with their tests. See the worker-leftovers requirements.md.
+priority: 22
