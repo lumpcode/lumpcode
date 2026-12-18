@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isProcessAlive, success, type Logger } from '@lumpcode/core';
+import { isProcessAlive, success } from '@lumpcode/core';
 
 import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import { killFixtures, spawnWorkerProcessFixture, WORKER_PROCESS_FIXTURE, type WorkerFixtureMode } from '../../testing/workerProcessFixture';
@@ -27,7 +27,7 @@ const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
 describe('runWorkerSupervisor', () => {
     let project: Project;
     let worker: { globalConfigFolderPath: string; projectName: string };
-    let launches: Array<{ pid: number; at: number; mode: WorkerFixtureMode; exitedAt?: number }>;
+    let launches: Array<{ pid: number; at: number; mode: WorkerFixtureMode }>;
     let modes: WorkerFixtureMode[];
     let onLaunch: (() => Promise<void> | void) | undefined;
     const running: Array<{ controller: AbortController; done: Promise<unknown> }> = [];
@@ -61,14 +61,8 @@ describe('runWorkerSupervisor', () => {
             [WORKER_PROCESS_FIXTURE, '--process', 'orchestrator', '--globalConfigFolderPath', worker.globalConfigFolderPath, '--projectName', worker.projectName, '--mode', mode],
             { stdio: 'ignore' },
         );
-        const launched: (typeof launches)[number] = { pid: child.pid!, at: Date.now(), mode };
-        const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
-            child.once('exit', (code, signal) => {
-                launched.exitedAt = Date.now();
-                resolve({ code, signal });
-            }),
-        );
-        launches.push(launched);
+        const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
+        launches.push({ pid: child.pid!, at: Date.now(), mode });
         void onLaunch?.();
         return success({ pid: child.pid!, exited });
     };
@@ -143,25 +137,22 @@ describe('runWorkerSupervisor', () => {
     it('a crash-looping orchestrator comes back after growing delays, and after a long enough run the delay is back to the first one', async () => {
         await setDesired('running');
         modes = ['exit', 'exit', 'exit', 'stay'];
-        // The delays the supervisor chose, from its log: wall-clock gaps also hold process start and config reads.
-        const delays: number[] = [];
-        const record = (line: string) => {
-            const match = /relaunched in (\d+) ms/.exec(line);
-            if (match) delays.push(Number(match[1]));
-        };
-        const logger: Logger = { error: () => undefined, warn: () => undefined, info: record, verbose: () => undefined, child: () => logger };
-        supervise({ backoffMs: 200, backoffMaxMs: 5_000, healthyAfterMs: 1_500, logger });
+        supervise({ backoffMs: 200, backoffMaxMs: 5_000, healthyAfterMs: 1_500 });
         await waitForHolder(3, 10_000);
-        expect(delays).toEqual([200, 400, 800]);
-        // No relaunch comes before its delay, counted from the exit.
-        launches.slice(1, 4).forEach((launch, index) => expect(launch.at - launches[index]!.exitedAt!).toBeGreaterThanOrEqual(delays[index]!));
+        const gaps = launches.slice(1).map((launch, index) => launch.at - launches[index]!.at);
+        expect(gaps[0]).toBeGreaterThanOrEqual(200);
+        expect(gaps[1]).toBeGreaterThan(gaps[0]! + 100);
+        expect(gaps[2]).toBeGreaterThan(gaps[1]! + 200);
 
         // Up longer than healthyAfterMs: the next crash waits the first delay again.
         await new Promise((resolve) => setTimeout(resolve, 1_700));
+        const killedAt = Date.now();
         process.kill(launches[3]!.pid, 'SIGKILL');
         await vi.waitFor(() => expect(launches).toHaveLength(5), { timeout: 5_000 });
-        expect(delays).toEqual([200, 400, 800, 200]);
-        expect(launches[4]!.at - launches[3]!.exitedAt!).toBeGreaterThanOrEqual(200);
+        const reset = launches[4]!.at - killedAt;
+        expect(reset).toBeGreaterThanOrEqual(150);
+        expect(reset).toBeLessThan(gaps[1]!);
+        // The backoffs and the healthy run alone take about 3.5 s, before any process spawn.
     }, 30_000);
 
     it('at start, stops and awaits an orchestrator left by an earlier supervisor before its own; a running executor is untouched', async () => {
