@@ -184,7 +184,6 @@ describe('setup command', () => {
                     result: {
                         branchName: 'lump/myFirstLump/README',
                         contextNames: ['README'],
-                        contextRunStateList: [],
                     },
                 }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
             );

@@ -47,8 +47,6 @@ describe('runLump workflow', () => {
             baseBranch: 'main',
             branchFn: stubBranchFn,
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
-            setupFn: async () => ({ contextRunState: {} }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: stubGitAddCommit,
             gitPushFn: stubGitPush,
             gitCommitMessageFn: stubGitCommitMessage,

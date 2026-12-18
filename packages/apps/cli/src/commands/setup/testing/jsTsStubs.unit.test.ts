@@ -141,7 +141,6 @@ describe('setup command — js/ts stubs', () => {
                 result: {
                     branchName: 'lump/myFirstLump/README',
                     contextNames: ['README'],
-                    contextRunStateList: [],
                 },
             }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
         );

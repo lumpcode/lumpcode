@@ -6,6 +6,7 @@ import * as copilot from './copilot.js';
 import * as cursor from './cursor.js';
 import * as grok from './grok.js';
 import * as opencode from './opencode.js';
+import { rejectCommandLifecycleExports } from '../../utils/rejectCommandLifecycleExports';
 
 vi.mock('node:child_process', async () => {
     const actual = await vi.importActual<typeof import('node:child_process')>('node:child_process');
@@ -249,19 +250,15 @@ describe('preset command input', () => {
     it.each(presets)('$name returns null for a whitespace-only prompt', async (preset) => {
         expect(await callCommand(preset, { sessionId: givenSession, prompt: '  \n ' })).toBeNull();
     });
+});
 
-    it.each(presets)('$name setup returns the chat it created as { sessionId }', async (preset) => {
-        const result = await preset.mod.setup({
-            contextList: [],
-            lumpVariables: {},
-            currentContextIndex: 0,
+// remove-lifecycle-hooks: unskip in the impl stage.
+describe.skip('preset command modules', () => {
+    it.each(presets)('$name passes the setup / teardown export check and exports createSession', (preset) => {
+        expect(rejectCommandLifecycleExports({ module: preset.mod, name: preset.name })).toEqual({
+            success: true,
+            data: undefined,
         });
-
-        expect(result).toEqual({ sessionId: expect.any(String) });
-        if (preset.createdId instanceof RegExp) {
-            expect(result?.sessionId).toMatch(preset.createdId);
-        } else {
-            expect(result?.sessionId).toBe(preset.createdId);
-        }
+        expect(preset.mod).toMatchObject({ command: expect.any(Function), createSession: expect.any(Function) });
     });
 });

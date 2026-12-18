@@ -308,7 +308,6 @@ function runRealLump(lump: LumpModule, checks: boolean[]) {
   const result = workflow({
     context: { name: 'hello', variables: { FILE: 'src/hello.ts' } },
     lumpVariables: {},
-    contextRunState: {},
     projectRoot,
     workspacePath: projectRoot,
     signal: new AbortController().signal,

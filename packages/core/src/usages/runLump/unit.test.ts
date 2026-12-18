@@ -38,8 +38,6 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
             workflow: okWorkflow,
             signal: AbortSignal.abort(),
-            setupFn: async () => ({ contextRunState: {} }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -64,8 +62,6 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             branchFn: stubBranchFn,
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
             workflow: okWorkflow,
-            setupFn: async () => ({ contextRunState: {} }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -90,8 +86,6 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             branchFn: stubBranchFn,
             getContextListFn: async () => [{ name: 'ctx', variables: {} }],
             workflow: okWorkflow,
-            setupFn: async () => ({ contextRunState: {} }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: () => failure('lock busy'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -124,8 +118,6 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             workflow: async ({ context }) => {
                 ran.push(context.name);
             },
-            setupFn: async () => ({ contextRunState: {} }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -157,8 +149,6 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             workflow: async ({ context }) => {
                 ran.push(context.name);
             },
-            setupFn: async () => ({ contextRunState: {} }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -191,7 +181,7 @@ describe('runLump input', () => {
     });
 });
 
-describe('runLump contextRunStateList', () => {
+describe('runLump context trace', () => {
     let projectRoot: string;
 
     beforeEach(async () => {
@@ -203,7 +193,7 @@ describe('runLump contextRunStateList', () => {
         await rm(projectRoot, { recursive: true, force: true });
     });
 
-    it('forwards one contextRunState per context from runContextList', async () => {
+    it('forwards contextResults with the variables each context returned', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
@@ -213,11 +203,7 @@ describe('runLump contextRunStateList', () => {
                 { name: 'ctx-a', variables: {} },
                 { name: 'ctx-b', variables: {} },
             ],
-            workflow: async ({ context, contextRunState }) => {
-                contextRunState.touchedBy = context.name;
-            },
-            setupFn: async () => ({ contextRunState: { seeded: true } }),
-            teardownFn: async () => undefined,
+            workflow: async ({ context }) => ({ variables: { touchedBy: context.name } }),
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -229,21 +215,20 @@ describe('runLump contextRunStateList', () => {
         expect(result.success).toBe(true);
         if (!result.success) return;
         expect(result.data.result.contextNames).toEqual(['ctx-a', 'ctx-b']);
-        expect(result.data.result.contextRunStateList).toEqual([
-            { seeded: true, touchedBy: 'ctx-a' },
-            { seeded: true, touchedBy: 'ctx-b' },
+        expect(result.data.result.contextResults?.map((entry) => entry.result.variables)).toEqual([
+            { touchedBy: 'ctx-a' },
+            { touchedBy: 'ctx-b' },
         ]);
     });
 
-    it('returns an empty contextRunStateList when there are no todo contexts', async () => {
+    // remove-lifecycle-hooks: unskip in the impl stage.
+    it.skip('returns only the group record, an empty branch and no context names when there are no todo contexts', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
             getContextListFn: async () => [],
             workflow: okWorkflow,
-            setupFn: async () => ({ contextRunState: { seeded: true } }),
-            teardownFn: async () => undefined,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
             gitCommitMessageFn: () => 'LUMP:ctx',
@@ -260,7 +245,6 @@ describe('runLump contextRunStateList', () => {
             },
             branchName: '',
             contextNames: [],
-            contextRunStateList: [],
         });
     });
 });

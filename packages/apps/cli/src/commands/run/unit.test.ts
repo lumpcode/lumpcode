@@ -193,7 +193,6 @@ describe('run command — shared mode', () => {
                 result: {
                     branchName: 'lump/run-cmd-test/README',
                     contextNames: ['README'],
-                    contextRunStateList: [],
                 },
             } as unknown as core.RunLumpOutput),
         );
@@ -319,7 +318,6 @@ describe('run command — shared run review (shared-run-review)', () => {
             result: {
                 branchName: 'make-my-new-lump',
                 contextNames: ['ctxA', 'ctxB'],
-                contextRunStateList: [],
             },
         }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>;
     }
@@ -370,7 +368,7 @@ describe('run command — shared run review (shared-run-review)', () => {
         vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(
             core.success({
                 skipped: false,
-                result: { branchName: 'make-my-new-lump', contextNames: [], contextRunStateList: [] },
+                result: { branchName: 'make-my-new-lump', contextNames: [] },
             }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
         );
         const empty = await makeHandler()({

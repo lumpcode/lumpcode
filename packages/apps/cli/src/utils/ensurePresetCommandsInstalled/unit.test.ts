@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { AgentCommandFn, CommandDescriptor, ContextRunState, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
+import type { AgentCommandFn, CommandDescriptor, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION } from '../cliVersion';
@@ -60,17 +60,14 @@ type AgentCall = Parameters<CreateAgentInput['runAgentCall']>[0];
 /** Sends `prompt` through the resolved lump's createAgent; returns the preset call and the argv it builds. */
 async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
     call: AgentCall;
-    contextRunState: ContextRunState;
     descriptor: CommandDescriptor | null | undefined | void;
 }> {
     const calls: AgentCall[] = [];
     const context = { name: 'ctx', variables: {} };
     const lumpVariables = data.lumpVariables ?? {};
-    const contextRunState: ContextRunState = {};
     const agent = data.createAgent!({
         context,
         lumpVariables,
-        contextRunState,
         projectRoot: '/tmp',
         workspacePath: '/tmp',
         runAgentCall: async (call) => {
@@ -92,7 +89,7 @@ async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
         workspacePath: '/tmp',
         sessionId: call.sessionId,
     });
-    return { call, contextRunState, descriptor };
+    return { call, descriptor };
 }
 
 /** Puts a fake `cursor-agent` on PATH whose `create-chat` prints `test-chat-id`. */
@@ -458,7 +455,7 @@ describe('installed preset command resolution', () => {
         }));
     });
 
-    it('should resolve the copilot preset with the session from setup', async () => {
+    it('should resolve the copilot preset with the session from createSession', async () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const data = assertSuccess(await resolveJsConf(
                 { command: 'copilot' },
@@ -470,6 +467,7 @@ describe('installed preset command resolution', () => {
             const { call, descriptor } = await promptThroughAgent(data, 'hello');
             expect(call.commandName).toBe('copilot');
             expect(call.commandFn.commandName).toBe('copilot');
+            expect(call.sessionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
             expect(descriptor).toEqual({
                 executable: 'copilot',
                 args: [

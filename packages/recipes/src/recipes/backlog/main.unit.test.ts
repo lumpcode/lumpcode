@@ -158,7 +158,6 @@ async function run(
     return config.workflow({
         context,
         lumpVariables: {},
-        contextRunState: {},
         projectRoot: workspacePath,
         workspacePath,
         signal: new AbortController().signal,

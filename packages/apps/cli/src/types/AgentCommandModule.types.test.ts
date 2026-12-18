@@ -1,16 +1,17 @@
 /**
  * Type contracts for AgentCommandModule<Options> (agent-command-module / module-type).
- * Replaces A4 of typedVariables.types.test.ts (the old CommandModule).
+ * Replaces A4 of typedVariables.types.test.ts (the old CommandModule). A module literal with
+ * setup / teardown is a type error since 0.12.0: checked at run time in typedVariables.types.test.ts.
  */
 import { describe, it, expectTypeOf } from 'vitest';
-import type { AgentCommandFn, JsonObject, SetupFn, TeardownFn } from '@lumpcode/core';
+import type { AgentCommandFn, JsonObject } from '@lumpcode/core';
 import type { AgentCommandModule } from './AgentCommandModule';
 import type { LumpJsConfig } from './LumpJsConfig';
 
 type TierOptions = { tier: string; outputDetail?: 'loud' | 'quiet' };
 
 describe('AgentCommandModule<Options> (A4)', () => {
-    it('A4: command input.options is typed by Options; setup / teardown unchanged', () => {
+    it('A4: command input.options is typed by Options', () => {
         const mod: AgentCommandModule<TierOptions> = {
             command: (input) => {
                 expectTypeOf(input.options).toEqualTypeOf<Partial<TierOptions>>();
@@ -18,16 +19,13 @@ describe('AgentCommandModule<Options> (A4)', () => {
                 expectTypeOf(input.model).toEqualTypeOf<string | undefined>();
                 return { executable: 'echo', args: [input.options.tier ?? ''] };
             },
-            setup: () => ({ sessionId: 'from-setup' }),
-            teardown: () => {},
+            createSession: async () => 'chat-1',
             presentOutput: (start) => {
                 expectTypeOf(start.options.tier).toEqualTypeOf<string | undefined>();
                 return (input) => input.chunk;
             },
         };
         expectTypeOf(mod.command).toEqualTypeOf<AgentCommandFn<TierOptions>>();
-        expectTypeOf(mod.setup).toEqualTypeOf<SetupFn | undefined>();
-        expectTypeOf(mod.teardown).toEqualTypeOf<TeardownFn | undefined>();
     });
 
     it('rejects a command that reads an option the module does not declare', () => {

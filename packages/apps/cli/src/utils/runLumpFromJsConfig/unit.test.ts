@@ -82,7 +82,6 @@ describe('runLumpFromJsConfig', () => {
             result: {
                 branchName: 'lump/my-lump/ctx1',
                 contextNames: ['ctx1'],
-                contextRunStateList: [],
             },
         } as unknown as core.RunLumpOutput,
     ) {
@@ -99,7 +98,6 @@ describe('runLumpFromJsConfig', () => {
                     updatedGroupStatusRecord: { data: {} },
                     branchName: '',
                     contextNames: [],
-                    contextRunStateList: [],
                 },
             } as unknown as core.RunLumpOutput),
         );
@@ -127,7 +125,6 @@ describe('runLumpFromJsConfig', () => {
                 result: {
                     branchName: 'some-branch',
                     contextNames: ['ctx1'],
-                    contextRunStateList: [],
                 },
             } as unknown as core.RunLumpOutput),
         );
@@ -182,7 +179,6 @@ describe('runLumpFromJsConfig', () => {
                     result: {
                         branchName: 'make-my-new-lump',
                         contextNames: ['ctx1'],
-                        contextRunStateList: [],
                     },
                 } as unknown as core.RunLumpOutput);
             });
@@ -224,7 +220,6 @@ describe('runLumpFromJsConfig', () => {
                     result: {
                         branchName: 'main',
                         contextNames: ['ctx1'],
-                        contextRunStateList: [],
                     },
                 } as unknown as core.RunLumpOutput),
             );
@@ -244,7 +239,6 @@ describe('runLumpFromJsConfig', () => {
                     result: {
                         branchName: 'make-my-new-lump',
                         contextNames: ['ctx1'],
-                        contextRunStateList: [],
                     },
                 } as unknown as core.RunLumpOutput),
             );
@@ -287,7 +281,6 @@ describe('runLumpFromJsConfig', () => {
                     result: {
                         branchName: 'make-my-new-lump',
                         contextNames: ['ctx1'],
-                        contextRunStateList: [],
                     },
                 } as unknown as core.RunLumpOutput);
             });
@@ -317,7 +310,6 @@ describe('runLumpFromJsConfig', () => {
                 result: {
                     branchName: 'lump/my-lump/ctx1',
                     contextNames: ['ctx1'],
-                    contextRunStateList: [],
                 },
             } as unknown as core.RunLumpOutput);
         });

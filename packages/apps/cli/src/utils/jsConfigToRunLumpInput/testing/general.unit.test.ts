@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { shellSingleQuote, type SetupFn, type TeardownFn } from '@lumpcode/core';
+import { shellSingleQuote } from '@lumpcode/core';
 
 import { atDirectory } from '../../atDirectory';
 import { LUMP_BRANCH_PREFIX, LUMP_COMMIT_PREFIX } from '../../../consts';
@@ -32,8 +32,6 @@ describe('jsConfigToRunLumpInput', () => {
         expect(data.workflow).toBe(stubWorkflow);
         expect(typeof data.branchFn).toBe('function');
         expect(typeof data.getContextListFn).toBe('function');
-        expect(typeof data.setupFn).toBe('function');
-        expect(typeof data.teardownFn).toBe('function');
         expect(typeof data.setupWorkspaceFn).toBe('function');
         expect(typeof data.teardownWorkspaceFn).toBe('function');
     });
@@ -135,7 +133,6 @@ describe('jsConfigToRunLumpInput', () => {
     describe('branchFn resolution', () => {
         const branchFnInput = (contextName: string) => ({
             contextList: [{ name: contextName, variables: {} }],
-            contextRunStateList: [{}],
             lumpVariables: {},
         });
 
@@ -151,7 +148,6 @@ describe('jsConfigToRunLumpInput', () => {
             const data = assertSuccess(await resolveJsConf({}, { lumpName: 'refactor' }));
             const multiContextInput = {
                 contextList: ['header', 'footer'].map((name) => ({ name, variables: {} })),
-                contextRunStateList: [{}, {}],
                 lumpVariables: {},
             };
             expect(await data.branchFn(multiContextInput)).toMatch(new RegExp(`^${LUMP_BRANCH_PREFIX}refactor/[a-z0-9]{8}$`));
@@ -162,7 +158,6 @@ describe('jsConfigToRunLumpInput', () => {
             expect(await data.branchFn(branchFnInput('header'))).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
             expect(await data.branchFn({
                 contextList: ['a', 'b', 'c'].map((name) => ({ name, variables: {} })),
-                contextRunStateList: [{}, {}, {}],
                 lumpVariables: {},
             })).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
         });
@@ -329,12 +324,10 @@ describe('jsConfigToRunLumpInput', () => {
 
             expect(await data.branchFn({
                 contextList: [{ name: 'header', variables: {} }],
-                contextRunStateList: [{}],
                 lumpVariables: {},
             })).toBe('make-my-new-lump');
             expect(await data.branchFn({
                 contextList: [{ name: 'header', variables: {} }],
-                contextRunStateList: [{}],
                 lumpVariables: {},
             })).not.toContain(LUMP_BRANCH_PREFIX);
         });

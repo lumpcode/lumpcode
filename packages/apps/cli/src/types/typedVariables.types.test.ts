@@ -70,6 +70,19 @@ export const branch: LumpJsConfig = { baseBranch: 'main', workflow };
 `)).toEqual([]);
   }, 60_000);
 
+  // Compiled at run time: the @ts-expect-error lines only hold once setup / teardown are gone.
+  // remove-lifecycle-hooks: unskip in the impl stage.
+  it.skip('A4: an AgentCommandModule literal with setup or teardown is a type error', () => {
+    expect(semanticErrors(`import type { AgentCommandModule } from './AgentCommandModule';
+const command = () => null;
+// @ts-expect-error setup was removed in 0.12.0: createSession alone creates sessions
+export const withSetup: AgentCommandModule = { command, setup: () => ({ sessionId: 'chat-1' }) };
+// @ts-expect-error teardown was removed in 0.12.0
+export const withTeardown: AgentCommandModule = { command, teardown: () => {} };
+export const current: AgentCommandModule = { command, createSession: async () => 'chat-1' };
+`)).toEqual([]);
+  }, 60_000);
+
   it('A5: ContextMatchFn<V> refines lumpVariables', () => {
     const match: ContextMatchFn<V> = (params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
