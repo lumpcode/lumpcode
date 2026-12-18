@@ -10,7 +10,7 @@ export default defineLump({
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
-    lumpVariables: { model: 'grok-4.7-xhigh' },
+    agent: { model: 'grok-4.7-xhigh' },
     disabled: true,
     contexts: ephemeralContextListFn({
         variables: { EXPLANATION },

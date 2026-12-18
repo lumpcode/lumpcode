@@ -110,7 +110,7 @@ Create `.lumpcode/templates/main.ts` when the repo is TypeScript, or `.lumpcode/
 
 Fill `COMMAND`, `MODEL`, and `OPEN_PR` from the answers. `COMMAND` is the agent tag. `MODEL` is the model string, or `undefined` when the user left it blank, so the agent uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
 
-`defineLump` injects the command, merges the model, and applies `openPrPostTeardown` when pull requests are on. It does not inject validation, and it does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. A caller's `config.command` wins. Per-lump `lumpVariables` merge over the default so a lump can override the model and keep the rest.
+`defineLump` sets `agent` (the command and the model), and applies `openPrPostTeardown` when pull requests are on. It does not inject validation, and it does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. A caller's `config.agent` merges over the default, so a lump can override the model and keep the command. `lumpVariables` pass through untouched.
 
 ```ts
 import {
@@ -138,12 +138,8 @@ export function defineLump<
             (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
         }
   return defineConfig<V, RV>({
-    command: COMMAND,
     ...config,
-    lumpVariables: {
-      ...(MODEL === undefined ? {} : { model: MODEL }),
-      ...((config.lumpVariables ?? {}) as Record<string, unknown>),
-    } as unknown as V,
+    agent: { command: COMMAND, ...(MODEL === undefined ? {} : { model: MODEL }), ...config.agent },
     ...teardown,
   })
 }
@@ -157,7 +153,7 @@ The template file must be committed. That commit happens on the setup branch in 
 
 Create it with `lumpcode lump-create <name>` (TypeScript) or `lumpcode lump-create <name> --config js`, matching the template. The stub is already a `workflow`. Rewrite it:
 
-- Remove the stub `command` if it has one. The template injects the command.
+- Remove the stub `agent` if it has one. The template sets the agent.
 - Import `defineLump` from `../../templates/main` and export `defineLump({ ... })` instead of the stub's object and its `LumpJsConfig` type import.
 - Use exactly one contexts source built from real paths in this repo. Keep one `workflow`: an async function that does one context's work.
 - Keep it to 1 to 3 contexts.

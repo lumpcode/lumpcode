@@ -55,7 +55,7 @@ export function defaultE2eTsLumpConfig(input: {
     const extra = input.extraFields ? `\n  ${input.extraFields}` : '';
     return `export default {
   contexts: ${ROOT_MD_CONTEXTS_SOURCE},
-  command: '${command}',
+  agent: { command: '${command}' },
   numberOfContextsPerBranch: 1,${extra}
   workflow: ${DEFAULT_RUNNABLE_WORKFLOW_SOURCE},
 };`;
@@ -74,7 +74,7 @@ export function defaultE2eLumpConfigTs(input: {
     const source = runnableLumpConfigTsSource({
         fields: {
             baseBranch: 'main',
-            command: input.command,
+            agent: input.command !== undefined ? { command: input.command } : undefined,
             numberOfContextsPerBranch: 1,
             ...input.fields,
         },

@@ -2,7 +2,7 @@ import { access } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-    type CursorPresetLumpVariables,
+    type LumpVariables,
     type WorkflowFn,
 } from '@lumpcode/cli-utils';
 import {
@@ -37,14 +37,14 @@ async function existingExpectPaths(itemDir: string, fileNames: string[]): Promis
 }
 
 type BacklogPrompt = (
-    input: FeatureBacklogPromptInput<CursorPresetLumpVariables>,
+    input: FeatureBacklogPromptInput<LumpVariables>,
 ) => Promise<string>;
 
 function stagePrompt(promptFn: typeof defaultTestImplPrompt): BacklogPrompt {
     return (input) => Promise.resolve(promptFn(input));
 }
 
-type BacklogPromptInput = FeatureBacklogPromptInput<CursorPresetLumpVariables>;
+type BacklogPromptInput = FeatureBacklogPromptInput<LumpVariables>;
 
 function itemDir(input: BacklogPromptInput): string {
     return String(input.context.variables.BACKLOG_ITEM_DIR ?? '');
@@ -124,7 +124,7 @@ const prompts = learningsPrompts({
 });
 
 /** impl: implement, then review in a second session, then the checks, fixed by the reviewer. */
-const implWithReview: WorkflowFn<CursorPresetLumpVariables> = async (workflowInput) => {
+const implWithReview: WorkflowFn<LumpVariables> = async (workflowInput) => {
     const promptInput = { context: workflowInput.context, lumpVariables: workflowInput.lumpVariables };
     const implementer = await workflowInput.agent.session();
     await implementer.prompt(await (prompts.impl as BacklogPrompt)(promptInput));
@@ -144,7 +144,7 @@ const implWithReview: WorkflowFn<CursorPresetLumpVariables> = async (workflowInp
 };
 
 export default defineLump(featureBacklog<
-    CursorPresetLumpVariables
+    LumpVariables
 >({
     configUrl: import.meta.url,
     maximumNumberOfConcurrentBranches: 3,

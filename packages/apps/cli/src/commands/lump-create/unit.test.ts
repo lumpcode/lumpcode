@@ -72,8 +72,7 @@ describe('lump-create command', () => {
         await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('writes agent: { command } with the default stub command, no top-level command', async () => {
+    it('writes agent: { command } with the default stub command, no top-level command', async () => {
         const result = await makeHandler()({ options: {}, arguments: { lumpName: 'add-tests' } });
         expect(result.success).toBe(true);
         const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
@@ -253,8 +252,7 @@ describe('lump-create command', () => {
         expect(result.data.messages[0]).toContain('path separators');
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('names a shipped preset tag as agent.command in every stub format', async () => {
+    it('names a shipped preset tag as agent.command in every stub format', async () => {
         const tags = await shippedPresetTags();
         expect(tags.length).toBeGreaterThan(0);
 

@@ -374,11 +374,15 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
         expect(runner.calls).toHaveLength(0);
     });
 
-    // agent-config: unskip in the impl stage.
-    describe.skip('the resolved agent (agent-config)', () => {
+    describe('the resolved agent (agent-config)', () => {
         const lumpDir = () => path.join(localConfigFolderPath, 'lumps', 'my-lump');
 
+        beforeEach(async () => {
+            await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
+        });
+
         async function writeLump(agentSource: string, header = ''): Promise<void> {
+            await fs.mkdir(lumpDir(), { recursive: true });
             await fs.writeFile(path.join(lumpDir(), 'config.js'), `${header}export default {
   contexts: [{ name: 'alpha', variables: {} }],
   ${agentSource}

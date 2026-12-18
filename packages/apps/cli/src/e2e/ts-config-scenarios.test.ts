@@ -31,8 +31,7 @@ describe('E2E TypeScript config scenarios', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
-    it.skip('TS-S2 config.ts imports a contexts.ts module', async () => {
+    it('TS-S2 config.ts imports a contexts.ts module', async () => {
         const lumpName = 'tsHookLump';
         const ctx = 'fromHook';
         const project = await createProject({
@@ -75,8 +74,7 @@ export default {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
-    it.skip('TS-S5 config.ts wins over coexisting config.js', async () => {
+    it('TS-S5 config.ts wins over coexisting config.js', async () => {
         const lumpName = 'tsWinsLump';
         const ctx = 'README';
         const markerFile = `.lumpcode/e2e-markers/${lumpName}/ts-wins.txt`;
@@ -145,8 +143,7 @@ export default {
         expectLumpStatus(status, { lumpName, contextName: ctx, status: 'branchPushed' });
     });
 
-    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
-    it.skip('TS-S11 config.js imports a relative TypeScript helper and pushes its marker commit', async () => {
+    it('TS-S11 config.js imports a relative TypeScript helper and pushes its marker commit', async () => {
         const lumpName = 'jsTsHelperLump';
         const ctx = 'README';
         const project = await createProject({

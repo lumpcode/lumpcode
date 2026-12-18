@@ -100,8 +100,7 @@ async function readArgvFile<T>(argvFile: string): Promise<T[]> {
         .map((line) => JSON.parse(line) as T);
 }
 
-// agent-config: unskip in the impl stage (the lump's agent replaces its command).
-describe.skip('workflow agent sessions', () => {
+describe('workflow agent sessions', () => {
     it('runs two fixture presets from one workflow, loading each on first use', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-agent-sessions-', remote: false });
         const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;

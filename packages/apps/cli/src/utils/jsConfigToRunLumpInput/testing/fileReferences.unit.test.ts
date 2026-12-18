@@ -14,8 +14,7 @@ import {
 
 const FILE_AGENT_PATH = path.join(LOCAL_CONFIG_PATH, 'lumps', 'my-lump', 'agents', 'file-agent.js');
 
-// agent-config: unskip in the impl stage.
-describe.skip('jsConfigToRunLumpInput command file references (agent-config)', () => {
+describe('jsConfigToRunLumpInput command file references (agent-config)', () => {
     const { AGENT_COMMAND_FILE_PATH } = validateModule as unknown as { AGENT_COMMAND_FILE_PATH: string };
 
     it('fails the load of a lump-relative file path agent.command with AGENT_COMMAND_FILE_PATH', () => {

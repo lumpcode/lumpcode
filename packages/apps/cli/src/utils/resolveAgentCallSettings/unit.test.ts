@@ -16,8 +16,7 @@ const lump: AgentCallSettingsLayer = {
     options: { permissions: { tier: 'lump', mode: 'plan' }, outputDetail: 'quiet' },
 };
 
-// agent-config: unskip in the impl stage.
-describe.skip('resolveAgentCallSettings', () => {
+describe('resolveAgentCallSettings', () => {
     it('takes the lump layer as it is when no session or call sets anything', () => {
         expect(resolveAgentCallSettings({ lump })).toEqual({
             model: 'lump-model',
