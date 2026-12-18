@@ -259,7 +259,12 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
             } else {
                 if (loggedDrain) logger.info('desired is running again: the drain is cancelled');
                 loggedDrain = false;
-                if (!child && Date.now() >= relaunchAt) await launch();
+                if (!child) {
+                    // A timer can fire a millisecond before Date.now() reaches relaunchAt: wake again for the rest.
+                    const untilRelaunchMs = relaunchAt - Date.now();
+                    if (untilRelaunchMs <= 0) await launch();
+                    else wakeAt(untilRelaunchMs);
+                }
             }
             if (Date.now() >= nextPassAt) {
                 nextPassAt = Date.now() + passIntervalMs;
