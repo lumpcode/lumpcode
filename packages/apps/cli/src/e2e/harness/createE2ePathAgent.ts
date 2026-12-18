@@ -34,10 +34,6 @@ export function createE2ePathAgentCommandModule(input: {
     args: ['-p', prompt, context.name],
   };
 };
-
-export const setup = () => ({ contextRunState: { e2ePathAgentRan: true } });
-
-export const teardown = () => {};
 `;
 }
 

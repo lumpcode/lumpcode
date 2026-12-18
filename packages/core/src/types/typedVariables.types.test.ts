@@ -2,7 +2,9 @@
  * Type-level contracts for dual-bag `<V, RV>` and lump-only `<V>` generics.
  * Source of truth: backlog typed-lump-and-step-variables testPlan §5.1–5.2.
  */
-import { describe, it, expectTypeOf } from 'vitest';
+import * as path from 'node:path';
+import ts from 'typescript';
+import { describe, expect, it, expectTypeOf } from 'vitest';
 import type {
   Agent,
   AgentResult,
@@ -22,16 +24,37 @@ import type {
   HistoryEntry,
   JsonObject,
   PromptOptions,
-  SetupFn,
   Shell,
   ShellOptions,
   ShellResult,
-  TeardownFn,
   TeardownWorkspaceFn,
   WorkflowFn,
   WorkflowResult,
 } from './index';
 import type { RunLumpInput, runLump } from '../usages/runLump/main';
+
+/** Type-checks one in-memory module next to this folder and returns its error messages. */
+function semanticErrors(source: string): string[] {
+  const fileName = path.join(__dirname, '__probe__.ts');
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+  };
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists, readFile } = host;
+  host.fileExists = (f) => f === fileName || fileExists(f);
+  host.readFile = (f) => (f === fileName ? source : readFile(f));
+  host.getSourceFile = (f, ...rest) =>
+    f === fileName ? ts.createSourceFile(f, source, ts.ScriptTarget.ES2020, true) : getSourceFile(f, ...rest);
+  const program = ts.createProgram([fileName], options, host);
+  return program
+    .getSemanticDiagnostics(program.getSourceFile(fileName))
+    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+}
 
 /** Refined lump bag */
 type V = { model?: string; myHookFlag: boolean };
@@ -92,21 +115,12 @@ describe('core dual-bag <V, RV> (C5–C8)', () => {
 });
 
 describe('core lump-only <V> (C9–C12)', () => {
-  it('C9: BranchFn / SetupFn / TeardownFn expose lumpVariables: V only', () => {
+  it('C9: BranchFn exposes lumpVariables: V only', () => {
     const branch: BranchFn<V> = (params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
       return 'branch';
     };
-    const setup: SetupFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return {};
-    };
-    const teardown: TeardownFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-    };
     void branch;
-    void setup;
-    void teardown;
     // Must not require a second type parameter
     expectTypeOf<BranchFn<V>>().toBeFunction();
     // @ts-expect-error BranchFn is lump-only — no RV type parameter
@@ -204,10 +218,19 @@ describe('workflow API types', () => {
     type _NoSteps = RunLumpInput['steps'];
   });
 
-  it('SetupFn gains optional sessionId', () => {
-    const setup: SetupFn<V> = () => ({ sessionId: 'from-setup', contextRunState: {} });
-    void setup;
-  });
+  // Compiled at run time: the @ts-expect-error lines only hold once contextRunState is gone.
+  // remove-lifecycle-hooks: unskip in the impl stage.
+  it.skip('WorkflowInput, CreateAgentInput and BranchFn carry no context run state', () => {
+    expect(semanticErrors(`import type { BranchFn, CreateAgentInput, WorkflowInput } from './index';
+// @ts-expect-error contextRunState was removed in 0.12.0
+export type NoWorkflowState = WorkflowInput['contextRunState'];
+// @ts-expect-error contextRunState was removed in 0.12.0
+export type NoAgentState = CreateAgentInput['contextRunState'];
+// @ts-expect-error contextRunStateList was removed in 0.12.0
+export type NoBranchStates = Parameters<BranchFn>[0]['contextRunStateList'];
+export const branch: BranchFn = ({ contextList, lumpVariables }) => String(contextList.length) + String(lumpVariables);
+`)).toEqual([]);
+  }, 60_000);
 
   it('history, events, shell, and context results match the contract', () => {
     expectTypeOf<HistoryEntry<V, RV>['kind']>().toEqualTypeOf<

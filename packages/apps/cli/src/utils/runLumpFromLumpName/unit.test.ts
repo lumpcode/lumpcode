@@ -76,7 +76,7 @@ describe('runLumpFromLumpName', () => {
         createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
         vi.mocked(core.runLump).mockResolvedValue(
             core.success({
-                result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'], contextRunStateList: [] },
+                result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'] },
             } as unknown as core.RunLumpOutput),
         );
 
@@ -111,7 +111,6 @@ describe('runLumpFromLumpName', () => {
                     result: {
                         branchName: 'lump/my-lump/ctx',
                         contextNames: ['ctx'],
-                        contextRunStateList: [],
                     },
                 } as unknown as core.RunLumpOutput),
             );
@@ -159,7 +158,6 @@ describe('runLumpFromLumpName', () => {
                         result: {
                             branchName: 'lump/my-lump/ctx',
                             contextNames: ['ctx'],
-                            contextRunStateList: [],
                         },
                     } as unknown as core.RunLumpOutput),
                 );

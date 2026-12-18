@@ -90,7 +90,7 @@ describe('setup resume and dedicated worker', () => {
         runSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(
             core.success({
                 skipped: false,
-                result: { branchName: 'lump/myFirstLump/KEEP', contextNames: ['KEEP'], contextRunStateList: [] },
+                result: { branchName: 'lump/myFirstLump/KEEP', contextNames: ['KEEP'] },
             }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
         );
         independentRunner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(

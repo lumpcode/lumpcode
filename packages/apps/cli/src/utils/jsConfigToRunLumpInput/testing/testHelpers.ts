@@ -103,7 +103,6 @@ export const commandFnCallArgs = {
     context: { name: 'ctx', variables: {} },
     prompt: 'test',
     stepIndex: 0,
-    contextRunState: {},
     lumpVariables: {},
     projectRoot: '/tmp',
     workspacePath: '/tmp',
@@ -115,7 +114,6 @@ export async function agentCommandOf(input: RunLumpInput): Promise<AgentCommandF
     const agent = input.createAgent!({
         context: { name: 'ctx', variables: {} },
         lumpVariables: {},
-        contextRunState: {},
         projectRoot: '/tmp',
         workspacePath: '/tmp',
         runAgentCall: async ({ commandFn }) => {

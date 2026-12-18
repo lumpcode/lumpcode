@@ -46,16 +46,14 @@ describe('resolveImportable', () => {
                 commandsDir,
                 'agent',
                 `export const command = () => ({ executable: 'ts-agent', args: [] });
-export const setup = () => ({ contextRunState: { ts: true } });
-export const teardown = () => {};`,
+export const createSession = async () => 'ts-session';`,
             );
 
             const result = await resolveImportable<Record<string, unknown>>(tsPath, null);
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
             expect(typeof result.data.command).toBe('function');
-            expect(typeof result.data.setup).toBe('function');
-            expect(typeof result.data.teardown).toBe('function');
+            expect(typeof result.data.createSession).toBe('function');
             expect((await readCacheMeta(projectRoot)).length).toBeGreaterThan(0);
         });
     });

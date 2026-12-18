@@ -38,10 +38,6 @@ export function createE2eAgentCommandModule(input: { lumpName: string }): string
 export const command = ${e2eMockAgentCommandFnBody({
         scriptPathExpr: e2eMockAgentScriptPathExpr({ lumpName: input.lumpName }),
     })};
-
-export const setup = () => ({ contextRunState: { e2eRan: true } });
-
-export const teardown = () => {};
 `;
 }
 

@@ -94,7 +94,6 @@ function workflowInput(runtime, workspacePath) {
         workspacePath,
         context: { name: 'note', variables: {} },
         lumpVariables: {},
-        contextRunState: {},
         projectRoot: workspacePath,
         signal: new AbortController().signal,
         log() {},
