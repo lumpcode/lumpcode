@@ -33,7 +33,7 @@ export type AbstractionBacklogOptions<
     workflow?: WorkflowFn<V, RV>;
 } & Omit<
     LumpJsConfig<V, RV>,
-    'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
+    'contexts' | 'prompt' | 'steps' | 'workflow'
 >;
 
 const DEFAULT_MAX_ATTEMPTS = 3;

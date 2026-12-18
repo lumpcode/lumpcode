@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { GetContextListFn, LumpVariables } from '@lumpcode/cli-utils';
+import type { ContextsFn, JsonObject, LumpVariables } from '@lumpcode/cli-utils';
 import type { MaybePromise } from '@lumpcode/core';
 
 import { folderBacklogContexts, type BacklogPaths } from '../../kit';
@@ -20,7 +20,7 @@ function isIgnoredResolution<StageName extends string>(
     return 'ignored' in resolution && resolution.ignored === true;
 }
 
-export function backlogGetContextListFn<
+export function backlogContexts<
     Item extends BaseBacklogItem,
     V extends LumpVariables = LumpVariables,
     StageName extends string = string,
@@ -34,7 +34,7 @@ export function backlogGetContextListFn<
         paths: BacklogPaths;
         discoveryBranch: string;
     }): MaybePromise<BacklogItemResolution<StageName>>;
-}): GetContextListFn<V> {
+}): ContextsFn<JsonObject, V> {
     const { projectRoot, paths, includeUmbrellaParents, parseItem, resolveItem } = options;
     const absoluteBacklogItemsDir = path.join(projectRoot, paths.backlogItemsDir);
 

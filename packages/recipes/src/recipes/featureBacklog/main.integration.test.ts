@@ -18,8 +18,7 @@ import { featureBacklog } from './main';
 
 const REQ_RELATIVE = '.lumpcode/lumps/ship/backlogItems/todo/alpha/requirements.md';
 
-// contexts-migrate: unskip in the impl stage.
-describe.skip('featureBacklog workflow run', () => {
+describe('featureBacklog workflow run', () => {
     let projectRoot: string;
     let remoteDir: string;
 

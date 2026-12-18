@@ -205,8 +205,7 @@ describe('setup command — js/ts stubs', () => {
             .map(([cmd]) => String(cmd));
     }
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip.each(['js', 'ts'] as const)(
+    it.each(['js', 'ts'] as const)(
         'writes a contexts stub for %s over the format default suffix, before workflow',
         async (format) => {
             await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
@@ -248,8 +247,7 @@ describe('setup command — js/ts stubs', () => {
         },
     );
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip('asks for a suffix when no scanned file ends with .js', async () => {
+    it('asks for a suffix when no scanned file ends with .js', async () => {
         await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
         await fs.writeFile(path.join(projectRoot, 'src', 'app.ts'), 'export {}\n');
         let suffixAsks = 0;
@@ -404,8 +402,7 @@ function stubTypeErrors(fileName: string, source: string): string[] {
         .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
 }
 
-// contexts-migrate: unskip in the impl stage. contextsStubSource replaces contextMatchFnStubSource.
-describe.skip('setup contextsStubSource', () => {
+describe('setup contextsStubSource', () => {
     const { contextsStubSource } = setupMain as unknown as {
         contextsStubSource: (input: { format: 'js' | 'ts'; suffix: string; commandTag: string }) => string;
     };
@@ -452,7 +449,7 @@ describe.skip('setup contextsStubSource', () => {
                 runBranchInspection: inProcessBranchInspection({ projectRoot }),
                 localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
                 globalConfigFolderPath,
-            })({ options: { json: true }, arguments: { lumpName: 'first' } }));
+            })({ options: { contexts: true, json: true }, arguments: { lumpName: 'first' } }));
             expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
             if (!plan.success) throw new Error('unreachable');
             const contexts = (plan.data.data as { contexts?: core.Context[] }).contexts;

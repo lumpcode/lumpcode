@@ -21,7 +21,8 @@ const AGENT_PERMISSIONS = { permissionMode: 'bypassPermissions' } as const
 export function defineLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
->(config: LumpJsConfig<V, RV>): LumpJsConfig<V, RV> {
+  CV extends JsonObject = JsonObject,
+>(config: LumpJsConfig<V, RV, CV>): LumpJsConfig<V, RV, CV> {
   const teardown =
     config.postTeardownWorkspaceCommand !== undefined
       ? {}
@@ -36,7 +37,7 @@ export function defineLump<
     (config.command ?? COMMAND) === COMMAND
       ? { model: MODEL, extraArgs: ['--effort', EFFORT], agentPermissions: AGENT_PERMISSIONS }
       : {}
-  return defineConfig<V, RV>({
+  return defineConfig<V, RV, CV>({
     command: COMMAND,
     ...config,
     lumpVariables: {

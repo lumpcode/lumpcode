@@ -1,16 +1,8 @@
 /** CLI-side lump config shapes (from `@lumpcode/cli` sources). */
 export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
 export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
-export type { ContextMatchFn } from '../../src/types/ContextMatchFn';
-export type { ContextOptionsFn } from '../../src/types/ContextOptionsFn';
 export type { AgentCommandModule } from '../../src/types/AgentCommandModule';
 export type { CommandTag } from '../../src/types/CommandTag';
-/** Author-facing list fn (requires concrete `discoveryBranch`); core engine shape is unchanged. */
-export type {
-  GetContextListFn,
-  GetContextListFnInput,
-  GetContextListFnOutput,
-} from '../../src/types/GetContextListFn';
 export type { LocalConfig } from '../../src/types/LocalConfig';
 export type { Mode } from '../../src/types/Mode';
 export type { OutputDetail, OutputDetailVariables } from '../../src/types/OutputDetail';

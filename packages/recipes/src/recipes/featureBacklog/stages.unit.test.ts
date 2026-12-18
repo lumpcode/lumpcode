@@ -17,8 +17,7 @@ vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
     };
 });
 
-// contexts-migrate: unskip in the impl stage.
-describe.skip('featureBacklog stages', () => {
+describe('featureBacklog stages', () => {
     let projectRoot: string;
     const roots: string[] = [];
 

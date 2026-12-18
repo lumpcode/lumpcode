@@ -268,8 +268,7 @@ export const explicitWrong = defineConfig<V, RV, CV>({
 });
 
 // Compiled at run time: contexts is optional until the impl.
-// contexts-migrate: unskip in the impl stage.
-describe.skip('defineConfig requires contexts (contexts-migrate)', () => {
+describe('defineConfig requires contexts (contexts-migrate)', () => {
   it('a config without contexts is a type error; a list or a function compiles', () => {
     expect(semanticErrors(`${probeHeader}
 // @ts-expect-error contexts is required

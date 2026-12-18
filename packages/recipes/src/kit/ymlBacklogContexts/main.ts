@@ -2,7 +2,8 @@ import fs from 'fs/promises';
 import { load as loadYaml } from 'js-yaml';
 import type {
     Context,
-    GetContextListFn,
+    ContextsFn,
+    JsonObject,
     LumpVariables,
     MaybePromise,
 } from '@lumpcode/cli-utils';
@@ -42,7 +43,7 @@ export function ymlBacklogContexts<
     backlogFilePath,
     parseItem,
     parseContext,
-}: YmlBacklogContextsOptions<Item>): GetContextListFn<V> {
+}: YmlBacklogContextsOptions<Item>): ContextsFn<JsonObject, V> {
     return async () => {
         warnYmlBacklogDeprecated();
         const raw = await fs.readFile(backlogFilePath, 'utf-8');

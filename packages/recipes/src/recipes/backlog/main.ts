@@ -8,7 +8,7 @@ import type { WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
 import { projectRootFromConfigUrl, resolveBacklogPaths, setTaskDone } from '../../kit';
 import { defineRecipe, type BaseBacklogItem } from '../../types';
-import { backlogGetContextListFn } from './getContextListFn';
+import { backlogContexts } from './contexts';
 import type { BacklogOptions, BacklogStageDefinition } from './types';
 import {
     BACKLOG_ITEMS_DIR_VAR,
@@ -71,7 +71,7 @@ export const backlog = defineRecipe(function backlog<
     const projectRoot = projectRootFromConfigUrl(configUrl);
 
     return defineConfig<V, RV>({
-        getContextListFn: backlogGetContextListFn<Item, V, Extract<keyof Stages, string>>({
+        contexts: backlogContexts<Item, V, Extract<keyof Stages, string>>({
             projectRoot,
             paths,
             includeUmbrellaParents,

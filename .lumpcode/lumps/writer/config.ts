@@ -12,7 +12,7 @@ export default defineLump({
     keepHistory: true,
     lumpVariables: { model: 'grok-4.7-xhigh' },
     disabled: true,
-    getContextListFn: ephemeralContextListFn({
+    contexts: ephemeralContextListFn({
         variables: { EXPLANATION },
     }),
     workflow: explanationWorkflow({

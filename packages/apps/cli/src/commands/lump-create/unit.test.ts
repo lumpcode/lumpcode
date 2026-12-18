@@ -112,8 +112,7 @@ describe('lump-create command', () => {
         }
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip.each(['ts', 'js'] as const)('writes contexts({ files }) over src/*.ts before workflow, and lump-plan lists src/a.ts (%s)', async (format) => {
+    it.each(['ts', 'js'] as const)('writes contexts({ files }) over src/*.ts before workflow, and lump-plan lists src/a.ts (%s)', async (format) => {
         await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
         await fs.writeFile(
             path.join(projectRoot, '.lumpcode', 'local.json'),
@@ -138,7 +137,7 @@ describe('lump-create command', () => {
                 runBranchInspection: inProcessBranchInspection({ projectRoot }),
                 localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
                 globalConfigFolderPath,
-            })({ options: { json: true }, arguments: { lumpName: 'sourced' } });
+            })({ options: { contexts: true, json: true }, arguments: { lumpName: 'sourced' } });
             expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
             if (!plan.success) throw new Error('unreachable');
             const contexts = (plan.data.data as { contexts?: { variables: Record<string, unknown> }[] }).contexts;
