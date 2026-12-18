@@ -1,7 +1,6 @@
 import type { SessionId } from './SessionId';
 import { Context } from './Context';
 import type { JsonObject } from './Json';
-import { ContextRunState } from './ContextRunState';
 import { LumpVariables } from './LumpVariables';
 import { WorkflowResult } from './Workflow';
 
@@ -13,7 +12,6 @@ export type HistoryEntry<
     commandSucceeded: boolean;
     context: Context;
     prompt: string;
-    contextRunState: ContextRunState;
     lumpVariables: V;
     variables?: RV;
     projectRoot: string;

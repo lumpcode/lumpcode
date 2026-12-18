@@ -8,7 +8,7 @@ import type { LumpJsConfig } from '../../../types';
 import { withTsLumpProject } from '../../../testing/tsLumpFixtures';
 import { getJsConfigFromLumpName } from '../../getJsConfigFromLumpName';
 import { noopLogger } from '../../noopLogger';
-import { REMOVED_FIELD_MESSAGES, WORKFLOW_REQUIRED } from '../../validateLumpJsConfigFields';
+import { WORKFLOW_REQUIRED } from '../../validateLumpJsConfigFields';
 import { jsConfigToRunLumpInput } from '../main';
 import {
     assertFailure,
@@ -23,7 +23,7 @@ const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
 function workflowLump(fields: Record<string, unknown> = {}): LumpJsConfig {
     return {
-        getContextListFn: () => [{ name: 'ctx', variables: {} }],
+        contexts: [{ name: 'ctx', variables: {} }],
         ...fields,
     } as LumpJsConfig;
 }
@@ -55,7 +55,7 @@ describe('workflow lump config', () => {
             await fs.writeFile(
                 path.join(lumpDir, 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx', variables: {} }],
+  contexts: [{ name: 'ctx', variables: {} }],
   async workflow() { return { message: 'from-js' }; },
 };
 `,
@@ -81,7 +81,7 @@ describe('workflow lump config', () => {
             await fs.writeFile(
                 path.join(lumpDir, 'config.ts'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx', variables: {} }],
+  contexts: [{ name: 'ctx', variables: {} }],
   async workflow({ context }: { context: { name: string } }) {
     return { message: context.name };
   },
@@ -105,65 +105,9 @@ describe('workflow lump config', () => {
         });
     });
 
-    it('loads a FilePath workflow module default export', async () => {
-        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, globalConfigFolderPath, lumpName, projectRoot }) => {
-            await fs.writeFile(
-                path.join(lumpDir, 'workflow.ts'),
-                `export default async function workflow() {
-  return { message: 'from-file' };
-}
-`,
-                'utf-8',
-            );
-            const data = assertSuccess(await resolveWorkflow(
-                { workflow: './workflow.ts' },
-                { lumpName, localConfigFolderPath, globalConfigFolderPath, executionWorkspacePath: projectRoot },
-            ));
-            expect(data.steps).toBeUndefined();
-            expect(await data.workflow?.({} as never)).toEqual({ message: 'from-file' });
-        });
-    });
-
     it('fails a lump with no workflow', async () => {
-        assertFailure(await resolveWorkflow({ command: 'claude' }), WORKFLOW_REQUIRED);
+        assertFailure(await resolveWorkflow({ agent: { command: 'claude' } } as Partial<LumpJsConfig>), WORKFLOW_REQUIRED);
     });
-
-    for (const [field, source] of [
-        ['prompt', `prompt: { promptFn: () => 'hi' }`],
-        ['steps', `steps: ['do it']`],
-        ['registerCommands', `registerCommands: ['test-agent']`],
-    ] as const) {
-        it(`ignores ${field} beside a workflow, with its warning`, async () => {
-            await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, globalConfigFolderPath, lumpName, projectRoot }) => {
-                await fs.writeFile(
-                    path.join(lumpDir, 'config.ts'),
-                    `export default {
-  getContextListFn: () => [{ name: 'ctx', variables: {} }],
-  ${source},
-  async workflow() { return { message: 'ok' }; },
-};
-`,
-                    'utf-8',
-                );
-                const warnings: string[] = [];
-                const logger: Logger = { ...noopLogger, warn: (message) => { warnings.push(message); } };
-                const loaded = assertSuccess(await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger }));
-                expect(loaded).not.toHaveProperty(field);
-                const data = assertSuccess(await jsConfigToRunLumpInput({
-                    config: loaded,
-                    lumpName,
-                    localConfigFolderPath,
-                    globalConfigFolderPath,
-                    projectBaseBranch: 'main',
-                    executionWorkspacePath: projectRoot,
-                    logger,
-                }));
-                expect(data.steps).toBeUndefined();
-                expect(await data.workflow({} as never)).toEqual({ message: 'ok' });
-                expect(warnings).toEqual([REMOVED_FIELD_MESSAGES[field]]);
-            });
-        });
-    }
 
     it('rejects a workflow that is not a function', async () => {
         assertFailure(
@@ -176,21 +120,8 @@ describe('workflow lump config', () => {
         );
     });
 
-    it('rejects a FilePath workflow whose default export is not a function', async () => {
-        await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, globalConfigFolderPath, lumpName, projectRoot }) => {
-            await fs.writeFile(
-                path.join(lumpDir, 'workflow.ts'),
-                'export default "nope";\n',
-                'utf-8',
-            );
-            assertFailure(
-                await resolveWorkflow(
-                    { workflow: './workflow.ts' },
-                    { lumpName, localConfigFolderPath, globalConfigFolderPath, executionWorkspacePath: projectRoot },
-                ),
-                'workflow must be a function (got string).',
-            );
-        });
+    it('rejects a module path string as a non-function workflow', async () => {
+        assertFailure(await resolveWorkflow({ workflow: './workflow.ts' }), 'workflow must be a function (got string).');
     });
 
     it('leaves timeoutMillis unset so the engine default of 2 hours applies', async () => {

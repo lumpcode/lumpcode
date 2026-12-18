@@ -37,7 +37,7 @@
     },
     "command": {
       "type": "string",
-      "description": "Default lump `command` tag when a lump omits top-level command. Registered-tag shape only (not a .ts/.js file path). Overridden by local.json or the lump."
+      "description": "Default `agent.command` tag for a lump that sets none. Registered-tag shape only (not a .ts/.js file path). Overridden by local.json or the lump."
     },
     "maximumNumberOfConcurrentBranches": {
       "type": "integer",

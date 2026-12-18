@@ -1,6 +1,5 @@
 import type { AgentCommandFn } from './AgentCommand';
 import type { Context } from './Context';
-import type { ContextRunState } from './ContextRunState';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
@@ -47,7 +46,8 @@ export interface AgentSession<Options extends JsonObject = JsonObject> {
     prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
 }
 
-export interface Agent {
+/** `Options` types the default command only (`prompt`, `session()` without a command); explicit commands keep their own rule. */
+export interface Agent<Options extends JsonObject = JsonObject> {
     /** Explicit command function or module; its Options type the session. */
     session<Options extends JsonObject>(
         command: AgentCommandSource<Options>,
@@ -62,18 +62,19 @@ export interface Agent {
     session<Options extends JsonObject>(
         options: SessionOptions<NoInfer<Options>> & { command: AgentCommandSource<Options> },
     ): Promise<AgentSession<Options>>;
-    /** Default command, or options.command as a tag. */
-    session<Options extends JsonObject = JsonObject>(
-        options?: SessionOptions<Options> & { command?: string },
-    ): Promise<AgentSession<Options>>;
-    /** The default command's default session. */
-    prompt(text: string, options?: PromptOptions): Promise<AgentResult>;
+    /** options.command as a tag (or a value that may be undefined): JsonObject unless named. */
+    session<TagOptions extends JsonObject = JsonObject>(
+        options: SessionOptions<TagOptions> & { command: string | undefined },
+    ): Promise<AgentSession<TagOptions>>;
+    /** Default command: typed by the agent's Options. */
+    session(options?: SessionOptions<Options> & { command?: undefined }): Promise<AgentSession<Options>>;
+    /** The default command's default session, typed by the agent's Options. */
+    prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
 }
 
 export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
     context: Context;
     lumpVariables: V;
-    contextRunState: ContextRunState;
     projectRoot: string;
     workspacePath: string;
     /** One agent call through the executor, with settings already layered. */

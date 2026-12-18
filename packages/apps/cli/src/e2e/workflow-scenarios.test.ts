@@ -15,7 +15,7 @@ function workflowConfigTs(lumpName: string): string {
     const marker = JSON.stringify(`.lumpcode/e2e-markers/${lumpName}/`);
     return `export default {
   baseBranch: 'main',
-  getContextListFn: () => [{ name: 'README', variables: {} }],
+  contexts: [{ name: 'README', variables: {} }],
   numberOfContextsPerBranch: 1,
   async workflow({ context, shell }) {
     await shell({

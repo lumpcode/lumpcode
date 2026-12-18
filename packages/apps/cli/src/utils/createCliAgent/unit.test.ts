@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { AgentCommandFn, ContextRunState, CreateAgentInput, JsonObject, LumpVariables } from '@lumpcode/core';
+import type { AgentCommandFn, CreateAgentInput, JsonObject, LumpVariables } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
+import type { LumpAgentConfig } from '../../types/LumpAgentConfig';
 import { createCliAgent } from './main';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -19,7 +20,10 @@ type ArgvRecord = {
     options?: Partial<JsonObject>;
 };
 
-type TeardownParams = Parameters<NonNullable<AgentCommandModule['teardown']>>[0];
+/** A 0.11 module that still exports setup / teardown (no longer part of AgentCommandModule). */
+function withLifecycleExports(mod: AgentCommandModule, exports: Record<string, unknown>): AgentCommandModule {
+    return { ...mod, ...exports } as AgentCommandModule;
+}
 
 describe('createCliAgent', () => {
     let dir: string;
@@ -53,19 +57,18 @@ describe('createCliAgent', () => {
 
     function openAgent(input: {
         catalog: Map<string, AgentCommandModule>;
-        defaultCommand?: string | AgentCommandFn | AgentCommandModule;
+        agent?: LumpAgentConfig;
         lumpVariables?: LumpVariables;
     }) {
         const commandModules = new Map<string, AgentCommandModule>();
         const loaded: string[] = [];
         const context = { name: 'ctx', variables: {} };
-        const lumpVariables = input.lumpVariables ?? { model: 'lump-model' };
-        const contextRunState: ContextRunState = {};
+        const lumpVariables = input.lumpVariables ?? {};
         const calls: Array<{ commandName: string; sessionId: string }> = [];
 
         const agent = createCliAgent({
             commandModules,
-            defaultCommand: input.defaultCommand,
+            agent: input.agent,
             loadCommandModule: async (commandName) => {
                 loaded.push(commandName);
                 const mod = input.catalog.get(commandName);
@@ -75,10 +78,9 @@ describe('createCliAgent', () => {
                 commandModules.set(commandName, mod);
                 return mod;
             },
-        })({
+        } as Parameters<typeof createCliAgent>[0])({
             context,
             lumpVariables,
-            contextRunState,
             projectRoot: dir,
             workspacePath: dir,
             runAgentCall: async (call) => {
@@ -96,24 +98,7 @@ describe('createCliAgent', () => {
             },
         } satisfies CreateAgentInput);
 
-        return { agent, commandModules, loaded, calls, contextRunState, lumpVariables, context };
-    }
-
-    async function teardownUsed(input: {
-        commandModules: Map<string, AgentCommandModule>;
-        lumpVariables: LumpVariables;
-        contextRunState: ContextRunState;
-        context: { name: string; variables: Record<string, never> };
-    }): Promise<void> {
-        const params: TeardownParams = {
-            lumpVariables: input.lumpVariables,
-            contextList: [input.context],
-            contextRunState: input.contextRunState,
-            currentContextIndex: 0,
-        };
-        for (const mod of input.commandModules.values()) {
-            await mod.teardown?.(params);
-        }
+        return { agent, commandModules, loaded, calls };
     }
 
     it('opens a session from a tag, from options.command, from a command function, or from the default command', async () => {
@@ -126,7 +111,7 @@ describe('createCliAgent', () => {
             ['alpha', { command: alpha, createSession: async () => `alpha-${++alphaN}` }],
             ['beta', { command: beta, createSession: async () => `beta-${++betaN}` }],
         ]);
-        const { agent, loaded } = openAgent({ catalog, defaultCommand: 'alpha' });
+        const { agent, loaded } = openAgent({ catalog, agent: { command: 'alpha' } });
 
         const byTag = await agent.session('beta');
         const byOption = await agent.session({ command: 'beta' });
@@ -145,7 +130,7 @@ describe('createCliAgent', () => {
         const alpha = fixtureCommand('alpha');
         const { agent, loaded } = openAgent({
             catalog: new Map([['alpha', { command: alpha }]]),
-            defaultCommand: 'alpha',
+            agent: { command: 'alpha' },
         });
 
         await expect(agent.session('alpha', { command: 'alpha' })).rejects.toThrow(
@@ -157,80 +142,131 @@ describe('createCliAgent', () => {
         expect(loaded).toEqual([]);
     });
 
-    it('loads a command and runs its setup once, then keeps that module', async () => {
-        let setups = 0;
-        const alpha = fixtureCommand('alpha');
+    it('loads a tag once and calls no module function besides createSession and command', async () => {
+        const called: string[] = [];
         const catalog = new Map<string, AgentCommandModule>([[
             'alpha',
-            {
-                command: alpha,
-                setup: () => {
-                    setups += 1;
-                    return {
-                        sessionId: 'from-setup',
-                        contextRunState: { setupChatId: 'from-setup', chatsIds: { '0': 'from-setup' } },
-                    };
+            withLifecycleExports(
+                { command: fixtureCommand('alpha'), createSession: async () => `created-${called.push('createSession')}` },
+                {
+                    setup: () => {
+                        called.push('setup');
+                        return { sessionId: 'from-setup' };
+                    },
+                    teardown: () => {
+                        called.push('teardown');
+                    },
                 },
-                createSession: async () => `created-${setups}`,
-            },
+            ),
         ]]);
-        const { agent, loaded, contextRunState } = openAgent({ catalog, defaultCommand: 'alpha' });
+        const { agent, loaded } = openAgent({ catalog, agent: { command: 'alpha' } });
 
         await agent.session('alpha');
         await agent.session('alpha');
         await agent.prompt('one');
 
-        expect(setups).toBe(1);
         expect(loaded).toEqual(['alpha']);
-        expect(contextRunState.alphaSetup).toEqual({
-            setupChatId: 'from-setup',
-            chatsIds: { '0': 'from-setup' },
-        });
+        expect(called).toEqual(['createSession', 'createSession', 'createSession']);
+        expect((await readArgv()).map((record) => record.sessionId)).toEqual(['created-3']);
     });
 
-    it('uses setup sessionId for agent.prompt and createSession for a new session', async () => {
+    it('creates the agent.prompt() session with createSession on the first prompt, then reuses it', async () => {
         const created: Array<{ lumpVariables: LumpVariables; model?: string; workspacePath: string }> = [];
         const alpha = fixtureCommand('alpha');
-        const lumpVariables = { model: 'lump-model', agentPermissions: { tier: 'lump' } };
+        const lumpVariables = { team: 'core' };
         const catalog = new Map<string, AgentCommandModule>([[
             'alpha',
             {
                 command: alpha,
-                setup: () => ({
-                    sessionId: 'from-setup',
-                    contextRunState: { setupChatId: 'from-setup' },
-                }),
                 createSession: async (input) => {
                     created.push(input);
                     return `created-${created.length}`;
                 },
             },
         ]]);
-        const { agent } = openAgent({ catalog, defaultCommand: 'alpha', lumpVariables });
+        const { agent } = openAgent({ catalog, agent: { command: 'alpha', model: 'lump-model' }, lumpVariables });
 
-        const opened = await agent.session({ model: 'session-model' });
+        expect(created).toEqual([]);
         await agent.prompt('one');
         await agent.prompt('two');
-        const plain = await agent.session();
+        const opened = await agent.session({ model: 'session-model' });
 
-        expect(opened.sessionId).toBe('created-1');
-        expect(created[0]).toEqual({
-            lumpVariables,
-            model: 'session-model',
-            workspacePath: dir,
-        });
-        expect(plain.sessionId).toBe('created-2');
-        expect(created[1]).toMatchObject({ model: 'lump-model', workspacePath: dir });
+        expect(created).toEqual([
+            { lumpVariables, model: 'lump-model', workspacePath: dir },
+            { lumpVariables, model: 'session-model', workspacePath: dir },
+        ]);
+        expect(opened.sessionId).toBe('created-2');
         const argv = await readArgv();
-        expect(argv.map((record) => record.sessionId)).toEqual(['from-setup', 'from-setup']);
+        expect(argv.map((record) => record.sessionId)).toEqual(['created-1', 'created-1']);
         expect(argv.map((record) => record.prompt)).toEqual(['one', 'two']);
+    });
+
+    it('creates one agent.prompt() session when the first prompts run concurrently', async () => {
+        let created = 0;
+        const catalog = new Map<string, AgentCommandModule>([[
+            'alpha',
+            {
+                command: fixtureCommand('alpha'),
+                createSession: async () => {
+                    created += 1;
+                    const id = `created-${created}`;
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                    return id;
+                },
+            },
+        ]]);
+        const { agent } = openAgent({ catalog, agent: { command: 'alpha' } });
+
+        await Promise.all([agent.prompt('one'), agent.prompt('two')]);
+        await agent.prompt('three');
+
+        expect(created).toBe(1);
+        const argv = await readArgv();
+        expect(argv.map((record) => record.sessionId)).toEqual(['created-1', 'created-1', 'created-1']);
+    });
+
+    it('retries the agent.prompt() session after createSession fails', async () => {
+        let attempts = 0;
+        const catalog = new Map<string, AgentCommandModule>([[
+            'alpha',
+            {
+                command: fixtureCommand('alpha'),
+                createSession: async () => {
+                    attempts += 1;
+                    if (attempts === 1) throw new Error('agent CLI not logged in');
+                    return `created-${attempts}`;
+                },
+            },
+        ]]);
+        const { agent } = openAgent({ catalog, agent: { command: 'alpha' } });
+
+        await expect(agent.prompt('one')).rejects.toThrow('agent CLI not logged in');
+        await agent.prompt('two');
+
+        const argv = await readArgv();
+        expect(argv.map((record) => record.sessionId)).toEqual(['created-2']);
+    });
+
+    it('creates exactly one session for agent.session(tag)', async () => {
+        let created = 0;
+        const catalog = new Map<string, AgentCommandModule>([[
+            'alpha',
+            { command: fixtureCommand('alpha'), createSession: async () => `created-${++created}` },
+        ]]);
+        const { agent, calls } = openAgent({ catalog });
+
+        const session = await agent.session('alpha');
+
+        expect(session.sessionId).toBe('created-1');
+        expect(created).toBe(1);
+        expect(calls).toEqual([]);
     });
 
     it('gives a preset without createSession a UUID sessionId and still runs it', async () => {
         const alpha = fixtureCommand('alpha');
         const { agent } = openAgent({
             catalog: new Map([['alpha', { command: alpha }]]),
-            defaultCommand: 'alpha',
+            agent: { command: 'alpha' },
         });
 
         const session = await agent.session();
@@ -246,7 +282,7 @@ describe('createCliAgent', () => {
             ['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'alpha-session' }],
             ['beta', { command: fixtureCommand('beta'), createSession: async () => 'beta-session' }],
         ]);
-        const { agent } = openAgent({ catalog, defaultCommand: 'alpha' });
+        const { agent } = openAgent({ catalog, agent: { command: 'alpha' } });
         const session = await agent.session('alpha');
 
         const again = await agent.session('alpha', { sessionId: session.sessionId });
@@ -271,7 +307,7 @@ describe('createCliAgent', () => {
                     },
                 },
             ]]),
-            defaultCommand: 'alpha',
+            agent: { command: 'alpha' },
         });
 
         const session = await agent.session({ sessionId: 'from-earlier-run' });
@@ -288,7 +324,7 @@ describe('createCliAgent', () => {
         const alpha = fixtureCommand('alpha');
         const { agent, calls } = openAgent({
             catalog: new Map([['alpha', { command: alpha, createSession: async () => 'chat-1' }]]),
-            defaultCommand: 'alpha',
+            agent: { command: 'alpha' },
         });
 
         const session = await agent.session('alpha');
@@ -304,12 +340,12 @@ describe('createCliAgent', () => {
         expect(calls.map((call) => call.commandName)).toEqual(['alpha', 'alpha']);
     });
 
-    it('gives every call a sessionId, from setup, createSession, a UUID or the author', async () => {
+    it('gives every call a sessionId, from createSession, a UUID or the author', async () => {
         const catalog = new Map<string, AgentCommandModule>([
-            ['alpha', { command: fixtureCommand('alpha'), setup: () => ({ sessionId: 'from-setup' }) }],
+            ['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'alpha-session' }],
             ['beta', { command: fixtureCommand('beta'), createSession: async () => 'beta-session' }],
         ]);
-        const { agent, calls } = openAgent({ catalog, defaultCommand: 'alpha' });
+        const { agent, calls } = openAgent({ catalog, agent: { command: 'alpha' } });
 
         await agent.prompt('default');
         await (await agent.session('beta')).prompt('created');
@@ -317,7 +353,7 @@ describe('createCliAgent', () => {
         await (await agent.session('beta', { sessionId: 'given' })).prompt('given');
 
         expect(calls.map((call) => call.sessionId)).toEqual([
-            'from-setup',
+            'alpha-session',
             'beta-session',
             expect.stringMatching(UUID),
             'given',
@@ -325,43 +361,29 @@ describe('createCliAgent', () => {
         expect((await readArgv()).map((record) => record.sessionId)).toEqual(calls.map((call) => call.sessionId));
     });
 
-    it('tears down each used command and does not load an unused one', async () => {
-        const tornDown: string[] = [];
-        function tracked(name: string): AgentCommandModule {
-            return {
-                command: fixtureCommand(name),
-                createSession: async () => `${name}-session`,
-                teardown: () => {
-                    tornDown.push(name);
-                },
-            };
-        }
-        const catalog = new Map<string, AgentCommandModule>([
-            ['alpha', tracked('alpha')],
-            ['beta', tracked('beta')],
-            ['gamma', tracked('gamma')],
-        ]);
-        const opened = openAgent({ catalog, defaultCommand: 'alpha' });
+    it('loads only the commands it uses', async () => {
+        const catalog = new Map<string, AgentCommandModule>(['alpha', 'beta', 'gamma'].map((name) => [
+            name,
+            { command: fixtureCommand(name), createSession: async () => `${name}-session` },
+        ]));
+        const opened = openAgent({ catalog, agent: { command: 'alpha' } });
 
         await opened.agent.session('alpha');
         await (await opened.agent.session('beta')).prompt('hi');
-        await teardownUsed(opened);
 
         expect(opened.loaded).toEqual(['alpha', 'beta']);
         expect([...opened.commandModules.keys()]).toEqual(['alpha', 'beta']);
-        expect(tornDown).toEqual(['alpha', 'beta']);
     });
 
     describe('agent call settings', () => {
-        it('layers prompt options lump, then session, then call', async () => {
+        it('layers prompt options the lump\'s agent, then session, then call', async () => {
             const { agent } = openAgent({
                 catalog: new Map([['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'chat-1' }]]),
-                defaultCommand: 'alpha',
-                lumpVariables: {
+                agent: {
+                    command: 'alpha',
                     model: 'lump',
                     extraArgs: ['--lump'],
-                    agentPermissions: { tier: 'lump' },
-                    outputDetail: 'quiet',
+                    options: { permissions: { tier: 'lump' }, outputDetail: 'quiet' },
                 },
             });
 
@@ -382,17 +404,90 @@ describe('createCliAgent', () => {
             }]);
         });
 
-        it('keeps lumpVariables.agentPermissions as options.permissions when a call sets only outputDetail', async () => {
+        it('keeps agent.options.permissions when a call sets only outputDetail', async () => {
             const { agent } = openAgent({
                 catalog: new Map([['alpha', { command: fixtureCommand('alpha') }]]),
-                defaultCommand: 'alpha',
-                lumpVariables: { agentPermissions: { mode: 'plan' } },
+                agent: { command: 'alpha', options: { permissions: { mode: 'plan' } } },
             });
 
             await agent.prompt('hi', { options: { outputDetail: 'loud' } });
 
             const [record] = await readArgv();
             expect(record?.options).toEqual({ permissions: { mode: 'plan' }, outputDetail: 'loud' });
+        });
+
+        it('gives the lump\'s agent.model to createSession for agent.prompt() and agent.session()', async () => {
+            const created: Array<string | undefined> = [];
+            const { agent } = openAgent({
+                catalog: new Map([['alpha', {
+                    command: fixtureCommand('alpha'),
+                    createSession: async (input) => {
+                        created.push(input.model);
+                        return `chat-${created.length}`;
+                    },
+                }]]),
+                agent: { command: 'alpha', model: 'lump-model', extraArgs: ['--lump'] },
+            });
+
+            await agent.prompt('default');
+            await agent.session('alpha');
+            await agent.session({ model: 'session-model' });
+
+            expect(created).toEqual(['lump-model', 'lump-model', 'session-model']);
+            expect(await readArgv()).toEqual([{
+                command: 'alpha',
+                prompt: 'default',
+                sessionId: 'chat-1',
+                model: 'lump-model',
+                extraArgs: ['--lump'],
+                options: {},
+            }]);
+        });
+
+        it('guard: the preset keys of lumpVariables reach no call setting and no createSession', async () => {
+            const lumpVariables = {
+                model: 'x',
+                extraArgs: ['--x'],
+                agentPermissions: { mode: 'x' },
+                outputDetail: 'loud',
+            };
+            const snapshot = structuredClone(lumpVariables);
+            const created: Array<{ lumpVariables: LumpVariables; model?: string }> = [];
+            const { agent } = openAgent({
+                catalog: new Map([['alpha', {
+                    command: fixtureCommand('alpha'),
+                    createSession: async (input) => {
+                        created.push({ lumpVariables: input.lumpVariables, model: input.model });
+                        return 'chat-1';
+                    },
+                }]]),
+                agent: { command: 'alpha' },
+                lumpVariables,
+            });
+
+            await agent.prompt('one');
+            await (await agent.session()).prompt('two');
+
+            const argv = await readArgv();
+            expect(argv).toHaveLength(2);
+            for (const record of argv) {
+                expect(record.model).toBeUndefined();
+                expect(record.extraArgs).toBeUndefined();
+                expect(record.options).toEqual({});
+            }
+            expect(created.map((input) => input.model)).toEqual([undefined, undefined]);
+            // Still the author's data, passed through as it is.
+            expect(created.map((input) => input.lumpVariables)).toEqual([snapshot, snapshot]);
+            expect(lumpVariables).toEqual(snapshot);
+        });
+
+        it('throws the no-default-command error when the lump\'s agent has no command and none is passed', async () => {
+            const { agent } = openAgent({ catalog: new Map(), agent: { model: 'lump-model' } });
+
+            await expect(agent.prompt('hi')).rejects.toThrow(
+                'Pass a command function or module. There is no default command for this workflow.',
+            );
+            await expect(agent.session()).rejects.toThrow(/There is no default command for this workflow/);
         });
 
         it('opens a session from a { command } module object', async () => {
@@ -412,6 +507,60 @@ describe('createCliAgent', () => {
                 { command: 'modular', prompt: 'by-arg', sessionId: byArg.sessionId, model: 'session' },
                 { command: 'modular', prompt: 'by-option', sessionId: byOption.sessionId },
             ]);
+        });
+
+        it('creates the sessions of a module object with its createSession', async () => {
+            const created: Array<{ model?: string }> = [];
+            const module: AgentCommandModule = {
+                command: fixtureCommand('modular'),
+                createSession: async (input) => {
+                    created.push({ model: input.model });
+                    return `modular-${created.length}`;
+                },
+            };
+            const { agent } = openAgent({ catalog: new Map() });
+
+            const byArg = await agent.session(module, { model: 'session' });
+            const byOption = await agent.session({ command: module });
+            await byArg.prompt('by-arg');
+
+            expect(byArg).toMatchObject({ command: 'modular', sessionId: 'modular-1' });
+            expect(byOption).toMatchObject({ command: 'modular', sessionId: 'modular-2' });
+            expect(created).toEqual([{ model: 'session' }, { model: undefined }]);
+            expect(await readArgv()).toMatchObject([{ prompt: 'by-arg', sessionId: 'modular-1' }]);
+        });
+
+        it('creates the agent.prompt() session of a default module object with its createSession', async () => {
+            let created = 0;
+            const module: AgentCommandModule = {
+                command: fixtureCommand('modular'),
+                createSession: async () => `modular-${++created}`,
+            };
+            const { agent } = openAgent({ catalog: new Map(), agent: { command: module } });
+
+            await agent.prompt('one');
+            await agent.prompt('two');
+
+            expect(created).toBe(1);
+            expect((await readArgv()).map((record) => record.sessionId)).toEqual(['modular-1', 'modular-1']);
+        });
+
+        it('fails on the first use of a module object that exports setup, naming createSession', async () => {
+            let setups = 0;
+            const module = withLifecycleExports({ command: fixtureCommand('modular') }, {
+                setup: () => {
+                    setups += 1;
+                    return { sessionId: 'from-setup' };
+                },
+            });
+            const { agent, calls } = openAgent({ catalog: new Map(), agent: { command: module } });
+
+            await expect(agent.session(module)).rejects.toThrow(
+                "Command module 'modular' exports setup, removed in 0.12.0: createSession alone creates sessions.",
+            );
+            await expect(agent.prompt('hi')).rejects.toThrow(/createSession alone creates sessions/);
+            expect(setups).toBe(0);
+            expect(calls).toEqual([]);
         });
     });
 });

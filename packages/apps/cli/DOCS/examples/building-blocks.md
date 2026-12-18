@@ -10,8 +10,8 @@ One context, a prompt that edits nothing. Use it to check the agent, your git re
 import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: [{ name: 'README', variables: { FILE: 'README.md' } }],
+  agent: { command: 'cursor' },
+  contexts: [{ name: 'README', variables: { FILE: 'README.md' } }],
   async workflow({ context, agent }) {
     await agent.prompt(`Reply with one line: smoke OK for @${context.variables.FILE}. Do not edit any file.`)
   },
@@ -28,11 +28,11 @@ lumpcode lump-status --lumpName smokeTest
 Run your checks after the agent, and give it the output when they fail. `retryUntilGreen` from `lumpcode` does the loop and returns `{ succeeded, attempts, lastCheck }`. It never throws on a red check, so the workflow decides what a red branch means.
 
 ```ts .lumpcode/lumps/returnTypes/config.ts
-import { defineConfig, retryUntilGreen } from 'lumpcode'
+import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { FILE: 'src/utils/{NAME}.ts' },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
     const green = await retryUntilGreen({
@@ -59,13 +59,13 @@ On a worker, the checks need installed dependencies in each worktree: set `"refr
 The same loop without the helper, when you need your own fix prompt or counter. It is a plain loop in the workflow.
 
 ```ts .lumpcode/lumps/returnTypes/config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 const MAX_FIXES = 4
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { FILE: 'src/utils/{NAME}.ts' },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
     await session.prompt(`Add an explicit return type to every export in @${context.variables.FILE}.`)
@@ -89,11 +89,11 @@ The fix prompts go to the same session, so the agent remembers what it already t
 A cheap first prompt decides; the expensive one runs only when needed.
 
 ```ts .lumpcode/lumps/bumpDeps/config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { PKG: 'packages/{NAME}/package.json' },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({ PKG: 'packages/{NAME}/package.json' }),
   async workflow({ context, agent }) {
     const PKG = context.variables.PKG
     const triage = await agent.session({ model: 'fast-cheap-model' })
@@ -108,20 +108,19 @@ export default defineConfig({
 })
 ```
 
-`model` on the session overrides the lump's model for that session only. The decision is an ordinary `if`, so any result can steer the rest: a prompt's output, a command's exit code, a file the agent wrote.
+`model` on the session overrides the lump's `agent.model` for that session only. The decision is an ordinary `if`, so any result can steer the rest: a prompt's output, a command's exit code, a file the agent wrote.
 
 ## Start a dev server for the agent
 
-Give the agent a running app to click through, one per branch workspace, so parallel worktrees do not collide.
+Give the agent a running app to click through, one per branch workspace, so parallel worktrees do not collide. Dependencies are already installed on a worker by [`refreshCommand`](../config/project.md#prepare-every-worktree).
 
 ```ts .lumpcode/helpers/devServer.ts
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 
 const servers = new Map<string, ChildProcess>()
 let nextPort = 5173
 
 export async function startDevServer(workspacePath: string): Promise<string> {
-  execFileSync('npm', ['ci'], { cwd: workspacePath, stdio: 'ignore' })
   const port = nextPort++
   const child = spawn('npm', ['run', 'dev', '--', '--port', String(port)], { cwd: workspacePath, detached: true, stdio: 'ignore' })
   servers.set(workspacePath, child)
@@ -165,7 +164,7 @@ import { openPrPostTeardown } from 'lumpcode'
 postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
 ```
 
-A branch whose workflow returned `succeeded: false` opens as a draft, and each returned `message` goes in the PR body. Options: [Recipes](../author/recipes.md#open-a-pull-request-after-push).
+A branch where a pushed context returned `succeeded: false` opens as a draft, and each returned `message` goes in the PR body. Options: [Recipes](../author/recipes.md#open-a-pull-request-after-push).
 
 On another host, write the hook yourself. It runs after the push, in the branch workspace:
 

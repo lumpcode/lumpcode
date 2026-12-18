@@ -12,8 +12,8 @@ import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { writeJsonFile } from '../writeJsonFile';
 
 const LUMP_CONFIG_JS = `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -21,11 +21,11 @@ const LUMP_CONFIG_JS = `export default {
 `;
 
 const TWO_CONTEXT_CONFIG_JS = `export default {
-  getContextListFn: () => [
+  contexts: [
     { name: 'ctx-a', variables: { FILE: 'a.ts' } },
     { name: 'ctx-b', variables: { FILE: 'b.ts' } },
   ],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -144,7 +144,7 @@ describe('planLumpFromJsConfig', () => {
         it('a multi-context plan shows the placeholder branch lump/<lump>/<8 characters>, and no workspaceStrategy', async () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
-                TWO_CONTEXT_CONFIG_JS.replace('command:', 'numberOfContextsPerBranch: 2,\n  command:'),
+                TWO_CONTEXT_CONFIG_JS.replace('agent:', 'numberOfContextsPerBranch: 2,\n  agent:'),
                 'utf-8',
             );
 
@@ -295,20 +295,22 @@ describe('planLumpFromJsConfig', () => {
         expect(result.data.valid).toBe(true);
     });
 
-    it('P2 contexts depth lists contexts from TS getContextListFn file', async () => {
+    it('P2 contexts depth lists contexts from a TS contexts module', async () => {
         const lumpDir = path.join(localConfigFolderPath, 'lumps', 'preview-lump');
         await fs.writeFile(
-            path.join(lumpDir, 'getContextList.ts'),
-            `export default function getContextListFn() {
+            path.join(lumpDir, 'contexts.ts'),
+            `export default function contexts() {
   return [{ name: 'from-ts-file', variables: { FILE: 'ctx.ts' } }];
 }`,
             'utf-8',
         );
         await fs.writeFile(
             path.join(lumpDir, 'config.ts'),
-            `export default {
-  getContextListFn: './getContextList.ts',
-  command: () => ({ executable: 'test-cli', args: [] }),
+            `import contexts from './contexts.ts';
+
+export default {
+  contexts,
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -342,8 +344,8 @@ describe('planLumpFromJsConfig', () => {
             path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
             `export default {
   discoveryBranch: 'ver/0.0.7',
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -377,8 +379,8 @@ describe('planLumpFromJsConfig', () => {
             `export default {
   discoveryBranch: 'ver/0.0.9',
   baseBranch: 'ver/0.0.9',
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -412,7 +414,7 @@ describe('planLumpFromJsConfig', () => {
      * clean-local-project-json-config W2 / C4 — skipped until plan path applies lump defaults.
      */
     describe('plan lump defaults (clean-local-project-json-config W2/C4)', () => {
-        it('W2: plan uses inherited command from project via applyLumpConfigDefaults', async () => {
+        it('W2: plan inherits agent.command from project via applyLumpConfigDefaults', async () => {
             const { applyLumpConfigDefaults } = await import('../applyLumpConfigDefaults');
             const applySpy = vi.spyOn(
                 await import('../applyLumpConfigDefaults'),
@@ -429,7 +431,7 @@ describe('planLumpFromJsConfig', () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -450,8 +452,9 @@ describe('planLumpFromJsConfig', () => {
                 expect(applySpy).toHaveBeenCalled();
                 const call = applySpy.mock.calls[0]?.[0];
                 expect(call?.resolved.command).toBe('cursor');
-                const overlaid = applyLumpConfigDefaults(call!);
-                expect(overlaid.command).toBe('cursor');
+                const overlaid = applyLumpConfigDefaults(call!) as { agent?: { command?: unknown } };
+                expect(overlaid.agent?.command).toBe('cursor');
+                expect(result.success && result.data.agent).toEqual({ command: 'cursor' });
             } finally {
                 applySpy.mockRestore();
             }
@@ -530,8 +533,8 @@ describe('planLumpFromJsConfig', () => {
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
   maximumNumberOfConcurrentBranches: 1,
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -557,13 +560,15 @@ describe('planLumpFromJsConfig', () => {
     });
 
     describe('plan skips post workspace hooks', () => {
-        it('does not splice postSetupWorkspaceCommand into setupWorkspaceCommand', async () => {
+        it('does not invoke postTeardownWorkspaceFn', async () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  postSetupWorkspaceCommand: 'npm i',
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  postTeardownWorkspaceFn: () => {
+    throw new Error('plan must not invoke postTeardownWorkspaceFn');
+  },
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -582,21 +587,15 @@ describe('planLumpFromJsConfig', () => {
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
             expect(result.data.plan?.setupWorkspaceCommand).toBeTruthy();
-            expect(result.data.plan?.setupWorkspaceCommand).not.toContain('npm i');
         });
 
-        it('does not invoke postSetupWorkspaceFn', async () => {
+        it('fails a lump with postSetupWorkspaceCommand, naming once', async () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  postSetupWorkspaceFn: () => {
-    throw new Error('plan must not invoke postSetupWorkspaceFn');
-  },
-  command: () => ({ executable: 'test-cli', args: [] }),
-  async workflow({ agent }) {
-    await agent.prompt('preview prompt');
-  },
+  contexts: [{ name: 'ctx1', variables: {} }],
+  postSetupWorkspaceCommand: 'npm i',
+  async workflow() {},
 };
 `,
                 'utf-8',
@@ -607,14 +606,16 @@ describe('planLumpFromJsConfig', () => {
                 localConfigFolderPath,
                 globalConfigFolderPath,
                 projectRoot,
-                depth: 'plan',
+                depth: 'validate',
             });
-            expect(result.success).toBe(true);
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toContain('postSetupWorkspaceCommand (call once(() => prepare()) at the start of workflow');
         });
     });
 
     describe('shared mode discoveryBranch override', () => {
-        it('binds --discoveryBranch into getContextListFn when honor is enabled', async () => {
+        it('binds --discoveryBranch into contexts when honor is enabled', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'local.json'),
                 data: { mode: 'shared', primaryBranch: 'main' },
@@ -623,10 +624,10 @@ describe('planLumpFromJsConfig', () => {
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
   discoveryBranches: ['main', 'feature/*'],
-  getContextListFn: ({ discoveryBranch }) => [
-    { name: \`branch-\${discoveryBranch}\`, variables: {} },
+  contexts: ({ discoveryBranch }) => [
+    { name: \`branch-\${discoveryBranch.replace('/', '-')}\`, variables: {} },
   ],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -647,7 +648,191 @@ describe('planLumpFromJsConfig', () => {
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
             expect(result.data.discoveryBranch).toBe('feature/a');
-            expect(result.data.contexts?.map((c) => c.name)).toEqual(['branch-feature/a']);
+            expect(result.data.contexts?.map((c) => c.name)).toEqual(['branch-feature-a']);
+        });
+    });
+
+    // contexts: unskip in the impl stage.
+    describe('contexts field', () => {
+        async function writeConfig(body: string) {
+            await fs.writeFile(
+                path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
+                `export default {\n${body}\n  async workflow() {\n    return { message: 'ok' };\n  },\n};\n`,
+                'utf-8',
+            );
+        }
+
+        function plan(depth: 'contexts' | 'plan') {
+            return planLumpFromJsConfig({
+                lumpName: 'preview-lump',
+                localConfigFolderPath,
+                globalConfigFolderPath,
+                projectRoot,
+                depth,
+            });
+        }
+
+        /** A corrupt index: `git ls-files` (the files() scan) fails, branches and markers still read. */
+        async function breakFileScan() {
+            await fs.writeFile(path.join(projectRoot, '.git', 'index'), 'not an index');
+        }
+
+        it('plans a lump with only contexts and workflow', async () => {
+            await writeConfig(`  contexts: [{ name: 'only', variables: { FILE: 'a.ts' } }],`);
+            const result = await plan('plan');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.contexts).toEqual([{ name: 'only', variables: { FILE: 'a.ts' } }]);
+            expect(result.data.plan?.contextNames).toEqual(['only']);
+        });
+
+        it('plans a contexts function that skips files() with no scan', async () => {
+            await writeConfig(`  contexts: async () => [{ name: 'no-scan', variables: {} }],`);
+            await breakFileScan();
+            const result = await plan('contexts');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.contexts?.map((c) => c.name)).toEqual(['no-scan']);
+        });
+
+        it('fails a contexts function that calls files() when the scan fails', async () => {
+            await writeConfig(`  contexts: async ({ files }) => (await files()).map(() => ({ name: 'x', variables: {} })),`);
+            await breakFileScan();
+            const result = await plan('contexts');
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toContain('Failed to get code base paths');
+        });
+
+        it('shows nested JSON variables in the plan output', async () => {
+            const variables = { FILE: 'a.ts', meta: { owner: null, tags: ['x', 'y'], depth: 2, nested: { ok: true } } };
+            await writeConfig(`  contexts: [{ name: 'nested', variables: ${JSON.stringify(variables)} }],`);
+            const result = await plan('contexts');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.contexts).toEqual([{ name: 'nested', variables }]);
+        });
+
+        it('fails a Date variable, naming the context', async () => {
+            await writeConfig(`  contexts: () => [{ name: 'dated', variables: { when: new Date(0) } }],`);
+            const result = await plan('contexts');
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toContain('Context "dated": variables.when is not a JSON value');
+        });
+
+        it('runs the author function once per plan, though the plan sources contexts and todo contexts', async () => {
+            const counter = path.join(projectRoot, 'calls.log');
+            await writeConfig(`  contexts: async () => {
+    const { appendFile } = await import('node:fs/promises');
+    await appendFile(${JSON.stringify(counter)}, 'x');
+    return [{ name: 'counted', variables: {} }];
+  },`);
+            const result = await plan('plan');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.todoContextNames).toEqual(['counted']);
+            expect(await fs.readFile(counter, 'utf-8')).toBe('x');
+        });
+    });
+
+    describe('plan.agent (agent-config)', () => {
+        async function writeLump(agentSource: string, header = ''): Promise<void> {
+            await fs.writeFile(
+                path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
+                `${header}export default {
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  ${agentSource}
+  async workflow({ agent }) {
+    await agent.prompt('preview prompt');
+  },
+};
+`,
+                'utf-8',
+            );
+        }
+
+        async function planAgent(): Promise<unknown> {
+            const result = await planLumpFromJsConfig({
+                lumpName: 'preview-lump',
+                localConfigFolderPath,
+                globalConfigFolderPath,
+                projectRoot,
+                depth: 'validate',
+            });
+            expect(result.success, result.success ? '' : result.data).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            return result.data.agent;
+        }
+
+        it('copies the lump\'s agent { command, model }', async () => {
+            await writeLump(`agent: { command: 'cursor', model: 'm' },`);
+            expect(await planAgent()).toEqual({ command: 'cursor', model: 'm' });
+        });
+
+        it('takes the command from project.json and the model from the lump', async () => {
+            await writeJsonFile({
+                filePath: path.join(localConfigFolderPath, 'project.json'),
+                data: { projectName: 'preview-project', command: 'cursor' },
+            });
+            await writeLump(`agent: { model: 'm' },`);
+            expect(await planAgent()).toEqual({ command: 'cursor', model: 'm' });
+        });
+
+        it('takes local.json over project.json', async () => {
+            await writeJsonFile({
+                filePath: path.join(localConfigFolderPath, 'project.json'),
+                data: { projectName: 'preview-project', command: 'cursor' },
+            });
+            await writeJsonFile({
+                filePath: path.join(localConfigFolderPath, 'local.json'),
+                data: { mode: 'dedicated', primaryBranch: 'main', command: 'copilot' },
+            });
+            await writeLump('');
+            expect(await planAgent()).toEqual({ command: 'copilot' });
+        });
+
+        it('shows an imported module as module: true, with no command', async () => {
+            const agentsDir = path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'agents');
+            await fs.mkdir(agentsDir, { recursive: true });
+            await fs.writeFile(
+                path.join(agentsDir, 'my-agent.js'),
+                `export const command = () => ({ executable: 'my-agent', args: [] });\n`,
+                'utf-8',
+            );
+            await writeLump(
+                `agent: { command: myAgent, model: 'm' },`,
+                `import * as myAgent from './agents/my-agent.js';\n`,
+            );
+            expect(await planAgent()).toEqual({ module: true, model: 'm' });
+        });
+
+        it('copies options and extraArgs as JSON', async () => {
+            await writeLump(`agent: {
+    command: 'cursor',
+    extraArgs: ['--effort', 'high'],
+    options: { permissions: { cursorConfigDir: '.lumpcode/cursor' }, outputDetail: 'quiet' },
+  },`);
+            const agent = await planAgent();
+            expect(agent).toEqual({
+                command: 'cursor',
+                extraArgs: ['--effort', 'high'],
+                options: { permissions: { cursorConfigDir: '.lumpcode/cursor' }, outputDetail: 'quiet' },
+            });
+            expect(JSON.parse(JSON.stringify(agent))).toEqual(agent);
+        });
+
+        it('has no agent when no layer sets one', async () => {
+            await writeLump('');
+            const result = await planLumpFromJsConfig({
+                lumpName: 'preview-lump',
+                localConfigFolderPath,
+                globalConfigFolderPath,
+                projectRoot,
+                depth: 'validate',
+            });
+            if (!result.success) throw new Error(result.data);
+            expect(Object.keys(result.data)).not.toContain('agent');
         });
     });
 });

@@ -27,7 +27,7 @@ function writeLoopMarker(workspacePath, attempts) {
 
 export default {
     baseBranch: 'main',
-    getContextListFn: async () => [{ name: LOOP_CONTEXT, variables: { NAME: LOOP_CONTEXT } }],
+    contexts: [{ name: LOOP_CONTEXT, variables: { NAME: LOOP_CONTEXT } }],
     numberOfContextsPerBranch: 1,
     async workflow({ context, shell, workspacePath }) {
         fs.writeFileSync(loopTargetPath(workspacePath, context), 'wrong content');

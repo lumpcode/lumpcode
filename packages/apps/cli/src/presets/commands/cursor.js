@@ -65,12 +65,4 @@ export const command = (async ({
     };
 });
 
-export const setup = (async ({}) => {
-    return { sessionId: await createChatId() };
-});
-
-export const teardown = ((() => {
-    return;
-}));
-
 export const presentOutput = () => createNdjsonPresenter(presentCursorEvent);

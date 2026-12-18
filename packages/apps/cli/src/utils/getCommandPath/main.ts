@@ -2,6 +2,8 @@ import path from "node:path";
 
 import type { Logger } from "@lumpcode/core";
 
+import { CLI_VERSION } from "../cliVersion";
+import { resolveInstalledPresetsDir } from "../ensurePresetCommandsInstalled";
 import { getFirstExistingPath } from "../getFirstExistingPath";
 
 /** Bundled presets that still resolve, with the warning shown once per process when one is used. */
@@ -13,7 +15,8 @@ export async function getCommandPath(
     command: string,
     params: { localConfigFolderPath: string; globalConfigFolderPath: string; logger?: Logger },
 ) {
-    const presetPath = path.join(params.globalConfigFolderPath, 'commands', 'presets', command + '.js');
+    const presetsDir = resolveInstalledPresetsDir({ globalConfigFolderPath: params.globalConfigFolderPath, version: CLI_VERSION });
+    const presetPath = path.join(presetsDir, command + '.js');
     const resolved = await getFirstExistingPath([
         path.join(params.localConfigFolderPath, 'commands', command + '.ts'),
         path.join(params.localConfigFolderPath, 'commands', command + '.js'),

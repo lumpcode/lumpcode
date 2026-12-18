@@ -1,6 +1,6 @@
 export type RunLumpFailureReason =
     | 'aborted'
     | 'workflowThrew'
-    | 'workflowNotPushed'
+    | 'gitDiscardFailed'
     | 'gitAddCommitFailed'
     | 'workspaceTeardownFailed';

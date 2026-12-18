@@ -3,10 +3,11 @@ import * as path from 'node:path';
 import {
     type Context,
     failure,
+    type JsonObject,
     type Failure,
-    getCodeBasePaths,
     getToDoContextList,
     type Logger,
+    sourceContexts,
     success,
     type Success,
 } from '@lumpcode/core';
@@ -16,11 +17,11 @@ import { evaluateTooManyOpenBranchesSkip } from '../runLumpFromJsConfig/evaluate
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
-import { lumpImportBasePath } from '../lumpDirPath';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import { resolveProjectExecutionContext } from '../resolveProjectExecutionContext';
+import type { LumpJsConfig } from '../../types/LumpJsConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 
 export type LumpPlanDepth = 'validate' | 'contexts' | 'plan';
@@ -31,12 +32,23 @@ export type PlanLumpContextEntry = {
     options?: Context['options'];
 };
 
+/** The resolved agent: `command` for a tag, `module: true` for an imported module. */
+export type PlanLumpAgent = {
+    command?: string;
+    module?: true;
+    model?: string;
+    extraArgs?: string[];
+    options?: JsonObject;
+};
+
 export type PlanLumpOutput = {
     lumpName: string;
     valid: true;
     /** Config warnings: removed fields (`steps`, `prompt`, `registerCommands`) the lump still sets. */
     warnings?: string[];
     disabled: boolean;
+    /** After project / local fill in `command`; absent when no layer sets anything. */
+    agent?: PlanLumpAgent;
     discoveryBranch: string;
     baseBranch: string;
     executionWorkspacePath: string;
@@ -94,16 +106,14 @@ export async function planLumpFromJsConfig(input: {
     const warnings: string[] = [];
     const logger = planLogger(warnings);
 
-    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
+    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
     if (!jsConfResult.success) return failure([...warnings, jsConfResult.data].join('\n'));
     const jsConfig = applyLumpConfigDefaults({
         jsConfig: jsConfResult.data,
         resolved: resolvedResult.data,
     });
 
-    const disabledResult = await resolveLumpDisabled(jsConfig.disabled, {
-        importBasePath: lumpImportBasePath({ localConfigFolderPath, lumpName }),
-    });
+    const disabledResult = await resolveLumpDisabled(jsConfig.disabled);
     if (!disabledResult.success) return disabledResult;
 
     const discoveryResult = await resolveEffectiveDiscoveryBranch({
@@ -150,6 +160,7 @@ export async function planLumpFromJsConfig(input: {
         valid: true,
         ...(warnings.length > 0 ? { warnings } : {}),
         disabled: disabledResult.data.disabled,
+        ...planAgent(jsConfig.agent),
         discoveryBranch: discoveryResult.data,
         baseBranch,
         executionWorkspacePath,
@@ -160,17 +171,22 @@ export async function planLumpFromJsConfig(input: {
         return success(baseOutput);
     }
 
-    const codeBasePathsResult = await getCodeBasePaths({ cwd: projectRoot });
-    if (!codeBasePathsResult.success) {
-        return failure(codeBasePathsResult.data.message);
-    }
-
     const lumpVariables = runLumpInput.lumpVariables ?? {};
-    let contexts = await runLumpInput.getContextListFn({
-        codeBasePaths: codeBasePathsResult.data,
-        lumpVariables,
-        trigger: 'run',
-    });
+    const discoveryBranch = runLumpInput.discoveryBranch ?? baseBranch;
+    let contexts: Context[];
+    try {
+        const sourced = await sourceContexts({
+            contexts: runLumpInput.contexts,
+            projectRoot,
+            discoveryBranch,
+            lumpVariables,
+            trigger: 'run',
+        });
+        if (!sourced.success) return sourced;
+        contexts = sourced.data;
+    } catch (error) {
+        return failure(error instanceof Error ? error.message : String(error));
+    }
     const resolvedContextNames = new Set(contexts.map((c) => c.name));
 
     let todoContexts: typeof contexts | undefined;
@@ -178,7 +194,8 @@ export async function planLumpFromJsConfig(input: {
         const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' as const };
         const refreshRemoteTrackingRefsFn = () => refreshRemoteTrackingRefs({ projectRoot, gitLock });
         const todoResult = await getToDoContextList({
-            getContextListFn: runLumpInput.getContextListFn,
+            contexts: runLumpInput.contexts,
+            discoveryBranch,
             lumpVariables,
             projectRoot,
             baseBranch,
@@ -256,7 +273,6 @@ export async function planLumpFromJsConfig(input: {
 
     const branchName = await runLumpInput.branchFn({
         contextList: batchContexts,
-        contextRunStateList: [],
         lumpVariables,
     });
 
@@ -297,4 +313,17 @@ function planLogger(warnings: string[]): Logger {
         child: () => logger,
     };
     return logger;
+}
+
+function planAgent(agent: LumpJsConfig['agent']): { agent?: PlanLumpAgent } {
+    if (agent === undefined) return {};
+    const { command, model, extraArgs, options } = agent;
+    const plan: PlanLumpAgent = {
+        ...(typeof command === 'string' ? { command } : {}),
+        ...(typeof command === 'object' && command !== null ? { module: true as const } : {}),
+        ...(model !== undefined ? { model } : {}),
+        ...(extraArgs !== undefined ? { extraArgs: [...extraArgs] } : {}),
+        ...(options !== undefined ? { options: structuredClone(options) as JsonObject } : {}),
+    };
+    return Object.keys(plan).length > 0 ? { agent: plan } : {};
 }

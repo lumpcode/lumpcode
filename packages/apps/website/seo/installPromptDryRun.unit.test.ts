@@ -64,6 +64,9 @@ function linkPackages(directory: string): void {
     const link = join(scope, name)
     if (!existsSync(link)) symlinkSync(target, link)
   }
+  // The lump imports `lumpcode`: use this repo's build, never the ambient LUMPCODE_LIBRARY_DIR copy.
+  const lumpcodeLink = join(directory, 'node_modules', 'lumpcode')
+  if (!existsSync(lumpcodeLink)) symlinkSync(join(repoRoot, 'packages/apps/cli-meta'), lumpcodeLink)
 }
 
 function gitStatus(): string {
@@ -72,13 +75,11 @@ function gitStatus(): string {
 
 type DefineLumpModule = {
   defineLump: (config: Record<string, unknown>) => {
-    command?: unknown
+    agent?: { command?: unknown; model?: string }
     steps?: unknown
     workflow?: unknown
     lumpVariables?: Record<string, unknown>
-    postSetupWorkspaceFn?: (input: Record<string, unknown>) => { command?: string } | undefined
     postTeardownWorkspaceFn?: unknown
-    postSetupWorkspaceCommand?: unknown
     postTeardownWorkspaceCommand?: unknown
   }
 }
@@ -160,72 +161,64 @@ afterAll(() => {
 })
 
 describe('defineLump from the runbook', () => {
-  it('injects the command, keeps the agent default model, and does not inject validation', () => {
+  it('injects agent.command, keeps the agent default model, and does not inject validation', () => {
     const workflow = async () => undefined
     const config = defineLumpModule.defineLump({
-      contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
+      contexts: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
       workflow,
     })
-    expect(config.command).toBe('cursor')
-    expect(config.lumpVariables).toEqual({})
+    expect(config.agent).toEqual({ command: 'cursor' })
+    expect(config.lumpVariables).toBeUndefined()
     expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
-    expect(config.postSetupWorkspaceFn).toBeUndefined()
     expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function))
   })
 
-  it('keeps a lump override of lumpVariables and lets the caller replace the command', () => {
+  it('passes lumpVariables through unchanged and lets the caller agent win', () => {
     const config = defineLumpModule.defineLump({
-      command: 'copilot',
-      lumpVariables: { model: 'other', outputDetail: 'quiet' },
-      contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
+      agent: { command: 'copilot', model: 'other' },
+      lumpVariables: { model: 'x', outputDetail: 'quiet' },
+      contexts: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
       workflow: async () => undefined,
     })
-    expect(config.command).toBe('copilot')
-    expect(config.lumpVariables).toEqual({ model: 'other', outputDetail: 'quiet' })
+    expect(config.agent).toEqual({ command: 'copilot', model: 'other' })
+    expect(config.lumpVariables).toEqual({ model: 'x', outputDetail: 'quiet' })
   })
 
   it('keeps a partial lumpVariables bag', () => {
     const config = defineLumpModule.defineLump({
       lumpVariables: { outputDetail: 'quiet' },
-      contextListJson: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
+      contexts: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
       workflow: async () => undefined,
     })
     expect(config.lumpVariables).toEqual({ outputDetail: 'quiet' })
   })
 
   it('keeps a caller hook and skips injection when a hook command is set', () => {
-    const customSetup = () => undefined
     const customTeardown = () => undefined
     const withFns = defineLumpModule.defineLump({
-      postSetupWorkspaceFn: customSetup,
       postTeardownWorkspaceFn: customTeardown,
-      contextListJson: [{ name: 'one', variables: {} }],
+      contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(withFns.postSetupWorkspaceFn).toBe(customSetup)
     expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown)
 
     const withCommands = defineLumpModule.defineLump({
-      postSetupWorkspaceCommand: 'npm ci',
       postTeardownWorkspaceCommand: 'echo done',
-      contextListJson: [{ name: 'one', variables: {} }],
+      contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(withCommands.postSetupWorkspaceFn).toBeUndefined()
     expect(withCommands.postTeardownWorkspaceFn).toBeUndefined()
-    expect(withCommands.postSetupWorkspaceCommand).toBe('npm ci')
     expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done')
   })
 
   it('leaves worktree preparation to project.json, without git changes', async () => {
     const before = gitStatus()
     const config = defineLumpModule.defineLump({
-      contextListJson: [{ name: 'one', variables: {} }],
+      contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(config.postSetupWorkspaceFn).toBeUndefined()
-    expect(config.postSetupWorkspaceCommand).toBeUndefined()
+    expect(config.postTeardownWorkspaceCommand).toBeUndefined()
     expect(extractDefineLump(readFileSync(promptPath, 'utf8'))).not.toContain('npm ci')
     expect(gitStatus()).toBe(before)
     expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head)
@@ -251,7 +244,7 @@ describe('defineLump from the runbook', () => {
     })
     const off = (await import(pathToFileURL(outfile).href)) as DefineLumpModule
     const config = off.defineLump({
-      contextListJson: [{ name: 'one', variables: {} }],
+      contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
     expect(config.postTeardownWorkspaceFn).toBeUndefined()
@@ -308,7 +301,6 @@ function runRealLump(lump: LumpModule, checks: boolean[]) {
   const result = workflow({
     context: { name: 'hello', variables: { FILE: 'src/hello.ts' } },
     lumpVariables: {},
-    contextRunState: {},
     projectRoot,
     workspacePath: projectRoot,
     signal: new AbortController().signal,

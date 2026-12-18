@@ -25,6 +25,11 @@ function section(markdown: string, start: string, end: string): string {
   return markdown.slice(from, to)
 }
 
+/** The ts fences that export a lump: a top-level `command:` there is a removed field. */
+function lumpBlocks(markdown: string): string[] {
+  return [...markdown.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] ?? '').filter((b) => b.includes('export default'))
+}
+
 describe('install prompt asset', () => {
   const prompt = readWebsite('app/assets/install-prompt.md')
 
@@ -57,7 +62,6 @@ describe('install prompt asset', () => {
       '"refreshCommand": "<REFRESH_COMMAND>"',
       '"envFiles": [".env", ".env.*", "**/.env"]',
       'export function defineLump',
-      'postSetupWorkspaceFn',
       'openPrPostTeardown',
       'npm ci',
       'pnpm install',
@@ -135,6 +139,13 @@ describe('install prompt asset', () => {
     expect(prompt.toLowerCase()).not.toContain('smoke')
   })
 
+  it('shows the lean lump config: agent, contexts, fromPathTemplate (docs)', () => {
+    expect(section(prompt, 'export function defineLump', '```')).toContain('agent: { ...TEMPLATE_AGENT, ...config.agent }')
+    for (const marker of ['contexts: fromPathTemplate(', "from 'lumpcode'"]) expect(prompt, marker).toContain(marker)
+    for (const removed of ['postSetupWorkspace', 'contextListJson', 'getContextListFn']) expect(prompt, removed).not.toContain(removed)
+    expect(lumpBlocks(prompt).join('\n')).not.toMatch(/^ {2}command:/m)
+  })
+
   it('tests the lump in the worker clone before the merge, and starts the worker after it', () => {
     const order = [
       '## Step 7: Setup branch',
@@ -206,7 +217,6 @@ describe('lumpcode skill', () => {
   it('adds defineLump and validation proposal without dropping the authoring rules', () => {
     const section = skill.slice(skill.indexOf('## A shared defineLump for your repo'))
     expect(section).toContain('export function defineLump')
-    expect(section).toContain('postSetupWorkspaceFn')
     expect(section).toContain('openPrPostTeardown')
     expect(section).toContain('async workflow(')
     expect(section).toContain('retryUntilGreen')
@@ -221,6 +231,15 @@ describe('lumpcode skill', () => {
     expect(skill).toContain('exactly one prompt definition')
     expect(skill).toContain('lumpcode lump-plan <lumpName>')
     expect(skill).toContain('Do not run the lump unless the user asks.')
+  })
+
+  it('teaches the lean lump config: agent, contexts, fromPathTemplate (docs)', () => {
+    const section = skill.slice(skill.indexOf('## A shared defineLump for your repo'))
+    expect(section).toContain('agent: { ...TEMPLATE_AGENT, ...config.agent }')
+    expect(skill).toContain('fromPathTemplate(')
+    expect(skill).toContain('contexts:')
+    for (const removed of ['postSetupWorkspace', 'contextListJson', 'getContextListFn', 'contextMatchFn']) expect(skill, removed).not.toContain(removed)
+    expect(lumpBlocks(skill).join('\n')).not.toMatch(/^ {2}command:/m)
   })
 
   it('leads with workflows and points old lumps at the 0.12 migration', () => {
@@ -260,5 +279,18 @@ describe('generateSeoFiles install prompt', () => {
       encoding: 'utf8',
     }).trim()
     expect(ignored).toBe('packages/apps/website/public/install-prompt.md')
+  })
+
+  // docs (lean-api) goal 2: the website shows no removed lump field, the llms.txt facts included.
+  it('shows no removed lump field in the llms.txt facts or the site examples (docs)', () => {
+    generateSeoFiles({ websiteRoot })
+    const llms = readWebsite('public/llms.txt')
+    const facts = llms.slice(0, llms.indexOf('\n## '))
+    expect(facts).toContain('`contexts`')
+    expect(facts).toContain('migrate-0-12.md#the-lean-lump-config')
+    const removed = /getContextListFn|contextMatchFn|contextListJson|contextOptionsFn|setupFn|teardownFn|postSetupWorkspace|skipCommitAndPush|contextRunState|codeBasePaths|branchFn|lumpVariables: \{ (model|extraArgs|agentPermissions|outputDetail)|^\s*command:/m
+    for (const [name, text] of [['llms.txt facts', facts], ['app/utils/site.ts', readWebsite('app/utils/site.ts')]] as const) {
+      expect(text.match(removed)?.[0], name).toBeUndefined()
+    }
   })
 })

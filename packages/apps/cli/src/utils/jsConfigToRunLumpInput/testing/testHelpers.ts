@@ -1,12 +1,14 @@
 import { execSync } from 'node:child_process';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 
-import type { AgentCommandFn, AgentResult, GetContextListFn, RunLumpInput, WorkflowFn } from '@lumpcode/core';
+import { sourceContexts } from '@lumpcode/core';
+import type { AgentCommandFn, AgentResult, Context, LumpTrigger, RunLumpInput, WorkflowFn } from '@lumpcode/core';
 
 import type { LocalConfig, LumpJsConfig } from '../../../types';
+import { initLocalGitRepo } from '../../initLocalGitRepo';
 import { jsConfigToRunLumpInput } from '../main';
 
 export const FIXTURES_DIR = path.resolve(__dirname, '..', '__fixtures__');
@@ -19,7 +21,7 @@ export const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 export const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
 export const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
-export const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
+export const stubContexts: Context[] = [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 export const stubWorkflow: WorkflowFn = async () => ({ message: 'done' });
 
 export function initTestGitRepo(projectRoot: string) {
@@ -31,7 +33,7 @@ export function initTestGitRepo(projectRoot: string) {
 
 export function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
-        getContextListFn: stubGetContextListFn,
+        contexts: stubContexts,
         workflow: stubWorkflow,
         ...overrides,
     } as LumpJsConfig;
@@ -103,7 +105,6 @@ export const commandFnCallArgs = {
     context: { name: 'ctx', variables: {} },
     prompt: 'test',
     stepIndex: 0,
-    contextRunState: {},
     lumpVariables: {},
     projectRoot: '/tmp',
     workspacePath: '/tmp',
@@ -115,7 +116,6 @@ export async function agentCommandOf(input: RunLumpInput): Promise<AgentCommandF
     const agent = input.createAgent!({
         context: { name: 'ctx', variables: {} },
         lumpVariables: {},
-        contextRunState: {},
         projectRoot: '/tmp',
         workspacePath: '/tmp',
         runAgentCall: async ({ commandFn }) => {
@@ -140,4 +140,37 @@ export function assertFailure(
     expect(result.success).toBe(false);
     if (result.success) throw new Error('unreachable');
     expect(result.data).toBe(expected);
+}
+
+/** A git repo under os.tmpdir() holding `files` (untracked: `files()` lists them), removed after the test. */
+export async function makeGitProject(files: Record<string, string> = {}): Promise<string> {
+    const projectRoot = await mkdtemp(path.join(tmpdir(), 'lump-contexts-'));
+    onTestFinished(() => rm(projectRoot, { recursive: true, force: true }));
+    for (const [rel, contents] of Object.entries(files)) {
+        const abs = path.join(projectRoot, rel);
+        await mkdir(path.dirname(abs), { recursive: true });
+        await writeFile(abs, contents);
+    }
+    initLocalGitRepo({ cwd: projectRoot });
+    return projectRoot;
+}
+
+/** RunLumpInput after the contexts impl: `contexts` and the concrete `discoveryBranch`. */
+export type RunLumpInputWithContexts = RunLumpInput & { contexts?: unknown; discoveryBranch?: string };
+
+/** Sources `RunLumpInput.contexts` the way core does (`sourceContexts`), on a real tree. Throws on a failure. */
+export async function sourcedContexts(
+    input: RunLumpInput,
+    opts: { projectRoot: string; trigger?: LumpTrigger },
+): Promise<Context[]> {
+    const { contexts, discoveryBranch } = input as RunLumpInputWithContexts;
+    const result = await sourceContexts({
+        contexts,
+        projectRoot: opts.projectRoot,
+        discoveryBranch: discoveryBranch ?? input.baseBranch,
+        lumpVariables: input.lumpVariables ?? {},
+        trigger: opts.trigger ?? input.trigger ?? 'run',
+    });
+    if (!result.success) throw new Error(result.data);
+    return result.data;
 }

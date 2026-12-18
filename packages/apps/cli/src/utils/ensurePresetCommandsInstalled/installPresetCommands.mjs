@@ -20,6 +20,15 @@ export function resolveNpmBundlePresetsDir(pkgRoot) {
 }
 
 /**
+ * Installed presets of one CLI version: `<globalConfigFolderPath>/commands/presets/<version>`.
+ * @param {{ globalConfigFolderPath: string; version: string }} input
+ * @returns {string}
+ */
+export function resolveInstalledPresetsDir({ globalConfigFolderPath, version }) {
+    return path.join(globalConfigFolderPath, 'commands', 'presets', version);
+}
+
+/**
  * @param {string} bundlePresetsDir
  * @returns {Promise<string[]>}
  */
@@ -61,6 +70,7 @@ async function installPresetUtilsFiles(bundlePresetsDir, destDir, overwrite) {
  * @param {{
  *   bundlePresetsDir: string;
  *   globalConfigFolderPath: string;
+ *   version: string;
  *   overwrite?: boolean;
  * }} input
  * @returns {Promise<{ installed: boolean; reason?: string; count?: number }>}
@@ -68,6 +78,7 @@ async function installPresetUtilsFiles(bundlePresetsDir, destDir, overwrite) {
 export async function installPresetCommands({
     bundlePresetsDir,
     globalConfigFolderPath,
+    version,
     overwrite = false,
 }) {
     if (!fs.existsSync(bundlePresetsDir)) {
@@ -79,7 +90,7 @@ export async function installPresetCommands({
         return { installed: false, reason: 'no-presets' };
     }
 
-    const destDir = path.join(globalConfigFolderPath, 'commands', 'presets');
+    const destDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version });
     await fsp.mkdir(destDir, { recursive: true });
 
     for (const name of presetNames) {

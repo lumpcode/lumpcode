@@ -42,7 +42,7 @@ export type AbstractionFinderOptions<
     workflow?: WorkflowFn<V, RV>;
 } & Omit<
     LumpJsConfig<V, RV>,
-    'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
+    'contexts' | 'prompt' | 'steps' | 'workflow'
 >;
 
 async function runScan<V extends LumpVariables>(input: {
@@ -89,7 +89,7 @@ export const abstractionFinder = defineRecipe(function abstractionFinder<
 
     return defineConfig<V, RV>({
         ...rest,
-        getContextListFn: abstractionFinderContextList<V>({
+        contexts: abstractionFinderContextList<V>({
             projectRoot,
             backlogItemsDir,
             maxPendingAbstractions,

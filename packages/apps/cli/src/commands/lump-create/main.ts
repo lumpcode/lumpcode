@@ -74,11 +74,11 @@ async function lumpDirHasAnyConfigFile(lumpDir: string): Promise<boolean> {
     return false;
 }
 
-/** Agent tag written into a new TS/JS stub when the project sets no default `command`. */
+/** Agent tag written as `agent.command` into a new TS/JS stub when the project sets no default `command`. */
 export const DEFAULT_STUB_COMMAND = 'cursor';
 
 /**
- * Workflow stub. `command` is left out when the
+ * Workflow stub. `agent.command` is left out when the
  * project already sets a default agent. The TypeScript stub only imports a type from `lumpcode`, so it
  * runs with no project install.
  */
@@ -87,9 +87,11 @@ export function workflowStubSource(input: { format: 'js' | 'ts'; command: string
     const lines = [
         ...(ts ? [STUB_LUMP_CONFIG_TYPE_IMPORT, ''] : []),
         'export default {',
-        ...(input.command !== undefined ? [`  command: ${JSON.stringify(input.command)},`] : []),
-        '  contextListJson: {',
-        "    FILE: 'src/{NAME}.ts',",
+        ...(input.command !== undefined ? [`  agent: { command: ${JSON.stringify(input.command)} },`] : []),
+        '  async contexts({ files }) {',
+        '    return (await files())',
+        "      .filter((file) => !file.isDir && /^src\\/[^/]+\\.ts$/.test(file.path))",
+        "      .map((file) => ({ name: file.path.slice(4, -3), variables: { FILE: file.path } }));",
         '  },',
         '  async workflow({ context, agent }) {',
         '    await agent.prompt(`Improve the code at @${context.variables.FILE}.`);',
@@ -100,7 +102,7 @@ export function workflowStubSource(input: { format: 'js' | 'ts'; command: string
     return lines.join('\n');
 }
 
-/** `undefined` when project.json or local.json already sets a default `command` the lump inherits. */
+/** `undefined` when project.json or local.json already sets a default `command` the lump's `agent.command` inherits. */
 async function stubCommand(localConfigFolderPath: string): Promise<string | undefined> {
     const [project, local] = await Promise.all([
         readProjectJson({ localConfigFolderPath }),

@@ -87,7 +87,6 @@ describe('readHistoryFile', () => {
             '    variables: {}',
             '  prompt: ok',
             '  kind: shell',
-            '  contextRunState: {}',
             '  lumpVariables: {}',
             '  projectRoot: /tmp',
             '',
@@ -119,7 +118,6 @@ describe('writeHistoryFile and readHistoryFile round trip', () => {
             commandResult: 'line1\n\x1b[32mcolored\x1b[0m\nline3',
             context: { name: 'ctx', variables: {} },
             kind: 'shell',
-            contextRunState: {},
             lumpVariables: {},
             projectRoot: tmpDir,
         }];
@@ -140,8 +138,8 @@ describe('writeHistoryFile and readHistoryFile round trip', () => {
             prompt: 'Refactor src/Button.tsx…\nFocus on keyboard navigation.',
             commandResult: 'Updated Button.tsx\nAdded tabIndex.',
             context: { name: 'button', variables: { FILE: 'src/Button.tsx' } },
-            kind: 'shell',
-            contextRunState: { copilotSetup: { setupChatId: 'a1b2' } },
+            kind: 'workflow',
+            variables: { chatId: 'a1b2' },
             lumpVariables: {},
             projectRoot: tmpDir,
         }];
@@ -176,7 +174,6 @@ describe('appendHistoryEntry', () => {
             commandResult: 'ok',
             context: { name: 'ctx', variables: {} },
             kind: 'shell',
-            contextRunState: {},
             lumpVariables: {},
             projectRoot: tmpDir,
         };
@@ -197,7 +194,6 @@ describe('appendHistoryEntry', () => {
             commandResult: 'ok',
             context: { name: 'ctx', variables: {} },
             kind: 'shell',
-            contextRunState: {},
             lumpVariables: {},
             projectRoot: tmpDir,
         };
@@ -215,7 +211,6 @@ describe('appendHistoryEntry', () => {
             '    variables: {}',
             '  prompt: first',
             '  kind: shell',
-            '  contextRunState: {}',
             '  lumpVariables: {}',
             '  projectRoot: /tmp',
             '',
@@ -228,7 +223,6 @@ describe('appendHistoryEntry', () => {
             commandResult: 'next',
             context: { name: 'ctx', variables: {} },
             kind: 'shell',
-            contextRunState: {},
             lumpVariables: {},
             projectRoot: tmpDir,
         };

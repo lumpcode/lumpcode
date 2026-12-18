@@ -5,9 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SetupWorkspaceFn, TeardownWorkspaceFn } from '@lumpcode/core';
 
-import type { PostSetupWorkspaceFn } from '../../types/PostSetupWorkspaceFn';
 import type { PostSetupWorkspaceFnInput } from '../../types/PostSetupWorkspaceFnInput';
-import { atDirectory } from '../atDirectory';
 import { composeLumpWorkspaceFns } from './main';
 
 const contextList = [{ name: 'ctx', variables: {} }];
@@ -40,122 +38,6 @@ function makeBuiltInTeardown(command: string, onCall?: () => void): TeardownWork
 
 describe('composeLumpWorkspaceFns', () => {
     describe('setup', () => {
-        it('invokes postSetup after built-in setup with the prepared workspace bag', async () => {
-            const hookInputs: PostSetupWorkspaceFnInput[] = [];
-            const postSetupWorkspaceFn: PostSetupWorkspaceFn = async (input) => {
-                hookInputs.push(input);
-                return { command: 'npm i' };
-            };
-
-            const { setupWorkspaceFn } = composeLumpWorkspaceFns({
-                setupWorkspaceFn: makeBuiltInSetup({
-                    command: '',
-                    workspacePath: '/wk',
-                }),
-                teardownWorkspaceFn: makeBuiltInTeardown(''),
-                postSetupWorkspaceFn,
-                ...extraHookFields,
-            });
-
-            await setupWorkspaceFn(setupInput);
-
-            expect(hookInputs).toEqual([
-                {
-                    ...setupInput,
-                    workspacePath: '/wk',
-                    contextResults: [],
-                    ...extraHookFields,
-                    // No strategy input: the hook bag always says worktree (until lean-api).
-                    workspaceStrategy: 'worktree',
-                },
-            ]);
-        });
-
-        it('keeps the built-in workspacePath even if the hook tries to ignore it', async () => {
-            const { setupWorkspaceFn } = composeLumpWorkspaceFns({
-                setupWorkspaceFn: makeBuiltInSetup({
-                    command: '',
-                    workspacePath: '/wk/branch',
-                }),
-                teardownWorkspaceFn: makeBuiltInTeardown(''),
-                postSetupWorkspaceFn: async () => ({ command: 'npm i' }),
-                ...extraHookFields,
-                executionWorkspacePath: '/wk',
-            });
-
-            const out = await setupWorkspaceFn(setupInput);
-            expect(out.workspacePath).toBe('/wk/branch');
-            expect(out.command).toBe(atDirectory('/wk/branch', 'npm i'));
-        });
-
-        it('returns the wrapped user command when built-in command is empty', async () => {
-            const { setupWorkspaceFn } = composeLumpWorkspaceFns({
-                setupWorkspaceFn: makeBuiltInSetup({
-                    command: '',
-                    workspacePath: '/wk',
-                }),
-                teardownWorkspaceFn: makeBuiltInTeardown(''),
-                postSetupWorkspaceFn: async () => ({ command: 'npm i' }),
-                ...extraHookFields,
-            });
-
-            const out = await setupWorkspaceFn(setupInput);
-            expect(out.command).toBe(atDirectory('/wk', 'npm i'));
-        });
-
-        it('chains wrapped user command after a non-empty built-in command', async () => {
-            const builtInCommand = "cd '/wk' && git switch -c 'lump/foo/ctx'";
-            const { setupWorkspaceFn } = composeLumpWorkspaceFns({
-                setupWorkspaceFn: makeBuiltInSetup({
-                    command: builtInCommand,
-                    workspacePath: '/wk',
-                }),
-                teardownWorkspaceFn: makeBuiltInTeardown(''),
-                postSetupWorkspaceFn: async () => ({ command: 'npm i' }),
-                ...extraHookFields,
-            });
-
-            const out = await setupWorkspaceFn(setupInput);
-            expect(out.command).toBe(`${builtInCommand} && ${atDirectory('/wk', 'npm i')}`);
-        });
-
-        it.each([
-            ['void', async () => undefined],
-            ['empty object', async () => ({})],
-            ['whitespace command', async () => ({ command: '   ' })],
-        ] as const)('omits extra command when the hook returns %s', async (_label, postSetupWorkspaceFn) => {
-            const builtInCommand = "cd '/wk' && git switch -c 'lump/foo/ctx'";
-            const { setupWorkspaceFn } = composeLumpWorkspaceFns({
-                setupWorkspaceFn: makeBuiltInSetup({
-                    command: builtInCommand,
-                    workspacePath: '/wk',
-                }),
-                teardownWorkspaceFn: makeBuiltInTeardown(''),
-                postSetupWorkspaceFn,
-                ...extraHookFields,
-            });
-
-            const out = await setupWorkspaceFn(setupInput);
-            expect(out.command).toBe(builtInCommand);
-        });
-
-        it('forwards built-in afterExec unchanged', async () => {
-            const afterExec = async () => undefined;
-            const { setupWorkspaceFn } = composeLumpWorkspaceFns({
-                setupWorkspaceFn: makeBuiltInSetup({
-                    command: '',
-                    workspacePath: '/wk',
-                    afterExec,
-                }),
-                teardownWorkspaceFn: makeBuiltInTeardown(''),
-                postSetupWorkspaceFn: async () => ({ command: 'npm i' }),
-                ...extraHookFields,
-            });
-
-            const out = await setupWorkspaceFn(setupInput);
-            expect(out.afterExec).toBe(afterExec);
-        });
-
         it('returns built-in setup unchanged when no post hook is set', async () => {
             const builtIn = makeBuiltInSetup({
                 command: "cd '/wk' && git switch -c 'lump/foo/ctx'",
@@ -193,16 +75,30 @@ describe('composeLumpWorkspaceFns', () => {
             await teardownWorkspaceFn(teardownInput);
 
             expect(order).toEqual(['post', 'builtIn']);
-            expect(hookInputs).toEqual([
+            expect(hookInputs).toMatchObject([
                 {
                     ...setupInput,
                     workspacePath: '/wk',
                     contextResults: [],
                     ...extraHookFields,
-                    // No strategy input: the hook bag always says worktree (until lean-api).
-                    workspaceStrategy: 'worktree',
                 },
             ]);
+        });
+
+        it('gives postTeardown exactly the bag, with no workspaceStrategy', async () => {
+            const hookInputs: PostSetupWorkspaceFnInput[] = [];
+            const { teardownWorkspaceFn } = composeLumpWorkspaceFns({
+                setupWorkspaceFn: makeBuiltInSetup({ command: '', workspacePath: '/wk' }),
+                teardownWorkspaceFn: makeBuiltInTeardown(''),
+                postTeardownWorkspaceFn: async (input) => {
+                    hookInputs.push(input);
+                },
+                ...extraHookFields,
+            });
+
+            await teardownWorkspaceFn(teardownInput);
+
+            expect(hookInputs).toEqual([{ ...setupInput, workspacePath: '/wk', contextResults: [], ...extraHookFields }]);
         });
 
         it('execs the user teardown command at workspacePath then returns the built-in command', async () => {

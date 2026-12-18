@@ -166,16 +166,14 @@ describe('runExecutor', () => {
             gitignore: ['.refresh.log'],
             lumpConfig: writingLumpConfig({
                 contexts: [{ name: 'a' }],
-                extra: `  postSetupWorkspaceFn(input) {
-    const { execSync } = require('node:child_process');
+                // Recorded by the workflow itself (one context), so the case holds before and after once lands.
+                workflowPrelude: `    const { execSync } = require('node:child_process');
     require('node:fs').writeFileSync(${JSON.stringify(`${out}.setup`)}, JSON.stringify({
-      list: execSync('git worktree list --porcelain', { cwd: input.workspacePath }).toString(),
-      branch: execSync('git branch --show-current', { cwd: input.workspacePath }).toString().trim(),
-      workspacePath: input.workspacePath,
-      workspaceStrategy: input.workspaceStrategy,
-    }));
-  },
-  postTeardownWorkspaceFn(input) {
+      list: execSync('git worktree list --porcelain', { cwd: workspacePath }).toString(),
+      branch: execSync('git branch --show-current', { cwd: workspacePath }).toString().trim(),
+      workspacePath,
+    }));`,
+                extra: `  postTeardownWorkspaceFn(input) {
     require('node:fs').writeFileSync(${JSON.stringify(`${out}.teardown`)}, JSON.stringify({ exists: require('node:fs').existsSync(input.workspacePath) }));
   },
 `,
@@ -190,11 +188,10 @@ describe('runExecutor', () => {
 
         const done = await doneResult(p, lumpExecution.id);
         expect(done?.status, done?.message).toBe('pushed');
-        const hooks = JSON.parse(readFileSync(`${out}.setup`, 'utf8')) as { list: string; branch: string; workspacePath: string; workspaceStrategy: string };
+        const hooks = JSON.parse(readFileSync(`${out}.setup`, 'utf8')) as { list: string; branch: string; workspacePath: string };
         const worktree = worktreeOf(p, 'a');
         expect(await fs.realpath(path.dirname(hooks.workspacePath))).toBe(await fs.realpath(path.dirname(worktree)));
         expect(hooks.branch).toBe(`lump/${LUMP}/a`);
-        expect(hooks.workspaceStrategy).toBe('worktree');
         const lockedLine = hooks.list.split('\n').find((line) => line.startsWith('locked '));
         expect(lockedLine).toBeDefined();
         expect(hooks.list).toContain(`.lumpcode/worktrees/lump/${LUMP}/a`);
@@ -212,12 +209,43 @@ describe('runExecutor', () => {
         await fs.rm(`${out}.teardown`, { force: true });
     });
 
+    it('runs once once for the three contexts of one LumpExecution, and logs a different callback on a used key to worker.log', async () => {
+        const out = path.join(os.tmpdir(), `executor-once-${process.pid}-${Date.now()}.log`);
+        const p = await setup({
+            lumpConfig: writingLumpConfig({
+                contexts: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+                workflowPrelude: `    await once(() => require('node:fs').appendFileSync(${JSON.stringify(out)}, 'prepared\\n'));
+    if (context.name === 'a') await once(() => 'first', 'server');
+    else await once(() => 'second', 'server');`,
+            }),
+        });
+        try {
+            const lumpExecution = await enqueue(p, 'le-once0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status, done?.message).toBe('pushed');
+            expect(done?.ranContexts).toEqual(['a', 'b', 'c']);
+            expect(execGit(`ls-tree -r --name-only lump/${LUMP}/once0001`, p.remoteDir).split('\n')).toEqual(
+                expect.arrayContaining(['a.txt', 'b.txt', 'c.txt']),
+            );
+            expect(readFileSync(out, 'utf8')).toBe('prepared\n');
+            const log = readFileSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }), 'utf8');
+            const warnings = log.split('\n').filter((line) => line.includes('once: key'));
+            expect(warnings).toHaveLength(1);
+            expect(warnings[0]).toContain('WARN once: key "server" was first used with a different callback; returning its stored value.');
+        } finally {
+            await fs.rm(out, { force: true });
+        }
+    });
+
     it("gives the workflow the main worktree as projectRoot, and runs it in the execution worktree", async () => {
         // A worker-local file the repo ignores, never copied by envFiles: only the main worktree has it.
         const p = await setup({
             gitignore: ['.worker-only.txt'],
             lumpConfig: `export default {
-  getContextListFn: () => [{ name: 'a', variables: {} }],
+  contexts: [{ name: 'a', variables: {} }],
   async workflow({ projectRoot, workspacePath }) {
     const fs = require('node:fs');
     const path = require('node:path');
@@ -291,7 +319,7 @@ describe('runExecutor', () => {
     it('records its calls in the running/ file and ends cancelled on abort before push, worktree gone first', async () => {
         const p = await setup({
             lumpConfig: `export default {
-  getContextListFn: () => [{ name: 'slow', variables: {} }],
+  contexts: [{ name: 'slow', variables: {} }],
   async workflow({ shell }) {
     await shell('sleep 30');
     return { message: 'slept' };
@@ -346,7 +374,7 @@ describe('runExecutor', () => {
     it('removes the worktree and local branch before completing a failed run', async () => {
         const p = await setup({
             lumpConfig: `export default {
-  getContextListFn: () => [{ name: 'bad', variables: {} }],
+  contexts: [{ name: 'bad', variables: {} }],
   async workflow() { throw new Error('boom'); },
 };
 `,
@@ -370,5 +398,81 @@ describe('runExecutor', () => {
         expect(worktrees.success && worktrees.data.length).toBe(1);
         expect(await p.queue.list('done')).toEqual([]);
         expect(existsSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }))).toBe(false);
+    });
+
+    // push-per-context: unskip in the impl stage.
+    describe('push per context', () => {
+        function pushFalseLumpConfig(input: { notPushed: Record<string, string | null> }): string {
+            return `export default {
+  contexts: [{ name: 'a', variables: {} }, { name: 'b', variables: {} }, { name: 'c', variables: {} }],
+  numberOfContextsPerBranch: 3,
+  async workflow({ context, workspacePath }) {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const file = (name) => path.join(workspacePath, name);
+    const notPushed = ${JSON.stringify(input.notPushed)};
+    if (context.name === 'c') fs.writeFileSync(file('c-saw-ignored.txt'), String(fs.existsSync(file('b-ignored.txt'))));
+    fs.writeFileSync(file(context.name + '.txt'), context.name);
+    if (context.name in notPushed) {
+      fs.mkdirSync(file(context.name + '-dir'), { recursive: true });
+      fs.writeFileSync(file(context.name + '-dir/new.txt'), 'new');
+      fs.writeFileSync(file(context.name + '-ignored.txt'), 'built');
+      const message = notPushed[context.name];
+      return message === null ? { push: false } : { push: false, message };
+    }
+    return { message: 'wrote ' + context.name };
+  },
+};
+`;
+        }
+
+        function markersOn(ref: string, cwd: string): string[] {
+            const subjects = execGit(`log --format=%s ${ref}`, cwd).split('\n');
+            return ['a', 'b', 'c'].filter((name) => subjects.includes(getGitCommitMessage({ lumpName: LUMP, contextName: name })));
+        }
+
+        it('pushes a and c with their markers, discards b (push: false), and ends pushed', async () => {
+            const p = await setup({ gitignore: ['b-ignored.txt'], lumpConfig: pushFalseLumpConfig({ notPushed: { b: 'not ready' } }) });
+            const lumpExecution = await enqueue(p, 'le-ppca0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status, done?.message).toBe('pushed');
+            expect(done?.ranContexts).toEqual(['a', 'b', 'c']);
+            const branch = done!.branch!;
+            const files = execGit(`ls-tree -r --name-only ${branch}`, p.remoteDir).split('\n');
+            expect(files).toEqual(expect.arrayContaining(['a.txt', 'c.txt', 'c-saw-ignored.txt']));
+            expect(files).not.toContain('b.txt');
+            expect(files).not.toContain('b-dir/new.txt');
+            expect(execGit(`show ${branch}:c-saw-ignored.txt`, p.remoteDir)).toBe('true');
+            expect(markersOn(branch, p.remoteDir)).toEqual(['a', 'c']);
+            expect(markersOn('main', p.remoteDir)).toEqual([]);
+        });
+
+        it('pushes nothing and ends nothingToDo with the contexts\' messages when every context returns push: false', async () => {
+            const p = await setup({ lumpConfig: pushFalseLumpConfig({ notPushed: { a: 'x', b: 'y', c: '' } }) });
+            const lumpExecution = await enqueue(p, 'le-ppcn0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status).toBe('nothingToDo');
+            expect(done?.message).toBe('x; y');
+            expect(p.remoteBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
+            expect(markersOn('main', p.remoteDir)).toEqual([]);
+        });
+
+        it('ends nothingToDo with "every context returned push: false" when no context gave a message', async () => {
+            const p = await setup({ lumpConfig: pushFalseLumpConfig({ notPushed: { a: null, b: null, c: null } }) });
+            const lumpExecution = await enqueue(p, 'le-ppcm0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status).toBe('nothingToDo');
+            expect(done?.message).toBe('every context returned push: false');
+            expect(p.remoteBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
+        });
     });
 });

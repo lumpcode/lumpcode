@@ -259,7 +259,16 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
             } else {
                 if (loggedDrain) logger.info('desired is running again: the drain is cancelled');
                 loggedDrain = false;
-                if (!child && Date.now() >= relaunchAt) await launch();
+                if (!child) {
+                    // relaunchAt keeps other wakes (queue watch, pass, start) from relaunching during the backoff;
+                    // the backoff timer set in onCrash is what relaunches. That timer can fire a little before
+                    // Date.now() reaches relaunchAt (timers use a monotonic clock, Date.now() the wall clock, which
+                    // can also be moved back), and nothing else would wake the loop until the next pass (30 s).
+                    // So when the time has not come yet, wake again for exactly what is left: never early, never late.
+                    const untilRelaunchMs = relaunchAt - Date.now();
+                    if (untilRelaunchMs <= 0) await launch();
+                    else wakeAt(untilRelaunchMs);
+                }
             }
             if (Date.now() >= nextPassAt) {
                 nextPassAt = Date.now() + passIntervalMs;

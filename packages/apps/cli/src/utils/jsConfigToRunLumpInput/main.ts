@@ -1,39 +1,30 @@
-import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { 
     RunLumpInput,
     BranchFn,
+    Contexts,
+    ContextsFn,
     Failure,
-    GetContextListFn,
     GitAddCommitFn,
+    GitDiscardFn,
     GitPushFn,
     Logger,
-    SetupFn,
     Success,
-    TeardownFn,
     Context,
-    ContextList,
     WorkflowFn,
     LumpTrigger,
 } from "@lumpcode/core";
-import { execAsync, success, failure, pathExists, getCodeBasePaths } from "@lumpcode/core";
+import { execAsync, success, failure, sourceContexts } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
-import { readJsonFile } from '../readJsonFile';
 import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
 import { getCommandPath } from "../getCommandPath";
-import { makeGetContextListFnFromTemplate } from "../makeGetContextListFnFromTemplate";
+import { rejectCommandLifecycleExports } from "../rejectCommandLifecycleExports";
 
 import type {
     BaseBranchFn,
     AgentCommandModule,
-    ContextMatchFn,
-    ContextOptionsFn,
-    GetContextListFn as AuthorGetContextListFn,
-    ContextListJsonTemplate,
-    ContextListJsonValue,
     LumpJsConfig,
     CommandConfigPaths,
-    PostSetupWorkspaceFn,
     PostTeardownWorkspaceFn,
 } from "../../types";
 import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
@@ -41,7 +32,6 @@ import { isCommandFileRef } from '../lumpConfigPathRef';
 import { isGitRefGlob } from '../isGitRefGlob';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
 import { resolveImportable } from '../resolveImportable';
-import { resolveFnOrDefaultImport } from '../resolveFnOrDefaultImport';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { makeGatedGitFns } from '../makeGatedGitFns';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
@@ -52,11 +42,10 @@ import { resolveLumpBaseBranch, resolveLumpDiscoveryBranch } from '../resolveLum
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
 import { newLumpExecutionId } from '../executionQueue';
-import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import { createCliAgent } from '../createCliAgent';
-import { WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
+import { AGENT_COMMAND_FILE_PATH, CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export async function jsConfigToRunLumpInput({
     config,
@@ -104,10 +93,7 @@ export async function jsConfigToRunLumpInput({
     localConfig?: LocalConfig;
     /** Concrete discovery branch bound for author context source + baseBranch resolve. */
     effectiveDiscoveryBranch?: string;
-    /**
-     * When set, workspace setup/teardown use the common-dir lock.
-     * Git add+commit/push use it unless the lump sets `skipCommitAndPush`.
-     */
+    /** When set, workspace setup/teardown and git add+commit/push use the common-dir lock. */
     gitLock?: GitCommonDirLockContext;
     /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
     skipPostWorkspaceHooks?: boolean;
@@ -116,30 +102,19 @@ export async function jsConfigToRunLumpInput({
 }): Promise<Success<RunLumpInput> | Failure<string>> {
     const {
         baseBranch: lumpBaseBranchOverride,
-        command: defaultCommand,
+        agent,
         timeoutMillis: configTimeoutMillis,
-        contextListJson,
-        contextMatchFn,
-        contextOptionsFn,
+        contexts: contextsField,
         disabled,
-        getContextListFn,
         keepHistory,
         maximumNumberOfConcurrentBranches,
-        setupFn: userSetupFn,
-        teardownFn: userTeardownFn,
-        postSetupWorkspaceFn: postSetupWorkspaceFnField,
-        postSetupWorkspaceCommand,
         postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
         postTeardownWorkspaceCommand,
         verbose: _configVerbose,
-        skipCommitAndPush,
         workflow: rawWorkflow,
         ...rest
     } = config;
 
-    if (postSetupWorkspaceFnField !== undefined && postSetupWorkspaceCommand !== undefined) {
-        return failure('postSetupWorkspaceFn and postSetupWorkspaceCommand are mutually exclusive');
-    }
     if (postTeardownWorkspaceFnField !== undefined && postTeardownWorkspaceCommand !== undefined) {
         return failure('postTeardownWorkspaceFn and postTeardownWorkspaceCommand are mutually exclusive');
     }
@@ -148,9 +123,8 @@ export async function jsConfigToRunLumpInput({
     if (!presetInstallResult.success) return presetInstallResult;
 
     const projectRoot = path.dirname(localConfigFolderPath);
-    const fnImportOptions = { importBasePath: lumpImportBasePath({ localConfigFolderPath, lumpName }) };
 
-    const workflowResult = await resolveWorkflowField({ rawWorkflow, fnImportOptions });
+    const workflowResult = resolveWorkflowField(rawWorkflow);
     if (!workflowResult.success) return workflowResult;
     const workflow = workflowResult.data;
 
@@ -176,44 +150,26 @@ export async function jsConfigToRunLumpInput({
         concreteDiscovery = projectBaseBranch;
     }
 
-    const getContextListFnResult = await resolveGetContextListFn({
-        contextListJson,
-        contextMatchFn,
-        configBasePath: localConfigFolderPath,
-        fnImportOptions,
-        getContextListFn,
-        contextOptionsFn,
-        discoveryBranch: concreteDiscovery,
-        trigger,
-    });
-    if (!getContextListFnResult.success) return getContextListFnResult;
-
-    const authorGetContextListFn = getContextListFnResult.data;
-    let cachedRawContexts: Context[] | undefined;
-    const coreGetContextListFn: GetContextListFn = async (params) => {
-        if (cachedRawContexts === undefined) {
-            cachedRawContexts = await authorGetContextListFn(params);
-        }
-        return cachedRawContexts;
-    };
-
-    const needsRawContextsEarly =
-        typeof lumpBaseBranchOverride === 'function' ||
-        (typeof lumpBaseBranchOverride === 'string' ? false : lumpBaseBranchOverride !== undefined);
+    const contextsResult = resolveContextsField(contextsField);
+    if (!contextsResult.success) return contextsResult;
+    const contexts = contextsResult.data;
 
     let rawContextsForBaseBranch: Context[] = [];
-    if (needsRawContextsEarly) {
-        // Same scan getToDoContextList uses. Caching a list built from
-        // codeBasePaths: [] pins the run to an empty context list.
-        const codeBasePathsResult = await getCodeBasePaths({ cwd: projectRoot, logger });
-        if (!codeBasePathsResult.success) {
-            return failure(codeBasePathsResult.data.message);
+    if (typeof lumpBaseBranchOverride === 'function') {
+        // The same sourcing runLump does; the memo makes it the one author call of this input.
+        try {
+            const sourced = await sourceContexts({
+                contexts,
+                projectRoot,
+                discoveryBranch: concreteDiscovery,
+                lumpVariables: config.lumpVariables ?? {},
+                trigger,
+            });
+            if (!sourced.success) return sourced;
+            rawContextsForBaseBranch = sourced.data;
+        } catch (error) {
+            return failure(error instanceof Error ? error.message : String(error));
         }
-        rawContextsForBaseBranch = await coreGetContextListFn({
-            codeBasePaths: codeBasePathsResult.data,
-            lumpVariables: config.lumpVariables ?? {},
-            trigger,
-        });
     }
 
     const baseBranchResult = await resolveConcreteBaseBranch({
@@ -223,7 +179,6 @@ export async function jsConfigToRunLumpInput({
         logger,
         projectBaseBranch,
         concreteDiscovery,
-        fnImportOptions,
         rawContexts: rawContextsForBaseBranch,
     });
     if (!baseBranchResult.success) return baseBranchResult;
@@ -240,25 +195,15 @@ export async function jsConfigToRunLumpInput({
     });
 
     if (!skipPostWorkspaceHooks) {
-        const postSetupResult = await resolvePostWorkspaceHook<PostSetupWorkspaceFn>({
-            fnField: postSetupWorkspaceFnField,
-            commandField: postSetupWorkspaceCommand,
-            fnImportOptions,
-        });
-        if (!postSetupResult.success) return postSetupResult;
-
-        const postTeardownResult = await resolvePostWorkspaceHook<PostTeardownWorkspaceFn>({
-            fnField: postTeardownWorkspaceFnField,
+        const postTeardownWorkspaceFn = resolvePostWorkspaceHook<PostTeardownWorkspaceFn>({
+            fnField: postTeardownWorkspaceFnField as PostTeardownWorkspaceFn | undefined,
             commandField: postTeardownWorkspaceCommand,
-            fnImportOptions,
         });
-        if (!postTeardownResult.success) return postTeardownResult;
 
         ({ setupWorkspaceFn, teardownWorkspaceFn } = composeLumpWorkspaceFns({
             setupWorkspaceFn,
             teardownWorkspaceFn,
-            postSetupWorkspaceFn: postSetupResult.data,
-            postTeardownWorkspaceFn: postTeardownResult.data,
+            postTeardownWorkspaceFn,
             executionWorkspacePath: resolvedExecutionWorkspacePath,
             projectRoot,
             lumpVariables: config.lumpVariables ?? {},
@@ -266,7 +211,7 @@ export async function jsConfigToRunLumpInput({
     }
 
     const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
-    const gatedGitFns = mode === 'shared' || skipCommitAndPush === true
+    const gatedGitFns = mode === 'shared'
         ? makeSharedNoopGitFns()
         : gitLock
             ? makeGatedGitFns({ gitLock })
@@ -283,33 +228,21 @@ export async function jsConfigToRunLumpInput({
         logger,
     };
 
-    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, an executor)
+    // Load the agent.command tag now, so a wrong tag fails at load (lump-plan, an executor)
     // rather than at the first agent call. Other commands still load on first use.
-    if (typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)) {
+    const defaultCommand = agent?.command;
+    if (typeof defaultCommand === 'string') {
         try {
-            await loadWorkflowCommandModule({
-                commandName: defaultCommand,
-                commandModules,
-                configPaths,
-                importBasePath: fnImportOptions.importBasePath,
-            });
+            await loadWorkflowCommandModule({ commandName: defaultCommand, commandModules, configPaths });
         } catch (error) {
             return failure(error instanceof Error ? error.message : String(error));
         }
-    }
-
-    let resolvedUserSetupFn: SetupFn | undefined;
-    if (userSetupFn) {
-        const setupResult = await resolveFnOrDefaultImport<SetupFn>(userSetupFn, fnImportOptions);
-        if (!setupResult.success) return setupResult;
-        resolvedUserSetupFn = setupResult.data;
-    }
-
-    let resolvedUserTeardownFn: TeardownFn | undefined;
-    if (userTeardownFn) {
-        const teardownResult = await resolveFnOrDefaultImport<TeardownFn>(userTeardownFn, fnImportOptions);
-        if (!teardownResult.success) return teardownResult;
-        resolvedUserTeardownFn = teardownResult.data;
+    } else if (typeof defaultCommand === 'object' && defaultCommand !== null) {
+        const rejected = rejectCommandLifecycleExports({
+            module: defaultCommand,
+            name: defaultCommand.command?.commandName || 'command',
+        });
+        if (!rejected.success) return rejected;
     }
 
     const branchFnResult = await makeBranchFn({
@@ -326,9 +259,6 @@ export async function jsConfigToRunLumpInput({
         projectRoot,
     });
 
-    const setupFn = composeSetupFn({ userSetupFn: resolvedUserSetupFn });
-    const teardownFn = composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules });
-
     const liveStep = liveStepWrite
         ? createLiveStepOutput({ lumpName, write: liveStepWrite, logger })
         : undefined;
@@ -341,7 +271,8 @@ export async function jsConfigToRunLumpInput({
         projectRoot,
         ...(mainWorktreePath !== undefined ? { workflowProjectRoot: mainWorktreePath } : {}),
         branchFn: branchFnResult.data,
-        getContextListFn: coreGetContextListFn,
+        contexts,
+        discoveryBranch: concreteDiscovery,
         gitCommitMessageFn,
         ...(gatedGitFns ?? {}),
         ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
@@ -349,16 +280,9 @@ export async function jsConfigToRunLumpInput({
         ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
         createAgent: createCliAgent({
             commandModules,
-            defaultCommand,
-            loadCommandModule: (commandName) => loadWorkflowCommandModule({
-                commandName,
-                commandModules,
-                configPaths,
-                importBasePath: fnImportOptions.importBasePath,
-            }),
+            agent,
+            loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
         }),
-        setupFn,
-        teardownFn,
         setupWorkspaceFn,
         teardownWorkspaceFn,
         getKeepHistoryFilePathFn,
@@ -370,17 +294,8 @@ export async function jsConfigToRunLumpInput({
     return success(retConf);
 }
 
-async function resolveWorkflowField(input: {
-    rawWorkflow: unknown;
-    fnImportOptions: { importBasePath: string };
-}): Promise<Success<WorkflowFn> | Failure<string>> {
-    if (input.rawWorkflow === undefined) return failure(WORKFLOW_REQUIRED);
-    let workflowFn: unknown = input.rawWorkflow;
-    if (typeof workflowFn === 'string') {
-        const imported = await resolveFnOrDefaultImport<WorkflowFn>(workflowFn, input.fnImportOptions);
-        if (!imported.success) return imported;
-        workflowFn = imported.data;
-    }
+function resolveWorkflowField(workflowFn: unknown): Success<WorkflowFn> | Failure<string> {
+    if (workflowFn === undefined) return failure(WORKFLOW_REQUIRED);
     if (typeof workflowFn !== 'function') {
         const kind = workflowFn === null ? 'null' : typeof workflowFn;
         return failure(`workflow must be a function (got ${kind}).`);
@@ -395,7 +310,6 @@ async function resolveConcreteBaseBranch(input: {
     logger: Logger;
     projectBaseBranch: string;
     concreteDiscovery: string;
-    fnImportOptions: { importBasePath: string };
     rawContexts: Context[];
 }): Promise<Success<string> | Failure<string>> {
     const {
@@ -405,7 +319,6 @@ async function resolveConcreteBaseBranch(input: {
         logger,
         projectBaseBranch,
         concreteDiscovery,
-        fnImportOptions,
         rawContexts,
     } = input;
 
@@ -435,21 +348,7 @@ async function resolveConcreteBaseBranch(input: {
         return success(lumpBaseBranchOverride);
     }
 
-    if (typeof lumpBaseBranchOverride === 'function') {
-        const resolved = await lumpBaseBranchOverride({
-            effectiveDiscoveryBranch: concreteDiscovery,
-            contexts: rawContexts,
-        });
-        return checkBaseBranchFnResult(resolved);
-    }
-
-    // FilePath module
-    const fnResult = await resolveFnOrDefaultImport<BaseBranchFn>(
-        lumpBaseBranchOverride,
-        fnImportOptions,
-    );
-    if (!fnResult.success) return fnResult;
-    const resolved = await fnResult.data({
+    const resolved = await lumpBaseBranchOverride({
         effectiveDiscoveryBranch: concreteDiscovery,
         contexts: rawContexts,
     });
@@ -477,31 +376,6 @@ function resolveGetKeepHistoryFilePathFn({
 }): RunLumpInput['getKeepHistoryFilePathFn'] {
     if (!keepHistory) return () => undefined;
     return context => lumpHistoryFilePath({ projectRoot, lumpName, contextName: context.name });
-}
-
-/** Command modules run their setup on first use in the workflow session, where `sessionId` is kept. */
-function composeSetupFn({ userSetupFn }: { userSetupFn: SetupFn | undefined }): SetupFn {
-    return async (params) => {
-        const userResult = await userSetupFn?.(params);
-        return { contextRunState: { ...userResult?.contextRunState } };
-    };
-}
-
-function composeTeardownFn({
-    userTeardownFn,
-    commandModules,
-}: {
-    userTeardownFn: TeardownFn | undefined;
-    commandModules: Map<string, AgentCommandModule>;
-}): TeardownFn {
-    return async (params) => {
-        for (const [, mod] of commandModules) {
-            if (mod.teardown) {
-                await mod.teardown(params);
-            }
-        }
-        await userTeardownFn?.(params);
-    };
 }
 
 async function makeBranchFn(input: {
@@ -532,123 +406,30 @@ async function makeBranchFn(input: {
     }));
 }
 
-function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitPushFn: GitPushFn } {
+/** Shared mode never commits, pushes or resets the developer's tree. */
+function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitDiscardFn: GitDiscardFn; gitPushFn: GitPushFn } {
     const noop = async () => success(undefined);
-    return { gitAddCommitFn: noop, gitPushFn: noop };
+    return { gitAddCommitFn: noop, gitDiscardFn: noop, gitPushFn: noop };
 }
 
-async function resolveGetContextListFn({
-    contextListJson,
-    contextMatchFn,
-    configBasePath,
-    fnImportOptions,
-    getContextListFn,
-    contextOptionsFn,
-    discoveryBranch,
-    trigger,
-}: {
-    contextListJson: LumpJsConfig['contextListJson'];
-    contextMatchFn: LumpJsConfig['contextMatchFn'];
-    configBasePath: string;
-    fnImportOptions: { importBasePath: string };
-    getContextListFn: LumpJsConfig['getContextListFn'];
-    contextOptionsFn: LumpJsConfig['contextOptionsFn'];
-    discoveryBranch: string;
-    trigger: LumpTrigger;
-}): Promise<Success<GetContextListFn> | Failure<string>> {
-    if (getContextListFn) {
-        const authorResult = await resolveFnOrDefaultImport<AuthorGetContextListFn>(
-            getContextListFn,
-            fnImportOptions,
-        );
-        if (!authorResult.success) return authorResult;
-        const authorFn = authorResult.data;
-        return success(async ({ codeBasePaths, lumpVariables, trigger: calledWith }) =>
-            authorFn({ codeBasePaths, lumpVariables, discoveryBranch, trigger: calledWith ?? trigger }),
-        );
-    }
-
-    if (contextMatchFn) {
-        const matchFnResult = await resolveFnOrDefaultImport<ContextMatchFn>(contextMatchFn, fnImportOptions);
-        if (!matchFnResult.success) return matchFnResult;
-        return success(createGetContextListFromMatchFn(matchFnResult.data, discoveryBranch, trigger));
-    }
-
-    if (contextListJson !== undefined) {
-        let rawValue: unknown;
-        if (typeof contextListJson === 'string') {
-            const resolvedPath = path.resolve(configBasePath, contextListJson);
-            const readResult = await readJsonFile<unknown>({ filePath: resolvedPath });
-            if (!readResult.success) {
-                return readResult;
-            }
-            rawValue = readResult.data;
-        } else {
-            rawValue = contextListJson;
-        }
-        const parsed = parseContextListJsonValue(rawValue);
-        if (!parsed.success) {
-            return parsed;
-        }
-        if (Array.isArray(parsed.data)) {
-            const list = parsed.data;
-            return success(async () => list);
-        }
-        let resolvedContextOptionsFn: ContextOptionsFn | undefined;
-        if (contextOptionsFn) {
-            const coResult = await resolveFnOrDefaultImport<ContextOptionsFn>(contextOptionsFn, fnImportOptions);
-            if (!coResult.success) return coResult;
-            resolvedContextOptionsFn = coResult.data;
-        }
-        const templateFn = makeGetContextListFnFromTemplate(
-            parsed.data,
-            undefined,
-            resolvedContextOptionsFn,
-        );
-        return success(
-            (params) => templateFn(params),
-        );
-    }
-
-    return failure('Either getContextListFn, contextMatchFn, or contextListJson must be provided');
+/** The author's `contexts`: a list as is, a function called once per RunLumpInput. */
+function resolveContextsField(contexts: unknown): Success<Contexts> | Failure<string> {
+    if (contexts === undefined) return failure(CONTEXTS_REQUIRED);
+    if (Array.isArray(contexts)) return success(contexts as Contexts);
+    if (typeof contexts === 'function') return success(memoizeContextsFn(contexts as ContextsFn));
+    const kind = contexts === null ? 'null' : typeof contexts;
+    return failure(`contexts must be a list of contexts or a function (got ${kind}).`);
 }
 
-function createGetContextListFromMatchFn(
-    matchFn: ContextMatchFn,
-    discoveryBranch: string,
-    defaultTrigger: LumpTrigger,
-): GetContextListFn {
-    return async ({ codeBasePaths, lumpVariables, trigger = defaultTrigger }) => {
-        const contextsRecord: Record<string, Context> = {};
-        for (const codeBasePath of codeBasePaths) {
-            const match = await matchFn({
-                codeBasePath,
-                codeBasePaths,
-                lumpVariables,
-                discoveryBranch,
-                trigger,
-            });
-            if (match) {
-                const contextName = match.contextName;
-                const currentContext = contextsRecord[contextName];
-                contextsRecord[contextName] = {
-                    ...currentContext,
-                    name: contextName,
-                    variables: {
-                        ...currentContext?.variables,
-                        [match.filePathVariableName]: codeBasePath.path,
-                        ...match.moreContextVariables,
-                    },
-                    ...(match.contextOptions && { 
-                        options: {
-                            ...currentContext?.options,
-                            ...match.contextOptions,
-                        },
-                    }),
-                };
-            }
-        }
-        return Object.values(contextsRecord);
+/** One author call per RunLumpInput (the plan and the baseBranch function source again). A throw is not kept. */
+function memoizeContextsFn(fn: ContextsFn): ContextsFn {
+    let cached: Promise<Context[]> | undefined;
+    return (input) => {
+        cached ??= (async () => fn(input))().catch((error: unknown) => {
+            cached = undefined;
+            throw error;
+        });
+        return cached;
     };
 }
 
@@ -656,31 +437,18 @@ async function loadCommandModule({
     cacheKey,
     commandModules,
     importPath,
-    importBasePath,
 }: {
     cacheKey: string;
     commandModules: Map<string, AgentCommandModule>;
     importPath: string;
-    importBasePath?: string;
 }): Promise<Success<void> | Failure<string>> {
-    if (importBasePath) {
-        const absolutePath = path.resolve(importBasePath, importPath);
-        if (!(await pathExists(absolutePath))) {
-            return failure(`Command module file not found: ${cacheKey}`);
-        }
-    }
-
-    const mod = await resolveImportable<AgentCommandModule>(
-        importPath,
-        null,
-        importBasePath ? { importBasePath } : undefined,
-    );
+    const mod = await resolveImportable<AgentCommandModule>(importPath, null);
     if (!mod.success) return failure(`Failed to load command module '${cacheKey}': ${mod.data}`);
     const modData = mod.data;
+    const rejected = rejectCommandLifecycleExports({ module: modData, name: cacheKey });
+    if (!rejected.success) return rejected;
     commandModules.set(cacheKey, {
         command: modData.command,
-        setup: modData.setup,
-        teardown: modData.teardown,
         ...(modData.presentOutput ? { presentOutput: modData.presentOutput } : {}),
         ...(modData.createSession ? { createSession: modData.createSession } : {}),
     });
@@ -691,22 +459,19 @@ async function loadWorkflowCommandModule({
     commandName,
     commandModules,
     configPaths,
-    importBasePath,
 }: {
     commandName: string;
     commandModules: Map<string, AgentCommandModule>;
     configPaths: CommandConfigPaths;
-    importBasePath: string;
 }): Promise<AgentCommandModule> {
     const cached = commandModules.get(commandName);
     if (cached !== undefined) return cached;
+    if (isCommandFileRef(commandName)) throw new Error(AGENT_COMMAND_FILE_PATH);
 
-    const fileRef = isCommandFileRef(commandName);
     const loaded = await loadCommandModule({
         cacheKey: commandName,
         commandModules,
-        importPath: fileRef ? commandName : await getCommandPath(commandName, configPaths),
-        ...(fileRef ? { importBasePath } : {}),
+        importPath: await getCommandPath(commandName, configPaths),
     });
     if (!loaded.success) throw new Error(loaded.data);
 
@@ -715,127 +480,14 @@ async function loadWorkflowCommandModule({
     return mod;
 }
 
-async function resolvePostWorkspaceHook<T extends Function>({
+function resolvePostWorkspaceHook<T extends Function>({
     fnField,
     commandField,
-    fnImportOptions,
 }: {
-    fnField: T | string | undefined;
+    fnField: T | undefined;
     commandField: string | undefined;
-    fnImportOptions: { importBasePath: string };
-}): Promise<Success<T | undefined> | Failure<string>> {
-    if (fnField !== undefined) {
-        return resolveFnOrDefaultImport<T>(fnField, fnImportOptions);
-    }
-    if (commandField !== undefined) {
-        const fromCommand = (async () => ({ command: commandField })) as unknown as T;
-        return success(fromCommand);
-    }
-    return success(undefined);
-}
-
-const TEMPLATE_PLACEHOLDER_TOKEN = /\$\w+\{[^}]+\}|\{[^}]+\}/;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseContextListJsonValue(
-    value: unknown,
-): Success<ContextListJsonValue> | Failure<string> {
-    if (Array.isArray(value)) {
-        return parseStaticContextList(value);
-    }
-    if (!isPlainObject(value)) {
-        return failure(
-            'contextListJson must be a ContextList array, a path-template object, or a file path',
-        );
-    }
-    const template: ContextListJsonTemplate = {};
-    for (const [key, raw] of Object.entries(value)) {
-        if (typeof raw !== 'string') {
-            return failure(`contextListJson template value for "${key}" must be a string`);
-        }
-        if (!TEMPLATE_PLACEHOLDER_TOKEN.test(raw)) {
-            return failure(
-                `contextListJson template value for "${key}" must contain a {PLACEHOLDER} or $modifier{…} token, or use a ContextList array`,
-            );
-        }
-        template[key] = raw;
-    }
-    return success(template);
-}
-
-function parseStaticContextList(value: unknown[]): Success<ContextList> | Failure<string> {
-    const list: ContextList = [];
-    for (let i = 0; i < value.length; i++) {
-        const item = value[i];
-        if (!isPlainObject(item)) {
-            return failure(`contextListJson[${i}] must be a Context object`);
-        }
-        const extraKeys = Object.keys(item).filter(
-            (key) => key !== 'name' && key !== 'variables' && key !== 'options',
-        );
-        if (extraKeys.length > 0) {
-            return failure(`contextListJson[${i}] has unknown keys: ${extraKeys.join(', ')}`);
-        }
-        if (typeof item.name !== 'string') {
-            return failure(`contextListJson[${i}].name must be a string`);
-        }
-        if (!isPlainObject(item.variables)) {
-            return failure(`contextListJson[${i}].variables must be an object`);
-        }
-        for (const [varKey, varValue] of Object.entries(item.variables)) {
-            if (
-                typeof varValue !== 'string'
-                && typeof varValue !== 'number'
-                && typeof varValue !== 'boolean'
-            ) {
-                return failure(
-                    `contextListJson[${i}].variables.${varKey} must be a string, number, or boolean`,
-                );
-            }
-        }
-        let options: Context['options'];
-        if (item.options !== undefined) {
-            if (!isPlainObject(item.options)) {
-                return failure(`contextListJson[${i}].options must be an object`);
-            }
-            const optionExtra = Object.keys(item.options).filter(
-                (key) => key !== 'priority' && key !== 'dependsOnContexts',
-            );
-            if (optionExtra.length > 0) {
-                return failure(
-                    `contextListJson[${i}].options has unknown keys: ${optionExtra.join(', ')}`,
-                );
-            }
-            if (item.options.priority !== undefined && typeof item.options.priority !== 'number') {
-                return failure(`contextListJson[${i}].options.priority must be a number`);
-            }
-            if (item.options.dependsOnContexts !== undefined) {
-                if (
-                    !Array.isArray(item.options.dependsOnContexts)
-                    || item.options.dependsOnContexts.some((dep) => typeof dep !== 'string')
-                ) {
-                    return failure(
-                        `contextListJson[${i}].options.dependsOnContexts must be an array of strings`,
-                    );
-                }
-            }
-            options = {
-                ...(item.options.priority !== undefined
-                    ? { priority: item.options.priority }
-                    : {}),
-                ...(item.options.dependsOnContexts !== undefined
-                    ? { dependsOnContexts: item.options.dependsOnContexts as string[] }
-                    : {}),
-            };
-        }
-        list.push({
-            name: item.name,
-            variables: item.variables as Context['variables'],
-            ...(options ? { options } : {}),
-        });
-    }
-    return success(list);
+}): T | undefined {
+    if (fnField !== undefined) return fnField;
+    if (commandField !== undefined) return (async () => ({ command: commandField })) as unknown as T;
+    return undefined;
 }

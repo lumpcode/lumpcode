@@ -2,7 +2,6 @@ import { execAsync } from '../execAsync';
 import { 
     ContextList,  
     ContextResult,
-    ContextRunState,
     RunLumpFailureData,
     Failure,
     HistoryEntry,
@@ -22,7 +21,10 @@ import {
     success,
 } from '../../utils';
 import { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
+import { GitDiscardFn } from '../../types/GitDiscardFn';
+import { defaultGitDiscardFn } from '../../usages/runLump/defaultInjectedFns';
 import type { RunLumpInput } from '../../usages';
+import { createOnce } from '../createOnce';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
 
 function normalizeWorkflowResult<RV extends JsonObject>(
@@ -63,7 +65,7 @@ type GitHookExecOutcome =
     | { status: 'failed'; detail: string };
 
 /**
- * Result-aware runner for `gitAddCommitFn` / `gitPushFn`.
+ * Result-aware runner for `gitAddCommitFn` / `gitDiscardFn` / `gitPushFn`.
  * nullish Success → no-op; empty string / Failure / throw / exec fail → failed.
  */
 async function runGitResultHook(input: {
@@ -106,8 +108,6 @@ export type RunContextListParams<
     | 'branchFn'
     | 'lumpVariables'
     | 'workflow'
-    | 'setupFn'
-    | 'teardownFn'
     | 'gitAddCommitFn'
     | 'gitPushFn'
     | 'gitCommitMessageFn'
@@ -126,6 +126,8 @@ export type RunContextListParams<
     onCommandOutput?: RunLumpInput<V, RV>['onCommandOutput'];
     lumpName?: string;
     createAgent?: RunLumpInput<V, RV>['createAgent'];
+    /** Runs for a `push: false` context, where its commit would. Omitted: `defaultGitDiscardFn`. */
+    gitDiscardFn?: GitDiscardFn;
 }
 
 export async function runContextList<
@@ -138,14 +140,13 @@ export async function runContextList<
     contextList,
     gitAddCommitFn,
     gitPushFn,
+    gitDiscardFn = defaultGitDiscardFn,
     gitCommitMessageFn,
     projectRoot,
     workflowProjectRoot,
     workflow,
     timeoutMillis,
-    setupFn,
     setupWorkspaceFn,
-    teardownFn,
     teardownWorkspaceFn,
     getKeepHistoryFilePathFn,
     logger: loggerInput,
@@ -159,13 +160,7 @@ export async function runContextList<
 
     logger.verbose(`contextNames ${JSON.stringify(contextNames)}`);
 
-    const contextRunStateList: ContextRunState[] = [];
-
-    const branchName = await branchFn({ 
-        contextList,
-        contextRunStateList,
-        lumpVariables,
-    });
+    const branchName = await branchFn({ contextList, lumpVariables });
 
     logger.verbose(`branchName ${branchName}`);
 
@@ -205,6 +200,8 @@ export async function runContextList<
     injectedGitAndWorkspaceFnsInput.workspacePath = workspacePath;
 
     let runFailure: Failure<RunLumpFailureData> | undefined;
+    // One once store for the batch: every context of this branch shares it.
+    const once = createOnce({ logger });
 
     try {
         for (let i = 0; i < contextList.length; i++) {
@@ -220,15 +217,6 @@ export async function runContextList<
                     ? `Running context "${context.name}" (${i + 1}/${contextList.length})`
                     : `Running context "${context.name}"`,
             );
-
-            const setupResult = await setupFn({
-                contextList,
-                lumpVariables,
-                currentContextIndex: i,
-            });
-
-            const contextRunState = setupResult?.contextRunState || {};
-            contextRunStateList[i] = contextRunState;
 
             let contextFailure: Failure<RunLumpFailureData> | undefined;
             let contextRecord: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
@@ -263,7 +251,6 @@ export async function runContextList<
                     commandSucceeded: normalized.succeeded,
                     context,
                     prompt: '',
-                    contextRunState,
                     lumpVariables,
                     projectRoot,
                     kind: 'workflow',
@@ -276,7 +263,6 @@ export async function runContextList<
                 const runtime = createWorkflowRuntime({
                     context,
                     lumpVariables,
-                    contextRunState,
                     projectRoot,
                     workspacePath,
                     ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
@@ -286,19 +272,20 @@ export async function runContextList<
                     createAgent,
                     lumpName,
                     onHistoryEntry: writeHistory,
+                    once,
                 });
 
                 try {
                     const returned = await workflow({
                         context,
                         lumpVariables,
-                        contextRunState,
                         projectRoot: workflowProjectRoot ?? projectRoot,
                         workspacePath,
                         signal: runtime.signal,
                         agent: runtime.agent,
                         shell: runtime.shell,
                         log: runtime.log,
+                        once: runtime.once,
                     });
                     const normalized = normalizeWorkflowResult(returned);
                     contextRecord = {
@@ -306,15 +293,6 @@ export async function runContextList<
                         result: normalized,
                     };
                     await settleWorkflow(normalized);
-                    if (!normalized.push) {
-                        contextFailure = {
-                            success: false,
-                            data: {
-                                message: normalized.message ?? 'Workflow did not push.',
-                                reason: 'workflowNotPushed',
-                            },
-                        };
-                    }
                 } catch (error) {
                     if (isAbortError(error)) {
                         await settleWorkflow(contextRecord.result);
@@ -335,24 +313,14 @@ export async function runContextList<
                 }
             }
 
-            try {
-                if (signal?.aborted) {
-                    contextFailure = abortedFailure();
-                } else {
-                    await runWorkflow();
-                }
-            } finally {
-                try {
-                    await teardownFn({
-                        lumpVariables,
-                        contextList,
-                        currentContextIndex: i,
-                        contextRunState,
-                    });
-                } catch (error) {
-                    const message = error instanceof Error ? error.message : String(error);
-                    logger.error(`Failed to run teardownFn: ${message}`);
-                }
+            // The discard target for push: false: a commit the workflow made itself goes too.
+            let headBeforeContext: string | undefined;
+            if (signal?.aborted) {
+                contextFailure = abortedFailure();
+            } else {
+                const head = await execAsync('git rev-parse HEAD', { cwd: workspacePath });
+                headBeforeContext = head.success ? head.data.stdout.trim() || undefined : undefined;
+                await runWorkflow();
             }
 
             injectedGitAndWorkspaceFnsInput.contextResults.push({ context, ...contextRecord });
@@ -360,6 +328,28 @@ export async function runContextList<
             if (contextFailure) {
                 runFailure = contextFailure;
                 break;
+            }
+
+            if (contextRecord.outcome === 'notPushed') {
+                // push: false concerns only this context: discard its changes, go on.
+                const discardOutcome = await runGitResultHook({
+                    getResult: () => gitDiscardFn({
+                        ...injectedGitAndWorkspaceFnsInput,
+                        context,
+                        ...(headBeforeContext ? { headBeforeContext } : {}),
+                    }),
+                    cwd: workspacePath,
+                    logger,
+                    execLabel: `git discard for context ${context.name}`,
+                });
+                if (discardOutcome.status === 'failed') {
+                    const message =
+                        `Failed to discard the changes of context ${context.name}: ${discardOutcome.detail}`;
+                    logger.error(message);
+                    runFailure = { success: false, data: { message, reason: 'gitDiscardFailed' } };
+                    break;
+                }
+                continue;
             }
 
             const commitMessage = gitCommitMessageFn({ context, lumpVariables, baseBranch });
@@ -390,7 +380,9 @@ export async function runContextList<
             }
         }
 
-        if (!runFailure) {
+        const anyPushed = injectedGitAndWorkspaceFnsInput.contextResults
+            .some(entry => entry.outcome === 'pushed');
+        if (!runFailure && anyPushed) {
             const pushExecLabel = `git push on branch ${branchName}`;
             const pushOutcome = await runGitResultHook({
                 getResult: () => gitPushFn(injectedGitAndWorkspaceFnsInput),
@@ -439,7 +431,6 @@ export async function runContextList<
     return success({
         branchName,
         contextNames,
-        contextRunStateList,
         contextResults: injectedGitAndWorkspaceFnsInput.contextResults,
     });
 }

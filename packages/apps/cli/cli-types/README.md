@@ -12,7 +12,7 @@ Importing `@lumpcode/cli-types` directly needs it installed in the project:
 npm install --save-dev @lumpcode/cli-types
 ```
 
-> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and cursor/copilot preset variable contracts). This package stays soft-aligned: `defineConfig` / hook helpers accept the same `<V, SV>` (or lump-only `<V>`) signatures.
+> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and preset option types). This package stays soft-aligned: `defineConfig` / hook helpers accept the same generics.
 
 ## Usage
 
@@ -23,20 +23,20 @@ import { defineConfig } from '@lumpcode/cli-types';
 
 export default defineConfig({
   baseBranch: 'main',
-  command: 'copilot',
-  contextListJson: { FILE: 'src/{NAME}.ts' },
+  agent: { command: 'copilot' },
+  contexts: [{ name: 'utils', variables: { FILE: 'src/utils.ts' } }],
   async workflow({ context, agent }) {
     await agent.prompt(`Fix @${context.variables.FILE}`);
   },
 });
 ```
 
-With refined bags: `defineConfig<V, RV>({ … })`. `V` types `lumpVariables` and `RV` the workflow result's `variables`; they default to `LumpVariables` / `JsonObject` so untyped configs keep working.
+`defineConfig` infers `V` from `lumpVariables` and the context variables from `contexts`, so `workflow` sees both typed. Explicit `<V, RV, CV>` still works: `RV` types the workflow result's `variables`; all default to `LumpVariables` / `JsonObject`.
 
 Command module (`.lumpcode/commands/my-agent.ts` or `.js`):
 
 ```ts
-import { defineCommand, defineCommandSetup } from '@lumpcode/cli-types';
+import { defineCommand } from '@lumpcode/cli-types';
 
 type Options = { approval?: 'ask' | 'never' };
 
@@ -45,7 +45,8 @@ export const command = defineCommand<Options>(({ prompt, sessionId, options }) =
   args: ['--chat', sessionId, ...(options.approval ? ['--approval', options.approval] : []), '--message', prompt],
 }));
 
-export const setup = defineCommandSetup(async () => ({}));
+// Optional: creates a session and returns its id (a UUID when absent).
+export const createSession = async () => crypto.randomUUID();
 ```
 
 Lumpcode transpiles project **`.ts`** config, hooks, and command modules at load time. Shipped presets under `~/.lumpcode/commands/presets/` remain **`.js` only**.
@@ -53,7 +54,7 @@ Lumpcode transpiles project **`.ts`** config, hooks, and command modules at load
 ## What's exported
 
 - **Config helpers** — `defineConfig`, hook `define*` helpers for lump `config.ts` / `config.js`.
-- **Command-module helpers** — `defineCommandModule<Options>` (an `AgentCommandModule`), `defineCommand<Options>` (its `command`), `defineCommandSetup`, `defineCommandTeardown`.
+- **Command-module helpers** — `defineCommandModule<Options>` (an `AgentCommandModule`), `defineCommand<Options>` (its `command`).
 - **Types** — lump config and command-module shapes, plus engine types re-exported from [@lumpcode/core](https://www.npmjs.com/package/@lumpcode/core).
 
 Full list: [Types](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/types.md).

@@ -90,8 +90,8 @@ describe('E2E run scenarios', () => {
                     e2eMockWriteWorkspaceCwd: true,
                     configJs: `export default {
   baseBranch: 'main',
-  contextListJson: { NAME: '{NAME}.md' },
-  command: '${commandModule}',
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
+  agent: { command: '${commandModule}' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);
   },
@@ -166,9 +166,8 @@ describe('E2E run scenarios', () => {
                     e2eCommandModule: `e2e-agent-${consumerLumpName}`,
                     configJs: `export default {
   baseBranch: 'main',
-  contextListJson: { NAME: '{NAME}.md' },
-  contextOptionsFn: () => ({ dependsOnContexts: ['${depLumpName}/${ctx}'] }),
-  command: 'e2e-agent-${consumerLumpName}',
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' }, options: { dependsOnContexts: ['${depLumpName}/${ctx}'] } }],
+  agent: { command: 'e2e-agent-${consumerLumpName}' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);
   },
@@ -311,7 +310,7 @@ describe('E2E run scenarios', () => {
             '```',
             'NAME=',
         ].join('\n');
-        // contextListJson `{ NAME: '{NAME}.md' }` sets variable NAME to the matched file.
+        // The README context sets variable NAME to its file.
         const expectedPrompt = [
             'Look at `README.md:1`',
             '',

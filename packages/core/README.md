@@ -30,8 +30,8 @@ const runResult = await runLump({
   projectRoot: "/path/to/a/copy/of/your/project",
   baseBranch: "main",
 
-  getContextListFn({ codeBasePaths }) {
-    return codeBasePaths
+  async contexts({ files }) {
+    return (await files())
       .filter(({ isDir, path }) => !isDir && path.endsWith(".ts"))
       .map(({ path }) => ({
         name: path.replaceAll("/", "_").replaceAll(".", "_"),
@@ -52,7 +52,7 @@ const runResult = await runLump({
 });
 
 if (runResult.success) {
-  // result.data.result: { branchName, contextNames, contextRunStateList }
+  // result.data.result: { branchName, contextNames, contextResults }
   console.log("Done:", runResult.data.result);
 } else {
   console.error("Failed:", runResult.data.message);
@@ -63,12 +63,12 @@ if (runResult.success) {
 
 ### Context
 
-A `Context` represents one unit of work. It has a unique `name` (used to derive the normalized commit message used for tracking) and `variables` (a `Record<string, string>` available in your prompt and command functions). Optional fields in `options` can influence processing order and define dependencies between contexts.
+A `Context` represents one unit of work. It has a unique `name` (used to derive the normalized commit message used for tracking) and `variables` (a JSON object, values of any JSON type, read by your workflow; checked when `contexts` returns). Optional fields in `options` can influence processing order and define dependencies between contexts.
 
 ```typescript
-interface Context {
-  name: string;
-  variables: Record<string, string>;
+interface Context<V extends JsonObject = JsonObject> {
+  name: string; // [A-Za-z0-9_-]+
+  variables: V;
   options?: {
     priority?: number;
     dependsOnContexts?: string[];
@@ -81,7 +81,7 @@ interface Context {
 
 ### CodeBasePath
 
-The shape of each entry returned when scanning the project's file tree. Your `getContextListFn` receives an array of these and maps them into contexts.
+One entry of the project's file tree (git's tracked and untracked files, ignored ones left out). A `contexts` function reads them through `files()` and maps them into contexts.
 
 ```typescript
 interface CodeBasePath {
@@ -90,13 +90,9 @@ interface CodeBasePath {
 }
 ```
 
-### ContextRunState
-
-A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from the workflow or `teardownFn`.
-
 ### Workflow
 
-One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, contextRunState, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `cursor` are resolved by the CLI.
+One async function per context: `workflow({ context, agent, shell, log, once, workspacePath, projectRoot, lumpVariables, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace; `once(fn, key = 'default')` runs `fn` on its first call with that key in the batch (one branch) and returns the stored value afterwards, so `await once(() => prepare())` prepares the branch workspace once. Neither `agent` nor `shell` throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` discards that context's changes (`gitDiscardFn`) and leaves it `toDo` while the next contexts go on, and a thrown error stops the batch without a push. The branch is pushed when at least one context was committed. Per-context state is a local variable in the workflow, cleanup a `try/finally`, and the returned `variables` the context's trace (on its workflow history entry and in `contextResults`). Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `cursor` are resolved by the CLI.
 
 ## Basic Parameters
 
@@ -106,7 +102,7 @@ One async function per context: `workflow({ context, agent, shell, log, workspac
 
 **Type:** `string`
 
-Absolute path to the root of the project Lumpcode will operate on. This directory is scanned to build the list of `CodeBasePath` entries.
+Absolute path to the root of the project Lumpcode will operate on. `files()` lists this tree's `CodeBasePath` entries.
 
 We recommend pointing `projectRoot` to a **separate copy** of your project rather than the directory you are manually working in, so that Lumpcode's git operations don't interfere with your own work. Where prompts and git commands actually run is determined by `[setupWorkspaceFn](#setupworkspacefn)` (see `workspacePath` there). [@lumpcode/cli](https://www.npmjs.com/package/@lumpcode/cli) handles this isolated copy for you.
 
@@ -116,18 +112,27 @@ We recommend pointing `projectRoot` to a **separate copy** of your project rathe
 
 The base git branch to branch off from (e.g. `"main"`, `"dev"`). Lumpcode checks out this branch before creating work branches.
 
-#### `getContextListFn`
+#### `contexts`
 
-**Type:** `GetContextListFn`
+**Type:** `Contexts` (`Context[] | ContextsFn`)
 
 ```typescript
-type GetContextListFn = (params: {
-  codeBasePaths: CodeBasePath[];
+type ContextsFn = (input: {
+  projectRoot: string;
+  discoveryBranch: string;
   lumpVariables: LumpVariables;
-}) => MaybePromise<ContextList>;
+  trigger: 'cron' | 'run';
+  files: () => Promise<CodeBasePath[]>;
+}) => MaybePromise<Context[]>;
 ```
 
-Receives the full list of files and directories in the project and returns the `Context[]` representing the units of work. This is where you filter for specific file types, group files, or create contexts from any logic you need.
+The units of work: a literal list, or a function returning one. `files()` walks the project on its first call only and caches the result, so a function that does not call it never scans the repo. This is where you filter for specific file types, group files, or read any source you need.
+
+#### `discoveryBranch`
+
+**Type:** `string` -- **Default:** `baseBranch`
+
+The branch the contexts are sourced for, passed to `contexts` as `discoveryBranch`.
 
 #### `branchFn`
 
@@ -136,7 +141,6 @@ Receives the full list of files and directories in the project and returns the `
 ```typescript
 type BranchFn = (params: {
   contextList: Context[];
-  contextRunStateList: ContextRunState[];
   lumpVariables: LumpVariables;
 }) => MaybePromise<string>;
 ```
@@ -181,7 +185,7 @@ When aborted, the engine kills the in-flight command process tree, stops the wor
 
 **Type:** `(context: Context) => string | undefined` -- **Default:** `() => undefined`
 
-When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `contextRunState`, `lumpVariables`, `projectRoot`; prompt entries add `command`, `sessionId` and the call's resolved `model`, `extraArgs`, `options` when set; the workflow entry adds `variables`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
+When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `lumpVariables`, `projectRoot`; prompt entries add `command`, `sessionId` and the call's resolved `model`, `extraArgs`, `options` when set; the workflow entry adds `variables`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
 
 The Lumpcode CLI sets this from lump config **`keepHistory: true`**, writing to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`. Library callers can supply a custom function for other paths or naming.
 
@@ -193,38 +197,7 @@ All advanced parameters are optional and have sensible defaults. Override them w
 
 **Type:** `Record<string, unknown>` -- **Default:** `{}`
 
-Custom variables that are passed through to every callback (`getContextListFn`, `branchFn`, `workflow`, `commandFn`, etc.). Use this to share configuration across all stages without relying on closures.
-
-### `setupFn`
-
-**Type:** `SetupFn` -- **Default:** returns `{ contextRunState: {} }`
-
-```typescript
-type SetupFn = (params: {
-  contextList: Context[];
-  lumpVariables: LumpVariables;
-  currentContextIndex: number;
-}) => MaybePromise<Maybe<Partial<{
-  contextRunState: ContextRunState;
-}>>>;
-```
-
-Called before each context is processed. Use it to initialize the `contextRunState` or perform any per-context preparation.
-
-### `teardownFn`
-
-**Type:** `TeardownFn` -- **Default:** no-op
-
-```typescript
-type TeardownFn = (params: {
-  lumpVariables: LumpVariables;
-  contextList: Context[];
-  contextRunState: ContextRunState;
-  currentContextIndex: number;
-}) => MaybePromise<void>;
-```
-
-Called after each context finishes. Use it for cleanup or logging.
+Custom variables that are passed through to every callback (`contexts`, `branchFn`, `workflow`, the agent command, etc.). Use this to share configuration across all stages without relying on closures.
 
 ### `gitCommitMessageFn`
 
@@ -252,13 +225,19 @@ Per-context add+commit. Receives `{ baseBranch, branchName, workspacePath, conte
 | `success(null \| undefined)` | No-op (injector already did the work, or intentional skip) |
 | `success('')` / `failure(msg)` / throw | Hard-fail the run with `reason: 'gitAddCommitFailed'` |
 
-Invoked **once per context** after `teardownFn`, producing exactly one commit per context on the work branch.
+Invoked **once per context** after the workflow, producing exactly one commit per context on the work branch.
 
 ### `gitPushFn`
 
 **Type:** `GitPushFn` -- **Default:** ``git push origin <branchName>``
 
-Once-per-branch push after all per-context add+commits succeed. Same Success / Failure payload rules as `gitAddCommitFn`, except failures are **log-only** (the run stays successful).
+Once-per-branch push after the per-context commits; skipped when every context returned `push: false`. Same Success / Failure payload rules as `gitAddCommitFn`, except failures are **log-only** (the run stays successful).
+
+### `gitDiscardFn`
+
+**Type:** `GitDiscardFn` -- **Default:** ``git reset --hard <headBeforeContext> && git clean -fd``
+
+Runs for a context that returned `push: false`, where its commit would run, to bring the workspace back to where it was before that context's workflow. Receives `{ baseBranch, branchName, workspacePath, context, headBeforeContext? }` and returns the same Success / Failure payloads as `gitAddCommitFn`. A failure stops the branch without a push (`reason: 'gitDiscardFailed'`). `git clean -fd` keeps ignored files (`node_modules`, `.env`, what `once` built).
 
 ### `setupWorkspaceFn`
 
@@ -269,7 +248,7 @@ Prepares the workspace before prompt execution. It returns an object with two fi
 - `command` — the shell command to run (e.g. checkout the base branch, fetch, create the work branch).
 - `workspacePath` — the directory where all subsequent operations (prompt execution, git add/commit/push) will take place. The default implementation returns `'.'`, so those commands run with `cwd: '.'` (the **host process's current working directory**). If your process's cwd is not `projectRoot`, pass an absolute path (e.g. `projectRoot` or a worktree path) so behavior is unambiguous.
 
-> **Where commands run:** `setupWorkspaceFn` is the only function whose returned `command` runs at `projectRoot`. All other function parameters that return commands (`gitAddCommitFn`, `gitPushFn`, `commandFn`, `teardownWorkspaceFn`) execute their commands at `workspacePath`.
+> **Where commands run:** `setupWorkspaceFn` is the only function whose returned `command` runs at `projectRoot`. All other function parameters that return commands (`gitAddCommitFn`, `gitDiscardFn`, `gitPushFn`, `commandFn`, `teardownWorkspaceFn`) execute their commands at `workspacePath`.
 
 The default implementation command checks out the base branch, fetches, pulls, deletes and re-creates the work branch (with `cwd: projectRoot` for this setup command only):
 
@@ -320,7 +299,6 @@ Promise<
       result: {
         branchName: string;
         contextNames: string[];
-        contextRunStateList: ContextRunState[];
         contextResults?: ContextResult[];
       };
     }>
@@ -334,13 +312,14 @@ Check the `success` field to discriminate:
 const result = await runLump({ ... });
 
 if (result.success) {
-  const { branchName, contextNames, contextRunStateList } = result.data.result;
+  const { branchName, contextNames, contextResults } = result.data.result;
 } else {
   console.error(result.data.message);
 }
 ```
 
-`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'workflowThrew' | 'workflowNotPushed' | 'gitAddCommitFailed' | 'workspaceTeardownFailed'`.
+`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'workflowThrew' | 'gitAddCommitFailed' | 'gitDiscardFailed' | 'workspaceTeardownFailed'`.
+A context that returns `push: false` is not a failure: `gitDiscardFn` (default `git reset --hard <commit the context started from> && git clean -fd`) discards its changes, commits the workflow made included, and the next context runs; the branch is pushed when at least one context was committed.
 
 ## Context Tracking with Git Commits
 
@@ -421,21 +400,20 @@ git push --delete origin <branch-containing-the-commit>
 
 ```mermaid
 flowchart TD
-    Start["runLump()"] --> GetPaths["Scan codebase paths"]
-    GetPaths --> GetContexts["getContextListFn()"]
+    Start["runLump()"] --> GetContexts["contexts (files() scans the tree on first call)"]
     GetContexts --> FilterDone["Filter already-done contexts via git log --grep on remotes"]
     FilterDone --> FilterDeps["Filter out contexts with unfinished dependsOnContexts"]
     FilterDeps --> SortPriority["Sort by options.priority"]
     SortPriority --> SliceContexts["Slice to numberOfContextsPerBranch"]
     SliceContexts --> SetupWorkspace["setupWorkspaceFn()"]
     SetupWorkspace --> LoopStart{"For each context"}
-    LoopStart --> Setup["setupFn()"]
-    Setup --> ExecPrompts["workflow()"]
-    ExecPrompts --> Teardown["teardownFn()"]
-    Teardown --> AddCommit["gitAddCommitFn (commitMessage from gitCommitMessageFn)"]
+    LoopStart --> ExecPrompts["workflow()"]
+    ExecPrompts -->|"push: false"| Discard["gitDiscardFn"]
+    ExecPrompts --> AddCommit["gitAddCommitFn (commitMessage from gitCommitMessageFn)"]
+    Discard --> LoopCheck
     AddCommit --> LoopCheck{"More contexts?"}
     LoopCheck -->|Yes| LoopStart
-    LoopCheck -->|No| Push["gitPushFn (branch only)"]
+    LoopCheck -->|No| Push["gitPushFn (when a context was committed)"]
     Push --> TeardownWorkspace["teardownWorkspaceFn()"]
     TeardownWorkspace --> Done["Return Success or Failure"]
 ```

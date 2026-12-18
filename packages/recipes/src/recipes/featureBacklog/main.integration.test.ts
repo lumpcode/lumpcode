@@ -12,6 +12,7 @@ import {
     runLump,
     shellSingleQuote,
 } from '@lumpcode/core';
+import type { RunLumpInput } from '@lumpcode/core';
 
 import { featureBacklog } from './main';
 
@@ -108,10 +109,10 @@ describe('featureBacklog workflow run', () => {
             prompts: options.prompts,
             implValidateCommand: options.implValidateCommand,
         });
-        if (typeof config.getContextListFn !== 'function' || typeof config.workflow !== 'function') {
+        const { contexts } = config as { contexts?: unknown };
+        if (typeof contexts !== 'function' || typeof config.workflow !== 'function') {
             throw new Error('expected workflow recipe config');
         }
-        const list = config.getContextListFn;
         const workflow = config.workflow;
         const result = await runLump({
             projectRoot,
@@ -120,7 +121,7 @@ describe('featureBacklog workflow run', () => {
                 branch = `lump/ship/${contextList.map((context) => context.name).join('-')}`;
                 return branch;
             },
-            getContextListFn: (input) => list({ ...input, discoveryBranch: 'dev' }),
+            contexts: contexts as RunLumpInput['contexts'],
             workflow,
             createAgent: () => ({
                 async session() {

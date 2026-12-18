@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveAgentCallSettings } from './main';
+import type { AgentCallSettingsLayer } from './main';
+import { resolveAgentCallSettings as resolveToday } from './main';
 
-const lumpVariables = {
+/** The impl stage takes `lump` (the lump's agent minus command) instead of `lumpVariables`. */
+const resolveAgentCallSettings = resolveToday as unknown as (input: {
+    lump?: AgentCallSettingsLayer;
+    session?: AgentCallSettingsLayer;
+    call?: AgentCallSettingsLayer;
+}) => ReturnType<typeof resolveToday>;
+
+const lump: AgentCallSettingsLayer = {
     model: 'lump-model',
     extraArgs: ['--lump'],
-    agentPermissions: { tier: 'lump', mode: 'plan' },
-    outputDetail: 'quiet',
+    options: { permissions: { tier: 'lump', mode: 'plan' }, outputDetail: 'quiet' },
 };
 
 describe('resolveAgentCallSettings', () => {
-    it('maps the lump level: agentPermissions to options.permissions, outputDetail to options.outputDetail', () => {
-        expect(resolveAgentCallSettings({ lumpVariables })).toEqual({
+    it('takes the lump layer as it is when no session or call sets anything', () => {
+        expect(resolveAgentCallSettings({ lump })).toEqual({
             model: 'lump-model',
             extraArgs: ['--lump'],
             options: {
@@ -21,28 +28,28 @@ describe('resolveAgentCallSettings', () => {
         });
     });
 
-    it('takes the call over the session over the lump level for model and extraArgs', () => {
+    it('takes the call over the session over the lump for model and extraArgs', () => {
         expect(resolveAgentCallSettings({
-            lumpVariables,
+            lump,
             session: { model: 'session-model', extraArgs: ['--session'] },
             call: { model: 'call-model' },
         })).toMatchObject({ model: 'call-model', extraArgs: ['--session'] });
 
         expect(resolveAgentCallSettings({
-            lumpVariables,
+            lump,
             session: { model: 'session-model' },
             call: { extraArgs: ['--call'] },
         })).toMatchObject({ model: 'session-model', extraArgs: ['--call'] });
 
         expect(resolveAgentCallSettings({
-            lumpVariables,
+            lump,
             session: { extraArgs: [] },
         })).toMatchObject({ model: 'lump-model', extraArgs: [] });
     });
 
     it('layers options per top-level key without a deep merge', () => {
         const settings = resolveAgentCallSettings({
-            lumpVariables,
+            lump,
             session: { options: { permissions: { tier: 'session' } } },
             call: { options: { outputDetail: 'loud', tier: 'call' } },
         });
@@ -55,7 +62,7 @@ describe('resolveAgentCallSettings', () => {
 
     it('keeps the lump permissions when a call sets only outputDetail', () => {
         const settings = resolveAgentCallSettings({
-            lumpVariables,
+            lump,
             call: { options: { outputDetail: 'loud' } },
         });
         expect(settings.options).toEqual({
@@ -64,21 +71,27 @@ describe('resolveAgentCallSettings', () => {
         });
     });
 
-    it('gives empty options when no level sets anything', () => {
-        expect(resolveAgentCallSettings({ lumpVariables: {} })).toEqual({ options: {} });
-        expect(resolveAgentCallSettings({ lumpVariables: { unrelated: 1 }, session: {}, call: {} }))
+    it('gives empty options when no layer sets anything', () => {
+        expect(resolveAgentCallSettings({})).toEqual({ options: {} });
+        expect(resolveAgentCallSettings({ lump: {}, session: {}, call: {} })).toEqual({ options: {} });
+    });
+
+    it('reads no lumpVariables: preset keys passed beside the layers reach no setting', () => {
+        const input = {
+            lumpVariables: { model: 'x', extraArgs: ['--x'], agentPermissions: { mode: 'x' }, outputDetail: 'loud' },
+        };
+        expect(resolveAgentCallSettings(input as Parameters<typeof resolveAgentCallSettings>[0]))
             .toEqual({ options: {} });
     });
 
     it('throws when the chosen extraArgs is not an array of strings', () => {
-        expect(() => resolveAgentCallSettings({ lumpVariables: { extraArgs: '--flag' } }))
+        expect(() => resolveAgentCallSettings({ lump: { extraArgs: '--flag' as unknown as string[] } }))
             .toThrow('extraArgs must be an array of strings');
         expect(() => resolveAgentCallSettings({
-            lumpVariables: {},
             call: { extraArgs: [1] as unknown as string[] },
         })).toThrow('extraArgs must be an array of strings');
         expect(resolveAgentCallSettings({
-            lumpVariables: { extraArgs: '--flag' },
+            lump: { extraArgs: '--flag' as unknown as string[] },
             call: { extraArgs: ['--call'] },
         }).extraArgs).toEqual(['--call']);
     });

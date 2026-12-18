@@ -52,7 +52,7 @@ export default defineConfig({
     verbose: true,
     keepHistory: true,
     disabled: allLanesOverTodoCap,
-    async getContextListFn() {
+    async contexts() {
         const entries = await readYamlList<IdeaEntry>(ideasPath);
         if (!entries.some(isUnblockedIdea)) {
             return [];

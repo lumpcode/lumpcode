@@ -38,12 +38,13 @@ export function createE2eAgentCommandModule(input: { lumpName: string }): string
 export const command = ${e2eMockAgentCommandFnBody({
         scriptPathExpr: e2eMockAgentScriptPathExpr({ lumpName: input.lumpName }),
     })};
-
-export const setup = () => ({ contextRunState: { e2eRan: true } });
-
-export const teardown = () => {};
 `;
 }
+
+/** One context per root `.md` file, named after it, with `NAME` set to its path. */
+export const ROOT_MD_CONTEXTS_SOURCE = `async ({ files }: any) => (await files())
+    .filter((f: any) => !f.isDir && !f.path.includes('/') && f.path.endsWith('.md'))
+    .map((f: any) => ({ name: f.path.slice(0, -3), variables: { NAME: f.path } }))`;
 
 /** Default inline `config.ts` body for E2E lumps using the preset e2e agent command. */
 export function defaultE2eTsLumpConfig(input: {
@@ -53,8 +54,8 @@ export function defaultE2eTsLumpConfig(input: {
     const command = input.command ?? 'e2e-agent';
     const extra = input.extraFields ? `\n  ${input.extraFields}` : '';
     return `export default {
-  contextListJson: { NAME: '{NAME}.md' },
-  command: '${command}',
+  contexts: ${ROOT_MD_CONTEXTS_SOURCE},
+  agent: { command: '${command}' },
   numberOfContextsPerBranch: 1,${extra}
   workflow: ${DEFAULT_RUNNABLE_WORKFLOW_SOURCE},
 };`;
@@ -70,14 +71,15 @@ export function defaultE2eLumpConfigTs(input: {
     fields?: Record<string, unknown>;
     workflowSource?: string;
 } = {}): string {
-    return runnableLumpConfigTsSource({
+    const source = runnableLumpConfigTsSource({
         fields: {
             baseBranch: 'main',
-            contextListJson: { NAME: '{NAME}.md' },
-            command: input.command,
+            agent: input.command !== undefined ? { command: input.command } : undefined,
             numberOfContextsPerBranch: 1,
             ...input.fields,
         },
         ...(input.workflowSource !== undefined ? { workflowSource: input.workflowSource } : {}),
     });
+    // A function is not JSON: contexts goes first, so a `fields.contexts` list overrides it.
+    return source.replace('export default {\n', `export default {\n  contexts: ${ROOT_MD_CONTEXTS_SOURCE},\n`);
 }

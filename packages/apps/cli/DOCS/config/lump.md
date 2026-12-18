@@ -1,6 +1,6 @@
 # Lump config
 
-Every field of `config.ts` in `.lumpcode/lumps/<lumpName>/`. Two pieces are required: where the work comes from, and the `workflow` that does it. Everything else overrides a default.
+Every field of `config.ts` in `.lumpcode/lumps/<lumpName>/`. Two pieces are required: the `contexts` the work comes from, and the `workflow` that does it. Everything else overrides a default.
 
 Preview with `lumpcode lump-plan <lumpName>` before you spend tokens.
 
@@ -20,101 +20,87 @@ Load precedence: **`config.ts` > `config.js`**. `lump-create` scaffolds `config.
 
 | What | `.ts` |
 | --- | --- |
-| Lump config, `*Fn` paths, `.lumpcode/commands/<name>` | yes (`.ts` before `.js`) |
+| Lump config, the modules it imports, `.lumpcode/commands/<name>` | yes (`.ts` before `.js`) |
 | Shipped presets | `.js` only |
 
 ## Required
 
-Exactly one [context source](../author/contexts.md) (`contextListJson`, `getContextListFn`, or `contextMatchFn`), and a [`workflow`](../author/workflows.md). Minimal shape is on [write a lump](../author/write-a-lump.md).
+[`contexts`](../author/contexts.md), written first, and a [`workflow`](../author/workflows.md). Minimal shape is on [write a lump](../author/write-a-lump.md).
 
 ```ts config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { FILE: 'src/{NAME}.ts' },
+  contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
   async workflow({ context, agent }) {
     await agent.prompt(`Improve the types in @${context.variables.FILE}.`)
   },
 })
 ```
 
-A lump without `workflow` is invalid (`workflow is required.`), and a folder with only a `config.json` fails to load. `steps`, `prompt` and `registerCommands` were removed in 0.12.0: they are ignored with a warning. See [Migrate to 0.12](../reference/migrate-0-12.md).
+A lump without `workflow` is invalid (`workflow is required.`), so is one without `contexts`, and a folder with only a `config.json` fails to load. In 0.12.x a field removed in 0.12.0 (the old context sources, a top-level `command`, the lifecycle hooks, `steps`, …) fails the load with one message naming each one and its replacement: [Migrate to 0.12](../reference/migrate-0-12.md#the-lean-lump-config).
 
 ## Field forms
 
-**Function reference** (`*Fn` fields): an inline function in `config.js` / `config.ts`, or a string path to a `.js` / `.ts` file whose default export is the function. Relative paths resolve from the lump folder.
+**Functions** (`contexts`, `workflow`, `disabled`, `postTeardownWorkspaceFn`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
 
 ```ts config.ts
-getContextListFn: './tickets.ts'
+import tickets from './tickets.ts'
 
-getContextListFn() {
-  return [{ name: 'readme', variables: { FILE: 'README.md' } }]
-}
+// inline
+contexts: () => [{ name: 'readme', variables: { FILE: 'README.md' } }],
+// or imported
+contexts: tickets,
 ```
 
-**JSON reference** (`contextListJson`): an inline `ContextList` array, a path-template object, or a string path to a JSON file of either shape.
+**`agent.command`**, one of:
+
+- **Tag**: `cursor`, `copilot`, `claude-code`, `opencode`, `codex`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the [shipped presets](../reference/commands.md#lumpcode-reset-presets).
+- **Imported module**: an `AgentCommandModule` you import in `config.ts` (`import * as myAgent from './agents/my-agent.ts'`). No registry lookup.
+
+Not a file path and not a shell snippet. [Agents](../author/agents.md), [Types](types.md).
 
 ```ts config.ts
-contextListJson: './files.json'
-```
+agent: { command: 'cursor', model: 'gpt-5' },
 
-**`command`**, one of:
-
-- **Tag** — `cursor`, `copilot`, `claude-code`, `opencode`, `codex`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then shipped presets (`.js` only).
-- **Lump-relative file** — no whitespace, ends in `.ts` or `.js`. Loaded as a command module. `commandName` is the literal string.
-- **Inline module or command function** — an `AgentCommandModule`, or its `command` returning `{ executable, args }` or skip. No registry lookup.
-
-Not a shell snippet. Flags go in `executable` + `args`. [Agents](../author/agents.md), [Types](types.md).
-
-```ts config.ts
-command: 'cursor'
-
-command: './runAgent.ts'
-
-command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
+agent: { command: myAgent },
 ```
 
 ## Optional top-level fields
 
 | Field | What it does |
 | --- | --- |
-| `workflow` | One async function per context: `({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. A string path loads a module whose default export is that function. [Write a workflow](../author/workflows.md). |
-| `command` | The agent `agent.prompt()` and `agent.session()` use when no command is passed. |
+| `contexts` | The units of work: a list, or a function of `{ projectRoot, discoveryBranch, lumpVariables, trigger, files }`. Required. [Contexts](../author/contexts.md). |
+| `workflow` | One async function per context: `({ context, agent, shell, log, once, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. Required. [Write a workflow](../author/workflows.md). |
+| `lumpVariables` | Your own data for `contexts`, the workflow and the teardown hook, typed. Reuse a lump with other values in one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go here. |
+| `agent` | `{ command, model, extraArgs, options }`: the agent `agent.prompt()` and `agent.session()` use, and the lump level of its call settings. Usually set by the template. [Agents](../author/agents.md). |
 | `timeoutMillis` | Limit for the whole workflow. Omitted: 2 hours. |
-| `baseBranch` | Exact execution branch. Omit to use the concrete discovery / primary branch. JS/TS may use `({ effectiveDiscoveryBranch, contexts }) => string`. |
+| `postTeardownWorkspaceFn` / `Command` | Before generated teardown, in the branch workspace. Mutually exclusive. Not under the git lock; do not put git mutations here. `openPrPostTeardown` hooks in here. The function receives `contextResults`, one per context run on this branch, in run order. The command string does not. |
+| `baseBranch` | Exact execution branch. Omit to use the concrete discovery / primary branch. May be `({ effectiveDiscoveryBranch, contexts }) => string`. |
 | `discoveryBranch` / `discoveryBranches` | Where a dedicated worker finds this lump. Mutually exclusive. Globs allowed. Ignored for `run` in shared mode. |
-| `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean, function, or module path. |
-| `maximumNumberOfConcurrentBranches` | Skip the run when that many `lump/<name>/*` branches on origin are still open; in `dedicated` mode `lumpcode run` exits with an error naming the cap and the open branches. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a non-lump branch, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
 | `numberOfContextsPerBranch` | Default `1`. Raise it to group small diffs. |
-| `lumpVariables` | Bag for the workflow and hooks. Its `model`, `extraArgs`, `agentPermissions` and `outputDetail` are the lump level of the agent's call settings (`options.permissions`, `options.outputDetail`): [Agents](../author/agents.md#model-and-permissions). |
-| `verbose` | Extra engine logs. Also on with `lumpcode run --verbose`. |
+| `maximumNumberOfConcurrentBranches` | Skip the run when that many `lump/<name>/*` branches on origin are still open; in `dedicated` mode `lumpcode run` exits with an error naming the cap and the open branches. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a non-lump branch, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
+| `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean or function. |
 | `keepHistory` | Write each call's prompt and output as YAML per context. Gitignored. |
 | `writeTranscripts` | Worker clone only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |
-| `skipCommitAndPush` | `true` skips the worker commit and push. The workflow still runs in the branch workspace. [How a run works](../start/run.md). |
-| `branchFn` | Custom work-branch name. Default `lump/<lumpName>/<contexts…>`. |
-| `setupFn` / `teardownFn` | Per-context hooks. Teardown always runs; failures are logged and do not block git. |
-| `postSetupWorkspaceFn` / `Command` | After generated git setup, in the branch workspace: preparation only the workflow needs (seed data, generated files). Dependency installs belong in [`refreshCommand`](project.md#prepare-every-worktree). Not under the git lock; do not put git mutations here. Mutually exclusive pairs. The function receives `contextResults: []`. |
-| `postTeardownWorkspaceFn` / `Command` | Before generated teardown. Same rules. `openPrPostTeardown` hooks in here. The function receives `contextResults`, one per context run on this branch, in run order. The command string does not. |
-| `contextOptionsFn` | Only with a `contextListJson` path-template object: attach `priority` / `dependsOnContexts`. |
+| `verbose` | Extra engine logs. Also on with `lumpcode run --verbose`. |
 
-There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs. The CLI generates git setup from `local.json` and `baseBranch`. `lump-plan` skips post-setup / post-teardown commands.
+There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs and no branch-name field: the CLI generates git setup from `local.json` and `baseBranch`, and names branches `lump/<lumpName>/<contexts…>`. `lump-plan` skips the post-teardown hook.
 
 ```ts config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { FILE: 'src/{NAME}.ts' },
+  contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
   async workflow({ context, agent }) {
     await agent.prompt(`Improve types in @${context.variables.FILE}.`)
   },
+  agent: { command: 'cursor' },
   discoveryBranches: ['dev', 'feature/*'],
   numberOfContextsPerBranch: 1,
   maximumNumberOfConcurrentBranches: 3,
   keepHistory: true,
   disabled: false,
-  postSetupWorkspaceCommand: 'npm run db:seed',
 })
 ```
 
@@ -130,7 +116,7 @@ Not configurable, so `clean` and status stay aligned. Matched **anywhere in the 
 
 ## Defaults from project / local
 
-`command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, `writeTranscripts`: **lump > local.json > project.json**. `verbose` is local-only (plus the CLI flag). A lump value of `false` or `0` is kept; only `undefined` inherits.
+`maximumNumberOfConcurrentBranches`, `keepHistory`, `writeTranscripts`: **lump > local.json > project.json**. When the lump leaves `agent.command` out, local then project `command` fill it in; `lump-plan` shows the resolved agent. `verbose` is local-only (plus the CLI flag). A lump value of `false` or `0` is kept; only `undefined` inherits.
 
 ## Status cache
 
@@ -166,4 +152,4 @@ On a worker clone, each LumpExecution writes the live feed to `.lumpcode/lumps/<
   workflowResult: { succeeded: true, push: true, message: Tests passed. }
 ```
 
-Typed configs: `defineConfig` from `lumpcode` (`defineConfig<V, SV>` to refine bags). Signatures: [types](types.md).
+Typed configs: `defineConfig` from `lumpcode` infers `lumpVariables`, the context variables from `contexts`, and `agent.options` from `agent.command` (`defineConfig<V, RV, CV>` to set them). Signatures: [types](types.md).

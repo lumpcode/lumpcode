@@ -1,5 +1,5 @@
 import {
-    type CursorPresetLumpVariables,
+    type LumpVariables,
 } from '@lumpcode/cli-utils';
 import { mustSucceed, projectRootFromConfigUrl } from '@lumpcode/recipes';
 
@@ -8,13 +8,13 @@ import { defineLump } from '../../templates/main';
 
 const projectRoot = projectRootFromConfigUrl(import.meta.url);
 
-export default defineLump<CursorPresetLumpVariables>({
+export default defineLump<LumpVariables>({
     discoveryBranch: 'dev',
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
-    lumpVariables: { model: 'grok-4.7-xhigh' },
-    async getContextListFn() {
+    agent: { model: 'grok-4.7-xhigh' },
+    async contexts() {
         if (!(await shouldRunBugHunter(projectRoot))) {
             return [];
         }

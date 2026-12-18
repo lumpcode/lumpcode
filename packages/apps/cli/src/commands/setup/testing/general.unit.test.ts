@@ -184,7 +184,6 @@ describe('setup command', () => {
                     result: {
                         branchName: 'lump/myFirstLump/README',
                         contextNames: ['README'],
-                        contextRunStateList: [],
                     },
                 }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
             );
@@ -229,7 +228,7 @@ describe('setup command', () => {
             if (!result.success) throw new Error('unreachable');
 
             const source = await readStub();
-            expect(source).toContain('command: "cursor",');
+            expect(source).toContain('agent: { command: "cursor" },');
             expect(source).toContain('async workflow({ context, agent })');
             expect(source).not.toMatch(/\bprompt:|\bbaseBranch\b/);
             expect(await fs.access(stubPath('config.json')).then(() => true, () => false)).toBe(false);
@@ -277,7 +276,27 @@ describe('setup command', () => {
             if (!result.success) throw new Error('unreachable');
             expect(result.data.messages.join('\n')).toMatch(AGENTS_DOCS);
             expect(tagAsks).toBeGreaterThanOrEqual(2);
-            expect(await readStub()).toContain('command: "my-agent",');
+            expect(await readStub()).toContain('agent: { command: "my-agent" },');
+        });
+
+        it('accepts a shipped preset tag as custom tag before any config load installed the versioned presets folder', async () => {
+            const emptyBins = path.join(projectRoot, '.empty-bins');
+            await writeToolShims(emptyBins, ['git', 'node']);
+            process.env.PATH = emptyBins;
+            let tagAsks = 0;
+            const result = await runSetup(
+                defaultPrompter({
+                    input: async ({ message, defaultValue }) => {
+                        if (!/command|tag|agent/i.test(message)) return defaultValue ?? '';
+                        tagAsks += 1;
+                        if (tagAsks > 1) throw new Error('shipped preset tag was rejected');
+                        return 'cursor';
+                    },
+                }),
+            );
+            expect(result.success).toBe(true);
+            expect(tagAsks).toBe(1);
+            expect(await readStub()).toContain('agent: { command: "cursor" },');
         });
 
         it('selects among several PATH presets instead of silently taking the first', async () => {
@@ -295,7 +314,7 @@ describe('setup command', () => {
             );
             expect(result.success).toBe(true);
             expect(selects.some((s) => s.values.includes('cursor') && s.values.includes('copilot'))).toBe(true);
-            expect(await readStub()).toContain('command: "copilot",');
+            expect(await readStub()).toContain('agent: { command: "copilot" },');
         });
 
         it('warns and continues when skill install fails', async () => {

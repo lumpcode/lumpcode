@@ -5,11 +5,15 @@ import { tmpdir } from 'node:os';
 import { failure, success } from '../../utils';
 import { execAsync } from '../execAsync';
 import { getToDoContextList } from './main';
+import type { Context } from '../../types';
 import type { GitCommitMessageFn } from '../../types/GitCommitMessageFn';
 import type { RefreshRemoteTrackingRefsFn } from '../refreshRemoteTrackingRefs';
 
 const baseBranch = 'main';
 const gitCommitMessageFn: GitCommitMessageFn = ({ context }) => `LUMP:${context.name}`;
+
+/** A literal list as `contexts`. */
+const listed = (list: Context[]) => ({ contexts: list });
 
 async function git(projectRoot: string, cmd: string) {
     return execAsync(`git ${cmd}`, { cwd: projectRoot });
@@ -43,14 +47,14 @@ describe('getToDoContextList', () => {
         await git(projectRoot, 'push origin main');
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 {
                     name: 'ready-after-dep',
                     variables: {},
                     options: { dependsOnContexts: ['otherLump/dep'] },
                 },
                 { name: 'later-todo', variables: {} },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -68,14 +72,14 @@ describe('getToDoContextList', () => {
         await git(projectRoot, 'push origin main');
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 {
                     name: 'waiting-on-dep',
                     variables: {},
                     options: { dependsOnContexts: ['otherLump/unfinished'] },
                 },
                 { name: 'later-finished', variables: {} },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -89,11 +93,15 @@ describe('getToDoContextList', () => {
         expect(result.data.map((c) => c.name)).toEqual([]);
     });
 
-    it('keeps the scan error when the project root cannot be read', async () => {
+    it('keeps the scan error when the project root cannot be read and the list reads files()', async () => {
         const missingRoot = join(projectRoot, 'missing');
+        const contexts = async ({ files }: { files: () => Promise<unknown> }) => {
+            await files();
+            return [];
+        };
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [],
+            contexts,
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot: missingRoot,
@@ -116,10 +124,10 @@ describe('getToDoContextList', () => {
         const warn = vi.fn();
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'finished-ctx', variables: {} },
                 { name: 'other-todo', variables: {} },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -150,10 +158,10 @@ describe('getToDoContextList', () => {
         );
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'finished-ctx', variables: {} },
                 { name: 'other-todo', variables: {} },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -169,10 +177,10 @@ describe('getToDoContextList', () => {
 
     it('returns only the named context, ignoring a better priority', async () => {
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'first', variables: {}, options: { priority: 1 } },
                 { name: 'named', variables: { FILE: 'named.ts' }, options: { priority: 9 } },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -192,14 +200,14 @@ describe('getToDoContextList', () => {
         await git(projectRoot, 'push origin main');
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'sooner', variables: {}, options: { priority: 0 } },
                 {
                     name: 'named',
                     variables: {},
                     options: { priority: 5, dependsOnContexts: ['dep'] },
                 },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -214,14 +222,14 @@ describe('getToDoContextList', () => {
 
     it('fails when the named context is waiting on dependsOnContexts', async () => {
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'sooner', variables: {}, options: { priority: 0 } },
                 {
                     name: 'named',
                     variables: {},
                     options: { dependsOnContexts: ['dep', 'other'] },
                 },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -242,10 +250,10 @@ describe('getToDoContextList', () => {
         await git(projectRoot, 'push origin main');
 
         const result = await getToDoContextList({
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'named', variables: {} },
                 { name: 'other', variables: {} },
-            ],
+            ]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -260,7 +268,7 @@ describe('getToDoContextList', () => {
 
     it('fails when the named context is not in the context list', async () => {
         const result = await getToDoContextList({
-            getContextListFn: async () => [{ name: 'other', variables: {} }],
+            ...listed([{ name: 'other', variables: {} }]),
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -273,15 +281,16 @@ describe('getToDoContextList', () => {
         expect(result.data.message).toBe('Context "missing" is not in the context list.');
     });
 
-    it('passes trigger to getContextListFn (default run)', async () => {
+    it('passes trigger to the contexts function (default run)', async () => {
         const triggers: string[] = [];
-        const getContextListFn = vi.fn(async ({ trigger }: { trigger: string }) => {
+        const contexts = vi.fn(async ({ trigger }: { trigger: string }) => {
             triggers.push(trigger);
             return [{ name: 'a', variables: {} }];
         });
-        await getToDoContextList({ getContextListFn, lumpVariables: {}, gitCommitMessageFn, projectRoot, baseBranch });
+        const sourcing = { contexts };
+        await getToDoContextList({ ...sourcing, lumpVariables: {}, gitCommitMessageFn, projectRoot, baseBranch });
         await getToDoContextList({
-            getContextListFn,
+            ...sourcing,
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot,
@@ -289,5 +298,55 @@ describe('getToDoContextList', () => {
             trigger: 'cron',
         });
         expect(triggers).toEqual(['run', 'cron']);
+    });
+
+    // contexts: unskip in the impl stage.
+    describe('through contexts', () => {
+        it('runs a function that skips files() on a projectRoot whose scan would fail', async () => {
+            const outsideGit = await mkdtemp(join(tmpdir(), 'todo-ctx-nogit-'));
+            try {
+                const result = await getToDoContextList({
+                    contexts: async () => [{ name: 'no-walk', variables: {} }],
+                    lumpVariables: {},
+                    gitCommitMessageFn,
+                    projectRoot: outsideGit,
+                    baseBranch,
+                });
+
+                expect(result.success).toBe(true);
+                if (!result.success) return;
+                expect(result.data.map((context) => context.name)).toEqual(['no-walk']);
+            } finally {
+                await rm(outsideGit, { recursive: true, force: true });
+            }
+        });
+
+        it('passes discoveryBranch to the function, baseBranch when omitted', async () => {
+            const branches: string[] = [];
+            const contexts = async ({ discoveryBranch }: { discoveryBranch: string }) => {
+                branches.push(discoveryBranch);
+                return [];
+            };
+            const common = { contexts, lumpVariables: {}, gitCommitMessageFn, projectRoot, baseBranch };
+
+            await getToDoContextList({ ...common, discoveryBranch: 'lump/feature/base' });
+            await getToDoContextList(common);
+
+            expect(branches).toEqual(['lump/feature/base', 'main']);
+        });
+
+        it('fails with the validation message naming the context', async () => {
+            const result = await getToDoContextList({
+                contexts: [{ name: 'ctx', variables: { when: new Date(0) } }],
+                lumpVariables: {},
+                gitCommitMessageFn,
+                projectRoot,
+                baseBranch,
+            });
+
+            expect(result.success).toBe(false);
+            if (result.success) return;
+            expect(result.data.message).toMatch(/^Context "ctx": variables\.when is not a JSON value/);
+        });
     });
 });

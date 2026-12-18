@@ -47,14 +47,14 @@ It writes `.lumpcode/` (with the `global` [group](../config/groups.md) a worker 
 Point the lump at files that exist in this repo. Replace the config setup wrote with this one, which ports every component folder that has an `index.tsx` and a test:
 
 ```ts .lumpcode/lumps/myFirstLump/config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: {
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',
-  },
+  }),
   async workflow({ context, agent }) {
     const { COMPONENT, TEST } = context.variables
     await agent.prompt(`Port @${COMPONENT} to Vue 3 and update @${TEST}.`)
@@ -62,7 +62,7 @@ export default defineConfig({
 })
 ```
 
-Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. Use `'copilot'`, `'claude-code'`, `'codex'`, or `'opencode'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
+Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. In `agent`, use `'copilot'`, `'claude-code'`, `'codex'`, or `'opencode'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
 
 Not sure yet? Keep the stub setup wrote. It is already a `workflow`: one context per file with the suffix you confirmed (`.ts` by default), and one prompt asking the agent to improve that file. A run handles one file, which is a cheap first run.
 

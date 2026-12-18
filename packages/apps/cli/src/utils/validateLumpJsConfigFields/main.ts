@@ -1,53 +1,122 @@
-import { failure, success, type Failure, type Logger, type Success } from '@lumpcode/core';
+import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
+import { isCommandFileRef } from '../lumpConfigPathRef';
 
 export const MIGRATE_0_12_DOCS_URL = 'https://www.lumpcode.com/docs/reference/migrate-0-12';
 
 export const WORKFLOW_REQUIRED = 'workflow is required.';
 
-/** Fields removed in 0.12.0: ignored, with one warning each. */
-export const REMOVED_FIELD_MESSAGES = {
-    steps: `steps was removed in 0.12.0 and is ignored: write the lump's work as workflow. See ${MIGRATE_0_12_DOCS_URL}`,
-    prompt: `prompt was removed in 0.12.0 and is ignored: call agent.prompt() inside workflow. See ${MIGRATE_0_12_DOCS_URL}`,
-    registerCommands: 'registerCommands was removed in 0.12.0 and is ignored: presets and command modules load on first use. Delete it.',
-} as const;
+export const CONTEXTS_REQUIRED = 'contexts is required: a list of contexts or a function returning one.';
 
-type RemovedField = keyof typeof REMOVED_FIELD_MESSAGES;
+/** A lump field removed in 0.12.0 and what replaces it (plain text, lower case, no final period). */
+export type RemovedLumpField = { field: string; replacement: string };
 
-/** Removed fields already warned in this process, keyed by config folder, lump and field. */
-const warnedRemovedFields = new Set<string>();
+/** Fields removed in 0.12.0: present in a lump config, they fail the load. Sibling tickets append theirs. */
+export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
+    { field: 'steps', replacement: "write the lump's work as workflow" },
+    { field: 'prompt', replacement: 'call agent.prompt() inside workflow' },
+    { field: 'registerCommands', replacement: 'delete it: presets and command modules load on first use' },
+    { field: 'skipCommitAndPush', replacement: 'return { push: false } from the workflow; mode: "shared" to try a lump' },
+    { field: 'setupFn', replacement: 'run that code at the start of workflow and return what it records as variables' },
+    { field: 'teardownFn', replacement: 'run it in a finally block in workflow' },
+    { field: 'postSetupWorkspaceFn', replacement: 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree' },
+    { field: 'postSetupWorkspaceCommand', replacement: 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree' },
+    { field: 'getContextListFn', replacement: 'contexts (the same function; call files() instead of reading codeBasePaths)' },
+    { field: 'contextMatchFn', replacement: 'contexts: matchFiles(...) from lumpcode' },
+    { field: 'contextListJson', replacement: 'contexts: a list of contexts, fromPathTemplate(...) from lumpcode, or a function that reads the file' },
+    { field: 'contextOptionsFn', replacement: 'fromPathTemplate(template, { options }) from lumpcode, or options on each context' },
+    { field: 'command', replacement: 'agent: { command }' },
+];
 
-/** Test-only: forget which removed fields were warned. */
-export function resetRemovedFieldWarnings(): void {
-    warnedRemovedFields.clear();
+/** One line naming every removed field found, with its replacement, and the migration link. */
+export function removedFieldsMessage(found: readonly RemovedLumpField[]): string {
+    const list = found.map(({ field, replacement }) => `${field} (${replacement})`).join(', ');
+    return `Lump fields removed in 0.12.0: ${list}. See ${MIGRATE_0_12_DOCS_URL}`;
+}
+
+export const AGENT_COMMAND_FILE_PATH = 'agent.command takes a preset tag or an imported command module, not a file path: '
+    + 'import the module in config.ts and pass it, for example: '
+    + "import * as myAgent from './agents/my-agent.ts'";
+
+export function invalidAgentMessage(key: string): string {
+    return `agent must be { command, model, extraArgs, options }: ${key} is invalid`;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The lump's `agent` shape: undefined when valid, else the failure line. */
+function agentFieldError(agent: unknown): string | undefined {
+    if (agent === undefined) return undefined;
+    if (!isPlainObject(agent)) return invalidAgentMessage('agent');
+    const { command, model, extraArgs, options } = agent;
+    if (typeof command === 'string' && isCommandFileRef(command)) return AGENT_COMMAND_FILE_PATH;
+    const commandOk = command === undefined
+        || (typeof command === 'string' && command.length > 0)
+        || (isPlainObject(command) && typeof command.command === 'function');
+    if (!commandOk) return invalidAgentMessage('command');
+    if (model !== undefined && typeof model !== 'string') return invalidAgentMessage('model');
+    if (extraArgs !== undefined
+        && (!Array.isArray(extraArgs) || !extraArgs.every((arg) => typeof arg === 'string'))) {
+        return invalidAgentMessage('extraArgs');
+    }
+    if (options !== undefined && !isPlainObject(options)) return invalidAgentMessage('options');
+    return undefined;
+}
+
+/** Fields that take a function: a string there is a 0.11 module path. */
+export const MODULE_PATH_FIELDS: readonly string[] = [
+    'workflow',
+    'contexts',
+    'disabled',
+    'postTeardownWorkspaceFn',
+];
+
+/** One line naming every function field given a module path, with an import example for the first. */
+export function modulePathFieldsMessage(found: readonly { field: string; value: string }[]): string {
+    const list = found.map(({ field, value }) => `${field} ('${value}')`).join(', ');
+    const [first] = found;
+    return `Function fields take a function since 0.12.0, not a module path: ${list}. `
+        + `Import the module in config.ts and pass the function, for example: import ${first.field} from '${first.value}'. `
+        + `See ${MIGRATE_0_12_DOCS_URL}`;
 }
 
 /**
- * Warns once per removed field and lump per process (when a logger is given),
- * strips the removed fields, and fails when `workflow` is missing.
+ * Fails, first failure wins, on removed fields, then a bad `agent`, then module path strings in function fields,
+ * then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list
+ * nor a function. Unknown keys and `lumpVariables` keys are never checked.
  */
 export function validateLumpJsConfigFields(input: {
     config: LumpJsConfig;
     lumpName: string;
     localConfigFolderPath: string;
-    logger?: Logger;
 }): Success<LumpJsConfig> | Failure<string> {
-    const { lumpName, localConfigFolderPath, logger } = input;
-    const config = { ...input.config } as LumpJsConfig & Partial<Record<RemovedField, unknown>>;
+    const { config } = input;
+    const fields = config as unknown as Record<string, unknown>;
 
-    for (const field of Object.keys(REMOVED_FIELD_MESSAGES) as RemovedField[]) {
-        if (config[field] === undefined) continue;
-        delete config[field];
-        if (logger === undefined) continue;
-        const key = `${localConfigFolderPath}\0${lumpName}\0${field}`;
-        if (warnedRemovedFields.has(key)) continue;
-        warnedRemovedFields.add(key);
-        logger.warn(REMOVED_FIELD_MESSAGES[field]);
-    }
+    const removed = REMOVED_IN_0_12.filter(({ field }) => fields[field] !== undefined);
+    if (removed.length > 0) return failure(removedFieldsMessage(removed));
+
+    const agentError = agentFieldError(fields.agent);
+    if (agentError !== undefined) return failure(agentError);
+
+    const modulePaths = MODULE_PATH_FIELDS.flatMap((field) => {
+        const value = fields[field];
+        return typeof value === 'string' ? [{ field, value }] : [];
+    });
+    if (modulePaths.length > 0) return failure(modulePathFieldsMessage(modulePaths));
 
     if (config.workflow === undefined) {
         return failure(WORKFLOW_REQUIRED);
+    }
+
+    const { contexts } = fields;
+    if (contexts === undefined) return failure(CONTEXTS_REQUIRED);
+    if (!Array.isArray(contexts) && typeof contexts !== 'function') {
+        const kind = contexts === null ? 'null' : typeof contexts;
+        return failure(`contexts must be a list of contexts or a function (got ${kind}).`);
     }
     return success(config);
 }

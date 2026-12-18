@@ -1,7 +1,8 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { shellSingleQuote, type RunLumpInput, type SetupFn, type TeardownFn } from '@lumpcode/core';
+import { shellSingleQuote } from '@lumpcode/core';
 
 import { atDirectory } from '../../atDirectory';
 import { LUMP_BRANCH_PREFIX, LUMP_COMMIT_PREFIX } from '../../../consts';
@@ -18,6 +19,7 @@ import {
     makeConfig,
     resolveJsConf,
     stubWorkflow,
+    type RunLumpInputWithContexts,
 } from './testHelpers';
 
 describe('jsConfigToRunLumpInput', () => {
@@ -31,11 +33,15 @@ describe('jsConfigToRunLumpInput', () => {
         expect(data.projectRoot).toBe('/tmp/project');
         expect(data.workflow).toBe(stubWorkflow);
         expect(typeof data.branchFn).toBe('function');
-        expect(typeof data.getContextListFn).toBe('function');
-        expect(typeof data.setupFn).toBe('function');
-        expect(typeof data.teardownFn).toBe('function');
         expect(typeof data.setupWorkspaceFn).toBe('function');
         expect(typeof data.teardownWorkspaceFn).toBe('function');
+    });
+
+    // contexts: unskip in the impl stage.
+    it('sets RunLumpInput.contexts and the concrete discoveryBranch', async () => {
+        const data = assertSuccess(await resolveJsConf({})) as RunLumpInputWithContexts;
+        expect(data.contexts).toBeDefined();
+        expect(data.discoveryBranch).toBe('main');
     });
 
     it('should let lump-level baseBranch override projectBaseBranch', async () => {
@@ -135,7 +141,6 @@ describe('jsConfigToRunLumpInput', () => {
     describe('branchFn resolution', () => {
         const branchFnInput = (contextName: string) => ({
             contextList: [{ name: contextName, variables: {} }],
-            contextRunStateList: [{}],
             lumpVariables: {},
         });
 
@@ -151,7 +156,6 @@ describe('jsConfigToRunLumpInput', () => {
             const data = assertSuccess(await resolveJsConf({}, { lumpName: 'refactor' }));
             const multiContextInput = {
                 contextList: ['header', 'footer'].map((name) => ({ name, variables: {} })),
-                contextRunStateList: [{}, {}],
                 lumpVariables: {},
             };
             expect(await data.branchFn(multiContextInput)).toMatch(new RegExp(`^${LUMP_BRANCH_PREFIX}refactor/[a-z0-9]{8}$`));
@@ -162,7 +166,6 @@ describe('jsConfigToRunLumpInput', () => {
             expect(await data.branchFn(branchFnInput('header'))).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
             expect(await data.branchFn({
                 contextList: ['a', 'b', 'c'].map((name) => ({ name, variables: {} })),
-                contextRunStateList: [{}, {}, {}],
                 lumpVariables: {},
             })).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcd1234`);
         });
@@ -206,158 +209,87 @@ describe('jsConfigToRunLumpInput', () => {
             expect(data.gitAddCommitFn).toBeUndefined();
             expect(data.gitPushFn).toBeUndefined();
         });
+
+        // push-per-context: unskip in the impl stage.
+        it('spreads gitDiscardFn with the gated pair when gitLock is set, omits it when unset', async () => {
+            const gated = assertSuccess(await jsConfigToRunLumpInput({
+                config: makeConfig({}),
+                lumpName: 'my-lump',
+                localConfigFolderPath: DEFAULT_TEST_LOCAL_CONFIG,
+                globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
+                projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
+                executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
+                gitLock: {
+                    globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
+                    gitCwd: DEFAULT_TEST_WORKSPACE,
+                    lumpName: 'my-lump',
+                    lockMode: 'fail',
+                },
+            }));
+            expect(typeof gated.gitDiscardFn).toBe('function');
+
+            const ungated = assertSuccess(await resolveJsConf({}));
+            expect(ungated.gitDiscardFn).toBeUndefined();
+        });
     });
 
-    describe('skipCommitAndPush', () => {
+    describe('git fns by mode, with a git repo', () => {
         const commitMessage = 'LUMP: my-lump - ctx';
         const branchName = 'lump/my-lump/ctx';
         const context = { name: 'ctx', variables: {} };
+        let projectRoot: string;
+        let globalConfigFolderPath: string;
 
-        async function expectNoopGitPair(
-            data: Pick<RunLumpInput, 'gitAddCommitFn' | 'gitPushFn'>,
-            workspacePath: string,
-        ) {
-            expect(typeof data.gitAddCommitFn).toBe('function');
-            expect(typeof data.gitPushFn).toBe('function');
+        beforeEach(async () => {
+            ({ projectRoot, globalConfigFolderPath } = await createTempTestDirs({
+                prefix: 'lump-jsconf-git-mode-',
+                remote: false,
+            }));
+            initLocalGitRepo({ cwd: projectRoot });
+        });
 
-            const addResult = await data.gitAddCommitFn!({
-                baseBranch: 'main',
-                branchName,
-                workspacePath,
-                context,
-                commitMessage,
-            });
-            expect(addResult.success).toBe(true);
-            if (!addResult.success) throw new Error('unreachable');
-            expect(addResult.data).toBeUndefined();
+        afterEach(async () => {
+            await removeTempTestDirs({ projectRoot, globalConfigFolderPath });
+        });
 
-            const pushResult = await data.gitPushFn!({
-                baseBranch: 'main',
-                branchName,
-                workspacePath,
-                contextList: [context],
-            });
-            expect(pushResult.success).toBe(true);
-            if (!pushResult.success) throw new Error('unreachable');
-            expect(pushResult.data).toBeUndefined();
+        async function resolveInMode(mode: 'dedicated' | 'shared') {
+            return assertSuccess(await jsConfigToRunLumpInput({
+                config: makeConfig({}),
+                lumpName: 'my-lump',
+                localConfigFolderPath: DEFAULT_TEST_LOCAL_CONFIG,
+                globalConfigFolderPath,
+                projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
+                executionWorkspacePath: projectRoot,
+                localConfig: { mode, primaryBranch: 'main' },
+                gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'my-lump', lockMode: 'fail' },
+            }));
         }
 
-        it('strips the key from RunLumpInput and keeps gitCommitMessageFn', async () => {
-            const data = assertSuccess(await resolveJsConf({ skipCommitAndPush: true }));
-            expect('skipCommitAndPush' in data).toBe(false);
-            expect(typeof data.gitCommitMessageFn).toBe('function');
+        it('shared mode installs the no-op git pair and does not commit', async () => {
+            const data = await resolveInMode('shared');
+            const addResult = await data.gitAddCommitFn!({ baseBranch: 'main', branchName, workspacePath: projectRoot, context, commitMessage });
+            expect(addResult).toEqual({ success: true, data: undefined });
+            const pushResult = await data.gitPushFn!({ baseBranch: 'main', branchName, workspacePath: projectRoot, contextList: [context] });
+            expect(pushResult).toEqual({ success: true, data: undefined });
+            expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('init');
         });
 
-        it('dedicated without a git lock installs the no-op pair when true', async () => {
-            const data = assertSuccess(await resolveJsConf(
-                { skipCommitAndPush: true },
-                { localConfig: { mode: 'dedicated', primaryBranch: 'main' } },
-            ));
-            await expectNoopGitPair(data, DEFAULT_TEST_WORKSPACE);
-            expect(await data.branchFn({
-                contextList: [context],
-                contextRunStateList: [{}],
-                lumpVariables: {},
-            })).toContain(LUMP_BRANCH_PREFIX);
+        // push-per-context: unskip in the impl stage.
+        it('shared mode installs a no-op discard that leaves a dirty tree dirty', async () => {
+            const data = await resolveInMode('shared');
+            await fs.writeFile(path.join(projectRoot, 'dirty.txt'), 'kept');
 
-            const setupOut = await data.setupWorkspaceFn!({
-                baseBranch: 'main',
-                branchName,
-                contextList: [context],
-            });
-            expect(setupOut.command).toContain(`git switch -C ${shellSingleQuote(branchName)}`);
+            const discardResult = await data.gitDiscardFn!({ baseBranch: 'main', branchName, workspacePath: projectRoot, context, contextResults: [] });
+
+            expect(discardResult).toEqual({ success: true, data: undefined });
+            expect(execGit('status --porcelain', projectRoot)).toContain('dirty.txt');
         });
 
-        it('false without a git lock omits both functions, matching omit', async () => {
-            const data = assertSuccess(await resolveJsConf({ skipCommitAndPush: false }));
-            expect(data.gitAddCommitFn).toBeUndefined();
-            expect(data.gitPushFn).toBeUndefined();
-            expect('skipCommitAndPush' in data).toBe(false);
-        });
-
-        describe('with a git repo', () => {
-            let projectRoot: string;
-            let globalConfigFolderPath: string;
-
-            beforeEach(async () => {
-                ({ projectRoot, globalConfigFolderPath } = await createTempTestDirs({
-                    prefix: 'lump-jsconf-skip-git-',
-                    remote: false,
-                }));
-                initLocalGitRepo({ cwd: projectRoot });
-            });
-
-            afterEach(async () => {
-                await removeTempTestDirs({ projectRoot, globalConfigFolderPath });
-            });
-
-            function gitLock() {
-                return {
-                    globalConfigFolderPath,
-                    gitCwd: projectRoot,
-                    lumpName: 'my-lump',
-                    lockMode: 'fail' as const,
-                };
-            }
-
-            it('dedicated with a git lock and true returns success(undefined) and does not commit', async () => {
-                const data = assertSuccess(await jsConfigToRunLumpInput({
-                    config: makeConfig({ skipCommitAndPush: true }),
-                    lumpName: 'my-lump',
-                    localConfigFolderPath: DEFAULT_TEST_LOCAL_CONFIG,
-                    globalConfigFolderPath,
-                    projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
-                    executionWorkspacePath: projectRoot,
-                    localConfig: { mode: 'dedicated', primaryBranch: 'main' },
-                    gitLock: gitLock(),
-                }));
-
-                await expectNoopGitPair(data, projectRoot);
-                expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('init');
-                expect('skipCommitAndPush' in data).toBe(false);
-            });
-
-            it('false with a git lock still commits, matching omit', async () => {
-                const data = assertSuccess(await jsConfigToRunLumpInput({
-                    config: makeConfig({ skipCommitAndPush: false }),
-                    lumpName: 'my-lump',
-                    localConfigFolderPath: DEFAULT_TEST_LOCAL_CONFIG,
-                    globalConfigFolderPath,
-                    projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
-                    executionWorkspacePath: projectRoot,
-                    localConfig: { mode: 'dedicated', primaryBranch: 'main' },
-                    gitLock: gitLock(),
-                }));
-
-                expect(typeof data.gitAddCommitFn).toBe('function');
-                expect(typeof data.gitPushFn).toBe('function');
-                const addResult = await data.gitAddCommitFn!({
-                    baseBranch: 'main',
-                    branchName,
-                    workspacePath: projectRoot,
-                    context,
-                    commitMessage,
-                });
-                expect(addResult.success).toBe(true);
-                expect(execGit('log -1 --pretty=%s', projectRoot)).toBe(commitMessage);
-            });
-
-            it('shared with true stays a no-op and does not commit', async () => {
-                const data = assertSuccess(await jsConfigToRunLumpInput({
-                    config: makeConfig({ skipCommitAndPush: true }),
-                    lumpName: 'my-lump',
-                    localConfigFolderPath: DEFAULT_TEST_LOCAL_CONFIG,
-                    globalConfigFolderPath,
-                    projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
-                    executionWorkspacePath: projectRoot,
-                    localConfig: { mode: 'shared', primaryBranch: 'main' },
-                    gitLock: gitLock(),
-                }));
-
-                await expectNoopGitPair(data, projectRoot);
-                expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('init');
-                expect('skipCommitAndPush' in data).toBe(false);
-            });
+        it('dedicated mode with a git lock commits', async () => {
+            const data = await resolveInMode('dedicated');
+            const addResult = await data.gitAddCommitFn!({ baseBranch: 'main', branchName, workspacePath: projectRoot, context, commitMessage });
+            expect(addResult.success).toBe(true);
+            expect(execGit('log -1 --pretty=%s', projectRoot)).toBe(commitMessage);
         });
     });
 
@@ -433,12 +365,10 @@ describe('jsConfigToRunLumpInput', () => {
 
             expect(await data.branchFn({
                 contextList: [{ name: 'header', variables: {} }],
-                contextRunStateList: [{}],
                 lumpVariables: {},
             })).toBe('make-my-new-lump');
             expect(await data.branchFn({
                 contextList: [{ name: 'header', variables: {} }],
-                contextRunStateList: [{}],
                 lumpVariables: {},
             })).not.toContain(LUMP_BRANCH_PREFIX);
         });

@@ -215,7 +215,7 @@ async function execute(ctx: {
 
     // Steps 3 and 4: config and contexts loaded here, before the switch; runLump validates.
     const worktreeConfigFolder = path.join(worktreePath, '.lumpcode');
-    const jsConfigResult = await getJsConfigFromLumpName({ lumpName: lumpExecution.lumpName, localConfigFolderPath: worktreeConfigFolder, logger });
+    const jsConfigResult = await getJsConfigFromLumpName({ lumpName: lumpExecution.lumpName, localConfigFolderPath: worktreeConfigFolder });
     if (!jsConfigResult.success) throw new StepFailure('failed', jsConfigResult.data);
     const jsConfig = applyLumpConfigDefaults({ jsConfig: jsConfigResult.data, resolved });
 
@@ -302,5 +302,6 @@ async function execute(ctx: {
     }
     if (pushed) return { ...base, status: 'pushed', pushedAt: state.pushedAt ?? nowIso() };
     const messages = contextResults.map((contextResult) => contextResult.result.message).filter(Boolean);
-    return { ...base, status: 'failed', message: messages.join('; ') || 'nothing was pushed' };
+    // Every context returned push: false: ran without error, nothing to publish.
+    return { ...base, status: 'nothingToDo', message: messages.join('; ') || 'every context returned push: false' };
 }

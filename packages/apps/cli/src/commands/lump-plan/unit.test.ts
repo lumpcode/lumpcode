@@ -17,8 +17,8 @@ import { writeJsonFile } from '../../utils/writeJsonFile';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 const LUMP_CONFIG_JS = `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'alpha', variables: {} }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('hello');
   },
@@ -119,8 +119,8 @@ describe('lump-plan command', () => {
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
   discoveryBranch: 'ver/0.0.9',
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'alpha', variables: {} }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('hello');
   },
@@ -150,8 +150,8 @@ describe('lump-plan command', () => {
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
   discoveryBranch: 'ver/0.0.9',
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [{ name: 'alpha', variables: {} }],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('hello');
   },
@@ -183,8 +183,8 @@ describe('lump-plan command', () => {
         await fs.writeFile(
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
-  getContextListFn: () => [],
-  command: () => ({ executable: 'test-cli', args: [] }),
+  contexts: [],
+  agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {
     await agent.prompt('hello');
   },
@@ -373,5 +373,85 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
         expect(result.success).toBe(true);
         expect(runner.calls).toHaveLength(0);
     });
-});
 
+    describe('the resolved agent (agent-config)', () => {
+        const lumpDir = () => path.join(localConfigFolderPath, 'lumps', 'my-lump');
+
+        beforeEach(async () => {
+            await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
+        });
+
+        async function writeLump(agentSource: string, header = ''): Promise<void> {
+            await fs.mkdir(lumpDir(), { recursive: true });
+            await fs.writeFile(path.join(lumpDir(), 'config.js'), `${header}export default {
+  contexts: [{ name: 'alpha', variables: {} }],
+  ${agentSource}
+  async workflow({ agent }) {
+    await agent.prompt('hello');
+  },
+};
+`, 'utf-8');
+        }
+
+        async function plan(options: Record<string, unknown>) {
+            const result = await makeHandler()({ options, arguments: { lumpName: 'my-lump' } });
+            expect(result.success, result.success ? '' : result.data.messages.join('\n')).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            return result.data;
+        }
+
+        function lineAfterDisabled(messages: string[]): string | undefined {
+            const lines = messages.flatMap((message) => message.split('\n'));
+            return lines[lines.findIndex((line) => line.startsWith('disabled: ')) + 1];
+        }
+
+        it('prints agent: <tag> (model m) after disabled, from project command and the lump model', async () => {
+            await writeJsonFile({
+                filePath: path.join(localConfigFolderPath, 'project.json'),
+                data: { projectName: 'plan-cmd-test', command: 'cursor' },
+            });
+            await writeLump(`agent: { model: 'm' },`);
+
+            expect(lineAfterDisabled((await plan({})).messages)).toBe('agent: cursor (model m)');
+            expect((await plan({ json: true })).data?.agent).toEqual({ command: 'cursor', model: 'm' });
+        });
+
+        it('prints agent: imported module for a module, and --json gives module: true', async () => {
+            await fs.mkdir(path.join(lumpDir(), 'agents'), { recursive: true });
+            await fs.writeFile(
+                path.join(lumpDir(), 'agents', 'my-agent.js'),
+                `export const command = () => ({ executable: 'my-agent', args: [] });\n`,
+                'utf-8',
+            );
+            await writeLump(
+                `agent: { command: myAgent, extraArgs: ['--x'], options: { tier: 'a' } },`,
+                `import * as myAgent from './agents/my-agent.js';\n`,
+            );
+
+            expect(lineAfterDisabled((await plan({})).messages)).toBe('agent: imported module');
+            expect((await plan({ json: true })).data?.agent).toEqual({
+                module: true,
+                extraArgs: ['--x'],
+                options: { tier: 'a' },
+            });
+        });
+
+        it('returns the same agent in shared mode, without the discovery child', async () => {
+            await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+            await writeLump(`agent: { command: 'cursor', model: 'm' },`);
+
+            expect((await plan({ json: true })).data?.agent).toEqual({ command: 'cursor', model: 'm' });
+        });
+
+        it('fails a lump that still sets command with the removed-fields line', async () => {
+            await writeLump(`command: 'cursor',`);
+
+            const result = await makeHandler()({ options: {}, arguments: { lumpName: 'my-lump' } });
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data.messages.join('\n')).toContain(
+                'Lump fields removed in 0.12.0: command (agent: { command }).',
+            );
+        });
+    });
+});

@@ -20,8 +20,9 @@ async function shippedPresetTags(): Promise<string[]> {
 }
 
 function stubCommandTag(config: LumpJsConfig): string {
-    if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
-    return config.command;
+    const command = (config as { agent?: { command?: unknown } }).agent?.command;
+    if (typeof command !== 'string') throw new Error('workflow stub has no agent.command tag');
+    return command;
 }
 
 describe('lump-create command', () => {
@@ -53,7 +54,6 @@ describe('lump-create command', () => {
 
         const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts');
         const raw = await fs.readFile(configPath, 'utf-8');
-        expect(raw).toContain(`command: "${DEFAULT_STUB_COMMAND}",`);
         expect(raw).toContain('async workflow({ context, agent })');
         expect(raw).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
         expect(raw).toContain('} satisfies LumpJsConfig;');
@@ -72,7 +72,15 @@ describe('lump-create command', () => {
         await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
     });
 
-    it('leaves command out of the stub when the project sets a default command', async () => {
+    it('writes agent: { command } with the default stub command, no top-level command', async () => {
+        const result = await makeHandler()({ options: {}, arguments: { lumpName: 'add-tests' } });
+        expect(result.success).toBe(true);
+        const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
+        expect(raw).toContain(`agent: { command: "${DEFAULT_STUB_COMMAND}" }`);
+        expect(raw).not.toMatch(/^\s*command:/m);
+    });
+
+    it('leaves agent out of the stub when the project sets a default command', async () => {
         await fs.writeFile(
             path.join(projectRoot, '.lumpcode', 'project.json'),
             `${JSON.stringify({ projectName: 'p', command: 'claude-code' })}\n`,
@@ -82,7 +90,7 @@ describe('lump-create command', () => {
         const result = await makeHandler()({ options: {}, arguments: { lumpName: 'inherit' } });
         expect(result.success).toBe(true);
         const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'inherit', 'config.ts'), 'utf-8');
-        expect(raw).not.toMatch(/\bcommand:/);
+        expect(raw).not.toMatch(/\bagent:|\bcommand:/);
         expect(raw).toContain('async workflow');
     });
 
@@ -107,6 +115,41 @@ describe('lump-create command', () => {
             if (!plan.success) throw new Error('unreachable');
             expect(plan.data.data).toMatchObject({ valid: true });
             expect((plan.data.data as { warnings?: string[] }).warnings).toBeUndefined();
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
+    it.each(['ts', 'js'] as const)('writes contexts({ files }) over src/*.ts before workflow, and lump-plan lists src/a.ts (%s)', async (format) => {
+        await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
+        await fs.writeFile(
+            path.join(projectRoot, '.lumpcode', 'local.json'),
+            `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' })}\n`,
+        );
+        await fs.mkdir(path.join(projectRoot, 'src', 'nested'), { recursive: true });
+        for (const file of ['src/a.ts', 'src/b.js', 'src/nested/c.ts', 'a.ts']) {
+            await fs.writeFile(path.join(projectRoot, file), 'export {};\n');
+        }
+        expect((await makeHandler()({ options: { config: format }, arguments: { lumpName: 'sourced' } })).success).toBe(true);
+
+        const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'sourced', `config.${format}`), 'utf-8');
+        expect(raw).toMatch(/async contexts\(\{ files \}\)/);
+        expect(raw).toContain('FILE');
+        expect(raw.indexOf('contexts(')).toBeLessThan(raw.indexOf('async workflow('));
+        expect(raw).not.toMatch(/contextListJson/);
+
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-plan-'));
+        try {
+            const plan = await lumpPlanCommand.handlerMaker({
+                projectRoot,
+                runBranchInspection: inProcessBranchInspection({ projectRoot }),
+                localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+                globalConfigFolderPath,
+            })({ options: { contexts: true, json: true }, arguments: { lumpName: 'sourced' } });
+            expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
+            if (!plan.success) throw new Error('unreachable');
+            const contexts = (plan.data.data as { contexts?: { variables: Record<string, unknown> }[] }).contexts;
+            expect(contexts?.map((context) => context.variables.FILE)).toEqual(['src/a.ts']);
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
@@ -209,7 +252,7 @@ describe('lump-create command', () => {
         expect(result.data.messages[0]).toContain('path separators');
     });
 
-    it('names a shipped preset command tag in every stub format', async () => {
+    it('names a shipped preset tag as agent.command in every stub format', async () => {
         const tags = await shippedPresetTags();
         expect(tags.length).toBeGreaterThan(0);
 

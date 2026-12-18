@@ -8,16 +8,16 @@ Move every Vue component from scoped CSS to Tailwind classes. The matcher only p
 
 ```ts .lumpcode/lumps/cssToTailwind/config.ts
 import fs from 'node:fs'
-import { defineConfig } from 'lumpcode'
+import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
-  command: 'copilot',
-  contextMatchFn({ codeBasePath: { isDir, path } }) {
+  agent: { command: 'copilot' },
+  contexts: matchFiles(({ isDir, path }) => {
     const match = /^src\/components\/([^/]+)\/\1\.vue$/.exec(path)
-    if (isDir || match === null) return null
-    if (!fs.readFileSync(path, 'utf8').includes('<style')) return null
-    return { contextName: match[1], filePathVariableName: 'VUE_FILE' }
-  },
+    if (isDir || match === null) return undefined
+    if (!fs.readFileSync(path, 'utf8').includes('<style')) return undefined
+    return { name: match[1]!, variables: { VUE_FILE: path } }
+  }),
   async workflow({ context, agent }) {
     await agent.prompt(
       `Migrate @${context.variables.VUE_FILE} to Tailwind. Follow @.lumpcode/lumps/cssToTailwind/tailwind.md.`,
@@ -48,15 +48,15 @@ Remove a dependency file by file. Each file is a context; ten share a branch, so
 
 ```ts .lumpcode/lumps/dropLodash/config.ts
 import fs from 'node:fs'
-import { defineConfig } from 'lumpcode'
+import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextMatchFn({ codeBasePath: { isDir, path } }) {
-    if (isDir || !/\.(ts|tsx|js|jsx)$/.test(path)) return null
-    if (!/from ['"]lodash/.test(fs.readFileSync(path, 'utf8'))) return null
-    return { contextName: path.replaceAll('/', '_').replaceAll('.', '_'), filePathVariableName: 'FILE' }
-  },
+  agent: { command: 'cursor' },
+  contexts: matchFiles(({ isDir, path }) => {
+    if (isDir || !/\.(ts|tsx|js|jsx)$/.test(path)) return undefined
+    if (!/from ['"]lodash/.test(fs.readFileSync(path, 'utf8'))) return undefined
+    return { name: path.replaceAll('/', '_').replaceAll('.', '_'), variables: { FILE: path } }
+  }),
   async workflow({ context, agent }) {
     await agent.prompt(
       `Rewrite @${context.variables.FILE} to stop importing lodash. Use native equivalents and keep behavior identical.`,
@@ -80,11 +80,17 @@ Some migrations need a human or a script to decide the scope first. Write the li
 ```
 
 ```ts .lumpcode/lumps/unifyNumberFormat/config.ts
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { defineConfig, retryUntilGreen } from 'lumpcode'
 
+type Candidate = { name: string; variables: { FILE: string; LEGACY: string } }
+
 export default defineConfig({
-  command: 'copilot',
-  contextListJson: './candidates.json',
+  agent: { command: 'copilot' },
+  async contexts({ projectRoot }): Promise<Candidate[]> {
+    return JSON.parse(await readFile(join(projectRoot, '.lumpcode/lumps/unifyNumberFormat/candidates.json'), 'utf8'))
+  },
   async workflow({ context, agent, shell }) {
     const { FILE, LEGACY } = context.variables
     const session = await agent.session()
@@ -101,22 +107,22 @@ export default defineConfig({
 })
 ```
 
-A list in a file is taken as written: files do not have to exist yet, and each item can carry its own variables. Regenerate the file when the scope changes; finished items stay finished because status comes from git, not from the list.
+The `contexts` function reads the list as written: files do not have to exist yet, and each item can carry its own variables. Regenerate the file when the scope changes; finished items stay finished because status comes from git, not from the list.
 
 ## One standard per module
 
 Bring every helper under `src/utils/` to the same layout (`main.ts`, `index.ts`, `unit.test.ts`). The prompt is one line because the repo already has a skill that explains the standard. The check verifies the layout and runs that module's tests.
 
 ```ts .lumpcode/lumps/utilCleanup/config.ts
-import { defineConfig, retryUntilGreen } from 'lumpcode'
+import { defineConfig, matchFiles, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'copilot',
-  contextMatchFn({ codeBasePath: { path } }) {
+  agent: { command: 'copilot' },
+  contexts: matchFiles(({ path }) => {
     const match = /^src\/utils\/([^/.]+)(\.ts)?$/.exec(path)
-    if (match === null || match[1] === 'index') return null
-    return { contextName: match[1], filePathVariableName: 'UTIL_PATH', moreContextVariables: { UTIL: match[1] } }
-  },
+    if (match === null || match[1] === 'index') return undefined
+    return { name: match[1]!, variables: { UTIL_PATH: path, UTIL: match[1]! } }
+  }),
   async workflow({ context, agent, shell }) {
     const dir = `src/utils/${context.variables.UTIL}`
     const session = await agent.session()
@@ -136,7 +142,7 @@ export default defineConfig({
 })
 ```
 
-The matcher accepts both a folder (`src/utils/slugify/`) and a loose file (`src/utils/slugify.ts`), so already-clean and not-yet-clean utils share one context name.
+The matcher accepts both a folder (`src/utils/slugify/`) and a loose file (`src/utils/slugify.ts`), so already-clean and not-yet-clean utils share one context name: `matchFiles` merges matches with the same name.
 
 ## Tests where they are missing
 
@@ -144,18 +150,18 @@ Every source file without a sibling `.test.ts` becomes a context. Once the test 
 
 ```ts .lumpcode/lumps/addTests/config.ts
 import fs from 'node:fs'
-import { defineConfig } from 'lumpcode'
+import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextMatchFn({ codeBasePath: { isDir, path } }) {
-    if (isDir || !path.startsWith('src/') || !path.endsWith('.ts')) return null
-    if (path.endsWith('.test.ts') || path.endsWith('.d.ts')) return null
-    if (fs.existsSync(path.replace(/\.ts$/, '.test.ts'))) return null
-    return { contextName: path.replaceAll('/', '_').replace(/\.ts$/, ''), filePathVariableName: 'SOURCE' }
-  },
+  agent: { command: 'cursor' },
+  contexts: matchFiles(({ isDir, path }) => {
+    if (isDir || !path.startsWith('src/') || !path.endsWith('.ts')) return undefined
+    if (path.endsWith('.test.ts') || path.endsWith('.d.ts')) return undefined
+    if (fs.existsSync(path.replace(/\.ts$/, '.test.ts'))) return undefined
+    return { name: path.replaceAll('/', '_').replace(/\.ts$/, ''), variables: { SOURCE: path } }
+  }),
   async workflow({ context, agent, shell }) {
-    const source = String(context.variables.SOURCE)
+    const source = context.variables.SOURCE
     const testFile = source.replace(/\.ts$/, '.test.ts')
     await agent.prompt(
       `Write a Vitest suite for @${source}, saved as ${testFile}. Cover every exported function. Run it and make it pass.`,

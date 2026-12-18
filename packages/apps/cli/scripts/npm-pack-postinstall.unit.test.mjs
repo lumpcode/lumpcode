@@ -114,4 +114,16 @@ describe('npm pack postinstall', () => {
         expect(result.status, output).toBe(0);
         expect(output).toMatch(/reinstalled \d+ preset command module/);
     });
+
+    it('postinstall writes presets/<packed package.json version>/', () => {
+        const homeDir = fs.mkdtempSync(path.join(packWorkDir, 'home-versioned-'));
+        const env = { ...process.env, HOME: homeDir, USERPROFILE: homeDir };
+        delete env.CI;
+        const result = spawnSync(process.execPath, ['scripts/postinstall.mjs'], { cwd: extractedPkgRoot, env, encoding: 'utf8' });
+        expect(result.status, [result.stdout, result.stderr].join('\n')).toBe(0);
+
+        const { version } = JSON.parse(fs.readFileSync(path.join(extractedPkgRoot, 'package.json'), 'utf8'));
+        const presetPath = path.join(homeDir, '.lumpcode', 'commands', 'presets', version, 'cursor.js');
+        expect(fs.existsSync(presetPath), presetPath).toBe(true);
+    });
 });

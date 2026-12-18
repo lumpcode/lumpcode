@@ -7,6 +7,8 @@ import type { RunContextListParams } from '../main';
 export const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
 export const stubGitAddCommit = () => success('echo git-add-commit');
 export const stubGitPush = () => success('echo git-push');
+/** push-per-context: the discard core runs for a `push: false` context (no-op here). */
+export const stubGitDiscard = () => success(undefined);
 export const stubGitCommitMessage = () => 'LUMP:ctx';
 
 export function initTestGitRepo(projectRoot: string) {
@@ -40,8 +42,6 @@ export function contextListParams(
         gitCommitMessageFn: stubGitCommitMessage,
         projectRoot,
         workflow: shellWorkflow('echo ok'),
-        setupFn: async () => ({ contextRunState: {} }),
-        teardownFn: async () => undefined,
         setupWorkspaceFn: async () => ({ command: '', workspacePath: projectRoot }),
         teardownWorkspaceFn: async () => '',
         getKeepHistoryFilePathFn: () => undefined,
@@ -63,15 +63,16 @@ export function recordingGitFns(events: string[]) {
             events.push('gitPush');
             return success('echo git-push');
         },
+        gitDiscardFn: () => {
+            events.push('gitDiscard');
+            return success(undefined);
+        },
     };
 }
 
-export function recordingTeardownAndGit(events: string[]) {
+export function recordingWorkspaceTeardownAndGit(events: string[]) {
     return {
         ...recordingGitFns(events),
-        teardownFn: async () => {
-            events.push('teardownFn');
-        },
         teardownWorkspaceFn: async () => {
             events.push('teardownWorkspaceFn');
             return '';

@@ -9,8 +9,8 @@ const OVERVIEW_PROMPT =
     'What is this project about? Read @{README} (and any other obvious project docs if helpful). Write a quick overview in a new file at the project root called OVERVIEW.md.';
 
 export default defineLump({
-    lumpVariables: { model: 'auto' },
-    getContextListFn: () => [
+    agent: { model: 'auto' },
+    contexts: () => [
         {
             name: `overview-${Date.now()}`,
             variables: {

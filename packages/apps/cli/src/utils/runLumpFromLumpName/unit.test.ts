@@ -76,7 +76,7 @@ describe('runLumpFromLumpName', () => {
         createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
         vi.mocked(core.runLump).mockResolvedValue(
             core.success({
-                result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'], contextRunStateList: [] },
+                result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'] },
             } as unknown as core.RunLumpOutput),
         );
 
@@ -111,7 +111,6 @@ describe('runLumpFromLumpName', () => {
                     result: {
                         branchName: 'lump/my-lump/ctx',
                         contextNames: ['ctx'],
-                        contextRunStateList: [],
                     },
                 } as unknown as core.RunLumpOutput),
             );
@@ -132,7 +131,7 @@ describe('runLumpFromLumpName', () => {
      * clean-local-project-json-config W1: project defaults apply before runLumpFromJsConfig.
      */
     describe('lump defaults wiring (clean-local-project-json-config W1)', () => {
-        it('W1: applies project command when lump omits command', async () => {
+        it('W1: applies project command as agent.command when the lump omits it', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
                 data: {
@@ -141,8 +140,8 @@ describe('runLumpFromLumpName', () => {
                 },
             });
             await writeMinimalLump(projectRoot, 'my-lump', {
-                command: undefined,
-                contextListJson: [{ name: 'README', variables: { NAME: 'README' } }],
+                agent: undefined,
+                contexts: [{ name: 'README', variables: { NAME: 'README' } }],
             });
 
             const applySpy = vi.spyOn(
@@ -159,7 +158,6 @@ describe('runLumpFromLumpName', () => {
                         result: {
                             branchName: 'lump/my-lump/ctx',
                             contextNames: ['ctx'],
-                            contextRunStateList: [],
                         },
                     } as unknown as core.RunLumpOutput),
                 );
@@ -169,7 +167,7 @@ describe('runLumpFromLumpName', () => {
                 expect(applySpy).toHaveBeenCalled();
                 expect(phase2Spy).toHaveBeenCalled();
                 const phase2Arg = phase2Spy.mock.calls[0]?.[0];
-                expect(phase2Arg?.jsConfig.command).toBe('cursor');
+                expect((phase2Arg?.jsConfig as { agent?: { command?: unknown } } | undefined)?.agent?.command).toBe('cursor');
             } finally {
                 applySpy.mockRestore();
                 phase2Spy.mockRestore();

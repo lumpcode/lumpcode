@@ -34,7 +34,7 @@ const tagCommandSchema = z
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
                 message:
-                    'command must be a registered tag (not a .ts/.js file path); file-path commands are only allowed in lump config',
+                    'command must be a registered tag (not a .ts/.js file path): it fills in the lump\'s agent.command',
             });
         }
     });

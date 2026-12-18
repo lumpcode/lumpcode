@@ -42,10 +42,11 @@ async function loadTemplate() {
     return import(pathToFileURL(outfile).href);
 }
 
-const TEMPLATE_AGENT_VARIABLES = {
+const TEMPLATE_AGENT = {
+    command: 'claude-code',
     model: 'claude-opus-5-5',
     extraArgs: ['--effort', 'medium'],
-    agentPermissions: { permissionMode: 'bypassPermissions' },
+    options: { permissions: { permissionMode: 'bypassPermissions' } },
 };
 
 describe('defineLump', () => {
@@ -62,11 +63,10 @@ describe('defineLump', () => {
         expect(source).toContain("openPrPostTeardown({ provider: 'github' })");
 
         const config = defineLump({ prompt: { promptTemplate: 'Hi.' } });
-        expect(config.command).toBe('claude-code');
-        expect(config.lumpVariables).toEqual(TEMPLATE_AGENT_VARIABLES);
+        expect(config.agent).toEqual(TEMPLATE_AGENT);
+        expect(config).not.toHaveProperty('command');
+        expect(config.lumpVariables).toBeUndefined();
         expect(config.steps).toBeUndefined();
-        expect(config.postSetupWorkspaceFn).toBeUndefined();
-        expect(config.postSetupWorkspaceCommand).toBeUndefined();
         expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function));
         await expect(config.postTeardownWorkspaceFn({
             baseBranch: 'dev',
@@ -76,34 +76,33 @@ describe('defineLump', () => {
         })).resolves.toBeUndefined();
     });
 
-    it('lets a caller replace command, model, and workspace hooks', async () => {
+    it('lets a caller replace the agent and workspace hooks, and passes lumpVariables through untouched', async () => {
         const { defineLump } = await loadTemplate();
-        const customSetup = () => undefined;
         const customTeardown = () => undefined;
+        const lumpVariables = { model: 'x', team: 'core' };
         const withFns = defineLump({
-            command: 'copilot',
-            lumpVariables: { model: 'other', outputDetail: 'quiet' },
-            postSetupWorkspaceFn: customSetup,
+            agent: { command: 'copilot', model: 'other' },
+            lumpVariables,
             postTeardownWorkspaceFn: customTeardown,
         });
-        expect(withFns.command).toBe('copilot');
-        expect(withFns.lumpVariables).toEqual({ model: 'other', outputDetail: 'quiet' });
-        expect(withFns.postSetupWorkspaceFn).toBe(customSetup);
+        expect(withFns.agent).toEqual({ command: 'copilot', model: 'other' });
+        expect(withFns.lumpVariables).toBe(lumpVariables);
         expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown);
 
-        const partial = defineLump({ lumpVariables: { outputDetail: 'quiet' } });
-        expect(partial.lumpVariables).toEqual({ ...TEMPLATE_AGENT_VARIABLES, outputDetail: 'quiet' });
+        const partial = defineLump({ agent: { model: 'other' } });
+        expect(partial.agent).toEqual({ ...TEMPLATE_AGENT, model: 'other' });
 
-        const otherAgent = defineLump({ command: 'copilot' });
-        expect(otherAgent.lumpVariables).toEqual({});
+        // options layer per top-level key, like resolveAgentCallSettings: a lump that only sets
+        // outputDetail keeps the template's bypassPermissions.
+        const quiet = defineLump({ agent: { options: { outputDetail: 'quiet' } } });
+        expect(quiet.agent.options).toEqual({ ...TEMPLATE_AGENT.options, outputDetail: 'quiet' });
+        const ownPermissions = defineLump({ agent: { options: { permissions: { permissionMode: 'plan' } } } });
+        expect(ownPermissions.agent.options).toEqual({ permissions: { permissionMode: 'plan' } });
 
         const withCommands = defineLump({
-            postSetupWorkspaceCommand: 'npm ci',
             postTeardownWorkspaceCommand: 'echo done',
         });
-        expect(withCommands.postSetupWorkspaceFn).toBeUndefined();
         expect(withCommands.postTeardownWorkspaceFn).toBeUndefined();
-        expect(withCommands.postSetupWorkspaceCommand).toBe('npm ci');
         expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done');
     });
 

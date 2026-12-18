@@ -7,7 +7,6 @@ import { load as loadYaml } from 'js-yaml';
 import type {
     CommandOutputEvent,
     ContextResult,
-    ContextRunState,
     Logger,
     ShellResult,
     WorkflowInput,
@@ -133,18 +132,17 @@ describe('runContextList', () => {
     });
 
     describe('workflow input and context loop', () => {
-        it('passes context, variables, contextRunState and the workspace to the workflow', async () => {
+        it('passes context, variables and the workspace to the workflow', async () => {
             const workspacePath = join(projectRoot, 'ws');
-            const seen: Array<Omit<WorkflowInput, 'agent' | 'shell' | 'log' | 'signal'>> = [];
+            const seen: Array<Pick<WorkflowInput, 'context' | 'lumpVariables' | 'projectRoot' | 'workspacePath'>> = [];
             let pwd: ShellResult | undefined;
 
             const result = await runContextList(contextListParams(projectRoot, {
                 lumpVariables: { model: 'auto' },
                 contextList: [{ name: 'ctx', variables: { file: 'a.ts' } }],
-                setupFn: async () => ({ contextRunState: { seeded: true } }),
                 setupWorkspaceFn: async () => ({ command: `mkdir "${workspacePath}"`, workspacePath }),
-                workflow: async ({ context, lumpVariables, contextRunState, projectRoot: root, workspacePath: ws, shell }) => {
-                    seen.push({ context, lumpVariables, contextRunState, projectRoot: root, workspacePath: ws });
+                workflow: async ({ context, lumpVariables, projectRoot: root, workspacePath: ws, shell }) => {
+                    seen.push({ context, lumpVariables, projectRoot: root, workspacePath: ws });
                     pwd = await shell('pwd');
                 },
             }));
@@ -153,11 +151,69 @@ describe('runContextList', () => {
             expect(seen).toEqual([{
                 context: { name: 'ctx', variables: { file: 'a.ts' } },
                 lumpVariables: { model: 'auto' },
-                contextRunState: { seeded: true },
                 projectRoot,
                 workspacePath,
             }]);
             expect(pwd?.output.trim().endsWith('/ws')).toBe(true);
+        });
+
+        it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, log and once', async () => {
+            const keys: string[][] = [];
+
+            const result = await runContextList(contextListParams(projectRoot, {
+                workflow: async (input) => {
+                    keys.push(Object.keys(input).sort());
+                },
+            }));
+
+            expect(result.success).toBe(true);
+            expect(keys).toEqual([[
+                'agent',
+                'context',
+                'log',
+                'lumpVariables',
+                'once',
+                'projectRoot',
+                'shell',
+                'signal',
+                'workspacePath',
+            ]]);
+        });
+
+        it('gives every context of the call one once store: fn runs once, both contexts get its value', async () => {
+            let calls = 0;
+            const seen: Array<{ context: string; value: { n: number } }> = [];
+
+            const result = await runContextList(contextListParams(projectRoot, {
+                contextList: twoContexts,
+                workflow: async ({ context, once }) => {
+                    seen.push({ context: context.name, value: await once(() => ({ n: ++calls })) });
+                },
+            }));
+
+            expect(result.success).toBe(true);
+            expect(calls).toBe(1);
+            expect(seen).toEqual([
+                { context: 'ctx-a', value: { n: 1 } },
+                { context: 'ctx-b', value: { n: 1 } },
+            ]);
+            expect(seen[1]?.value).toBe(seen[0]?.value);
+        });
+
+        it('calls branchFn with exactly the context list and the lump variables', async () => {
+            const branchInputs: unknown[] = [];
+
+            const result = await runContextList(contextListParams(projectRoot, {
+                lumpVariables: { model: 'auto' },
+                contextList: twoContexts,
+                branchFn: async (input) => {
+                    branchInputs.push(input);
+                    return 'lump/demo/ctx-a';
+                },
+            }));
+
+            expect(result.success).toBe(true);
+            expect(branchInputs).toEqual([{ contextList: twoContexts, lumpVariables: { model: 'auto' } }]);
         });
 
         it('passes command env overrides to the spawned process', async () => {
@@ -442,56 +498,43 @@ describe('runContextList', () => {
         });
     });
 
-    describe('contextRunStateList', () => {
-        it('returns one live contextRunState per context, in contextNames order, including workflow mutations', async () => {
-            const states: ContextRunState[] = [
-                { seeded: true },
-                { seeded: true },
-            ];
-            let branchFnListLength = -1;
-
+    describe('context trace', () => {
+        it('carries the variables each workflow returned in its contextResults entry, absent when none', async () => {
             const result = await runContextList(contextListParams(projectRoot, {
                 contextList: twoContexts,
-                branchFn: async ({ contextRunStateList }) => {
-                    branchFnListLength = contextRunStateList.length;
-                    return 'lump/demo/ctx-a';
-                },
-                setupFn: async ({ currentContextIndex }) => ({
-                    contextRunState: states[currentContextIndex]!,
-                }),
-                teardownFn: ({ contextRunState, currentContextIndex }) => {
-                    contextRunState.tornDown = currentContextIndex;
-                },
-                workflow: async ({ context, contextRunState }) => {
-                    contextRunState.fromWorkflow = context.name;
-                },
+                workflow: async ({ context }) => (
+                    context.name === 'ctx-a' ? { variables: { seen: context.name } } : undefined
+                ),
             }));
 
             expect(result.success).toBe(true);
             if (!result.success) return;
-            expect(branchFnListLength).toBe(0);
-            expect(result.data.contextRunStateList).toEqual([
-                { seeded: true, fromWorkflow: 'ctx-a', tornDown: 0 },
-                { seeded: true, fromWorkflow: 'ctx-b', tornDown: 1 },
+            expect(result.data.contextResults).toEqual([
+                {
+                    context: twoContexts[0],
+                    outcome: 'pushed',
+                    result: { succeeded: true, push: true, variables: { seen: 'ctx-a' } },
+                },
+                {
+                    context: twoContexts[1],
+                    outcome: 'pushed',
+                    result: { succeeded: true, push: true },
+                },
             ]);
-            expect(result.data.contextRunStateList[0]).toBe(states[0]);
-            expect(result.data.contextRunStateList[1]).toBe(states[1]);
         });
 
-        it('yields {} for a context whose setupFn returns nothing', async () => {
+        it('returns exactly branchName, contextNames and contextResults on success', async () => {
             const result = await runContextList(contextListParams(projectRoot, {
                 contextList: twoContexts,
-                setupFn: async ({ currentContextIndex }) => (
-                    currentContextIndex === 0 ? { contextRunState: { seeded: true } } : undefined
-                ),
-                workflow: shellWorkflow('true'),
+                workflow: async ({ context }) => ({ variables: { seen: context.name } }),
             }));
 
             expect(result.success).toBe(true);
             if (!result.success) return;
-            expect(result.data.contextRunStateList).toEqual([
-                { seeded: true },
-                {},
+            expect(Object.keys(result.data).sort()).toEqual(['branchName', 'contextNames', 'contextResults']);
+            expect(result.data.contextResults.map((entry) => entry.result.variables)).toEqual([
+                { seen: 'ctx-a' },
+                { seen: 'ctx-b' },
             ]);
         });
     });

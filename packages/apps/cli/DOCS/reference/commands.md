@@ -12,7 +12,7 @@ Run `lumpcode` from the repo root that contains `.lumpcode/` and a git checkout 
 
 ### `lumpcode run <lumpName>`
 
-One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs one LumpExecution in its own execution worktree, then commits and pushes `lump/…` unless the lump sets `skipCommitAndPush`. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
+One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs one LumpExecution in its own execution worktree, then commits and pushes `lump/…`; a context whose workflow returns `{ push: false }` is left out. In shared mode `push` is ignored, and the prompt lists each context's `message` first. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
 
 | Option | Role |
 | --- | --- |
@@ -23,7 +23,7 @@ Success includes a skipped run (`disabled`, or nothing to do). On a worker clone
 
 ### `lumpcode lump-plan <lumpName>`
 
-Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump without a `workflow` fails (`workflow is required.`). It prints any config warning, for example a `steps`, `prompt` or `registerCommands` field that 0.12.0 removed and ignores. It also prints one `authoring:` line per Lumpcode package the lump imports, and warns when a project copy's version differs from the CLI's (`--json`: `authoringPackages`). See [Packages](packages.md).
+Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump without `workflow` or `contexts`, or with a field 0.12.0 removed, fails ([Migrate to 0.12](migrate-0-12.md#the-lean-lump-config)). It prints any config warning, and the resolved agent after the local and project layers (`agent: cursor (model …)`; `--json`: `agent`). It also prints one `authoring:` line per Lumpcode package the lump imports, and warns when a project copy's version differs from the CLI's (`--json`: `authoringPackages`). See [Packages](packages.md).
 
 | Option | Role |
 | --- | --- |
@@ -62,7 +62,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, the `global` group in `group
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.ts` (default) or `config.js` with `--config js`: a path pattern plus a one-prompt [`workflow`](../author/workflows.md), with `command: 'cursor'` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
+Scaffolds `config.ts` (default) or `config.js` with `--config js`: a `contexts` function plus a one-prompt [`workflow`](../author/workflows.md), with `agent: { command: 'cursor' }` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
 
 ## Worker
 
@@ -158,7 +158,7 @@ One row after refresh. `--discoveryBranch` as on `lump-plan`. `--setToFinished` 
 
 ### `lumpcode reset-presets`
 
-Overwrite `~/.lumpcode/commands/presets/` with shipped modules. No project required.
+Shipped presets live in `~/.lumpcode/commands/presets/<cliVersion>/`, one folder per installed CLI version. Each CLI reads only its own folder, and the first config load installs it when it is missing (an upgrade with `--ignore-scripts` or `CI=true` included), so two CLI versions on one machine never overwrite each other. `reset-presets` rewrites the current version's folder with the shipped modules; other versions' folders are left alone. No project required.
 
 ## Three commands named “status”
 

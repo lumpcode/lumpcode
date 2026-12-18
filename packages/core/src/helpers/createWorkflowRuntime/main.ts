@@ -9,12 +9,12 @@ import type {
     CommandDescriptor,
     CommandOutputEvent,
     Context,
-    ContextRunState,
     CreateAgentInput,
     HistoryEntry,
     JsonObject,
     Logger,
     LumpVariables,
+    Once,
     PromptOptions,
     SessionId,
     SessionOptions,
@@ -22,6 +22,7 @@ import type {
     ShellOptions,
     ShellResult,
 } from '../../types';
+import { createOnce } from '../createOnce';
 import { execBinary } from '../execBinary';
 import { detectSystemdScope, systemdScopeUnitName } from '../../utils';
 
@@ -42,7 +43,6 @@ export type CreateWorkflowRuntimeInput<
 > = {
     context: Context;
     lumpVariables: V;
-    contextRunState: ContextRunState;
     projectRoot: string;
     workspacePath: string;
     /** Default command for `agent.session()`: a function or a `{ command }` module. A string tag fails at call time. */
@@ -62,6 +62,8 @@ export type CreateWorkflowRuntimeInput<
     /** Names the per-call systemd scope when one is available. */
     lumpName?: string;
     onHistoryEntry?: (entry: HistoryEntry<V, RV>) => Promise<void> | void;
+    /** The batch's once store. Omitted: a store for this runtime only. */
+    once?: Once;
 };
 
 export type WorkflowRuntime = {
@@ -70,6 +72,7 @@ export type WorkflowRuntime = {
     /** Bound to the run signal and the workflow timeout. */
     signal: AbortSignal;
     log: (message: string) => void;
+    once: Once;
 };
 
 type LiveCall = {
@@ -144,7 +147,6 @@ export function createWorkflowRuntime<
     const {
         context,
         lumpVariables,
-        contextRunState,
         projectRoot,
         workspacePath,
         command: defaultCommand,
@@ -156,6 +158,7 @@ export function createWorkflowRuntime<
         createTimeoutSignal,
         lumpName,
         onHistoryEntry,
+        once = createOnce({ logger }),
     } = input;
 
     const deadline = timeoutMillis ?? TWO_HOURS_MS;
@@ -342,7 +345,6 @@ export function createWorkflowRuntime<
             commandSucceeded: entry.outcome.succeeded,
             context,
             prompt: entry.prompt,
-            contextRunState,
             lumpVariables,
             projectRoot,
             kind: entry.kind,
@@ -607,7 +609,6 @@ export function createWorkflowRuntime<
         ? createAgent({
             context,
             lumpVariables,
-            contextRunState,
             projectRoot,
             workspacePath,
             runAgentCall,
@@ -619,5 +620,5 @@ export function createWorkflowRuntime<
         emit({ kind: 'log', contextName: context.name, message });
     }
 
-    return { agent, shell, signal, log };
+    return { agent, shell, signal, log, once };
 }

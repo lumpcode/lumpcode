@@ -47,7 +47,7 @@ Build order: core → cli-types → cli-utils → recipes → cli (`npm run buil
 - Do not add a status store beside git. Marker commits on the remote are the only source of truth.
 - Do not document `login` or `logout` as operator commands, nor the worker's internal processes (supervisor, orchestrator, executor).
 - Do not import another command's `main` module from a command; shared logic goes in a CLI util.
-- Do not put git mutations in `postSetupWorkspace*` / `postTeardownWorkspace*` hooks (they run outside the git lock).
+- Do not put git mutations in `postTeardownWorkspace*` hooks (they run outside the git lock).
 - Do not run `git init` for fixtures outside `os.tmpdir()`.
 - Do not store unrelated secrets or VM config under `~/.lumpcode`.
 
@@ -66,7 +66,6 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 - Order of work: `.lumpcode/lumps/backlog/backlogItems/todo/` (priorities and `dependsOn`); `keep/` parks items kept but not scheduled. The cross-lump roadmap `last-20-percent-requirements.md` was retired on 2026-12-08 (git history).
 - One package (decided 2026-12-03): `npm i -g lumpcode` installs the CLI and exports `cli-utils` and `recipes` from its root, with exact internal versions; `@lumpcode/cli` depends on `@lumpcode/core` only. The bin passes its folder as `LUMPCODE_LIBRARY_DIR`, and a lump's `lumpcode` import uses the project's install when present, else that folder (shown by `lump-plan`). `@lumpcode/*` imports keep needing a project install (narrowed 2026-12-08). A TypeScript lump needs no `package.json` or root `tsconfig.json`; editor types come from `.lumpcode/tsconfig.json` and a generated `.lumpcode/.types/`. Item: `cli-bundled-authoring-packages`.
 - Recipes are CLI generators through `lump-create --recipe`: each recipe registers its name, description and starter files in `@lumpcode/recipes` (parked: `keep/factory-templates`).
-- Lean API (decided 2026-12-07): after steps, a lump's work is three functions, `contexts`, `workflow`, `followup` (per branch, after the push, in a detached host, until merged). Contracts: `lean-api/requirements.md` and `followup/requirements.md` in the backlog lump; order `remove-steps` → `agent-command-module` → `orchestration-rearch` → `lean-api` → `lump-sessions` → `followup`; the worker re-architecture and `lean-api` both ship in 0.12.0, one breaking release (decided 2026-12-14), later versions decided at release. Preparing a workspace is usage (`once` in the workflow), not a library hook.
 
 ## Learned Workspace Facts
 

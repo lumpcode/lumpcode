@@ -39,8 +39,8 @@ describe('context-status command', () => {
             localConfigFolderPath,
             lumpName,
             configOverrides: {
-                contextListJson: [{ name: contextKey, variables: { CTX: contextKey } }],
-                command: 'claude',
+                contexts: [{ name: contextKey, variables: { CTX: contextKey } }],
+                agent: { command: 'claude' },
                 ...extra,
             },
         });

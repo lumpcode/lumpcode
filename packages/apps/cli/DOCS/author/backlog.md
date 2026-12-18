@@ -29,7 +29,7 @@ import { backlog } from 'lumpcode'
 
 export default backlog({
   configUrl: import.meta.url,
-  command: 'cursor',
+  agent: { command: 'cursor' },
   stages: {
     implement: {
       completion: 'moveToDone',
@@ -49,7 +49,7 @@ export default backlog({
 })
 ```
 
-`configUrl: import.meta.url` is required so the recipe can find the lump folder. Do not `path.join(import.meta.url, …)`. Swap `command` to `'copilot'` if that is the binary on `PATH`.
+`configUrl: import.meta.url` is required so the recipe can find the lump folder. Do not `path.join(import.meta.url, …)`. Swap `agent.command` to `'copilot'` if that is the binary on `PATH`.
 
 The recipe sets these context variables. Read them on `context.variables`:
 

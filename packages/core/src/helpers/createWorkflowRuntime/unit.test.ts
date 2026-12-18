@@ -17,6 +17,7 @@ import {
     waitForPidGone,
     waitForReadyFile,
 } from '../../testing/processTreeTestHelpers';
+import { createOnce } from '../createOnce';
 import { createWorkflowRuntime, type CreateWorkflowRuntimeInput } from './main';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,7 +88,6 @@ describe('createWorkflowRuntime', () => {
         return {
             context: { name: 'ctx', variables: {} },
             lumpVariables: {},
-            contextRunState: {},
             projectRoot,
             workspacePath: projectRoot,
             onCommandOutput: (event) => { events.push(event); },
@@ -514,6 +514,42 @@ describe('createWorkflowRuntime', () => {
         await second;
         await releasePids([...pidsA.pids, ...pidsB.pids]);
     });
+
+    describe('once', () => {
+        it('uses the store passed as input: two runtimes sharing it run fn once', async () => {
+            const once = createOnce({ logger });
+            const first = createWorkflowRuntime(runtimeInput({ once }));
+            const second = createWorkflowRuntime(runtimeInput({ context: { name: 'ctx-2', variables: {} }, once }));
+            let calls = 0;
+            const fn = () => ++calls;
+
+            await expect(first.once(fn)).resolves.toBe(1);
+            await expect(second.once(fn)).resolves.toBe(1);
+            expect(calls).toBe(1);
+        });
+
+        it('has its own store without one: two runtimes each run fn', async () => {
+            const first = createWorkflowRuntime(runtimeInput());
+            const second = createWorkflowRuntime(runtimeInput());
+            let calls = 0;
+            const fn = () => ++calls;
+
+            await expect(first.once(fn)).resolves.toBe(1);
+            await expect(first.once(fn)).resolves.toBe(1);
+            await expect(second.once(fn)).resolves.toBe(2);
+            expect(calls).toBe(2);
+        });
+
+        it('warns through the runtime logger when its own store sees a different callback', async () => {
+            const warnings: string[] = [];
+            const runtime = createWorkflowRuntime(runtimeInput({ logger: { ...logger, warn: (message) => { warnings.push(message); } } }));
+
+            await runtime.once(() => 'first', 'k');
+            await expect(runtime.once(() => 'second', 'k')).resolves.toBe('first');
+
+            expect(warnings).toEqual(['once: key "k" was first used with a different callback; returning its stored value.']);
+        });
+    });
 });
 
 describe('createWorkflowRuntime agent command input', () => {
@@ -525,7 +561,6 @@ describe('createWorkflowRuntime agent command input', () => {
         return {
             context: { name: 'ctx', variables: {} },
             lumpVariables: {},
-            contextRunState: {},
             projectRoot,
             workspacePath: projectRoot,
             onCommandOutput: (event) => { events.push(event); },
@@ -619,6 +654,27 @@ describe('createWorkflowRuntime agent command input', () => {
         expect(history[0]).toMatchObject({ kind: 'prompt', sessionId: session.sessionId, ...recorded });
         const start = events.find((event) => event.kind === 'start');
         expect(start).toMatchObject({ kind: 'start', callKind: 'prompt', ...recorded });
+    });
+
+    it('records a prompt history entry with exactly the call, context and session fields', async () => {
+        const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('keys') }));
+        const session = await runtime.agent.session({ model: 'm1' });
+
+        await session.prompt('hi');
+
+        expect(Object.keys(history[0]!).sort()).toEqual([
+            'command',
+            'commandResult',
+            'commandSucceeded',
+            'context',
+            'kind',
+            'label',
+            'lumpVariables',
+            'model',
+            'projectRoot',
+            'prompt',
+            'sessionId',
+        ]);
     });
 
     it('gives createAgent a runAgentCall that passes model, extraArgs and options to the command', async () => {

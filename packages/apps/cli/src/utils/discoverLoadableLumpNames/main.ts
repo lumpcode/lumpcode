@@ -31,7 +31,7 @@ export async function discoverLoadableLumps(input: {
     const { localConfigFolderPath, logger } = input;
     const loadable: LoadableLump[] = [];
     for (const lumpName of await discoverLumpNames(localConfigFolderPath)) {
-        const cfg = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
+        const cfg = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
         if (!cfg.success) {
             logger?.warn(`lump "${lumpName}": ${cfg.data}; skipping`);
             continue;

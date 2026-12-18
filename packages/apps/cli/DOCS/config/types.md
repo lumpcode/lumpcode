@@ -1,15 +1,15 @@
 # Types
 
-Workflow, hook, and config shapes for `config.ts`. Each `*Fn` field is an inline function in JS/TS, or a path to a module whose default export matches.
+Contexts, workflow, agent and hook shapes for `config.ts`. Each function field is a function, inline or imported in `config.ts`.
 
-`Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Paths in `*Fn` fields are relative to the lump folder. Prefer `defineConfig` from `lumpcode`. Refine bags with `defineConfig<V, RV>`: `V` types `lumpVariables`, `RV` the workflow result's `variables`.
+`Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Prefer `defineConfig` from `lumpcode`: it infers `V` (`lumpVariables`), `CV` (the context variables, from `contexts`) and the agent options (from `agent.command`). Set them by hand with `defineConfig<V, RV, CV>`: `RV` types the workflow result's `variables`.
 
 ## Data
 
 ```ts context.ts
-interface Context {
+interface Context<CV extends JsonObject = JsonObject> {
   name: string // ^[a-zA-Z0-9_-]+$, unique, no /
-  variables: Record<string, string | number | boolean>
+  variables: CV // any JSON values, validated when contexts returns
   options?: { priority?: number; dependsOnContexts?: string[] }
 }
 
@@ -18,7 +18,6 @@ interface CodeBasePath {
   path: string // / separators, project-relative
 }
 
-type ContextRunState = Record<string, unknown>
 type ContextStatus = 'toDo' | 'branchPushed' | 'finished'
 
 interface ContextStatusRecordItem {
@@ -31,64 +30,58 @@ interface ContextStatusRecordItem {
 
 `dependsOnContexts`: same-lump `name`, or `otherLump/contextName`. Must be **finished**.
 
-## Discovery
+## Contexts
 
-```ts discovery.ts
-type GetContextListFn<V = LumpVariables> = (params: {
-  codeBasePaths: CodeBasePath[]
-  lumpVariables: V
+```ts contexts.ts
+interface ContextsInput<V = LumpVariables> {
+  projectRoot: string // the tree the config was loaded from
   discoveryBranch: string
-}) => MaybePromise<Context[]>
-
-type ContextMatchFn<V = LumpVariables> = (params: {
-  codeBasePath: CodeBasePath
-  codeBasePaths: CodeBasePath[]
   lumpVariables: V
-}) => MaybePromise<Maybe<{
-  contextName: string
-  filePathVariableName: string
-  moreContextVariables?: Record<string, string>
-  contextOptions?: Context['options']
-}>>
+  trigger: 'cron' | 'run'
+  files(): Promise<CodeBasePath[]> // repo walk on the first call only, then cached
+}
 
-type ContextOptionsFn = (
-  contextWithoutOptions: Omit<Context, 'options'>,
-) => MaybePromise<Maybe<Context['options']>>
+type ContextsFn<CV extends JsonObject = JsonObject, V = LumpVariables> = (
+  input: ContextsInput<V>,
+) => MaybePromise<Context<CV>[]>
+
+type Contexts<CV extends JsonObject = JsonObject, V = LumpVariables> = Context<CV>[] | ContextsFn<CV, V>
 ```
 
-`contextMatchFn`: same `contextName` **merges**. `contextOptionsFn` only with a `contextListJson` path-template object.
+`matchFiles(match)` and `fromPathTemplate(template, { options })` return a `ContextsFn`. Usage: [Contexts](../author/contexts.md).
 
 ## Workflow
 
 ```ts workflow.ts
-type WorkflowFn<V = LumpVariables, RV extends JsonObject = JsonObject> = (
-  input: WorkflowInput<V>,
+type WorkflowFn<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject> = (
+  input: WorkflowInput<V, CV>,
 ) => Promise<WorkflowResult<RV> | void>
 
-interface WorkflowInput<V = LumpVariables> {
-  context: Context
+interface WorkflowInput<V = LumpVariables, CV extends JsonObject = JsonObject> {
+  context: Context<CV>
   lumpVariables: V
-  contextRunState: ContextRunState
   projectRoot: string
   workspacePath: string // the branch workspace
   signal: AbortSignal // read-only; aborts on stop or timeout
   agent: Agent
   shell: Shell
   log: (message: string) => void // run log and transcript
+  once<T>(fn: () => MaybePromise<T>, key?: string): Promise<T> // once per batch (branch), in memory
 }
 
 interface WorkflowResult<RV extends JsonObject = JsonObject> {
   succeeded?: boolean // default true; false still pushes, marked failing
-  push?: boolean // default true; false: no commit, no push, context stays toDo
+  push?: boolean // default true; false: this context only, discarded and kept toDo (ignored in shared mode)
   message?: string
-  variables?: RV // stored in the context's history
+  variables?: RV // the context's trace: history and contextResults
 }
 
-interface Agent {
+// AO: AgentOptionsOf<typeof agent.command>, the options of the lump's default command
+interface Agent<AO extends JsonObject = JsonObject> {
   // a module or command function types Options; a tag gives JsonObject unless you pass one
-  session<Options>(options?: SessionOptions<Options> & { command?: AgentCommand }): Promise<AgentSession<Options>>
   session<Options>(command: AgentCommand, options?: SessionOptions<Options>): Promise<AgentSession<Options>>
-  prompt(text: string, options?: PromptOptions): Promise<AgentResult> // default command, default session
+  session(options?: SessionOptions<AO>): Promise<AgentSession<AO>> // agent.command
+  prompt(text: string, options?: PromptOptions<AO>): Promise<AgentResult> // agent.command, default session
 }
 
 interface AgentSession<Options extends JsonObject = JsonObject> {
@@ -100,8 +93,8 @@ interface AgentSession<Options extends JsonObject = JsonObject> {
 type AgentCommand = string | AgentCommandModule | AgentCommandFn // a tag, a module, or its command
 
 interface PromptOptions<Options extends JsonObject = JsonObject> {
-  model?: string // overrides the session's, then lumpVariables.model
-  extraArgs?: string[] // overrides the session's, then lumpVariables.extraArgs
+  model?: string // overrides the session's, then agent.model
+  extraArgs?: string[] // overrides the session's, then agent.extraArgs
   options?: Partial<Options> // per top-level key, e.g. { permissions, outputDetail } for a preset
   timeoutMillis?: number // this call only
   label?: string // transcript and history; default: first prompt line
@@ -140,11 +133,29 @@ type CommandDescriptor = { executable: string; args: string[]; env?: Record<stri
 type JsonObject = { [key: string]: JsonValue } // JsonValue: string, number, boolean, null, arrays, objects
 ```
 
-Options layer: the lump's `lumpVariables`, then the session, then the call. A string `command` runs with `sh -c`. Neither `agent` nor `shell` throws on a failed call. Usage: [Write a workflow](../author/workflows.md).
+Options layer: the lump's `agent`, then the session, then the call. A string `command` runs with `sh -c`. Neither `agent` nor `shell` throws on a failed call. Usage: [Write a workflow](../author/workflows.md).
+
+## Agent
+
+```ts agent.ts
+interface LumpAgentConfig<C extends LumpAgentCommand = LumpAgentCommand> {
+  command?: C // a tag or an imported AgentCommandModule
+  model?: string
+  extraArgs?: string[]
+  options?: Partial<AgentOptionsOf<C>>
+}
+
+type LumpAgentCommand = string | AgentCommandModule
+
+// a module gives its Options; a shipped tag its <Preset>PresetOptions; any other tag JsonObject
+type AgentOptionsOf<C> = /* … */
+```
+
+`agent.prompt()` and `agent.session()` without a command are typed by `AgentOptionsOf<C>` of the lump's `agent.command`. Usage: [Agents](../author/agents.md#model-and-permissions).
 
 ## Command
 
-`AgentCommandFn` is the `command` of a command module, or an inline `command`. It turns one `agent.prompt()` call into the process to run.
+`AgentCommandFn` is the `command` of a command module. It turns one `agent.prompt()` call into the process to run.
 
 ```ts command.ts
 type AgentCommandFn<Options extends JsonObject = JsonObject> = (
@@ -154,7 +165,7 @@ type AgentCommandFn<Options extends JsonObject = JsonObject> = (
 interface AgentCommandInput<Options extends JsonObject = JsonObject> {
   prompt: string
   sessionId: string // always given
-  model?: string // layered: the call, the session, lumpVariables.model
+  model?: string // layered: the call, the session, agent.model
   extraArgs?: string[] // layered like model
   options: Partial<Options> // layered per top-level key; {} when none is set
   context: Context
@@ -164,48 +175,26 @@ interface AgentCommandInput<Options extends JsonObject = JsonObject> {
 }
 ```
 
-`command` on a lump or a session may be a tag, a lump-relative `.ts`/`.js` path, an `AgentCommandModule`, or an `AgentCommandFn` inline (JS/TS). Return `{ executable, args }` to run; `null` / `undefined` / nothing to **skip** (no process). `keepHistory` is not written for a skip.
+`agent.command` is a tag or an `AgentCommandModule`; a session also takes an `AgentCommandFn`. Return `{ executable, args }` to run; `null` / `undefined` / nothing to **skip** (no process). `keepHistory` is not written for a skip.
 
 ## Lifecycle
 
 ```ts lifecycle.ts
 type DisabledFn = () => MaybePromise<boolean>
 
-type BranchFn<V = LumpVariables> = (params: {
-  contextList: Context[]
-  contextRunStateList: ContextRunState[]
-  lumpVariables: V
-}) => MaybePromise<string>
-
-type SetupFn<V = LumpVariables> = (params: {
-  contextList: Context[]
-  lumpVariables: V
-  currentContextIndex: number
-}) => MaybePromise<Maybe<Partial<{
-  contextRunState: ContextRunState
-  sessionId: string
-}>>>
-
-type TeardownFn<V = LumpVariables> = (params: {
-  lumpVariables: V
-  contextList: Context[]
-  contextRunState: ContextRunState
-  currentContextIndex: number
-}) => MaybePromise<void>
-
-type PostSetupWorkspaceFn<V = LumpVariables> = (input: {
+type PostTeardownWorkspaceFn<V = LumpVariables> = (input: {
   baseBranch: string
   branchName: string
   contextList: Context[]
+  contextResults: ContextResult[] // one per context run on this branch, in run order
   workspacePath: string
   executionWorkspacePath: string
-  workspaceStrategy: 'checkout' | 'worktree' // always 'worktree' on a worker clone
   projectRoot: string
   lumpVariables: V
 }) => MaybePromise<{ command?: string } | void>
 ```
 
-`PostTeardownWorkspaceFn` takes the same input. `command` is a shell fragment in `workspacePath`. Empty / omitted means no extra command. No `setupWorkspaceFn` / `teardownWorkspaceFn` / `gitCommitMessageFn` in lump config.
+`command` is a shell fragment in `workspacePath`. Empty / omitted means no extra command. No `setupWorkspaceFn` / `teardownWorkspaceFn` / `gitCommitMessageFn` or branch-name function in lump config.
 
 ## Command module
 
@@ -214,8 +203,6 @@ A module file exports the fields of `AgentCommandModule` by name.
 ```ts module.ts
 interface AgentCommandModule<Options extends JsonObject = JsonObject> {
   command: AgentCommandFn<Options>
-  setup?: SetupFn
-  teardown?: TeardownFn
   createSession?: (input: {
     lumpVariables: LumpVariables
     model?: string
@@ -224,6 +211,6 @@ interface AgentCommandModule<Options extends JsonObject = JsonObject> {
 }
 ```
 
-`Options` types the `options` a call passes and `command` reads. Each preset's is exported from `lumpcode` as `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, …): `{ permissions?, outputDetail? }`. `command` receives the prompt's `sessionId`. Use that id as the chat. `setup` may return `sessionId`: the chat it created, and the default session for `agent.prompt()`. `createSession` opens a further chat. A module without `createSession` still runs; Lumpcode supplies a UUID.
+`Options` types the `options` a call passes and `command` reads. Each preset's is exported from `lumpcode` as `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, …): `{ permissions?, outputDetail? }`. `command` receives the prompt's `sessionId`. Use that id as the chat. `createSession` creates every session, the default one of `agent.prompt()` included. A module without `createSession` still runs; Lumpcode supplies a UUID. A module that still exports `setup` or `teardown` fails to load.
 
-`defineCommand<Options>` / `defineCommandSetup` / `defineCommandTeardown` / `defineCommandModule<Options>` from `lumpcode`. When hooks run: [advanced](advanced.md). Preset option bags: [agents](../author/agents.md).
+`defineCommand<Options>` / `defineCommandModule<Options>` from `lumpcode`. Preset option bags: [agents](../author/agents.md).

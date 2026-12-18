@@ -74,9 +74,9 @@ The project installs its own copy of a Lumpcode package, and it is not the CLI's
 
 ## `lump-plan` printed no contexts
 
-The path templates or matcher did not hit any files in this repo. `contextListJson` only creates a context when every template resolves to a real path. Change the paths to files that exist here, or start from the [README smoke test](../examples/building-blocks.md#smoke-test).
+The path templates or matcher did not hit any files in this repo. `fromPathTemplate` only creates a context when every path of its template resolves to a real file. Change the paths to files that exist here, or start from the [README smoke test](../examples/building-blocks.md#smoke-test).
 
-Captures that include dots or spaces become illegal context names. Slug them in `contextMatchFn` / `getContextListFn`.
+Captures that include dots or spaces become illegal context names. Slug them in your `contexts` function or `matchFiles` callback.
 
 ## `lump-plan` succeeded, `run` did not
 
@@ -98,7 +98,7 @@ Native Windows is not supported from 0.12.0. Use WSL 2, which runs as Linux: kee
 
 ## Context name rejected
 
-Names must match `^[a-zA-Z0-9_-]+$` and be unique. No `/` in a context `name`. Use `/` only in `dependsOnContexts` as `otherLump/contextName`. Captures from path templates that include dots or spaces will fail; slug them in `contextMatchFn` / `getContextListFn`.
+Names must match `^[a-zA-Z0-9_-]+$` and be unique. No `/` in a context `name`. Use `/` only in `dependsOnContexts` as `otherLump/contextName`. Captures from path templates that include dots or spaces will fail; slug them in your `contexts` function or `matchFiles` callback.
 
 ## Too many open branches
 
@@ -119,7 +119,7 @@ Follow one run with `lumpcode worker-log --execution <id>`, the id from `worker-
 
 ## A branch was not pushed
 
-The workflow returned `push: false`, threw, or ran past the lump's `timeoutMillis` (2 hours by default). The context stays `toDo` and runs again on a later run; with several contexts per branch, the whole batch waits. The last line of that context in the transcript (`══ <context> · workflow: …, not pushed · "<message>" ══`) says why. See [How a run works](../start/run.md#when-a-context-is-not-pushed).
+The workflow returned `push: false`, threw, or ran past the lump's `timeoutMillis` (2 hours by default). The context stays `toDo` and runs again on a later run. With several contexts per branch, `push: false` holds back that context only, while a throw holds back the whole batch. The last line of that context in the transcript (`══ <context> · workflow: …, not pushed · "<message>" ══`) says why. See [How a run works](../start/run.md#when-a-context-is-not-pushed).
 
 ## A branch was pushed, but the checks were red
 
@@ -127,9 +127,11 @@ That is `succeeded: false`: the work is pushed so you can finish it, marked as f
 
 ## "removed in 0.12.0"
 
-`steps was removed in 0.12.0`, `prompt was removed …` and `registerCommands was removed …` are warnings: the field is ignored and the lump still runs on its `workflow`. Delete the field.
+`Lump fields removed in 0.12.0: …` fails the lump (`run`, `lump-plan`; the worker skips it). The line names each removed field the config still sets (`steps`, `prompt`, the old context sources, a top-level `command`, the lifecycle hooks, …) and its replacement. Convert each one: [The lean lump config](migrate-0-12.md#the-lean-lump-config).
 
-`workflow is required.` fails the lump: a lump that only had `steps` or `prompt` has no work left. `JSON lump configs were removed in 0.12.0` fails a folder that has only a `config.json`. Rewrite either as a `config.ts` with a `workflow`. See [Migrate to 0.12](migrate-0-12.md).
+`Function fields take a function since 0.12.0, not a module path: …` fails a lump that gives a field such as `workflow` or `disabled` a path string. Import the module in `config.ts` and pass the function.
+
+`workflow is required.` fails a lump with no `workflow`. `JSON lump configs were removed in 0.12.0` fails a folder that has only a `config.json`. Rewrite either as a `config.ts` with a `workflow`. See [Migrate to 0.12](migrate-0-12.md).
 
 ## First PR looks like the prompt is wrong
 
