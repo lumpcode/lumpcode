@@ -65,8 +65,6 @@ describe('defineLump', () => {
         expect(config.command).toBe('claude-code');
         expect(config.lumpVariables).toEqual(TEMPLATE_AGENT_VARIABLES);
         expect(config.steps).toBeUndefined();
-        expect(config.postSetupWorkspaceFn).toBeUndefined();
-        expect(config.postSetupWorkspaceCommand).toBeUndefined();
         expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function));
         await expect(config.postTeardownWorkspaceFn({
             baseBranch: 'dev',
@@ -78,17 +76,14 @@ describe('defineLump', () => {
 
     it('lets a caller replace command, model, and workspace hooks', async () => {
         const { defineLump } = await loadTemplate();
-        const customSetup = () => undefined;
         const customTeardown = () => undefined;
         const withFns = defineLump({
             command: 'copilot',
             lumpVariables: { model: 'other', outputDetail: 'quiet' },
-            postSetupWorkspaceFn: customSetup,
             postTeardownWorkspaceFn: customTeardown,
         });
         expect(withFns.command).toBe('copilot');
         expect(withFns.lumpVariables).toEqual({ model: 'other', outputDetail: 'quiet' });
-        expect(withFns.postSetupWorkspaceFn).toBe(customSetup);
         expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown);
 
         const partial = defineLump({ lumpVariables: { outputDetail: 'quiet' } });
@@ -98,12 +93,9 @@ describe('defineLump', () => {
         expect(otherAgent.lumpVariables).toEqual({});
 
         const withCommands = defineLump({
-            postSetupWorkspaceCommand: 'npm ci',
             postTeardownWorkspaceCommand: 'echo done',
         });
-        expect(withCommands.postSetupWorkspaceFn).toBeUndefined();
         expect(withCommands.postTeardownWorkspaceFn).toBeUndefined();
-        expect(withCommands.postSetupWorkspaceCommand).toBe('npm ci');
         expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done');
     });
 

@@ -157,7 +157,8 @@ describe('runContextList', () => {
             expect(pwd?.output.trim().endsWith('/ws')).toBe(true);
         });
 
-        it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell and log', async () => {
+        // workflow-once: unskip in the impl stage (once joins the input).
+        it.skip('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, log and once', async () => {
             const keys: string[][] = [];
 
             const result = await runContextList(contextListParams(projectRoot, {
@@ -172,11 +173,33 @@ describe('runContextList', () => {
                 'context',
                 'log',
                 'lumpVariables',
+                'once',
                 'projectRoot',
                 'shell',
                 'signal',
                 'workspacePath',
             ]]);
+        });
+
+        // workflow-once: unskip in the impl stage.
+        it.skip('gives every context of the call one once store: fn runs once, both contexts get its value', async () => {
+            let calls = 0;
+            const seen: Array<{ context: string; value: { n: number } }> = [];
+
+            const result = await runContextList(contextListParams(projectRoot, {
+                contextList: twoContexts,
+                workflow: async ({ context, once }) => {
+                    seen.push({ context: context.name, value: await once(() => ({ n: ++calls })) });
+                },
+            }));
+
+            expect(result.success).toBe(true);
+            expect(calls).toBe(1);
+            expect(seen).toEqual([
+                { context: 'ctx-a', value: { n: 1 } },
+                { context: 'ctx-b', value: { n: 1 } },
+            ]);
+            expect(seen[1]?.value).toBe(seen[0]?.value);
         });
 
         it('calls branchFn with exactly the context list and the lump variables', async () => {

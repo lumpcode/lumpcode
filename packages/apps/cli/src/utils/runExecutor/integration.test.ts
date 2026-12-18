@@ -166,16 +166,14 @@ describe('runExecutor', () => {
             gitignore: ['.refresh.log'],
             lumpConfig: writingLumpConfig({
                 contexts: [{ name: 'a' }],
-                extra: `  postSetupWorkspaceFn(input) {
-    const { execSync } = require('node:child_process');
+                // Recorded by the workflow itself (one context), so the case holds before and after once lands.
+                workflowPrelude: `    const { execSync } = require('node:child_process');
     require('node:fs').writeFileSync(${JSON.stringify(`${out}.setup`)}, JSON.stringify({
-      list: execSync('git worktree list --porcelain', { cwd: input.workspacePath }).toString(),
-      branch: execSync('git branch --show-current', { cwd: input.workspacePath }).toString().trim(),
-      workspacePath: input.workspacePath,
-      workspaceStrategy: input.workspaceStrategy,
-    }));
-  },
-  postTeardownWorkspaceFn(input) {
+      list: execSync('git worktree list --porcelain', { cwd: workspacePath }).toString(),
+      branch: execSync('git branch --show-current', { cwd: workspacePath }).toString().trim(),
+      workspacePath,
+    }));`,
+                extra: `  postTeardownWorkspaceFn(input) {
     require('node:fs').writeFileSync(${JSON.stringify(`${out}.teardown`)}, JSON.stringify({ exists: require('node:fs').existsSync(input.workspacePath) }));
   },
 `,
@@ -190,11 +188,10 @@ describe('runExecutor', () => {
 
         const done = await doneResult(p, lumpExecution.id);
         expect(done?.status, done?.message).toBe('pushed');
-        const hooks = JSON.parse(readFileSync(`${out}.setup`, 'utf8')) as { list: string; branch: string; workspacePath: string; workspaceStrategy: string };
+        const hooks = JSON.parse(readFileSync(`${out}.setup`, 'utf8')) as { list: string; branch: string; workspacePath: string };
         const worktree = worktreeOf(p, 'a');
         expect(await fs.realpath(path.dirname(hooks.workspacePath))).toBe(await fs.realpath(path.dirname(worktree)));
         expect(hooks.branch).toBe(`lump/${LUMP}/a`);
-        expect(hooks.workspaceStrategy).toBe('worktree');
         const lockedLine = hooks.list.split('\n').find((line) => line.startsWith('locked '));
         expect(lockedLine).toBeDefined();
         expect(hooks.list).toContain(`.lumpcode/worktrees/lump/${LUMP}/a`);
@@ -210,6 +207,38 @@ describe('runExecutor', () => {
         expect(new Set(refreshes.map((dir) => path.basename(dir)))).toEqual(new Set(['a']));
         await fs.rm(`${out}.setup`, { force: true });
         await fs.rm(`${out}.teardown`, { force: true });
+    });
+
+    // workflow-once: unskip in the impl stage.
+    it.skip('runs once once for the three contexts of one LumpExecution, and logs a different callback on a used key to worker.log', async () => {
+        const out = path.join(os.tmpdir(), `executor-once-${process.pid}-${Date.now()}.log`);
+        const p = await setup({
+            lumpConfig: writingLumpConfig({
+                contexts: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+                workflowPrelude: `    await once(() => require('node:fs').appendFileSync(${JSON.stringify(out)}, 'prepared\\n'));
+    if (context.name === 'a') await once(() => 'first', 'server');
+    else await once(() => 'second', 'server');`,
+            }),
+        });
+        try {
+            const lumpExecution = await enqueue(p, 'le-once0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status, done?.message).toBe('pushed');
+            expect(done?.ranContexts).toEqual(['a', 'b', 'c']);
+            expect(execGit(`ls-tree -r --name-only lump/${LUMP}/once0001`, p.remoteDir).split('\n')).toEqual(
+                expect.arrayContaining(['a.txt', 'b.txt', 'c.txt']),
+            );
+            expect(readFileSync(out, 'utf8')).toBe('prepared\n');
+            const log = readFileSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }), 'utf8');
+            const warnings = log.split('\n').filter((line) => line.includes('once: key'));
+            expect(warnings).toHaveLength(1);
+            expect(warnings[0]).toContain('WARN once: key "server" was first used with a different callback; returning its stored value.');
+        } finally {
+            await fs.rm(out, { force: true });
+        }
     });
 
     it("gives the workflow the main worktree as projectRoot, and runs it in the execution worktree", async () => {
