@@ -1,0 +1,15 @@
+name: memory-leftovers
+stages:
+  - impl
+task: >-
+  .agents/memory, the project skills and the root AGENTS.md describe the worker
+  as built: ontology/worker.md and domain/worker.md replace worker-and-daemon.md
+  and daemon.md, every other memory line about daemons, ticks, lump lines,
+  workspaceStrategy, phase 1 / phase 2 preflight, supervise or daemonConfig
+  states the worker rule, the indexes list the new files, and "daemon" stays
+  only where the text is about migrating from 0.11. Text only. See the
+  worker-leftovers requirements.md.
+priority: 22
+dependsOn:
+  - code-leftovers
+completedAt: '2026-12-18T03:39:18.632Z'
