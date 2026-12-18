@@ -39,11 +39,11 @@ export const codebaseTree = `src/components/
 `
 
 export const exampleConfig = `export default defineConfig({
-  command: 'claude-code',
-  contextListJson: {
+  agent: { command: 'claude-code' },
+  contexts: fromPathTemplate({
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',
-  },
+  }),
   async workflow({ context, agent, shell }) {
     const { COMPONENT, TEST } = context.variables
     const session = await agent.session()
@@ -331,11 +331,11 @@ export const anatomyExamples = [
 import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'claude-code',
+  agent: { command: 'claude-code' },
 
   // 1. The work: the list of items
-  getContextListFn: ({ codeBasePaths }) =>
-    codeBasePaths
+  contexts: async ({ files }) =>
+    (await files())
       .filter(({ path }) => path.startsWith('src/utils/') && path.endsWith('.test.ts'))
       .map(({ path }) => ({
         name: basename(path, '.test.ts'),
@@ -362,15 +362,15 @@ export default defineConfig({
     label: 'Jira',
     file: '.lumpcode/lumps/jiraTickets/config.ts',
     caption: ['The work: a JQL query, so tickets your team labels become items and done ones stop coming back.', 'The workflow: the ticket summary goes into the prompt.'],
-    parts: ['getContextListFn', 'workflow'],
+    parts: ['contexts', 'workflow'],
     code: `import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 import { jira } from '../../jira' // your Jira client
 
 export default defineConfig({
-  command: 'claude-code',
+  agent: { command: 'claude-code' },
 
   // 1. The work: the list of items
-  async getContextListFn() {
+  async contexts() {
     const { issues } = await jira.search(
       'project = WEB AND labels = agent AND statusCategory != Done',
     )
@@ -399,15 +399,15 @@ export default defineConfig({
     label: 'GitHub Issues',
     file: '.lumpcode/lumps/labelledBugs/config.ts',
     caption: ['The work: open issues with the agent label; closed ones drop out of the list.', 'The workflow: the issue text goes into the prompt, with a test for the bug.'],
-    parts: ['getContextListFn', 'workflow'],
+    parts: ['contexts', 'workflow'],
     code: `import { execFileSync } from 'node:child_process'
 import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'claude-code',
+  agent: { command: 'claude-code' },
 
   // 1. The work: the list of items
-  getContextListFn() {
+  contexts() {
     const issues = JSON.parse(execFileSync('gh', [
       'issue', 'list', '--label', 'agent', '--json', 'number,body',
     ], { encoding: 'utf8' }))
@@ -436,14 +436,14 @@ export default defineConfig({
     label: 'Generated',
     file: '.lumpcode/lumps/polisher/config.ts',
     caption: ['The work: no list to maintain, one item a day, named after the date.', 'The workflow: the agent follows the polisher skill, then the build and the tests must pass.'],
-    parts: ['getContextListFn', 'workflow'],
+    parts: ['contexts', 'workflow'],
     code: `import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'claude-code',
+  agent: { command: 'claude-code' },
 
   // 1. The work: the list of items
-  getContextListFn: () => [
+  contexts: () => [
     { name: new Date().toISOString().slice(0, 10), variables: {} },
   ],
 
@@ -466,17 +466,17 @@ export default defineConfig({
     label: 'Screenshots',
     file: '.lumpcode/lumps/cssToTailwind/config.ts',
     caption: ['The work: every component that still has a style block.', 'The workflow: a screenshot before the change, and the one after must match.'],
-    parts: ['getContextListFn', 'workflow'],
+    parts: ['contexts', 'workflow'],
     code: `import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'claude-code',
+  agent: { command: 'claude-code' },
 
   // 1. The work: the list of items
-  getContextListFn: ({ codeBasePaths }) =>
-    codeBasePaths
+  contexts: async ({ files }) =>
+    (await files())
       .filter(({ path }) => path.startsWith('src/components/') && path.endsWith('.vue'))
       .filter(({ path }) => readFileSync(path, 'utf8').includes('<style'))
       .map(({ path }) => ({
@@ -505,7 +505,7 @@ export default defineConfig({
 
 export const anatomyParts = [
   {
-    name: 'getContextListFn',
+    name: 'contexts',
     title: 'The work',
     body: 'Returns the list. Each item in it is a context, with its own branch. It can read anything your code can: files, tickets, an API. Git remembers which items are done.',
   },

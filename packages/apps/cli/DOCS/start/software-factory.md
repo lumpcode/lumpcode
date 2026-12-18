@@ -36,11 +36,11 @@ Progress lives in branches and commits on your git remote. There is no account, 
 
 A lump is code, so each part of the factory can be swapped for your own:
 
-- **The work list**: path patterns, a fixed list, or a [`getContextListFn`](../author/contexts.md#built-in-code-getcontextlistfn) that queries any source on every pass: a ticket folder, your issue tracker, a code-quality server.
+- **The work list**: the lump's [`contexts`](../author/contexts.md): path patterns, a fixed list, or a function that queries any source on every pass: a ticket folder, your issue tracker, a code-quality server.
 - **The workflow**: prompts, plain commands like `npm test`, a second agent that reviews the first, loops and conditions, all in [one function](../author/workflows.md).
 - **The agent**: a shipped preset, or a [command module](../author/agents.md#custom-command-module) for any other CLI.
 - **The config**: a `config.ts` you can split into shared helpers and team templates. See [Write a lump](../author/write-a-lump.md).
-- **Around each run**: [hooks](../config/advanced.md#when-hooks-run) to install dependencies, prepare each context, or act after the push.
+- **Around each run**: [`envFiles` and `refreshCommand`](../config/project.md#prepare-every-worktree) to install dependencies, [`once`](../author/workflows.md#prepare-once-per-branch) to prepare the work, and a [hook](../config/advanced.md#branch-order) to act after the push.
 - **Ready-made pieces**: [recipes](../author/recipes.md), imported from `lumpcode`, turn a folder of tickets into a whole factory in one call, and its kit adds retry until green or opening a pull request after the push.
 
 ## Compared with other ways to run an agent

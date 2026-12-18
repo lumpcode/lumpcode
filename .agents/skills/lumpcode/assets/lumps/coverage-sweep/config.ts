@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 
-import { defineConfig, retryUntilGreen } from 'lumpcode';
+import { defineConfig, matchFiles, retryUntilGreen } from 'lumpcode';
 
 export default defineConfig({
-    command: 'cursor',
+    agent: { command: 'cursor' },
     maximumNumberOfConcurrentBranches: 5,
-    contextMatchFn({ codeBasePath }) {
-        const { isDir, path } = codeBasePath;
+    contexts: matchFiles(({ isDir, path }) => {
         if (isDir) return null;
         if (!path.endsWith('.ts') || path.endsWith('.test.ts') || path.endsWith('.d.ts')) {
             return null;
@@ -14,11 +13,8 @@ export default defineConfig({
         if (!path.startsWith('src/')) return null;
         const testPath = path.replace(/\.ts$/, '.test.ts');
         if (fs.existsSync(testPath)) return null;
-        return {
-            contextName: path.replaceAll('/', '_').replace(/\.ts$/, ''),
-            filePathVariableName: 'SOURCE',
-        };
-    },
+        return { name: path.replaceAll('/', '_').replace(/\.ts$/, ''), variables: { SOURCE: path } };
+    }),
     async workflow({ context, agent, shell }) {
         const source = String(context.variables.SOURCE);
         const session = await agent.session();

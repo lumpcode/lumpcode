@@ -5,10 +5,10 @@ What each entity is, why it exists, and how it relates to the others. Link to ty
 | File | Holds |
 | --- | --- |
 | `project.md` | A git repo with `.lumpcode/`; `project.json` versus `local.json` |
-| `lump.md` | One campaign folder; config precedence, its `workflow`, `disabled` |
+| `lump.md` | One campaign folder: `contexts` plus `workflow`, removed fields, config precedence, `disabled` |
 | `context.md` | One unit of work; names, variables, dependencies |
 | `context-status.md` | `toDo` / `branchPushed` / `finished` and the marker commit that decides it |
-| `command.md` | The agent a workflow's `agent.prompt()` runs: tag, module, or inline `CommandFn` |
+| `command.md` | The agent a workflow's `agent.prompt()` runs: `agent.command`, a tag or an imported module |
 | `workspaces.md` | Project, execution, and branch workspaces |
 | `branches.md` | Primary, discovery, base, and work branches; lump lines |
 | `worker-and-daemon.md` | Worker machine, daemon scheduler, tick, supervisor, transcript, dashboard |
