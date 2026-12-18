@@ -506,4 +506,142 @@ describe('runLump workflow', () => {
         expect(events.filter((event) => event === 'gitAddCommit')).toHaveLength(2);
         expect(events.filter((event) => event === 'gitPush')).toHaveLength(1);
     });
+
+    // workflow-once: unskip in the impl stage.
+    describe.skip('once across the contexts of one branch', () => {
+        const three = [
+            { name: 'one', variables: {} },
+            { name: 'two', variables: {} },
+            { name: 'three', variables: {} },
+        ];
+
+        function runBatch(workflow: WorkflowFn, extra: Record<string, unknown> = {}) {
+            return runLump({
+                ...common(),
+                numberOfContextsPerBranch: 3,
+                getContextListFn: async () => three,
+                branchFn: async ({ contextList }: { contextList: Array<{ name: string }> }) =>
+                    `lump/test/${contextList.map((context) => context.name).join('-')}`,
+                gitAddCommitFn: defaultGitAddCommitFn,
+                gitPushFn: defaultGitPushFn,
+                gitCommitMessageFn: defaultGitCommitMessageFn,
+                setupWorkspaceFn: async (hookInput: { branchName: string }) => ({
+                    command: `git switch -C ${shellSingleQuote(hookInput.branchName)}`,
+                    workspacePath: projectRoot,
+                }),
+                teardownWorkspaceFn: async () => 'git switch main',
+                workflow,
+                ...extra,
+            });
+        }
+
+        it('runs fn once for three contexts, and every context gets its value', async () => {
+            await attachRemote();
+            let calls = 0;
+            const values: Array<{ server: number }> = [];
+
+            const result = await runBatch(async ({ once }) => {
+                values.push(await once(() => ({ server: ++calls })));
+            });
+
+            expect(result.success).toBe(true);
+            if (!result.success) return;
+            expect(calls).toBe(1);
+            expect(values).toEqual([{ server: 1 }, { server: 1 }, { server: 1 }]);
+            expect(result.data.result.contextResults?.map((entry) => entry.outcome)).toEqual(['pushed', 'pushed', 'pushed']);
+            for (const context of three) expect(await contextStatus(context.name)).toBe('branchPushed');
+        });
+
+        it('runs fn again in a new runLump call (a new batch)', async () => {
+            await attachRemote();
+            let calls = 0;
+            const workflow: WorkflowFn = async ({ once, context }) => {
+                await once(async () => ++calls);
+                return { message: context.name };
+            };
+
+            const first = await runBatch(workflow, {
+                numberOfContextsPerBranch: 1,
+                getContextListFn: async () => [three[0]],
+            });
+            const second = await runBatch(workflow, {
+                numberOfContextsPerBranch: 1,
+                getContextListFn: async () => [three[1]],
+            });
+
+            expect(first.success).toBe(true);
+            expect(second.success).toBe(true);
+            expect(calls).toBe(2);
+        });
+
+        it('stores nothing when fn throws: a caught throw lets the next context run fn again', async () => {
+            await attachRemote();
+            let calls = 0;
+            const seen: string[] = [];
+
+            const result = await runBatch(async ({ once, context }) => {
+                try {
+                    const value = await once(() => {
+                        calls += 1;
+                        if (calls === 1) throw new Error('not ready');
+                        return `ready-${calls}`;
+                    });
+                    seen.push(`${context.name}:${value}`);
+                } catch (error) {
+                    seen.push(`${context.name}:caught ${(error as Error).message}`);
+                    return { message: 'skipped' };
+                }
+            });
+
+            expect(result.success).toBe(true);
+            expect(calls).toBe(2);
+            expect(seen).toEqual(['one:caught not ready', 'two:ready-2', 'three:ready-2']);
+        });
+
+        it('treats an uncaught once throw as a workflow throw: the context fails and the branch stops', async () => {
+            await attachRemote();
+            const ran: string[] = [];
+
+            const result = await runBatch(async ({ once, context }) => {
+                ran.push(context.name);
+                await once(() => {
+                    throw new Error('prepare failed');
+                });
+            });
+
+            expect(result.success).toBe(false);
+            if (result.success) return;
+            expect(result.data.reason).toBe('workflowThrew');
+            expect(result.data.message).toContain('prepare failed');
+            expect(ran).toEqual(['one']);
+            expect(result.data.contextResults?.[0]).toMatchObject({ context: three[0], outcome: 'failed' });
+            expect(await contextStatus('one')).toBe('toDo');
+        });
+
+        it('warns through the run logger when a used key gets a different callback', async () => {
+            await attachRemote();
+            const warnings: string[] = [];
+            const logger = {
+                error: () => {},
+                warn: (message: string) => { warnings.push(message); },
+                info: () => {},
+                verbose: () => {},
+                child() { return this; },
+            };
+
+            const result = await runBatch(async ({ once, context }) => {
+                const value = context.name === 'one'
+                    ? await once(() => 'first', 'server')
+                    : await once(() => 'other', 'server');
+                return { message: value };
+            }, { logger });
+
+            expect(result.success).toBe(true);
+            if (!result.success) return;
+            expect(result.data.result.contextResults?.map((entry) => entry.result.message)).toEqual(['first', 'first', 'first']);
+            expect(warnings).toEqual([
+                'once: key "server" was first used with a different callback; returning its stored value.',
+            ]);
+        });
+    });
 });

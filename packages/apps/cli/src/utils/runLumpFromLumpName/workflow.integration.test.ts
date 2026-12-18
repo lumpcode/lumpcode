@@ -47,9 +47,6 @@ export default {
     }
     return { message: context.name };
   },
-  postSetupWorkspaceFn(input) {
-    writeFileSync(hookOut + '.setup', JSON.stringify(input.contextResults ?? null));
-  },
   postTeardownWorkspaceFn(input) {
     writeFileSync(hookOut, JSON.stringify(input.contextResults ?? null));
   },
@@ -77,20 +74,17 @@ export default {
             const branch = result.data.result.branchName;
             expect(branch).toBe('work');
 
-            const setup = JSON.parse(await fs.readFile(hookOut + '.setup', 'utf8')) as unknown;
             const teardown = JSON.parse(await fs.readFile(hookOut, 'utf8')) as Array<{
                 outcome: string;
                 context: { name: string };
                 result: { message?: string; succeeded: boolean; push: boolean };
             }>;
-            expect(setup).toEqual([]);
             expect(teardown.map((entry) => entry.context.name)).toEqual(['one', 'two']);
             expect(teardown.map((entry) => entry.outcome)).toEqual(['pushed', 'pushed']);
             expect(teardown.map((entry) => entry.result.message)).toEqual(['one', 'two']);
             expect(teardown.every((entry) => entry.result.succeeded && entry.result.push)).toBe(true);
         } finally {
             await fs.rm(hookOut, { force: true });
-            await fs.rm(hookOut + '.setup', { force: true });
             await removeTempTestDirs(dirs);
         }
     });

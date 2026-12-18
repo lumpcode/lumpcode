@@ -24,7 +24,6 @@ function hookInput(overrides: Partial<PostSetupWorkspaceFnInput> = {}): PostSetu
         contextResults: [],
         workspacePath: '/tmp/ws',
         executionWorkspacePath: '/tmp/exec',
-        workspaceStrategy: 'checkout',
         projectRoot: '/tmp/project',
         lumpVariables: {},
         ...overrides,
