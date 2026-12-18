@@ -8,9 +8,7 @@ import type {
     GitAddCommitFn,
     GitPushFn,
     Logger,
-    SetupFn,
     Success,
-    TeardownFn,
     Context,
     ContextList,
     WorkflowFn,
@@ -21,6 +19,7 @@ import { noopLogger } from '../noopLogger';
 import { readJsonFile } from '../readJsonFile';
 import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
 import { getCommandPath } from "../getCommandPath";
+import { rejectCommandLifecycleExports } from "../rejectCommandLifecycleExports";
 import { makeGetContextListFnFromTemplate } from "../makeGetContextListFnFromTemplate";
 
 import type {
@@ -121,8 +120,6 @@ export async function jsConfigToRunLumpInput({
         getContextListFn,
         keepHistory,
         maximumNumberOfConcurrentBranches,
-        setupFn: userSetupFn,
-        teardownFn: userTeardownFn,
         postSetupWorkspaceFn: postSetupWorkspaceFnField,
         postSetupWorkspaceCommand,
         postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
@@ -282,10 +279,13 @@ export async function jsConfigToRunLumpInput({
         } catch (error) {
             return failure(error instanceof Error ? error.message : String(error));
         }
+    } else if (typeof defaultCommand === 'object' && defaultCommand !== null) {
+        const rejected = rejectCommandLifecycleExports({
+            module: defaultCommand,
+            name: defaultCommand.command?.commandName || 'command',
+        });
+        if (!rejected.success) return rejected;
     }
-
-    const resolvedUserSetupFn: SetupFn | undefined = userSetupFn || undefined;
-    const resolvedUserTeardownFn: TeardownFn | undefined = userTeardownFn || undefined;
 
     const branchFnResult = await makeBranchFn({
         lumpName,
@@ -300,9 +300,6 @@ export async function jsConfigToRunLumpInput({
         lumpName,
         projectRoot,
     });
-
-    const setupFn = composeSetupFn({ userSetupFn: resolvedUserSetupFn });
-    const teardownFn = composeTeardownFn({ userTeardownFn: resolvedUserTeardownFn, commandModules });
 
     const liveStep = liveStepWrite
         ? createLiveStepOutput({ lumpName, write: liveStepWrite, logger })
@@ -332,8 +329,6 @@ export async function jsConfigToRunLumpInput({
                 importBasePath: commandImportBasePath,
             }),
         }),
-        setupFn,
-        teardownFn,
         setupWorkspaceFn,
         teardownWorkspaceFn,
         getKeepHistoryFilePathFn,
@@ -427,31 +422,6 @@ function resolveGetKeepHistoryFilePathFn({
 }): RunLumpInput['getKeepHistoryFilePathFn'] {
     if (!keepHistory) return () => undefined;
     return context => lumpHistoryFilePath({ projectRoot, lumpName, contextName: context.name });
-}
-
-/** Command modules run their setup on first use in the workflow session, where `sessionId` is kept. */
-function composeSetupFn({ userSetupFn }: { userSetupFn: SetupFn | undefined }): SetupFn {
-    return async (params) => {
-        const userResult = await userSetupFn?.(params);
-        return { contextRunState: { ...userResult?.contextRunState } };
-    };
-}
-
-function composeTeardownFn({
-    userTeardownFn,
-    commandModules,
-}: {
-    userTeardownFn: TeardownFn | undefined;
-    commandModules: Map<string, AgentCommandModule>;
-}): TeardownFn {
-    return async (params) => {
-        for (const [, mod] of commandModules) {
-            if (mod.teardown) {
-                await mod.teardown(params);
-            }
-        }
-        await userTeardownFn?.(params);
-    };
 }
 
 async function makeBranchFn(input: {
@@ -612,10 +582,10 @@ async function loadCommandModule({
     );
     if (!mod.success) return failure(`Failed to load command module '${cacheKey}': ${mod.data}`);
     const modData = mod.data;
+    const rejected = rejectCommandLifecycleExports({ module: modData, name: cacheKey });
+    if (!rejected.success) return rejected;
     commandModules.set(cacheKey, {
         command: modData.command,
-        setup: modData.setup,
-        teardown: modData.teardown,
         ...(modData.presentOutput ? { presentOutput: modData.presentOutput } : {}),
         ...(modData.createSession ? { createSession: modData.createSession } : {}),
     });

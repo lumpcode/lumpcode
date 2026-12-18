@@ -47,7 +47,7 @@ describe('defineCommand / defineCommandModule <Options>', () => {
                 void input.options.effort;
                 return { executable: 'echo', args: [] };
             },
-            setup: () => ({ sessionId: 'from-setup' }),
+            createSession: async () => 'chat-1',
         });
         expectTypeOf(mod).toEqualTypeOf<AgentCommandModule<TierOptions>>();
         expectTypeOf(mod).not.toEqualTypeOf<AgentCommandModule>();

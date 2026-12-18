@@ -253,7 +253,6 @@ export async function planLumpFromJsConfig(input: {
 
     const branchName = await runLumpInput.branchFn({
         contextList: batchContexts,
-        contextRunStateList: [],
         lumpVariables,
     });
 

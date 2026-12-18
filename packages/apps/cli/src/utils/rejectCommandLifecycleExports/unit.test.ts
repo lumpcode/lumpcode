@@ -10,8 +10,7 @@ function message(exports: string): string {
         + `createSession alone creates sessions. Delete them. See ${MIGRATE_0_12_DOCS_URL}`;
 }
 
-// remove-lifecycle-hooks: unskip in the impl stage.
-describe.skip('rejectCommandLifecycleExports', () => {
+describe('rejectCommandLifecycleExports', () => {
     it('accepts a module with command only', () => {
         expect(rejectCommandLifecycleExports({ module: { command }, name: 'old' })).toEqual({
             success: true,

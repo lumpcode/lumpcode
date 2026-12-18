@@ -157,8 +157,7 @@ describe('runContextList', () => {
             expect(pwd?.output.trim().endsWith('/ws')).toBe(true);
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        it.skip('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell and log', async () => {
+        it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell and log', async () => {
             const keys: string[][] = [];
 
             const result = await runContextList(contextListParams(projectRoot, {
@@ -180,8 +179,7 @@ describe('runContextList', () => {
             ]]);
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        it.skip('calls branchFn with exactly the context list and the lump variables', async () => {
+        it('calls branchFn with exactly the context list and the lump variables', async () => {
             const branchInputs: unknown[] = [];
 
             const result = await runContextList(contextListParams(projectRoot, {
@@ -504,8 +502,7 @@ describe('runContextList', () => {
             ]);
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        it.skip('returns exactly branchName, contextNames and contextResults on success', async () => {
+        it('returns exactly branchName, contextNames and contextResults on success', async () => {
             const result = await runContextList(contextListParams(projectRoot, {
                 contextList: twoContexts,
                 workflow: async ({ context }) => ({ variables: { seen: context.name } }),

@@ -9,7 +9,6 @@ import type {
     CommandDescriptor,
     CommandOutputEvent,
     Context,
-    ContextRunState,
     CreateAgentInput,
     HistoryEntry,
     JsonObject,
@@ -42,7 +41,6 @@ export type CreateWorkflowRuntimeInput<
 > = {
     context: Context;
     lumpVariables: V;
-    contextRunState: ContextRunState;
     projectRoot: string;
     workspacePath: string;
     /** Default command for `agent.session()`: a function or a `{ command }` module. A string tag fails at call time. */
@@ -144,7 +142,6 @@ export function createWorkflowRuntime<
     const {
         context,
         lumpVariables,
-        contextRunState,
         projectRoot,
         workspacePath,
         command: defaultCommand,
@@ -342,7 +339,6 @@ export function createWorkflowRuntime<
             commandSucceeded: entry.outcome.succeeded,
             context,
             prompt: entry.prompt,
-            contextRunState,
             lumpVariables,
             projectRoot,
             kind: entry.kind,
@@ -607,7 +603,6 @@ export function createWorkflowRuntime<
         ? createAgent({
             context,
             lumpVariables,
-            contextRunState,
             projectRoot,
             workspacePath,
             runAgentCall,

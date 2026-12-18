@@ -42,12 +42,4 @@ export const command = (async ({
     };
 });
 
-export const setup = (({}) => {
-    return { sessionId: randomUUID() };
-});
-
-export const teardown = ((() => {
-    return;
-}));
-
 export const presentOutput = () => createNdjsonPresenter(presentCopilotEvent);

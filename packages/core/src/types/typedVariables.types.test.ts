@@ -219,8 +219,7 @@ describe('workflow API types', () => {
   });
 
   // Compiled at run time: the @ts-expect-error lines only hold once contextRunState is gone.
-  // remove-lifecycle-hooks: unskip in the impl stage.
-  it.skip('WorkflowInput, CreateAgentInput and BranchFn carry no context run state', () => {
+  it('WorkflowInput, CreateAgentInput and BranchFn carry no context run state', () => {
     expect(semanticErrors(`import type { BranchFn, CreateAgentInput, WorkflowInput } from './index';
 // @ts-expect-error contextRunState was removed in 0.12.0
 export type NoWorkflowState = WorkflowInput['contextRunState'];

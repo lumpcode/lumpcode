@@ -114,8 +114,7 @@ describe('validateLumpJsConfigFields', () => {
             expect(result.data).not.toContain('\n');
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        describe.skip('setupFn and teardownFn', () => {
+        describe('setupFn and teardownFn', () => {
             const setupFnText = 'setupFn (run that code at the start of workflow and return what it records as variables)';
             const teardownFnText = 'teardownFn (run it in a finally block in workflow)';
 

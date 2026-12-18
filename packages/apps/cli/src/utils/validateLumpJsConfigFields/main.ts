@@ -15,6 +15,8 @@ export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
     { field: 'prompt', replacement: 'call agent.prompt() inside workflow' },
     { field: 'registerCommands', replacement: 'delete it: presets and command modules load on first use' },
     { field: 'skipCommitAndPush', replacement: 'return { push: false } from the workflow; mode: "shared" to try a lump' },
+    { field: 'setupFn', replacement: 'run that code at the start of workflow and return what it records as variables' },
+    { field: 'teardownFn', replacement: 'run it in a finally block in workflow' },
 ];
 
 /** One line naming every removed field found, with its replacement, and the migration link. */
@@ -30,8 +32,6 @@ export const MODULE_PATH_FIELDS: readonly string[] = [
     'getContextListFn',
     'contextMatchFn',
     'contextOptionsFn',
-    'setupFn',
-    'teardownFn',
     'postSetupWorkspaceFn',
     'postTeardownWorkspaceFn',
 ];
