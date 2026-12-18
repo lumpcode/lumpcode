@@ -103,6 +103,24 @@ describe('workspaceFileLock', () => {
         await first.data();
     });
 
+    it('fail mode busy message names the holder and asks to stop the worker', async () => {
+        const first = await acquireWorkspaceFileLock({
+            spec: TEST_LOCK_SPEC, globalConfigFolderPath, workspacePath, lumpName: 'lump-a', mode: 'fail',
+        });
+        if (!first.success) throw new Error('unreachable');
+
+        const second = await acquireWorkspaceFileLock({
+            spec: TEST_LOCK_SPEC, globalConfigFolderPath, workspacePath, lumpName: 'lump-b', mode: 'fail',
+        });
+        if (second.success) throw new Error('unreachable');
+        expect(second.data.message).toContain('lump "lump-a"');
+        expect(second.data.message).toMatch(
+            /\. Wait for it to finish or stop the worker before running again\.$/,
+        );
+
+        await first.data();
+    });
+
     it('wait mode blocks until the lock is released', async () => {
         const first = await acquireWorkspaceFileLock({
             spec: TEST_LOCK_SPEC,
@@ -499,13 +517,13 @@ describe('workspaceFileLock', () => {
             await fs.mkdir(locksDir(), { recursive: true });
             await writeJsonFile({
                 filePath: legacyPath(),
-                data: { pid: process.ppid, lumpName: 'old-daemon', startedAt: new Date().toISOString() },
+                data: { pid: process.ppid, lumpName: 'old-holder', startedAt: new Date().toISOString() },
             });
 
             const contender = await acquire('new');
             expect(contender.success).toBe(false);
             if (contender.success) throw new Error('unreachable');
-            expect(contender.data.holderLumpName).toBe('old-daemon');
+            expect(contender.data.holderLumpName).toBe('old-holder');
             expect(await lockFiles()).toEqual([]);
         });
 
@@ -513,7 +531,7 @@ describe('workspaceFileLock', () => {
             await fs.mkdir(locksDir(), { recursive: true });
             await writeJsonFile({
                 filePath: legacyPath(),
-                data: { pid: process.pid, lumpName: 'old-daemon-that-had-this-pid', startedAt: new Date().toISOString() },
+                data: { pid: process.pid, lumpName: 'old-holder-that-had-this-pid', startedAt: new Date().toISOString() },
             });
 
             const acquired = await acquire('new');

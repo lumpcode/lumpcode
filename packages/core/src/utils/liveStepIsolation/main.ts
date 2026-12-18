@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
  * Boxes (process groups and systemd scopes) of step commands running in this
  * process. Whoever kills this process without letting it clean up, such as a
  * force-exit or `stop --force`, needs them: this process kills them on exit,
- * and the daemon publishes them in its meta.
+ * and the executor lists them in its `running/` file (`ExecutorLeftovers`).
  */
 export type LiveStepIsolation = {
     processGroups: number[];

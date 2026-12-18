@@ -41,7 +41,7 @@ export async function pollUntilPathExists(input: {
         timeoutMs,
         intervalMs,
         timeoutError: timeoutLabel
-            ? `Timed out waiting for daemon ${timeoutLabel} at ${filePath}`
+            ? `Timed out waiting for ${timeoutLabel} at ${filePath}`
             : `Timed out waiting for ${filePath}`,
         poll: async () => {
             try {

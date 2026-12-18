@@ -11,13 +11,13 @@ export const REFS_HEADS_PREFIX = "refs/heads/";
 export const LUMP_BRANCH_PREFIX = "lump/";
 export const LUMP_COMMIT_PREFIX = "LUMP: ";
 
-/** Lock-holder label for daemon discovery scans (not a real lump name). */
+/** Lock-holder label for discovery worktree moves and the supervisor's git maintenance (not a real lump name). */
 export const DISCOVERY_SCAN_LOCK_HOLDER = '__discovery__';
 
 /** Timeout for discovery/preflight git (`ls-remote`, fetch/switch/reset). */
 export const DISCOVERY_GIT_TIMEOUT_MS = 300_000;
 
-/** Timeout for dedicated-daemon `refreshCommand` after scan-branch checkout. */
+/** Timeout for one discovery worktree move or executor refresh (`refreshCommand` included). */
 export const REFRESH_COMMAND_TIMEOUT_MS = 900_000;
 
 /** The supervisor's pass period: keep the orchestrator alive, clean leftovers, check the drain. */

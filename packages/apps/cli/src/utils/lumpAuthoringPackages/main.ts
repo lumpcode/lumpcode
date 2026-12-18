@@ -43,16 +43,16 @@ export function authoringVersionWarnings(entries: AuthoringPackageEntry[]): stri
         );
 }
 
-const warnedDaemonLumps = new Set<string>();
+const warnedLumps = new Set<string>();
 
-/** Daemon: the version warnings for a lump, once per lump per daemon process. */
+/** The version warnings for a lump, once per lump per long-lived process (orchestrator, executor). */
 export function authoringVersionWarningsOncePerProcess(input: {
     localConfigFolderPath: string;
     lumpName: string;
 }): string[] {
     const key = `${path.resolve(input.localConfigFolderPath)}\u0000${input.lumpName}`;
-    if (warnedDaemonLumps.has(key)) return [];
+    if (warnedLumps.has(key)) return [];
     const warnings = authoringVersionWarnings(lumpAuthoringPackages(input));
-    if (warnings.length > 0) warnedDaemonLumps.add(key);
+    if (warnings.length > 0) warnedLumps.add(key);
     return warnings;
 }

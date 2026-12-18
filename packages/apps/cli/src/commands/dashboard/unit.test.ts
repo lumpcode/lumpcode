@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDaemonCommandTestProject, writeLocalJson } from '../../testing';
+import { createWorkerCommandTestProject, writeLocalJson } from '../../testing';
 import { fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { createTempTestDirs, openExecutionQueue, removeTempTestDirs, sharedModeNoWorkerMessage } from '../../utils';
 import { command as workerStatusCommand } from '../worker-status';
@@ -75,10 +75,9 @@ describe('dashboard command', () => {
     });
 
     it('returns sharedModeNoWorker for a shared checkout and does not listen', async () => {
-        const project = await createDaemonCommandTestProject({
+        const project = await createWorkerCommandTestProject({
             prefix: 'lump-dashboard-shared-',
             projectName: 'dashboard-shared',
-            bindDaemonTestEnv: false,
         });
         const port = await freePort();
         try {
@@ -100,10 +99,9 @@ describe('dashboard command', () => {
     });
 
     it('serves the worker-status snapshot on a dedicated project', async () => {
-        const project = await createDaemonCommandTestProject({
+        const project = await createWorkerCommandTestProject({
             prefix: 'lump-dashboard-dedicated-',
             projectName: 'dashboard-dedicated',
-            bindDaemonTestEnv: false,
         });
         await openExecutionQueue({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: 'dashboard-dedicated' }).enqueue(
             fixtureLumpExecution('le-queued00000001', { worker: true }),
@@ -158,10 +156,9 @@ describe('dashboard command', () => {
     });
 
     it('prints the no-authentication warning for a non-loopback bind and still serves', async () => {
-        const project = await createDaemonCommandTestProject({
+        const project = await createWorkerCommandTestProject({
             prefix: 'lump-dashboard-bind-',
             projectName: 'dashboard-bind',
-            bindDaemonTestEnv: false,
         });
         const port = await freePort();
         const logs: string[] = [];
@@ -200,10 +197,9 @@ describe('dashboard command', () => {
     });
 
     it('prints one JSON startup line with url and bindWarning', async () => {
-        const project = await createDaemonCommandTestProject({
+        const project = await createWorkerCommandTestProject({
             prefix: 'lump-dashboard-json-',
             projectName: 'dashboard-json',
-            bindDaemonTestEnv: false,
         });
         const port = await freePort();
         const logs: string[] = [];
@@ -234,10 +230,9 @@ describe('dashboard command', () => {
     });
 
     it('returns portInUse when the port is taken', async () => {
-        const project = await createDaemonCommandTestProject({
+        const project = await createWorkerCommandTestProject({
             prefix: 'lump-dashboard-port-',
             projectName: 'dashboard-port',
-            bindDaemonTestEnv: false,
         });
         const port = await freePort();
         const holder = createServer();

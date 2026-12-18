@@ -8,8 +8,8 @@ Lumpcode is a git-first loop manager: a CLI that runs a coding agent through a l
 
 | Folder | Read before |
 | --- | --- |
-| `ontology/` | Touching any core concept (lump, context, status, workflow, workspaces, branches, daemon) |
-| `domain/` | Changing engine, CLI, daemon, recipe, or lump behavior |
+| `ontology/` | Touching any core concept (lump, context, status, workflow, workspaces, branches, worker) |
+| `domain/` | Changing engine, CLI, worker, recipe, or lump behavior |
 | `code-conventions/` | Writing code, tests, CLI commands, skills, or a release |
 | `writing/` | Editing README, `packages/apps/cli/DOCS/`, the website, schemas descriptions, or articles |
 
@@ -39,13 +39,13 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 | `packages/apps/website` | Private: lumpcode.com (Nuxt), landing and `/docs` |
 | `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, abstraction pair) |
 
-Build order: core → cli-types → cli-utils → recipes → cli (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci` after bundle or daemon changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
+Build order: core → cli-types → cli-utils → recipes → cli (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci` after bundle or worker changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
 
 ## What not to do
 
 - Do not write that Lumpcode opens pull requests. The CLI stops at `git push`; `openPrPostTeardown` is opt-in.
 - Do not add a status store beside git. Marker commits on the remote are the only source of truth.
-- Do not document `supervise`, `login`, or `logout` as operator commands.
+- Do not document `login` or `logout` as operator commands, nor the worker's internal processes (supervisor, orchestrator, executor).
 - Do not import another command's `main` module from a command; shared logic goes in a CLI util.
 - Do not put git mutations in `postSetupWorkspace*` / `postTeardownWorkspace*` hooks (they run outside the git lock).
 - Do not run `git init` for fixtures outside `os.tmpdir()`.
@@ -67,7 +67,6 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 - One package (decided 2026-12-03): `npm i -g lumpcode` installs the CLI and exports `cli-utils` and `recipes` from its root, with exact internal versions; `@lumpcode/cli` depends on `@lumpcode/core` only. The bin passes its folder as `LUMPCODE_LIBRARY_DIR`, and a lump's `lumpcode` import uses the project's install when present, else that folder (shown by `lump-plan`). `@lumpcode/*` imports keep needing a project install (narrowed 2026-12-08). A TypeScript lump needs no `package.json` or root `tsconfig.json`; editor types come from `.lumpcode/tsconfig.json` and a generated `.lumpcode/.types/`. Item: `cli-bundled-authoring-packages`.
 - Recipes are CLI generators through `lump-create --recipe`: each recipe registers its name, description and starter files in `@lumpcode/recipes` (parked: `keep/factory-templates`).
 - Lean API (decided 2026-12-07): after steps, a lump's work is three functions, `contexts`, `workflow`, `followup` (per branch, after the push, in a detached host, until merged). Contracts: `lean-api/requirements.md` and `followup/requirements.md` in the backlog lump; order `remove-steps` → `agent-command-module` → `orchestration-rearch` → `lean-api` → `lump-sessions` → `followup`; the worker re-architecture and `lean-api` both ship in 0.12.0, one breaking release (decided 2026-12-14), later versions decided at release. Preparing a workspace is usage (`once` in the workflow), not a library hook.
-- Groups replace daemons in 0.12.0, before `lean-api` (decided 2026-12-13, moved 2026-12-14, `completed/orchestration-rearch` decisions 13 to 17): a group is committed JSON or YAML (`.lumpcode/groups/<id>.json`), not TypeScript, because it is scheduling data the worker reads with `git show`, without a refresh. This is a deliberate exception to TypeScript first, not a JSON feature to remove; TypeScript groups may come later.
 
 ## Learned Workspace Facts
 

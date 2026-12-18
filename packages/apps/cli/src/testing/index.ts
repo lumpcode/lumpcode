@@ -1,5 +1,4 @@
-export { createDaemonCommandTestProject, type DaemonCommandTestProject } from './createDaemonCommandTestProject';
-export { setDaemonTestGlobalConfigFolder } from './daemonTestEnv';
+export { createWorkerCommandTestProject, type WorkerCommandTestProject } from './createWorkerCommandTestProject';
 export {
     LUMP_PLAN_COMMAND_CONFIG_TS,
     LUMP_PLAN_UTIL_CONFIG_TS,

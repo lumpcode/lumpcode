@@ -14,7 +14,7 @@ function isResolvedProjectLocalConfig(
 /**
  * Resolve the merged project+local surface.
  * - No provided config → `readProjectLocalConfig`
- * - Provided already-resolved (has `projectName`) → use as-is (daemon freeze)
+ * - Provided already-resolved (has `projectName`) → use as-is (read once at a worker process start)
  * - Provided local-only → merge with current `project.json` (local layer not re-read from disk)
  */
 export async function coerceResolvedProjectLocalConfig(input: {

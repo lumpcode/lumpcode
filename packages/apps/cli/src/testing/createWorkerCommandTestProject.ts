@@ -1,31 +1,27 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { createTempTestDirs, initLocalGitRepo } from '../utils';
-import { setDaemonTestGlobalConfigFolder } from './daemonTestEnv';
 import { writeLocalJson, writeProjectJson } from './multiBranchFixtures';
 import { writeRunnableLumpConfigTs } from './runnableLumpConfigTs';
 
-export type DaemonCommandTestProject = {
+export type WorkerCommandTestProject = {
     projectRoot: string;
     globalConfigFolderPath: string;
     localConfigFolderPath: string;
     projectName: string;
 };
 
-/** Temp dedicated-mode project for daemon companion tests (no bare remote). */
-export async function createDaemonCommandTestProject(input: {
+/** Temp dedicated-mode project for worker command tests (no bare remote). */
+export async function createWorkerCommandTestProject(input: {
     prefix: string;
     projectName: string;
     lumpName?: string;
-    /** Default true; false when the suite never starts a detached daemon. */
-    bindDaemonTestEnv?: boolean;
-}): Promise<DaemonCommandTestProject> {
-    const { prefix, projectName, lumpName = 'alpha', bindDaemonTestEnv = true } = input;
+}): Promise<WorkerCommandTestProject> {
+    const { prefix, projectName, lumpName = 'alpha' } = input;
     const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = await createTempTestDirs({
         prefix,
         remote: false,
     });
-    if (bindDaemonTestEnv) setDaemonTestGlobalConfigFolder(globalConfigFolderPath);
     initLocalGitRepo({ cwd: projectRoot });
     await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName });
     await writeProjectJson(localConfigFolderPath, { projectName });

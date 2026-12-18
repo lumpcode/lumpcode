@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDaemonCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject } from '../../testing';
 import { fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { createTempTestDirs, openExecutionQueue, removeTempTestDirs } from '../../utils';
 import { command as transcriptCommand } from './main';
@@ -16,7 +16,7 @@ describe('transcript command', () => {
     const projectName = 'transcript-project';
 
     beforeEach(async () => {
-        ({ projectRoot, localConfigFolderPath, globalConfigFolderPath } = await createDaemonCommandTestProject({ prefix: 'lump-transcript-cmd-', projectName }));
+        ({ projectRoot, localConfigFolderPath, globalConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-transcript-cmd-', projectName }));
     });
 
     afterEach(async () => {

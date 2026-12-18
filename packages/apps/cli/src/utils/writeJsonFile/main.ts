@@ -59,7 +59,7 @@ function isWindowsReplaceUnsupported(error: unknown): boolean {
 /**
  * Writes `content` to a temp file in the same directory, then renames it over `filePath`.
  * On POSIX, readers of `filePath` see the previous document or the new one.
- * Daemon meta is read fail-closed; an in-place truncate makes that read `invalid`.
+ * Worker state and queue files are read fail-closed; an in-place truncate makes that read `invalid`.
  */
 async function publishFileAtomically(input: {
     filePath: string;

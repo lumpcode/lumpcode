@@ -59,7 +59,7 @@ export type Input = z.infer<typeof inputSchema>;
 
 export type Output = {
     messages: string[];
-    data?: { projectRoot: string; lumpName?: string; branchName?: string; startedDaemon?: boolean };
+    data?: { projectRoot: string; lumpName?: string; branchName?: string; startedWorker?: boolean };
 };
 
 export type SetupPrompter = {
@@ -254,7 +254,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
     if (skipStub) {
         noteWorkerNextStep(note);
-        const startResult = await maybeStartDedicatedDaemon({
+        const startResult = await maybeStartDedicatedWorker({
             mode,
             projectRoot,
             lumpcodeDir,
@@ -287,7 +287,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     });
     if (!runResult.success) return runResult;
 
-    const startResult = await maybeStartDedicatedDaemon({
+    const startResult = await maybeStartDedicatedWorker({
         mode,
         projectRoot,
         lumpcodeDir,
@@ -912,7 +912,7 @@ async function findExistingLumpConfig(
     return undefined;
 }
 
-async function maybeStartDedicatedDaemon(input: {
+async function maybeStartDedicatedWorker(input: {
     mode: Mode;
     projectRoot: string;
     lumpcodeDir: string;
@@ -922,7 +922,7 @@ async function maybeStartDedicatedDaemon(input: {
     verbose: boolean;
     globalConfigFolderPath: string;
     entryScript?: string;
-}): Promise<Success<{ startedDaemon?: boolean }> | Failure<Output>> {
+}): Promise<Success<{ startedWorker?: boolean }> | Failure<Output>> {
     if (input.mode !== 'dedicated') return success({});
     const leaveWorker = await input.prompter.confirm({
         message: 'Leave a worker running?',
@@ -949,5 +949,5 @@ async function maybeStartDedicatedDaemon(input: {
     input.note(
         `${started.data.status === 'started' ? 'Worker started' : 'Worker already running'} (pid ${started.data.pid}). Follow it with lumpcode worker-status and lumpcode worker-log (${logPath}); stop it with lumpcode stop.`,
     );
-    return success({ startedDaemon: true });
+    return success({ startedWorker: true });
 }
