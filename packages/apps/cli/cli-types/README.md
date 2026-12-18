@@ -36,7 +36,7 @@ With refined bags: `defineConfig<V, RV>({ … })`. `V` types `lumpVariables` and
 Command module (`.lumpcode/commands/my-agent.ts` or `.js`):
 
 ```ts
-import { defineCommand, defineCommandSetup } from '@lumpcode/cli-types';
+import { defineCommand } from '@lumpcode/cli-types';
 
 type Options = { approval?: 'ask' | 'never' };
 
@@ -45,7 +45,8 @@ export const command = defineCommand<Options>(({ prompt, sessionId, options }) =
   args: ['--chat', sessionId, ...(options.approval ? ['--approval', options.approval] : []), '--message', prompt],
 }));
 
-export const setup = defineCommandSetup(async () => ({}));
+// Optional: creates a session and returns its id (a UUID when absent).
+export const createSession = async () => crypto.randomUUID();
 ```
 
 Lumpcode transpiles project **`.ts`** config, hooks, and command modules at load time. Shipped presets under `~/.lumpcode/commands/presets/` remain **`.js` only**.
@@ -53,7 +54,7 @@ Lumpcode transpiles project **`.ts`** config, hooks, and command modules at load
 ## What's exported
 
 - **Config helpers** — `defineConfig`, hook `define*` helpers for lump `config.ts` / `config.js`.
-- **Command-module helpers** — `defineCommandModule<Options>` (an `AgentCommandModule`), `defineCommand<Options>` (its `command`), `defineCommandSetup`, `defineCommandTeardown`.
+- **Command-module helpers** — `defineCommandModule<Options>` (an `AgentCommandModule`), `defineCommand<Options>` (its `command`).
 - **Types** — lump config and command-module shapes, plus engine types re-exported from [@lumpcode/core](https://www.npmjs.com/package/@lumpcode/core).
 
 Full list: [Types](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/types.md).

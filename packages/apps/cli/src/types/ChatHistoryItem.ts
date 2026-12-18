@@ -4,5 +4,4 @@ export interface ChatHistoryItem {
         role: 'user' | 'assistant';
         content: string;
     }[];
-    contextRunState: Record<string, unknown>;
 }

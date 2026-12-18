@@ -52,7 +52,7 @@ const runResult = await runLump({
 });
 
 if (runResult.success) {
-  // result.data.result: { branchName, contextNames, contextRunStateList }
+  // result.data.result: { branchName, contextNames, contextResults }
   console.log("Done:", runResult.data.result);
 } else {
   console.error("Failed:", runResult.data.message);
@@ -90,13 +90,9 @@ interface CodeBasePath {
 }
 ```
 
-### ContextRunState
-
-A mutable `Record<string, unknown>` that persists across prompt executions within a single context. Initialize it in `setupFn` and read/write it from the workflow or `teardownFn`.
-
 ### Workflow
 
-One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, contextRunState, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `cursor` are resolved by the CLI.
+One async function per context: `workflow({ context, agent, shell, log, workspacePath, projectRoot, lumpVariables, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace. Neither throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` (or a thrown error) skips the commit, stops the batch, and skips the push. Per-context state is a local variable in the workflow, cleanup a `try/finally`, and the returned `variables` the context's trace (on its workflow history entry and in `contextResults`). Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `cursor` are resolved by the CLI.
 
 ## Basic Parameters
 
@@ -136,7 +132,6 @@ Receives the full list of files and directories in the project and returns the `
 ```typescript
 type BranchFn = (params: {
   contextList: Context[];
-  contextRunStateList: ContextRunState[];
   lumpVariables: LumpVariables;
 }) => MaybePromise<string>;
 ```
@@ -181,7 +176,7 @@ When aborted, the engine kills the in-flight command process tree, stops the wor
 
 **Type:** `(context: Context) => string | undefined` -- **Default:** `() => undefined`
 
-When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `contextRunState`, `lumpVariables`, `projectRoot`; prompt entries add `command`, `sessionId` and the call's resolved `model`, `extraArgs`, `options` when set; the workflow entry adds `variables`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
+When this function returns a non-empty path for a context, the engine appends one YAML mapping per workflow call to that file. The file is a YAML sequence (array); each element is a `HistoryEntry` (`kind: 'prompt' | 'shell' | 'workflow'`, `label`, `commandResult`, `commandSucceeded`, `context`, `prompt`, `lumpVariables`, `projectRoot`; prompt entries add `command`, `sessionId` and the call's resolved `model`, `extraArgs`, `options` when set; the workflow entry adds `variables`). Multi-line `prompt` and `commandResult` values are stored as literal block scalars. Parent directories are created with `mkdir(..., { recursive: true })` before the initial `[]` write. Paths must use a `.yaml` or `.yml` extension.
 
 The Lumpcode CLI sets this from lump config **`keepHistory: true`**, writing to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`. Library callers can supply a custom function for other paths or naming.
 
@@ -194,37 +189,6 @@ All advanced parameters are optional and have sensible defaults. Override them w
 **Type:** `Record<string, unknown>` -- **Default:** `{}`
 
 Custom variables that are passed through to every callback (`getContextListFn`, `branchFn`, `workflow`, `commandFn`, etc.). Use this to share configuration across all stages without relying on closures.
-
-### `setupFn`
-
-**Type:** `SetupFn` -- **Default:** returns `{ contextRunState: {} }`
-
-```typescript
-type SetupFn = (params: {
-  contextList: Context[];
-  lumpVariables: LumpVariables;
-  currentContextIndex: number;
-}) => MaybePromise<Maybe<Partial<{
-  contextRunState: ContextRunState;
-}>>>;
-```
-
-Called before each context is processed. Use it to initialize the `contextRunState` or perform any per-context preparation.
-
-### `teardownFn`
-
-**Type:** `TeardownFn` -- **Default:** no-op
-
-```typescript
-type TeardownFn = (params: {
-  lumpVariables: LumpVariables;
-  contextList: Context[];
-  contextRunState: ContextRunState;
-  currentContextIndex: number;
-}) => MaybePromise<void>;
-```
-
-Called after each context finishes. Use it for cleanup or logging.
 
 ### `gitCommitMessageFn`
 
@@ -252,7 +216,7 @@ Per-context add+commit. Receives `{ baseBranch, branchName, workspacePath, conte
 | `success(null \| undefined)` | No-op (injector already did the work, or intentional skip) |
 | `success('')` / `failure(msg)` / throw | Hard-fail the run with `reason: 'gitAddCommitFailed'` |
 
-Invoked **once per context** after `teardownFn`, producing exactly one commit per context on the work branch.
+Invoked **once per context** after the workflow, producing exactly one commit per context on the work branch.
 
 ### `gitPushFn`
 
@@ -320,7 +284,6 @@ Promise<
       result: {
         branchName: string;
         contextNames: string[];
-        contextRunStateList: ContextRunState[];
         contextResults?: ContextResult[];
       };
     }>
@@ -334,7 +297,7 @@ Check the `success` field to discriminate:
 const result = await runLump({ ... });
 
 if (result.success) {
-  const { branchName, contextNames, contextRunStateList } = result.data.result;
+  const { branchName, contextNames, contextResults } = result.data.result;
 } else {
   console.error(result.data.message);
 }
@@ -429,10 +392,8 @@ flowchart TD
     SortPriority --> SliceContexts["Slice to numberOfContextsPerBranch"]
     SliceContexts --> SetupWorkspace["setupWorkspaceFn()"]
     SetupWorkspace --> LoopStart{"For each context"}
-    LoopStart --> Setup["setupFn()"]
-    Setup --> ExecPrompts["workflow()"]
-    ExecPrompts --> Teardown["teardownFn()"]
-    Teardown --> AddCommit["gitAddCommitFn (commitMessage from gitCommitMessageFn)"]
+    LoopStart --> ExecPrompts["workflow()"]
+    ExecPrompts --> AddCommit["gitAddCommitFn (commitMessage from gitCommitMessageFn)"]
     AddCommit --> LoopCheck{"More contexts?"}
     LoopCheck -->|Yes| LoopStart
     LoopCheck -->|No| Push["gitPushFn (branch only)"]

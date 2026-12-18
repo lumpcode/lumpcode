@@ -1,4 +1,4 @@
-import { Success, Failure, BranchFn, GetContextListFn, LumpTrigger, SetupFn, LumpVariables, JsonObject, TeardownFn, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, ContextRunState, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
+import { Success, Failure, BranchFn, GetContextListFn, LumpTrigger, LumpVariables, JsonObject, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
     getReservedContextList,
@@ -28,9 +28,7 @@ Failure<RunLumpFailureData>
         projectRoot,
         workflowProjectRoot,
         workflow,
-        setupFn = () => ({ contextRunState: {} }),
         setupWorkspaceFn = defaultSetupWorkspaceFn,
-        teardownFn = () => undefined,
         teardownWorkspaceFn = defaultTeardownWorkspaceFn,
         getKeepHistoryFilePathFn = () => undefined,
         logger: loggerInput,
@@ -103,7 +101,6 @@ Failure<RunLumpFailureData>
                 },
                 branchName: '',
                 contextNames: [],
-                contextRunStateList: [],
                 ...(droppedContexts ? { droppedContexts } : {}),
             },
         });
@@ -121,10 +118,8 @@ Failure<RunLumpFailureData>
         ...(workflowProjectRoot !== undefined ? { workflowProjectRoot } : {}),
         workflow,
         timeoutMillis,
-        setupFn,
         createAgent,
         setupWorkspaceFn,
-        teardownFn,
         teardownWorkspaceFn,
         logger,
         getKeepHistoryFilePathFn,
@@ -171,8 +166,6 @@ export interface RunLumpInput<
     timeoutMillis?: number;
     numberOfContextsPerBranch?: number;
     lumpVariables?: V;
-    setupFn?: SetupFn<V>;
-    teardownFn?: TeardownFn<V>;
     gitAddCommitFn?: GitAddCommitFn;
     gitCommitMessageFn?: GitCommitMessageFn<V>;
     gitPushFn?: GitPushFn;
@@ -212,7 +205,6 @@ export interface RunLumpOutput {
     result: {
         branchName: string;
         contextNames: string[];
-        contextRunStateList: ContextRunState[];
         contextResults?: ContextResult[];
         /** Reserved contexts that failed validation (`contextNames` runs only). */
         droppedContexts?: DroppedContext[];

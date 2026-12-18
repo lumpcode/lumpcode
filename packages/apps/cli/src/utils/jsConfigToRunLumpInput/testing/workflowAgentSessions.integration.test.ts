@@ -217,8 +217,7 @@ describe('workflow agent sessions', () => {
         }
     });
 
-    // remove-lifecycle-hooks: unskip in the impl stage.
-    it.skip('fails the load when the default command module still exports setup, naming createSession', async () => {
+    it('fails the load when the default command module still exports setup, naming createSession', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-agent-lifecycle-', remote: false });
         const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
         try {

@@ -2,7 +2,6 @@ import { execAsync } from '../execAsync';
 import { 
     ContextList,  
     ContextResult,
-    ContextRunState,
     RunLumpFailureData,
     Failure,
     HistoryEntry,
@@ -106,8 +105,6 @@ export type RunContextListParams<
     | 'branchFn'
     | 'lumpVariables'
     | 'workflow'
-    | 'setupFn'
-    | 'teardownFn'
     | 'gitAddCommitFn'
     | 'gitPushFn'
     | 'gitCommitMessageFn'
@@ -143,9 +140,7 @@ export async function runContextList<
     workflowProjectRoot,
     workflow,
     timeoutMillis,
-    setupFn,
     setupWorkspaceFn,
-    teardownFn,
     teardownWorkspaceFn,
     getKeepHistoryFilePathFn,
     logger: loggerInput,
@@ -159,13 +154,7 @@ export async function runContextList<
 
     logger.verbose(`contextNames ${JSON.stringify(contextNames)}`);
 
-    const contextRunStateList: ContextRunState[] = [];
-
-    const branchName = await branchFn({ 
-        contextList,
-        contextRunStateList,
-        lumpVariables,
-    });
+    const branchName = await branchFn({ contextList, lumpVariables });
 
     logger.verbose(`branchName ${branchName}`);
 
@@ -221,15 +210,6 @@ export async function runContextList<
                     : `Running context "${context.name}"`,
             );
 
-            const setupResult = await setupFn({
-                contextList,
-                lumpVariables,
-                currentContextIndex: i,
-            });
-
-            const contextRunState = setupResult?.contextRunState || {};
-            contextRunStateList[i] = contextRunState;
-
             let contextFailure: Failure<RunLumpFailureData> | undefined;
             let contextRecord: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
                 outcome: 'aborted',
@@ -263,7 +243,6 @@ export async function runContextList<
                     commandSucceeded: normalized.succeeded,
                     context,
                     prompt: '',
-                    contextRunState,
                     lumpVariables,
                     projectRoot,
                     kind: 'workflow',
@@ -276,7 +255,6 @@ export async function runContextList<
                 const runtime = createWorkflowRuntime({
                     context,
                     lumpVariables,
-                    contextRunState,
                     projectRoot,
                     workspacePath,
                     ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
@@ -292,7 +270,6 @@ export async function runContextList<
                     const returned = await workflow({
                         context,
                         lumpVariables,
-                        contextRunState,
                         projectRoot: workflowProjectRoot ?? projectRoot,
                         workspacePath,
                         signal: runtime.signal,
@@ -335,24 +312,10 @@ export async function runContextList<
                 }
             }
 
-            try {
-                if (signal?.aborted) {
-                    contextFailure = abortedFailure();
-                } else {
-                    await runWorkflow();
-                }
-            } finally {
-                try {
-                    await teardownFn({
-                        lumpVariables,
-                        contextList,
-                        currentContextIndex: i,
-                        contextRunState,
-                    });
-                } catch (error) {
-                    const message = error instanceof Error ? error.message : String(error);
-                    logger.error(`Failed to run teardownFn: ${message}`);
-                }
+            if (signal?.aborted) {
+                contextFailure = abortedFailure();
+            } else {
+                await runWorkflow();
             }
 
             injectedGitAndWorkspaceFnsInput.contextResults.push({ context, ...contextRecord });
@@ -439,7 +402,6 @@ export async function runContextList<
     return success({
         branchName,
         contextNames,
-        contextRunStateList,
         contextResults: injectedGitAndWorkspaceFnsInput.contextResults,
     });
 }

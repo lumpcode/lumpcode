@@ -619,8 +619,7 @@ describe('createWorkflowRuntime agent command input', () => {
         expect(start).toMatchObject({ kind: 'start', callKind: 'prompt', ...recorded });
     });
 
-    // remove-lifecycle-hooks: unskip in the impl stage.
-    it.skip('records a prompt history entry with exactly the call, context and session fields', async () => {
+    it('records a prompt history entry with exactly the call, context and session fields', async () => {
         const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('keys') }));
         const session = await runtime.agent.session({ model: 'm1' });
 
