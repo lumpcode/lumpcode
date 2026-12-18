@@ -231,6 +231,22 @@ export const branch: BranchFn = ({ contextList, lumpVariables }) => String(conte
 `)).toEqual([]);
   }, 60_000);
 
+  // Compiled at run time: WorkflowInput has no once until the impl stage. workflow-once: unskip in the impl stage.
+  it.skip('WorkflowInput.once returns a promise of the callback value and takes a fn without argument', () => {
+    expect(semanticErrors(`import type { WorkflowInput } from './index';
+declare const input: WorkflowInput;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+const one = input.once(() => 1);
+export const isNumber: Equal<typeof one, Promise<number>> = true;
+const text = input.once(async () => 'x', 'k');
+export const isString: Equal<typeof text, Promise<string>> = true;
+// @ts-expect-error fn takes no argument
+export const withArg = input.once((value: number) => value);
+// @ts-expect-error the key is a string
+export const numericKey = input.once(() => 1, 2);
+`)).toEqual([]);
+  }, 60_000);
+
   it('history, events, shell, and context results match the contract', () => {
     expectTypeOf<HistoryEntry<V, RV>['kind']>().toEqualTypeOf<
       'prompt' | 'shell' | 'workflow'

@@ -559,12 +559,14 @@ export default {
     });
 
     describe('plan skips post workspace hooks', () => {
-        it('does not splice postSetupWorkspaceCommand into setupWorkspaceCommand', async () => {
+        it('does not invoke postTeardownWorkspaceFn', async () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
   getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  postSetupWorkspaceCommand: 'npm i',
+  postTeardownWorkspaceFn: () => {
+    throw new Error('plan must not invoke postTeardownWorkspaceFn');
+  },
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
@@ -584,21 +586,16 @@ export default {
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
             expect(result.data.plan?.setupWorkspaceCommand).toBeTruthy();
-            expect(result.data.plan?.setupWorkspaceCommand).not.toContain('npm i');
         });
 
-        it('does not invoke postSetupWorkspaceFn', async () => {
+        // workflow-once: unskip in the impl stage.
+        it.skip('fails a lump with postSetupWorkspaceCommand, naming once', async () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
-  postSetupWorkspaceFn: () => {
-    throw new Error('plan must not invoke postSetupWorkspaceFn');
-  },
-  command: () => ({ executable: 'test-cli', args: [] }),
-  async workflow({ agent }) {
-    await agent.prompt('preview prompt');
-  },
+  getContextListFn: () => [{ name: 'ctx1', variables: {} }],
+  postSetupWorkspaceCommand: 'npm i',
+  async workflow() {},
 };
 `,
                 'utf-8',
@@ -609,9 +606,11 @@ export default {
                 localConfigFolderPath,
                 globalConfigFolderPath,
                 projectRoot,
-                depth: 'plan',
+                depth: 'validate',
             });
-            expect(result.success).toBe(true);
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toContain('postSetupWorkspaceCommand (call once(() => prepare()) at the start of workflow');
         });
     });
 

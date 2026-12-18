@@ -137,6 +137,36 @@ describe('validateLumpJsConfigFields', () => {
             });
         });
 
+        // workflow-once: unskip in the impl stage.
+        describe.skip('postSetupWorkspaceFn and postSetupWorkspaceCommand', () => {
+            const replacement = 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree';
+
+            for (const [field, value] of [
+                ['postSetupWorkspaceFn', () => undefined],
+                ['postSetupWorkspaceFn', './hooks/postSetupWorkspace.ts'],
+                ['postSetupWorkspaceCommand', 'npm ci'],
+            ] as const) {
+                it(`fails a config with ${field} (${typeof value}), naming it and once`, () => {
+                    expect(validate({ workflow, [field]: value })).toEqual({
+                        success: false,
+                        data: `Lump fields removed in 0.12.0: ${field} (${replacement}). See ${MIGRATE_0_12_DOCS_URL}`,
+                    });
+                });
+            }
+
+            it('names both in one line, in list order', () => {
+                expect(validate({ postSetupWorkspaceCommand: 'npm ci', workflow, postSetupWorkspaceFn: () => undefined })).toEqual({
+                    success: false,
+                    data: `Lump fields removed in 0.12.0: postSetupWorkspaceFn (${replacement}), postSetupWorkspaceCommand (${replacement}). See ${MIGRATE_0_12_DOCS_URL}`,
+                });
+            });
+
+            it('leaves postSetupWorkspaceFn out of the module path fields', () => {
+                expect(MODULE_PATH_FIELDS).not.toContain('postSetupWorkspaceFn');
+                expect(MODULE_PATH_FIELDS).toContain('postTeardownWorkspaceFn');
+            });
+        });
+
         it('does not count a key set to undefined', () => {
             expect(validate({ workflow, steps: undefined, skipCommitAndPush: undefined }).success).toBe(true);
         });
