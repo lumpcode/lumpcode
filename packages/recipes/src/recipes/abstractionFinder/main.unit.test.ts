@@ -39,8 +39,7 @@ describe('abstractionFinder workflow', () => {
         })).toThrow(/project-root-relative/);
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip('emits one context under the cap and none at the cap', async () => {
+    it('emits one context under the cap and none at the cap', async () => {
         await scaffold();
         const itemsDir = path.join(projectRoot, backlogItemsDir);
         await mkdir(path.join(itemsDir, 'todo', 'one'), { recursive: true });

@@ -14,7 +14,7 @@ export default defineLump<CursorPresetLumpVariables>({
     verbose: true,
     keepHistory: true,
     lumpVariables: { model: 'claude-opus-5-5-high' },
-    async getContextListFn() {
+    async contexts() {
         if (!(await shouldRunAutoTriage(projectRoot))) {
             return [];
         }

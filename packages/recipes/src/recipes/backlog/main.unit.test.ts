@@ -36,8 +36,7 @@ describe('backlog workflow', () => {
         expect(config.workflow).toEqual(expect.any(Function));
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip('sets contexts as a function', async () => {
+    it('sets contexts as a function', async () => {
         await scaffold();
         const config = backlog({
             configUrl: pathToFileURL(configPath),
@@ -62,8 +61,7 @@ describe('backlog workflow', () => {
         })).toThrow(/project-root-relative/);
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip('runs the stage workflow for the context and leaves a keepPending item in todo', async () => {
+    it('runs the stage workflow for the context and leaves a keepPending item in todo', async () => {
         await scaffold();
         await writeItem('alpha');
         const discoveryBranches: string[] = [];
@@ -98,8 +96,7 @@ describe('backlog workflow', () => {
         await expect(readFile(itemDesc('todo', 'alpha'), 'utf-8')).resolves.toContain('name: alpha');
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip('moves a moveToDone item after the stage workflow, and keeps that workflow result', async () => {
+    it('moves a moveToDone item after the stage workflow, and keeps that workflow result', async () => {
         await scaffold();
         await writeItem('alpha');
         const stage: WorkflowFn = async () => ({ succeeded: false, message: 'shipped red' });

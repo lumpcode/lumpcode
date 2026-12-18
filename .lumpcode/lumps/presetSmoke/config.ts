@@ -10,7 +10,7 @@ const OVERVIEW_PROMPT =
 
 export default defineLump({
     lumpVariables: { model: 'auto' },
-    getContextListFn: () => [
+    contexts: () => [
         {
             name: `overview-${Date.now()}`,
             variables: {

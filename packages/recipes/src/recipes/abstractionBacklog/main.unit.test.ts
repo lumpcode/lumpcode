@@ -28,8 +28,7 @@ describe('abstractionBacklog workflow', () => {
         expect(config.workflow).toEqual(expect.any(Function));
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    it.skip('ignores items without requirements and emits implementation contexts for ready items', async () => {
+    it('ignores items without requirements and emits implementation contexts for ready items', async () => {
         await scaffold();
         await writeItem('ready');
         await writeItem('waiting');

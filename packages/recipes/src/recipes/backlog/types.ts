@@ -51,7 +51,7 @@ export type BacklogOptions<
     >,
 > = BacklogOptionsBase<Item, V, RV, Stages> & Omit<
     LumpJsConfig<V, RV>,
-    'contextListJson' | 'contextMatchFn' | 'getContextListFn' | 'prompt' | 'steps' | 'workflow'
+    'contexts' | 'prompt' | 'steps' | 'workflow'
 >;
 
 export const BACKLOG_STAGE_VAR = 'BACKLOG_STAGE';

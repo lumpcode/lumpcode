@@ -1,6 +1,7 @@
 import type {
-    GetContextListFn,
-    GetContextListFnInput,
+    ContextsFn,
+    ContextsInput,
+    JsonObject,
     LumpVariables,
 } from '@lumpcode/cli-utils';
 import { MaybePromGetter, normalizeMaybePromGetter } from '../../types/MaybePromGetter';
@@ -8,7 +9,7 @@ import { MaybePromGetter, normalizeMaybePromGetter } from '../../types/MaybeProm
 type ContextVariables = Record<string, string | number | boolean>;
 
 export type EphemeralContextListFnOptions<V extends LumpVariables = LumpVariables> = {
-    contextCount?: MaybePromGetter<number, GetContextListFnInput<V>>;
+    contextCount?: MaybePromGetter<number, ContextsInput<V>>;
     contextName?: MaybePromGetter<string, { index: number, count: number }>;
     variables?: MaybePromGetter<ContextVariables, { contextName: string, index: number, count: number }>;
 };
@@ -29,7 +30,7 @@ async function resolveContextName<V extends LumpVariables>(
 
 export function ephemeralContextListFn<V extends LumpVariables = LumpVariables>(
     options: EphemeralContextListFnOptions<V> = {},
-): GetContextListFn<V> {
+): ContextsFn<JsonObject, V> {
     return async (input) => {
         const count = await (normalizeMaybePromGetter(options.contextCount, 1)(input));
 

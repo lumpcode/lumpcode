@@ -119,9 +119,7 @@ export type FeatureBacklogOptions<
     workflows?: FeatureBacklogStageWorkflows<V, RV>;
 } & Omit<
     LumpJsConfig<V, RV>,
-    | 'contextListJson'
-    | 'contextMatchFn'
-    | 'getContextListFn'
+    | 'contexts'
     | 'prompt'
     | 'steps'
     | 'workflow'

@@ -670,10 +670,11 @@ function pathHasNodeModules(relPath: string): boolean {
 }
 
 /**
- * First-lump stub: today's contextMatchFn plus a workflow that prompts the agent once per file.
+ * First-lump stub: a contexts function (one context per file with the suffix, outside `.lumpcode/`
+ * and `node_modules`) plus a workflow that prompts the agent once per file.
  * The TypeScript stub only imports a type from `lumpcode`, so it runs with no project install.
  */
-export function contextMatchFnStubSource(input: { format: ConfigFormat; suffix: string; commandTag: string }): string {
+export function contextsStubSource(input: { format: ConfigFormat; suffix: string; commandTag: string }): string {
     const ts = input.format === 'ts';
     const suffixLit = JSON.stringify(input.suffix);
     const commandLit = JSON.stringify(input.commandTag);
@@ -690,11 +691,11 @@ export function contextMatchFnStubSource(input: { format: ConfigFormat; suffix: 
         '',
         'export default {',
         `  command: ${commandLit},`,
-        '  contextMatchFn({ codeBasePath }) {',
-        '    if (codeBasePath.isDir) return null;',
-        '    if (pathHasNodeModules(codeBasePath.path)) return null;',
-        `    if (!codeBasePath.path.endsWith(${suffixLit})) return null;`,
-        "    return { contextName: contextNameFromPath(codeBasePath.path), filePathVariableName: 'FILE' };",
+        '  async contexts({ files }) {',
+        '    return (await files())',
+        "      .filter((file) => !file.isDir && !file.path.startsWith('.lumpcode/') && !pathHasNodeModules(file.path))",
+        `      .filter((file) => file.path.endsWith(${suffixLit}))`,
+        '      .map((file) => ({ name: contextNameFromPath(file.path), variables: { FILE: file.path } }));',
         '  },',
         '  async workflow({ context, agent }) {',
         '    await agent.prompt(`Improve the code at @${context.variables.FILE}.`);',
@@ -713,7 +714,7 @@ async function writeJsTsStub(input: {
 }): Promise<Success<void> | Failure<string>> {
     try {
         await fs.mkdir(path.dirname(input.configPath), { recursive: true });
-        await fs.writeFile(input.configPath, contextMatchFnStubSource(input), 'utf-8');
+        await fs.writeFile(input.configPath, contextsStubSource(input), 'utf-8');
         return success(undefined);
     } catch (error: unknown) {
         return failure(`Cannot write ${input.configPath}: ${String(error)}`);

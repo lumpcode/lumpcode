@@ -107,9 +107,7 @@ describe('jsConfigToRunLumpInput contexts field', () => {
 
 });
 
-// contexts-migrate: unskip in the impl stage. The old sourcing fields are removed: the load fails
-// at the removed-field check, naming the field and contexts; with no contexts, CONTEXTS_REQUIRED.
-describe.skip('jsConfigToRunLumpInput old sourcing fields removed', () => {
+describe('jsConfigToRunLumpInput old sourcing fields removed', () => {
     const { CONTEXTS_REQUIRED } = validateModule as unknown as { CONTEXTS_REQUIRED: string };
     const workflow = async () => ({ message: 'done' });
     const list = [{ name: 'a', variables: { FILE: 'a.ts' } }];
