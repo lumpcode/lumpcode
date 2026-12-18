@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { GetContextListFn } from '@lumpcode/core';
+import type { Context } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { agentCommandOf, seedGlobalConfigFixture, stubWorkflow } from './testing/testHelpers';
@@ -12,7 +12,7 @@ const LOCAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'local-config');
 const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
-const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
+const stubContexts: Context[] = [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 
 const commandFnCallArgs = {
     context: { name: 'ctx', variables: {} },
@@ -25,7 +25,7 @@ const commandFnCallArgs = {
 
 function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
-        getContextListFn: stubGetContextListFn,
+        contexts: stubContexts,
         workflow: stubWorkflow,
         ...overrides,
     } as LumpJsConfig;

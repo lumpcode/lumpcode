@@ -93,7 +93,7 @@ process.stdin.on('end', () => {
     it('a branch discovery child whose read never ends exits on its own deadline, with no parent to stop it', async () => {
         project = await createExecutorProject({ prefix: 'entry-read-deadline-' });
         await project.writeLump('stuck', `export default {
-  getContextListFn: () => new Promise(() => undefined),
+  contexts: () => new Promise(() => undefined),
   async workflow() {
     return { message: 'noop' };
   },
@@ -135,7 +135,7 @@ process.stdin.on('end', () => {
     it('SIGTERM aborts the run: completed cancelled, exit 0', async () => {
         project = await createExecutorProject({ prefix: 'internal-entry-term-' });
         await project.writeLump('slow', `export default {
-  getContextListFn: () => [{ name: 'slow', variables: {} }],
+  contexts: [{ name: 'slow', variables: {} }],
   async workflow({ shell }) {
     await shell('sleep 30');
     return { message: 'slept' };

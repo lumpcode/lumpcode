@@ -29,7 +29,7 @@ describe('discoverLoadableLumps', () => {
         const lumps = await discoverLoadableLumps({ localConfigFolderPath, logger });
 
         expect(lumps.map((l) => l.lumpName)).toEqual(['alpha']);
-        expect(lumps[0]?.jsConfig.contextListJson).toBeDefined();
+        expect(lumps[0]?.jsConfig.contexts).toBeDefined();
         expect(logger.warnings).toEqual([
             `lump "v0.0.9": No config.ts or config.js in ${path.join(localConfigFolderPath, 'lumps', 'v0.0.9')}; skipping`,
         ]);
@@ -39,7 +39,7 @@ describe('discoverLoadableLumps', () => {
         await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
         const legacyDir = path.join(localConfigFolderPath, 'lumps', 'legacy');
         await fs.mkdir(legacyDir, { recursive: true });
-        await fs.writeFile(path.join(legacyDir, 'config.json'), '{ "contextListJson": {} }\n', 'utf-8');
+        await fs.writeFile(path.join(legacyDir, 'config.json'), '{ "contexts": [] }\n', 'utf-8');
 
         const logger = createSpyLogger();
         const lumps = await discoverLoadableLumps({ localConfigFolderPath, logger });
@@ -54,7 +54,7 @@ describe('discoverLoadableLumps', () => {
         await fs.mkdir(oldDir, { recursive: true });
         await fs.writeFile(
             path.join(oldDir, 'config.ts'),
-            'export default { skipCommitAndPush: true, steps: [], contextListJson: [], async workflow() {} }\n',
+            'export default { skipCommitAndPush: true, steps: [], contexts: [], async workflow() {} }\n',
             'utf-8',
         );
 

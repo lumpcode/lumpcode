@@ -11,7 +11,7 @@ import { MIGRATE_0_12_DOCS_URL, WORKFLOW_REQUIRED } from '../validateLumpJsConfi
 import { getJsConfigFromLumpName, JSON_LUMP_CONFIG_REMOVED } from './main';
 
 const minimalJsonConfig = `{
-  "contextListJson": { "NAME": "{NAME}.md" },
+  "contexts": [],
   "prompt": { "promptTemplate": "Hi @{NAME}", "command": "claude" }
 }`;
 
@@ -21,7 +21,7 @@ describe('getJsConfigFromLumpName', () => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
   workflow: async () => ({ message: 'from-ts' }),
 };`,
@@ -40,7 +40,7 @@ describe('getJsConfigFromLumpName', () => {
                 lumpDir,
                 `export default {
   lumpVariables: { source: 'ts' },
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
   workflow: async () => ({ message: 'ts' }),
 };`,
@@ -49,7 +49,7 @@ describe('getJsConfigFromLumpName', () => {
                 path.join(lumpDir, 'config.js'),
                 `export default {
   lumpVariables: { source: 'js' },
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
   workflow: async () => ({ message: 'js' }),
 };`,
@@ -69,7 +69,7 @@ describe('getJsConfigFromLumpName', () => {
                 lumpDir,
                 `export default {
   lumpVariables: { source: 'ts' },
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
   workflow: async () => ({ message: 'ts' }),
 };`,
@@ -89,7 +89,7 @@ describe('getJsConfigFromLumpName', () => {
                 path.join(lumpDir, 'config.js'),
                 `export default {
   lumpVariables: { source: 'js' },
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
   workflow: async () => ({ message: 'js' }),
 };`,
@@ -140,7 +140,7 @@ describe('getJsConfigFromLumpName', () => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
 };`,
             );
@@ -155,7 +155,7 @@ describe('getJsConfigFromLumpName', () => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   registerCommands: ['claude'],
   prompt: 'two',
   steps: ['one'],
@@ -177,7 +177,7 @@ describe('getJsConfigFromLumpName', () => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   skipCommitAndPush: true,
   workflow: async () => ({ message: 'ok' }),
 };`,
@@ -202,7 +202,7 @@ describe('getJsConfigFromLumpName', () => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   workflow: './workflow.ts',
 };`,
             );
@@ -229,7 +229,7 @@ describe('getJsConfigFromLumpName', () => {
                 `import workflow from './workflow.ts';
 
 export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   workflow,
 };`,
             );
@@ -277,7 +277,7 @@ describe('discoverLoadableLumpNames with config.ts', () => {
             await writeLumpConfigTs(
                 lumpDir,
                 `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude',
   workflow: async () => ({ message: 'Hi' }),
 };`,

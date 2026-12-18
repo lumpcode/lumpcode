@@ -245,7 +245,7 @@ describe('runExecutor', () => {
         const p = await setup({
             gitignore: ['.worker-only.txt'],
             lumpConfig: `export default {
-  getContextListFn: () => [{ name: 'a', variables: {} }],
+  contexts: [{ name: 'a', variables: {} }],
   async workflow({ projectRoot, workspacePath }) {
     const fs = require('node:fs');
     const path = require('node:path');
@@ -319,7 +319,7 @@ describe('runExecutor', () => {
     it('records its calls in the running/ file and ends cancelled on abort before push, worktree gone first', async () => {
         const p = await setup({
             lumpConfig: `export default {
-  getContextListFn: () => [{ name: 'slow', variables: {} }],
+  contexts: [{ name: 'slow', variables: {} }],
   async workflow({ shell }) {
     await shell('sleep 30');
     return { message: 'slept' };
@@ -374,7 +374,7 @@ describe('runExecutor', () => {
     it('removes the worktree and local branch before completing a failed run', async () => {
         const p = await setup({
             lumpConfig: `export default {
-  getContextListFn: () => [{ name: 'bad', variables: {} }],
+  contexts: [{ name: 'bad', variables: {} }],
   async workflow() { throw new Error('boom'); },
 };
 `,

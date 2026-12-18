@@ -141,7 +141,7 @@ describe('runLumpFromLumpName', () => {
             });
             await writeMinimalLump(projectRoot, 'my-lump', {
                 command: undefined,
-                contextListJson: [{ name: 'README', variables: { NAME: 'README' } }],
+                contexts: [{ name: 'README', variables: { NAME: 'README' } }],
             });
 
             const applySpy = vi.spyOn(

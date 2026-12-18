@@ -64,7 +64,7 @@ describe('resolveTargetLumpNames', () => {
         await fs.writeFile(
             path.join(lumpDir, 'config.ts'),
             `export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'claude' as const,
   workflow: async ({ agent }) => { await agent.prompt('Hi'); },
 };`,

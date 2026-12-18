@@ -91,7 +91,7 @@ export async function createExecutorProject(input: {
 /** `workflowPrelude` is inserted at the start of the workflow body, where `context`, `shell`, `once` and `workspacePath` are in scope. */
 export function writingLumpConfig(input: { contexts: Array<{ name: string; variables?: Record<string, string>; dependsOnContexts?: string[] }>; extra?: string; workflowPrelude?: string }): string {
     return `export default {
-  getContextListFn: () => ${JSON.stringify(
+  contexts: ${JSON.stringify(
       input.contexts.map((c) => ({
           name: c.name,
           variables: c.variables ?? {},

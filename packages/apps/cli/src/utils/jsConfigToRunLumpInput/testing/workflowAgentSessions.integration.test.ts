@@ -89,7 +89,7 @@ describe('workflow agent sessions', () => {
             let transcript = '';
             const config = {
                 command: 'alpha',
-                getContextListFn: () => [{ name: 'ctx', variables: {} }],
+                contexts: [{ name: 'ctx', variables: {} }],
                 keepHistory: true,
                 workflow: async ({ agent }: { agent: Agent }) => {
                     await agent.prompt('via-default');
@@ -161,7 +161,7 @@ describe('workflow agent sessions', () => {
             const config = {
                 command: 'tiered',
                 lumpVariables: { agentPermissions: { mode: 'lump' } },
-                getContextListFn: () => [{ name: 'ctx', variables: {} }],
+                contexts: [{ name: 'ctx', variables: {} }],
                 workflow: async ({ agent }: { agent: Agent }) => {
                     await agent.prompt('via-default');
                     const session = await agent.session('tiered', { options: { tier: 'session' } });
@@ -229,7 +229,7 @@ describe('workflow agent sessions', () => {
             const resolved = await jsConfigToRunLumpInput({
                 config: {
                     command: 'old',
-                    getContextListFn: () => [{ name: 'ctx', variables: {} }],
+                    contexts: [{ name: 'ctx', variables: {} }],
                     workflow: async () => {},
                 } as LumpJsConfig,
                 lumpName: 'agent-lifecycle',

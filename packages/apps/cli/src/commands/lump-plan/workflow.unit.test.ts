@@ -10,7 +10,7 @@ import { command } from './main';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 const STEPS_CONFIG_JS = `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   prompt: {
     promptFn: () => 'hello',
     commandFn: () => ({ executable: 'test-cli', args: [] }),
@@ -19,7 +19,7 @@ const STEPS_CONFIG_JS = `export default {
 `;
 
 const WORKFLOW_CONFIG_JS = `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   async workflow() {
     return { message: 'ok' };
   },
@@ -28,7 +28,7 @@ const WORKFLOW_CONFIG_JS = `export default {
 
 function workflowConfigWith(field: string): string {
     return `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   ${field},
   async workflow() { return { message: 'ok' }; },
 };
@@ -126,7 +126,7 @@ describe('lump-plan workflow', () => {
             await fs.writeFile(
                 path.join(lumpDir, 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   workflow: './workflow.js',
 };
 `,
@@ -160,7 +160,7 @@ describe('lump-plan workflow', () => {
             await fs.writeFile(
                 path.join(lumpDir, 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   workflow: 1,
 };
 `,
@@ -178,7 +178,7 @@ describe('lump-plan workflow', () => {
             await fs.rm(path.join(lumpDir, 'config.js'));
             await writeJsonFile({
                 filePath: path.join(lumpDir, 'config.json'),
-                data: { contextListJson: { NAME: '{NAME}.md' } },
+                data: { contexts: [] },
             });
             for (const json of [false, true]) {
                 const result = await plan({ json });

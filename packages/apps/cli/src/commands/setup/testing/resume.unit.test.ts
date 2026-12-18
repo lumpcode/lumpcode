@@ -21,7 +21,7 @@ const ORIGINAL_PATH = process.env.PATH;
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const KEEP_PROJECT = { projectName: 'keep-this-name', primaryBranch: 'main' };
 const KEEP_STUB = `export default {
-  contextListJson: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
+  contexts: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
   command: 'cursor',
   workflow: async ({ context, agent }) => {
     await agent.prompt('do not rewrite @' + context.variables.FILE);
@@ -267,7 +267,7 @@ describe('setup resume and dedicated worker', () => {
     it('does not count a lump folder with only config.json as an existing config', async () => {
         await seedExisting({ mode: 'dedicated', lump: false });
         const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump');
-        const legacy = `${JSON.stringify({ contextListJson: { NAME: '{NAME}.md' } }, null, 2)}\n`;
+        const legacy = `${JSON.stringify({ contexts: [{ name: 'README', variables: { FILE: 'README.md' } }] }, null, 2)}\n`;
         await fs.writeFile(path.join(lumpDir, 'config.json'), legacy);
 
         const result = await runSetup(trackingPrompter());

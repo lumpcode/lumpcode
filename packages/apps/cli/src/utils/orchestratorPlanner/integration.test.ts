@@ -244,7 +244,7 @@ describe('planBatch', () => {
         await project.lump(
             'files',
             `export default {
-  getContextListFn: ({ codeBasePaths }) => codeBasePaths.filter((p) => !p.isDir && p.path.endsWith('.md')).map((p) => ({ name: p.path.replace(/[^A-Za-z0-9]/g, '_'), variables: {} })),
+  contexts: async ({ files }) => (await files()).filter((p) => !p.isDir && p.path.endsWith('.md')).map((p) => ({ name: p.path.replace(/[^A-Za-z0-9]/g, '_'), variables: {} })),
   async workflow() { return { message: 'noop' }; },
 };
 `,

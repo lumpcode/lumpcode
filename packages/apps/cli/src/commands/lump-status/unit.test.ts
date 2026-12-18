@@ -45,7 +45,7 @@ describe('lump-status command', () => {
             lumpName,
             configOverrides: {
                 baseBranch: 'main',
-                contextListJson: [{ name: 'c1', variables: { FILE: 'README.md' } }],
+                contexts: [{ name: 'c1', variables: { FILE: 'README.md' } }],
                 command: 'claude',
             },
         });
@@ -141,7 +141,7 @@ describe('lump-status command', () => {
             lumpName: 'unlisted',
             configOverrides: {
                 discoveryBranch: 'ver/0.0.9',
-                contextListJson: [{ name: 'c1', variables: { FILE: 'README.md' } }],
+                contexts: [{ name: 'c1', variables: { FILE: 'README.md' } }],
                 command: 'claude',
             },
         });
@@ -172,7 +172,7 @@ describe('lump-status command', () => {
             lumpName: 'unlisted',
             configOverrides: {
                 discoveryBranch: 'ver/0.0.9',
-                contextListJson: [{ name: 'c1', variables: { FILE: 'README.md' } }],
+                contexts: [{ name: 'c1', variables: { FILE: 'README.md' } }],
                 command: 'claude',
             },
         });
