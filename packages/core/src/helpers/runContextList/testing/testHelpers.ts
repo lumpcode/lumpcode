@@ -7,6 +7,8 @@ import type { RunContextListParams } from '../main';
 export const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
 export const stubGitAddCommit = () => success('echo git-add-commit');
 export const stubGitPush = () => success('echo git-push');
+/** push-per-context: the discard core runs for a `push: false` context (no-op here). */
+export const stubGitDiscard = () => success(undefined);
 export const stubGitCommitMessage = () => 'LUMP:ctx';
 
 export function initTestGitRepo(projectRoot: string) {
@@ -60,6 +62,10 @@ export function recordingGitFns(events: string[]) {
         gitPushFn: () => {
             events.push('gitPush');
             return success('echo git-push');
+        },
+        gitDiscardFn: () => {
+            events.push('gitDiscard');
+            return success(undefined);
         },
     };
 }

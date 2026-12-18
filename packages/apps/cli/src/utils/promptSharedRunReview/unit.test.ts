@@ -1,9 +1,18 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
+import type { ContextResult, ContextResultOutcome } from '@lumpcode/core';
 
 import { promptSharedRunReview } from './main';
 
 const MENU = '  [c] Commit with the LUMP marker (does not push)';
+
+function contextResult(name: string, outcome: ContextResultOutcome, message?: string): ContextResult {
+    return {
+        context: { name, variables: {} },
+        outcome,
+        result: { succeeded: true, push: outcome === 'pushed', ...(message !== undefined ? { message } : {}) },
+    };
+}
 
 function fakeStdio(isTTY: boolean): {
     stdin: NodeJS.ReadStream;
@@ -90,13 +99,49 @@ describe('promptSharedRunReview (shared-run-review)', () => {
                 throw new Error('must not read stdin');
             });
             const result = await Promise.race([
-                promptSharedRunReview({ ...io, json: input.json, porcelainLines: [' M dirty.ts'] }),
+                promptSharedRunReview({
+                    ...io,
+                    json: input.json,
+                    porcelainLines: [' M dirty.ts'],
+                    contextResults: [contextResult('a', 'pushed', 'done')],
+                }),
                 new Promise<never>((_, reject) => {
                     setTimeout(() => reject(new Error('prompt hung')), 200);
                 }),
             ]);
             expect(result).toEqual({ success: true, data: 'exit' });
             expect(io.read()).not.toContain('[c]');
+            expect(io.read()).not.toContain('Contexts run:');
         }
+    });
+
+    // push-per-context: unskip in the impl stage.
+    it.skip('lists every context run, with its message on one line, before the porcelain header', async () => {
+        const io = fakeStdio(true);
+        const pending = promptSharedRunReview({
+            ...io,
+            json: false,
+            porcelainLines: [' M foo.ts'],
+            contextResults: [
+                contextResult('a', 'pushed'),
+                contextResult('b', 'notPushed', 'not ready'),
+                contextResult('c', 'pushed', ''),
+                contextResult('d', 'pushed', 'first line\nsecond line'),
+            ],
+        });
+        await Promise.resolve();
+        io.stdin.emit('data', 'e');
+        expect(await pending).toEqual({ success: true, data: 'exit' });
+
+        const lines = io.read().split('\n');
+        const header = lines.indexOf('Contexts run:');
+        expect(header).toBeGreaterThanOrEqual(0);
+        expect(lines.slice(header + 1, header + 5)).toEqual([
+            '  a',
+            '  b: not ready',
+            '  c',
+            '  d: first line second line',
+        ]);
+        expect(header).toBeLessThan(lines.indexOf('These changes will be committed if you choose c:'));
     });
 });
