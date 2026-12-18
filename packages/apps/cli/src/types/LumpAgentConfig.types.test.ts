@@ -53,8 +53,7 @@ function expectTypeError(snippet: string, mention: string | RegExp): void {
 }
 
 // Compiled at run time: LumpJsConfig.agent and the options typing land with the impl.
-// agent-config: unskip in the impl stage.
-describe.skip('LumpJsConfig.agent (agent-config)', () => {
+describe('LumpJsConfig.agent (agent-config)', () => {
   it('a built-in tag types options by its preset: claude-code accepts bypassPermissions', () => {
     expect(semanticErrors(`${header}
 export const claude = defineConfig({

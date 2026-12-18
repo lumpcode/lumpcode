@@ -690,7 +690,7 @@ export function contextsStubSource(input: { format: ConfigFormat; suffix: string
         '}',
         '',
         'export default {',
-        `  command: ${commandLit},`,
+        `  agent: { command: ${commandLit} },`,
         '  async contexts({ files }) {',
         '    return (await files())',
         "      .filter((file) => !file.isDir && !file.path.startsWith('.lumpcode/') && !pathHasNodeModules(file.path))",

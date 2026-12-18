@@ -14,8 +14,9 @@ import type {
 } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
+import type { LumpAgentConfig } from '../../types/LumpAgentConfig';
 import { rejectCommandLifecycleExports } from '../rejectCommandLifecycleExports';
-import { resolveAgentCallSettings } from '../resolveAgentCallSettings';
+import { resolveAgentCallSettings, type AgentCallSettingsLayer } from '../resolveAgentCallSettings';
 
 export type LoadCliCommandModule = (commandName: string) => Promise<AgentCommandModule>;
 
@@ -79,9 +80,12 @@ function promptOptionsOnly(options: SessionOptions): PromptOptions {
 export function createCliAgent(factoryInput: {
     commandModules: Map<string, AgentCommandModule>;
     loadCommandModule: LoadCliCommandModule;
-    defaultCommand?: AgentCommand;
+    /** The lump's agent: `command` is the default command, the rest the lump layer of call settings. */
+    agent?: LumpAgentConfig;
 }): (input: CreateAgentInput<LumpVariables>) => Agent {
-    const { commandModules, loadCommandModule, defaultCommand } = factoryInput;
+    const { commandModules, loadCommandModule } = factoryInput;
+    const { command: defaultCommand, ...lumpLayer } = factoryInput.agent ?? {};
+    const lump = lumpLayer as AgentCallSettingsLayer;
 
     return (input) => {
         const { lumpVariables, workspacePath, runAgentCall } = input;
@@ -110,7 +114,7 @@ export function createCliAgent(factoryInput: {
 
         async function allocateSessionId(prepared: PreparedCommand, options: SessionOptions): Promise<SessionId> {
             if (prepared.createSession === undefined) return randomUUID();
-            const { model } = resolveAgentCallSettings({ lumpVariables, session: options });
+            const { model } = resolveAgentCallSettings({ lump, session: options });
             return prepared.createSession({
                 lumpVariables,
                 ...(model !== undefined ? { model } : {}),
@@ -170,7 +174,7 @@ export function createCliAgent(factoryInput: {
                         commandName: prepared.commandName,
                         prompt: text,
                         sessionId,
-                        ...resolveAgentCallSettings({ lumpVariables, session: sessionOptions, call: callOptions }),
+                        ...resolveAgentCallSettings({ lump, session: sessionOptions, call: callOptions }),
                         ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
                         label: resolvePromptLabel(text, sessionOptions, callOptions),
                     });

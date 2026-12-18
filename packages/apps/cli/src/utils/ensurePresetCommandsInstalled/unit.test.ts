@@ -380,8 +380,7 @@ describe('ensurePresetCommandsInstalled', () => {
     });
 });
 
-// agent-config: unskip in the impl stage (the lump's agent replaces its command).
-describe.skip('installed preset command resolution', () => {
+describe('installed preset command resolution', () => {
     it('should fall back to a shipped preset when local and global overrides are missing', async () => {
         await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
             const data = assertSuccess(await resolveJsConf(

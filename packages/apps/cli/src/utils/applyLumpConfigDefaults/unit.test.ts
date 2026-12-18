@@ -27,8 +27,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         return applyLumpConfigDefaults({ jsConfig: jsConfig as LumpJsConfig, resolved }) as WithAgent;
     }
 
-    // agent-config: unskip in the impl stage.
-    it.skip('D1: all undefined on lump filled from resolved, the command as agent.command', () => {
+    it('D1: all undefined on lump filled from resolved, the command as agent.command', () => {
         const result = apply({});
         expect(result.agent).toEqual({ command: 'cursor' });
         expect('command' in result).toBe(false);
@@ -44,8 +43,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         expect(apply({ agent: { command: mod, model: 'm' } }).agent).toEqual({ command: mod, model: 'm' });
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('fills agent.command into a lump agent that leaves it out, keeping model, extraArgs and options', () => {
+    it('fills agent.command into a lump agent that leaves it out, keeping model, extraArgs and options', () => {
         const result = apply({
             agent: { model: 'm', extraArgs: ['--x'], options: { permissions: { mode: 'plan' } } },
         });
@@ -93,14 +91,12 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         expect(result.verbose).toBe(false);
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('D6: explicit undefined agent.command inherits', () => {
+    it('D6: explicit undefined agent.command inherits', () => {
         const result = apply({ agent: { command: undefined, model: 'm' } });
         expect(result.agent).toEqual({ command: 'cursor', model: 'm' });
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('D7: uses resolved value (local already won over project); no re-read', () => {
+    it('D7: uses resolved value (local already won over project); no re-read', () => {
         const resolved: ResolvedProjectLocalConfig = {
             ...baseResolved,
             command: 'copilot',
@@ -109,8 +105,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         expect(result.agent).toEqual({ command: 'copilot', model: 'm' });
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('D8: does not touch other lump keys', () => {
+    it('D8: does not touch other lump keys', () => {
         const result = apply({
             baseBranch: 'feature/x',
             numberOfContextsPerBranch: 3,

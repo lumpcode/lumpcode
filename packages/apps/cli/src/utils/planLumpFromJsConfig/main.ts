@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {
     type Context,
     failure,
+    type JsonObject,
     type Failure,
     getToDoContextList,
     type Logger,
@@ -20,6 +21,7 @@ import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import { resolveProjectExecutionContext } from '../resolveProjectExecutionContext';
+import type { LumpJsConfig } from '../../types/LumpJsConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 
 export type LumpPlanDepth = 'validate' | 'contexts' | 'plan';
@@ -30,12 +32,23 @@ export type PlanLumpContextEntry = {
     options?: Context['options'];
 };
 
+/** The resolved agent: `command` for a tag, `module: true` for an imported module. */
+export type PlanLumpAgent = {
+    command?: string;
+    module?: true;
+    model?: string;
+    extraArgs?: string[];
+    options?: JsonObject;
+};
+
 export type PlanLumpOutput = {
     lumpName: string;
     valid: true;
     /** Config warnings: removed fields (`steps`, `prompt`, `registerCommands`) the lump still sets. */
     warnings?: string[];
     disabled: boolean;
+    /** After project / local fill in `command`; absent when no layer sets anything. */
+    agent?: PlanLumpAgent;
     discoveryBranch: string;
     baseBranch: string;
     executionWorkspacePath: string;
@@ -147,6 +160,7 @@ export async function planLumpFromJsConfig(input: {
         valid: true,
         ...(warnings.length > 0 ? { warnings } : {}),
         disabled: disabledResult.data.disabled,
+        ...planAgent(jsConfig.agent),
         discoveryBranch: discoveryResult.data,
         baseBranch,
         executionWorkspacePath,
@@ -299,4 +313,17 @@ function planLogger(warnings: string[]): Logger {
         child: () => logger,
     };
     return logger;
+}
+
+function planAgent(agent: LumpJsConfig['agent']): { agent?: PlanLumpAgent } {
+    if (agent === undefined) return {};
+    const { command, model, extraArgs, options } = agent;
+    const plan: PlanLumpAgent = {
+        ...(typeof command === 'string' ? { command } : {}),
+        ...(typeof command === 'object' && command !== null ? { module: true as const } : {}),
+        ...(model !== undefined ? { model } : {}),
+        ...(extraArgs !== undefined ? { extraArgs: [...extraArgs] } : {}),
+        ...(options !== undefined ? { options: structuredClone(options) as JsonObject } : {}),
+    };
+    return Object.keys(plan).length > 0 ? { agent: plan } : {};
 }
