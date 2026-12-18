@@ -65,6 +65,23 @@ export default {
 };
 `;
 
+const KIT_HELPERS_CONFIG_TS = `import { fromPathTemplate, matchFiles } from 'lumpcode';
+
+const docs = matchFiles((file) =>
+  !file.isDir && file.path.startsWith('docs/') ? { name: 'doc-' + file.path.slice(5, -3), variables: { DOC: file.path } } : undefined);
+const sources = fromPathTemplate({ FILE: 'src/{NAME}.ts' });
+
+export default {
+  contexts: async (input) => [...(await docs(input)), ...(await sources(input))],
+  async workflow() {
+    return { message: 'ok' };
+  },
+};
+`;
+
+/** The real kit helpers, from the cli-utils barrel the lumpcode root re-exports (sources, run by Vitest). */
+const CLI_UTILS_RUNTIME = path.resolve(__dirname, '..', '..', '..', 'cli-utils', 'src', 'utils.ts');
+
 type PlanHandler = ReturnType<typeof command.handlerMaker>;
 
 describe('lump-plan authoring packages', () => {
@@ -73,7 +90,7 @@ describe('lump-plan authoring packages', () => {
         run: (input: {
             projectRoot: string;
             globalDir: string;
-            plan: (options?: { json?: boolean }) => ReturnType<PlanHandler>;
+            plan: (options?: { json?: boolean; contexts?: boolean }) => ReturnType<PlanHandler>;
         }) => Promise<void>,
     ) {
         const dirs = await createTempTestDirs({ prefix: 'lump-plan-authoring-' });
@@ -251,6 +268,36 @@ describe('lump-plan authoring packages', () => {
                 expect(JSON.stringify(result.data)).toContain(
                     JSON.stringify(importFromLumpcodeMessage('@lumpcode/cli-utils')).slice(1, -1),
                 );
+            });
+        });
+    });
+
+    // contexts: unskip in the impl stage.
+    it.skip('LA9 plans a lump importing matchFiles and fromPathTemplate from lumpcode with no project install', async () => {
+        await withProject(KIT_HELPERS_CONFIG_TS, async ({ projectRoot, globalDir, plan }) => {
+            await fs.mkdir(path.join(projectRoot, 'docs'), { recursive: true });
+            await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+            await fs.writeFile(path.join(projectRoot, 'docs', 'intro.md'), '# intro\n');
+            await fs.writeFile(path.join(projectRoot, 'src', 'alpha.ts'), 'export {};\n');
+            const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: globalDir, version: LIBRARY_VERSION });
+            await fs.appendFile(
+                path.join(libraryDir, 'dist', 'index.js'),
+                `export { fromPathTemplate, matchFiles } from ${JSON.stringify(CLI_UTILS_RUNTIME)};\n`,
+            );
+
+            await withLumpcodeLibraryDir(libraryDir, async () => {
+                const result = await plan({ json: true, contexts: true });
+                expect(result.success).toBe(true);
+                if (!result.success) throw new Error('unreachable');
+                const data = result.data.data as {
+                    contexts?: Array<{ name: string; variables: unknown }>;
+                    authoringPackages?: AuthoringPackageEntry[];
+                };
+                expect(data.contexts).toEqual([
+                    { name: 'doc-intro', variables: { DOC: 'docs/intro.md' } },
+                    { name: 'alpha', variables: { FILE: 'src/alpha.ts' } },
+                ]);
+                expect(data.authoringPackages).toEqual([{ name: 'lumpcode', source: 'lumpcode', version: LIBRARY_VERSION }]);
             });
         });
     });

@@ -20,6 +20,8 @@ const {
 };
 
 const workflow = async () => ({ message: 'ok' });
+/** A sourcing field, so a config is complete before and after the contexts impl. */
+const contexts: unknown[] = [];
 
 function validate(config: Record<string, unknown>) {
     return validateLumpJsConfigFields({
@@ -39,9 +41,9 @@ function removed(...fields: string[]): RemovedLumpField[] {
 
 describe('validateLumpJsConfigFields', () => {
     it('passes a workflow config through unchanged', () => {
-        expect(validate({ command: 'claude', workflow })).toEqual({
+        expect(validate({ command: 'claude', workflow, contexts })).toEqual({
             success: true,
-            data: { command: 'claude', workflow },
+            data: { command: 'claude', workflow, contexts },
         });
     });
 
@@ -55,16 +57,16 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     it('never checks unknown keys or lumpVariables keys', () => {
-        const config = { workflow, toto: 1, lumpVariables: { model: 'x', steps: 1 } };
+        const config = { workflow, contexts, toto: 1, lumpVariables: { model: 'x', steps: 1 } };
         expect(validate(config)).toEqual({ success: true, data: config });
     });
 
     it('accepts a string baseBranch, a string command and a function or boolean disabled', () => {
         for (const config of [
-            { workflow, baseBranch: 'main' },
-            { workflow, command: 'claude' },
-            { workflow, disabled: () => true },
-            { workflow, disabled: false },
+            { workflow, contexts, baseBranch: 'main' },
+            { workflow, contexts, command: 'claude' },
+            { workflow, contexts, disabled: () => true },
+            { workflow, contexts, disabled: false },
         ]) {
             expect(validate(config)).toEqual({ success: true, data: config });
         }
@@ -168,7 +170,7 @@ describe('validateLumpJsConfigFields', () => {
         });
 
         it('does not count a key set to undefined', () => {
-            expect(validate({ workflow, steps: undefined, skipCommitAndPush: undefined }).success).toBe(true);
+            expect(validate({ workflow, contexts, steps: undefined, skipCommitAndPush: undefined }).success).toBe(true);
         });
     });
 
@@ -218,6 +220,61 @@ describe('validateLumpJsConfigFields', () => {
                 success: false,
                 data: removedFieldsMessage(removed('steps')),
             });
+        });
+    });
+
+    // contexts: unskip in the impl stage.
+    describe.skip('contexts and the old sourcing fields', () => {
+        const SOURCING_REQUIRED = 'Either contexts, getContextListFn, contextMatchFn or contextListJson must be provided.';
+        const list = [{ name: 'a', variables: {} }];
+
+        it('fails with no sourcing field at all', () => {
+            expect(validate({ workflow })).toEqual({ success: false, data: SOURCING_REQUIRED });
+        });
+
+        it('reports a missing workflow first', () => {
+            expect(validate({})).toEqual({ success: false, data: WORKFLOW_REQUIRED });
+        });
+
+        it('passes contexts as a list or a function, and each old field alone', () => {
+            for (const config of [
+                { workflow, contexts: list },
+                { workflow, contexts: async () => list },
+                { workflow, getContextListFn: () => list },
+                { workflow, contextMatchFn: () => null },
+                { workflow, contextListJson: { FILE: 'src/{NAME}.ts' } },
+                { workflow, contextListJson: './contexts.json' },
+            ]) {
+                expect(validate(config)).toEqual({ success: true, data: config });
+            }
+        });
+
+        it('fails contexts with an old sourcing field, naming the first one found', () => {
+            expect(validate({ workflow, contexts: list, contextMatchFn: () => null })).toEqual({
+                success: false,
+                data: 'Set contexts or contextMatchFn, not both.',
+            });
+            expect(validate({ workflow, contexts: list, contextListJson: [], getContextListFn: () => list })).toEqual({
+                success: false,
+                data: 'Set contexts or getContextListFn, not both.',
+            });
+        });
+
+        it('lists contexts with the function fields: a string is a module path', () => {
+            expect(MODULE_PATH_FIELDS).toContain('contexts');
+            expect(validate({ workflow, contexts: './list.ts' })).toEqual({
+                success: false,
+                data: 'Function fields take a function since 0.12.0, not a module path: contexts (\'./list.ts\'). Import the module in config.ts and pass the function, for example: import contexts from \'./list.ts\'. See https://www.lumpcode.com/docs/reference/migrate-0-12',
+            });
+        });
+
+        it('fails contexts that is neither a list nor a function', () => {
+            for (const [value, kind] of [[{}, 'object'], [1, 'number'], [true, 'boolean']] as const) {
+                expect(validate({ workflow, contexts: value })).toEqual({
+                    success: false,
+                    data: `contexts must be a list of contexts or a function (got ${kind}).`,
+                });
+            }
         });
     });
 });
