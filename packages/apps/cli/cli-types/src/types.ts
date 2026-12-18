@@ -18,8 +18,6 @@ export type { GroupConfig, GroupCron } from '../../src/types/GroupConfig';
 export type { PostSetupWorkspaceFn } from '../../src/types/PostSetupWorkspaceFn';
 export type { PostSetupWorkspaceFnInput } from '../../src/types/PostSetupWorkspaceFnInput';
 export type { PostTeardownWorkspaceFn } from '../../src/types/PostTeardownWorkspaceFn';
-export type { FilePath } from '../../src/types/FilePath';
-export type { FilePathOrString } from '../../src/types/FilePathOrString';
 export type { MergeObjs } from '../../src/types/MergeObjs';
 
 /** Engine types from `@lumpcode/core`. */

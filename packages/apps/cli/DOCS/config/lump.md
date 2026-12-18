@@ -39,18 +39,20 @@ export default defineConfig({
 })
 ```
 
-A lump without `workflow` is invalid (`workflow is required.`), and a folder with only a `config.json` fails to load. `steps`, `prompt` and `registerCommands` were removed in 0.12.0: they are ignored with a warning. See [Migrate to 0.12](../reference/migrate-0-12.md).
+A lump without `workflow` is invalid (`workflow is required.`), and a folder with only a `config.json` fails to load. `steps`, `prompt`, `registerCommands` and `skipCommitAndPush` were removed in 0.12.0: a config that still sets one fails to load. See [Migrate to 0.12](../reference/migrate-0-12.md).
 
 ## Field forms
 
-**Function reference** (`*Fn` fields): an inline function in `config.js` / `config.ts`, or a string path to a `.js` / `.ts` file whose default export is the function. Relative paths resolve from the lump folder.
+**Function reference** (`workflow`, `disabled`, `*Fn` fields): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
 
 ```ts config.ts
-getContextListFn: './tickets.ts'
-
+// inline
 getContextListFn() {
   return [{ name: 'readme', variables: { FILE: 'README.md' } }]
 }
+
+// or imported: import tickets from './tickets.ts', then
+getContextListFn: tickets
 ```
 
 **JSON reference** (`contextListJson`): an inline `ContextList` array, a path-template object, or a string path to a JSON file of either shape.
@@ -84,14 +86,13 @@ command: ({ prompt }) => ({ executable: 'my-agent', args: ['-p', prompt] })
 | `timeoutMillis` | Limit for the whole workflow. Omitted: 2 hours. |
 | `baseBranch` | Exact execution branch. Omit to use the concrete discovery / primary branch. JS/TS may use `({ effectiveDiscoveryBranch, contexts }) => string`. |
 | `discoveryBranch` / `discoveryBranches` | Where a dedicated worker finds this lump. Mutually exclusive. Globs allowed. Ignored for `run` in shared mode. |
-| `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean, function, or module path. |
+| `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean or function. |
 | `maximumNumberOfConcurrentBranches` | Skip the run when that many `lump/<name>/*` branches on origin are still open; in `dedicated` mode `lumpcode run` exits with an error naming the cap and the open branches. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a non-lump branch, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
 | `numberOfContextsPerBranch` | Default `1`. Raise it to group small diffs. |
 | `lumpVariables` | Bag for the workflow and hooks. Its `model`, `extraArgs`, `agentPermissions` and `outputDetail` are the lump level of the agent's call settings (`options.permissions`, `options.outputDetail`): [Agents](../author/agents.md#model-and-permissions). |
 | `verbose` | Extra engine logs. Also on with `lumpcode run --verbose`. |
 | `keepHistory` | Write each call's prompt and output as YAML per context. Gitignored. |
 | `writeTranscripts` | Worker clone only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |
-| `skipCommitAndPush` | `true` skips the worker commit and push. The workflow still runs in the branch workspace. [How a run works](../start/run.md). |
 | `branchFn` | Custom work-branch name. Default `lump/<lumpName>/<contexts…>`. |
 | `setupFn` / `teardownFn` | Per-context hooks. Teardown always runs; failures are logged and do not block git. |
 | `postSetupWorkspaceFn` / `Command` | After generated git setup, in the branch workspace: preparation only the workflow needs (seed data, generated files). Dependency installs belong in [`refreshCommand`](project.md#prepare-every-worktree). Not under the git lock; do not put git mutations here. Mutually exclusive pairs. The function receives `contextResults: []`. |

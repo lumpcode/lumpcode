@@ -99,7 +99,7 @@ describe('lump-plan workflow', () => {
         [`registerCommands: ['cursor']`, 'registerCommands (delete it: presets and command modules load on first use)'],
         ['skipCommitAndPush: true', 'skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump)'],
     ] as const) {
-        it.skip(`fails in text and --json on ${source.split(':')[0]}, with no plan`, async () => {
+        it(`fails in text and --json on ${source.split(':')[0]}, with no plan`, async () => {
             await withProject(async ({ lumpDir, plan }) => {
                 await fs.writeFile(path.join(lumpDir, 'config.js'), workflowConfigWith(source), 'utf-8');
                 await expectLoadFailure(
@@ -110,7 +110,7 @@ describe('lump-plan workflow', () => {
         });
     }
 
-    it.skip('fails a prompt lump with no workflow with the removed-fields message only', async () => {
+    it('fails a prompt lump with no workflow with the removed-fields message only', async () => {
         await withProject(async ({ lumpDir, plan }) => {
             await fs.writeFile(path.join(lumpDir, 'config.js'), STEPS_CONFIG_JS, 'utf-8');
             await expectLoadFailure(
@@ -120,7 +120,7 @@ describe('lump-plan workflow', () => {
         });
     });
 
-    it.skip('fails a module path workflow with the import hint', async () => {
+    it('fails a module path workflow with the import hint', async () => {
         await withProject(async ({ lumpDir, plan }) => {
             await fs.writeFile(path.join(lumpDir, 'workflow.js'), 'export default async () => ({ message: \'ok\' });\n', 'utf-8');
             await fs.writeFile(

@@ -5,7 +5,6 @@ import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLoca
 import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
 import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalConfig';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
-import { lumpImportBasePath } from '../lumpDirPath';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import {
     runLumpFromJsConfig,
@@ -78,7 +77,7 @@ export async function runLumpFromLumpName(input: {
         );
     }
 
-    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath, logger });
+    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
     if (!jsConfResult.success) {
         return failure(toRunLumpMessageFailure(jsConfResult.data));
     }
@@ -88,9 +87,7 @@ export async function runLumpFromLumpName(input: {
         resolved,
     });
 
-    const disabledResult = await resolveLumpDisabled(jsConfig.disabled, {
-        importBasePath: lumpImportBasePath({ localConfigFolderPath, lumpName }),
-    });
+    const disabledResult = await resolveLumpDisabled(jsConfig.disabled);
     if (!disabledResult.success) {
         return failure(toRunLumpMessageFailure(disabledResult.data));
     }

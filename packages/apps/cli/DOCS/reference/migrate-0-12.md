@@ -21,15 +21,13 @@ Do not commit, push, or open a pull request. Show me the diff and a summary: wha
 
 ## Steps become a workflow
 
-`steps`, `prompt` and `registerCommands` are no longer part of the lump config. When a config still sets one, `run`, `lump-plan` and the worker print a warning and ignore the field:
+`steps`, `prompt` and `registerCommands` are no longer part of the lump config. When a config still sets one, the load fails: `run` and `lump-plan` stop, and the worker skips the lump. One line names every removed field found, with its replacement:
 
 ```text
-steps was removed in 0.12.0 and is ignored: write the lump's work as workflow. See https://www.lumpcode.com/docs/reference/migrate-0-12
-prompt was removed in 0.12.0 and is ignored: call agent.prompt() inside workflow. See https://www.lumpcode.com/docs/reference/migrate-0-12
-registerCommands was removed in 0.12.0 and is ignored: presets and command modules load on first use. Delete it.
+Lump fields removed in 0.12.0: steps (write the lump's work as workflow), prompt (call agent.prompt() inside workflow), registerCommands (delete it: presets and command modules load on first use). See https://www.lumpcode.com/docs/reference/migrate-0-12
 ```
 
-A lump without a `workflow` is invalid and fails with `workflow is required.`: `run` and `lump-plan` stop, and the worker skips the lump. A 0.11 steps lump therefore prints the warning above, then that error. Rewrite it:
+A lump without a `workflow` is invalid too and fails with `workflow is required.`. Rewrite it:
 
 ```ts .lumpcode/lumps/vuePort/config.ts (0.11)
 import { defineConfig } from 'lumpcode'

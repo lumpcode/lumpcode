@@ -1,4 +1,4 @@
-import { failure, success, type Failure, type Logger, type Success } from '@lumpcode/core';
+import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 
@@ -6,45 +6,65 @@ export const MIGRATE_0_12_DOCS_URL = 'https://www.lumpcode.com/docs/reference/mi
 
 export const WORKFLOW_REQUIRED = 'workflow is required.';
 
-/** Fields removed in 0.12.0: ignored, with one warning each. */
-export const REMOVED_FIELD_MESSAGES = {
-    steps: `steps was removed in 0.12.0 and is ignored: write the lump's work as workflow. See ${MIGRATE_0_12_DOCS_URL}`,
-    prompt: `prompt was removed in 0.12.0 and is ignored: call agent.prompt() inside workflow. See ${MIGRATE_0_12_DOCS_URL}`,
-    registerCommands: 'registerCommands was removed in 0.12.0 and is ignored: presets and command modules load on first use. Delete it.',
-} as const;
+/** A lump field removed in 0.12.0 and what replaces it (plain text, lower case, no final period). */
+export type RemovedLumpField = { field: string; replacement: string };
 
-type RemovedField = keyof typeof REMOVED_FIELD_MESSAGES;
+/** Fields removed in 0.12.0: present in a lump config, they fail the load. Sibling tickets append theirs. */
+export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
+    { field: 'steps', replacement: "write the lump's work as workflow" },
+    { field: 'prompt', replacement: 'call agent.prompt() inside workflow' },
+    { field: 'registerCommands', replacement: 'delete it: presets and command modules load on first use' },
+    { field: 'skipCommitAndPush', replacement: 'return { push: false } from the workflow; mode: "shared" to try a lump' },
+];
 
-/** Removed fields already warned in this process, keyed by config folder, lump and field. */
-const warnedRemovedFields = new Set<string>();
+/** One line naming every removed field found, with its replacement, and the migration link. */
+export function removedFieldsMessage(found: readonly RemovedLumpField[]): string {
+    const list = found.map(({ field, replacement }) => `${field} (${replacement})`).join(', ');
+    return `Lump fields removed in 0.12.0: ${list}. See ${MIGRATE_0_12_DOCS_URL}`;
+}
 
-/** Test-only: forget which removed fields were warned. */
-export function resetRemovedFieldWarnings(): void {
-    warnedRemovedFields.clear();
+/** Fields that take a function: a string there is a 0.11 module path. */
+export const MODULE_PATH_FIELDS: readonly string[] = [
+    'workflow',
+    'disabled',
+    'getContextListFn',
+    'contextMatchFn',
+    'contextOptionsFn',
+    'setupFn',
+    'teardownFn',
+    'postSetupWorkspaceFn',
+    'postTeardownWorkspaceFn',
+];
+
+/** One line naming every function field given a module path, with an import example for the first. */
+export function modulePathFieldsMessage(found: readonly { field: string; value: string }[]): string {
+    const list = found.map(({ field, value }) => `${field} ('${value}')`).join(', ');
+    const [first] = found;
+    return `Function fields take a function since 0.12.0, not a module path: ${list}. `
+        + `Import the module in config.ts and pass the function, for example: import ${first.field} from '${first.value}'. `
+        + `See ${MIGRATE_0_12_DOCS_URL}`;
 }
 
 /**
- * Warns once per removed field and lump per process (when a logger is given),
- * strips the removed fields, and fails when `workflow` is missing.
+ * Fails, first failure wins, on removed fields, then module path strings in function fields,
+ * then a missing `workflow`. Unknown keys and `lumpVariables` keys are never checked.
  */
 export function validateLumpJsConfigFields(input: {
     config: LumpJsConfig;
     lumpName: string;
     localConfigFolderPath: string;
-    logger?: Logger;
 }): Success<LumpJsConfig> | Failure<string> {
-    const { lumpName, localConfigFolderPath, logger } = input;
-    const config = { ...input.config } as LumpJsConfig & Partial<Record<RemovedField, unknown>>;
+    const { config } = input;
+    const fields = config as unknown as Record<string, unknown>;
 
-    for (const field of Object.keys(REMOVED_FIELD_MESSAGES) as RemovedField[]) {
-        if (config[field] === undefined) continue;
-        delete config[field];
-        if (logger === undefined) continue;
-        const key = `${localConfigFolderPath}\0${lumpName}\0${field}`;
-        if (warnedRemovedFields.has(key)) continue;
-        warnedRemovedFields.add(key);
-        logger.warn(REMOVED_FIELD_MESSAGES[field]);
-    }
+    const removed = REMOVED_IN_0_12.filter(({ field }) => fields[field] !== undefined);
+    if (removed.length > 0) return failure(removedFieldsMessage(removed));
+
+    const modulePaths = MODULE_PATH_FIELDS.flatMap((field) => {
+        const value = fields[field];
+        return typeof value === 'string' ? [{ field, value }] : [];
+    });
+    if (modulePaths.length > 0) return failure(modulePathFieldsMessage(modulePaths));
 
     if (config.workflow === undefined) {
         return failure(WORKFLOW_REQUIRED);

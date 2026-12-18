@@ -71,7 +71,7 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     describe('REMOVED_IN_0_12', () => {
-        it.skip('lists this ticket\'s fields in order with their replacements', () => {
+        it('lists this ticket\'s fields in order with their replacements', () => {
             expect(REMOVED_IN_0_12.slice(0, 4)).toEqual([
                 { field: 'steps', replacement: "write the lump's work as workflow" },
                 { field: 'prompt', replacement: 'call agent.prompt() inside workflow' },
@@ -84,7 +84,7 @@ describe('validateLumpJsConfigFields', () => {
             }
         });
 
-        it.skip('builds one line in the given order, with the migration link', () => {
+        it('builds one line in the given order, with the migration link', () => {
             expect(removedFieldsMessage(removed('steps', 'skipCommitAndPush'))).toBe(
                 'Lump fields removed in 0.12.0: steps (write the lump\'s work as workflow), skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump). See https://www.lumpcode.com/docs/reference/migrate-0-12',
             );
@@ -96,7 +96,7 @@ describe('validateLumpJsConfigFields', () => {
             ['registerCommands', ['claude']],
             ['skipCommitAndPush', true],
         ] as const) {
-            it.skip(`fails a config with ${field}, naming it`, () => {
+            it(`fails a config with ${field}, naming it`, () => {
                 expect(validate({ workflow, [field]: value })).toEqual({
                     success: false,
                     data: removedFieldsMessage(removed(field)),
@@ -104,7 +104,7 @@ describe('validateLumpJsConfigFields', () => {
             });
         }
 
-        it.skip('names every removed field found in list order, whatever the key order', () => {
+        it('names every removed field found in list order, whatever the key order', () => {
             const result = validate({ skipCommitAndPush: false, workflow, steps: [] });
             expect(result).toEqual({
                 success: false,
@@ -120,7 +120,7 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     describe('module paths', () => {
-        it.skip('lists the function fields', () => {
+        it('lists the function fields', () => {
             expect(MODULE_PATH_FIELDS).toEqual(expect.arrayContaining([
                 'workflow',
                 'disabled',
@@ -130,12 +130,12 @@ describe('validateLumpJsConfigFields', () => {
             expect(MODULE_PATH_FIELDS).not.toContain('command');
         });
 
-        it.skip('fails a string workflow with the import hint', () => {
+        it('fails a string workflow with the import hint', () => {
             const expected = 'Function fields take a function since 0.12.0, not a module path: workflow (\'./workflow.ts\'). Import the module in config.ts and pass the function, for example: import workflow from \'./workflow.ts\'. See https://www.lumpcode.com/docs/reference/migrate-0-12';
             expect(validate({ workflow: './workflow.ts' })).toEqual({ success: false, data: expected });
         });
 
-        it.skip('names two string fields in one line, the first in the import example', () => {
+        it('names two string fields in one line, the first in the import example', () => {
             const result = validate({ workflow: './workflow.ts', disabled: './off.ts' });
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
@@ -144,7 +144,7 @@ describe('validateLumpJsConfigFields', () => {
             );
         });
 
-        it.skip('fails a string disabled with no workflow at the module-path check', () => {
+        it('fails a string disabled with no workflow at the module-path check', () => {
             const result = validate({ disabled: './off.ts' });
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
@@ -153,14 +153,14 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     describe('check order', () => {
-        it.skip('a removed field wins over a module path', () => {
+        it('a removed field wins over a module path', () => {
             expect(validate({ workflow: './workflow.ts', steps: ['a'] })).toEqual({
                 success: false,
                 data: removedFieldsMessage(removed('steps')),
             });
         });
 
-        it.skip('a removed field wins over a missing workflow', () => {
+        it('a removed field wins over a missing workflow', () => {
             expect(validate({ steps: ['do it'] })).toEqual({
                 success: false,
                 data: removedFieldsMessage(removed('steps')),

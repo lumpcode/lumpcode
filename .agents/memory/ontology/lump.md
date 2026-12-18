@@ -7,4 +7,4 @@ A lump needs exactly one context source and one `workflow` (`WorkflowFn` in `pac
 Removed in 0.12.0: `steps`, `prompt` and `registerCommands` are ignored with a warning (`validateLumpJsConfigFields`), a lump without `workflow` is invalid, and a folder with only `config.json` fails to load.
 
 - Lump config precedence: **`config.ts` > `config.js`** (a `config.json` beside them is ignored); hook `*Fn` paths and custom commands support **`.ts`**; shipped presets stay **`.js`** only; `lump-create --config` scaffolds `ts` (default) or `js`
-- Per-lump `disabled`: boolean, zero-arg sync/async fn, or `FilePath` to a module — phase 1 returns `{ skipped: true, reason: 'disabled' }` (exit 0 on manual `run`); daemon `runTick` logs info and continues; no `enable`/`disable` subcommands
+- Per-lump `disabled`: boolean or zero-arg sync/async fn (a string fails the load since 0.12.0) — phase 1 returns `{ skipped: true, reason: 'disabled' }` (exit 0 on manual `run`); daemon `runTick` logs info and continues; no `enable`/`disable` subcommands

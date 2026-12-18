@@ -14,8 +14,6 @@ export * from './ContextMatchFn';
 export * from './ContextOptionsFn';
 export * from './ContextRunHistoryJson';
 export * from './ContextStatusRecord';
-export * from './FilePath';
-export * from './FilePathOrString';
 export * from './GetContextListFn';
 export * from './LocalConfig';
 export * from './LocalJsonConfig';

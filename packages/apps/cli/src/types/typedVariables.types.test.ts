@@ -56,9 +56,8 @@ describe('CLI authoring types <V, RV> (A1–A6)', () => {
     void noWorkflow;
   });
 
-  // testImpl: unskip when removed-fields drops FilePath and skipCommitAndPush from LumpJsConfig.
-  // Compiled at run time so the @ts-expect-error lines do not fail check-types before then.
-  it.skip('A1: LumpJsConfig rejects module path strings and skipCommitAndPush', () => {
+  // Compiled at run time: the @ts-expect-error lines check the fields LumpJsConfig rejects.
+  it('A1: LumpJsConfig rejects module path strings and skipCommitAndPush', () => {
     expect(semanticErrors(`import type { LumpJsConfig } from './LumpJsConfig';
 const workflow = async () => {};
 // @ts-expect-error a function field takes a function, not a module path

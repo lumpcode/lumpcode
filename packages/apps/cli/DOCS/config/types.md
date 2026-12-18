@@ -1,8 +1,8 @@
 # Types
 
-Workflow, hook, and config shapes for `config.ts`. Each `*Fn` field is an inline function in JS/TS, or a path to a module whose default export matches.
+Workflow, hook, and config shapes for `config.ts`. Each `*Fn` field is a function, inline or imported in `config.ts`.
 
-`Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Paths in `*Fn` fields are relative to the lump folder. Prefer `defineConfig` from `lumpcode`. Refine bags with `defineConfig<V, RV>`: `V` types `lumpVariables`, `RV` the workflow result's `variables`.
+`Maybe<T>` is `T | null | undefined`. `MaybePromise<T>` is `T | Promise<T>`. Prefer `defineConfig` from `lumpcode`. Refine bags with `defineConfig<V, RV>`: `V` types `lumpVariables`, `RV` the workflow result's `variables`.
 
 ## Data
 

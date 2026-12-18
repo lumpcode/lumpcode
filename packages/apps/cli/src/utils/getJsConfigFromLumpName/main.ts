@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import { failure, Failure, type Logger, pathExists, success, Success } from "@lumpcode/core";
+import { failure, Failure, pathExists, success, Success } from "@lumpcode/core";
 import { decision } from '../decision';
 import { resolveImportable } from '../resolveImportable';
 import { LumpJsConfig } from '../../types';
@@ -13,8 +13,6 @@ export const JSON_LUMP_CONFIG_REMOVED =
 export async function getJsConfigFromLumpName(input: {
     lumpName: string;
     localConfigFolderPath: string;
-    /** Receives the removed-field warnings (once per field and lump per process). */
-    logger?: Logger;
 }): Promise<Success<LumpJsConfig> | Failure<string>> {
     const { lumpName, localConfigFolderPath } = input;
     const lumpDir = lumpDirPath({ localConfigFolderPath, lumpName });
@@ -52,5 +50,5 @@ export async function getJsConfigFromLumpName(input: {
 
     if (!jsConfigResolution.success) return jsConfigResolution;
 
-    return validateLumpJsConfigFields({ config: jsConfigResolution.data, lumpName, localConfigFolderPath, logger: input.logger });
+    return validateLumpJsConfigFields({ config: jsConfigResolution.data, lumpName, localConfigFolderPath });
 }
