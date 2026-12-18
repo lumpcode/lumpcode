@@ -159,17 +159,17 @@ Create it with `lumpcode lump-create <name>` (TypeScript) or `lumpcode lump-crea
 
 - Remove the stub `command` if it has one. The template injects the command.
 - Import `defineLump` from `../../templates/main` and export `defineLump({ ... })` instead of the stub's object and its `LumpJsConfig` type import.
-- Use exactly one context source built from real paths in this repo. Keep one `workflow`: an async function that does one context's work.
+- Use exactly one contexts source built from real paths in this repo. Keep one `workflow`: an async function that does one context's work.
 - Keep it to 1 to 3 contexts.
 - Reference real files in the prompt. Prompts are plain strings: read a context variable as `context.variables.FILE` in a template literal, and keep the `@` before a path. Follow the repo's `AGENTS.md`, `CLAUDE.md`, and conventions when they exist.
 - Wrap the work in the validation the user confirmed. The command comes from their answer, not from a default you invent.
 
 ```ts
 import { defineLump } from '../../templates/main'
-import { retryUntilGreen } from 'lumpcode'
+import { fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineLump({
-  contextListJson: { FILE: 'src/{NAME}.ts' },
+  contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const green = await retryUntilGreen({
       session: await agent.session(),

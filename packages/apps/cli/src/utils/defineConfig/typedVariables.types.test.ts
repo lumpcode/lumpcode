@@ -37,6 +37,7 @@ describe('defineConfig types (CLI)', () => {
   it('defineConfig<V, RV> returns LumpJsConfig<V, RV> without erasing bags', () => {
     const cfg = defineConfig<V, RV>({
       baseBranch: 'main',
+      contexts: [],
       lumpVariables: { myHookFlag: true, model: 'auto' },
       workflow: async ({ lumpVariables }) => {
         expectTypeOf(lumpVariables).toEqualTypeOf<V>();
@@ -53,6 +54,7 @@ describe('defineConfig types (CLI)', () => {
   it('defineConfig without type args infers lumpVariables', () => {
     const untyped = defineConfig({
       baseBranch: 'main',
+      contexts: [],
       lumpVariables: { anything: 1 },
       workflow: async () => ({ variables: { alsoAnything: true } }),
     });

@@ -64,6 +64,9 @@ function linkPackages(directory: string): void {
     const link = join(scope, name)
     if (!existsSync(link)) symlinkSync(target, link)
   }
+  // The lump imports `lumpcode`: use this repo's build, never the ambient LUMPCODE_LIBRARY_DIR copy.
+  const lumpcodeLink = join(directory, 'node_modules', 'lumpcode')
+  if (!existsSync(lumpcodeLink)) symlinkSync(join(repoRoot, 'packages/apps/cli-meta'), lumpcodeLink)
 }
 
 function gitStatus(): string {

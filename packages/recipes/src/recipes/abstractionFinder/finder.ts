@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { GetContextListFn, LumpVariables } from '@lumpcode/cli-utils';
+import type { ContextsFn, JsonObject, LumpVariables } from '@lumpcode/cli-utils';
 
 import { ephemeralContextListFn, listTodoRelativeDirs } from '../../kit';
 
@@ -14,7 +14,7 @@ export function abstractionFinderContextList<V extends LumpVariables = LumpVaria
     projectRoot: string;
     backlogItemsDir: string;
     maxPendingAbstractions: number;
-}): GetContextListFn<V> {
+}): ContextsFn<JsonObject, V> {
     const todoDir = path.join(input.projectRoot, input.backlogItemsDir, 'todo');
     return ephemeralContextListFn<V>({
         async contextCount() {

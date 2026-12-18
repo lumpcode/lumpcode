@@ -1,19 +1,10 @@
-import type { AgentCommandFn, ContextList, Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
+import type { AgentCommandFn, Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
 
 import type { AgentCommandModule } from "./AgentCommandModule";
 import type { BaseBranchFn } from "./BaseBranchFn";
 import type { CommandTag } from "./CommandTag";
-import type { ContextMatchFn } from "./ContextMatchFn";
-import type { ContextOptionsFn } from "./ContextOptionsFn";
-import type { GetContextListFn } from "./GetContextListFn";
 import { MergeObjs } from "./MergeObjs";
 import type { PostTeardownWorkspaceFn } from "./PostTeardownWorkspaceFn";
-
-/** Variable name → path template (`src/{NAME}.ts`). */
-export type ContextListJsonTemplate = Record<string, string>;
-
-/** Inline JSON: a static list, or a path-template map. */
-export type ContextListJsonValue = ContextList | ContextListJsonTemplate;
 
 export type LumpJsConfig<
     V extends LumpVariables = LumpVariables,
@@ -50,16 +41,8 @@ export type LumpJsConfig<
     discoveryBranches?: string[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     command?: CommandTag | AgentCommandModule<any> | AgentCommandFn<any>;
-    /**
-     * The lump's contexts: a literal list, or a function of `ContextsInput` (`files()` walks the
-     * repo on its first call only). Optional while the old sourcing fields below still work.
-     */
-    contexts?: Contexts<CV, V>;
-    contextListJson?: string | ContextListJsonValue;
-    contextMatchFn?: ContextMatchFn<V>;
-    contextOptionsFn?: ContextOptionsFn;
-    /** Author context list fn (CLI shape with required `discoveryBranch`). */
-    getContextListFn?: GetContextListFn<V>;
+    /** The lump's contexts: a literal list, or a function of `ContextsInput` (`files()` walks the repo on its first call only). */
+    contexts: Contexts<CV, V>;
     disabled?: boolean | (() => MaybePromise<boolean>);
     maximumNumberOfConcurrentBranches?: number;
     /** The lump's work: one function per context. */

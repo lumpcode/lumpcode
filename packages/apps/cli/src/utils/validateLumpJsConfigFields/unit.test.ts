@@ -257,8 +257,7 @@ describe('validateLumpJsConfigFields', () => {
         });
     });
 
-    // contexts-migrate: unskip in the impl stage.
-    describe.skip('contexts required, the old sourcing fields removed', () => {
+    describe('contexts required, the old sourcing fields removed', () => {
         const { CONTEXTS_REQUIRED } = validateModule as unknown as { CONTEXTS_REQUIRED: string };
         const list = [{ name: 'a', variables: {} }];
         const sourcingText = 'getContextListFn (contexts (the same function; call files() instead of reading codeBasePaths)), '

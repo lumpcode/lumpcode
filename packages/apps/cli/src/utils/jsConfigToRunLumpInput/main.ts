@@ -1,4 +1,3 @@
-import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { 
     RunLumpInput,
@@ -11,26 +10,18 @@ import type {
     Logger,
     Success,
     Context,
-    ContextList,
     WorkflowFn,
     LumpTrigger,
 } from "@lumpcode/core";
 import { execAsync, success, failure, pathExists, sourceContexts } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
-import { readJsonFile } from '../readJsonFile';
 import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
 import { getCommandPath } from "../getCommandPath";
 import { rejectCommandLifecycleExports } from "../rejectCommandLifecycleExports";
-import { fromPathTemplate } from "../fromPathTemplate";
-import { matchFiles } from "../matchFiles";
 
 import type {
     BaseBranchFn,
     AgentCommandModule,
-    ContextMatchFn,
-    GetContextListFn,
-    ContextListJsonTemplate,
-    ContextListJsonValue,
     LumpJsConfig,
     CommandConfigPaths,
     PostTeardownWorkspaceFn,
@@ -54,7 +45,7 @@ import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import { createCliAgent } from '../createCliAgent';
-import { SOURCING_FIELD_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
+import { CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export async function jsConfigToRunLumpInput({
     config,
@@ -114,11 +105,7 @@ export async function jsConfigToRunLumpInput({
         command: defaultCommand,
         timeoutMillis: configTimeoutMillis,
         contexts: contextsField,
-        contextListJson,
-        contextMatchFn,
-        contextOptionsFn,
         disabled,
-        getContextListFn,
         keepHistory,
         maximumNumberOfConcurrentBranches,
         postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
@@ -164,15 +151,7 @@ export async function jsConfigToRunLumpInput({
         concreteDiscovery = projectBaseBranch;
     }
 
-    const contextsResult = contextsField !== undefined
-        ? resolveContextsField(contextsField)
-        : await resolveLegacyContexts({
-            contextListJson,
-            contextMatchFn,
-            configBasePath: localConfigFolderPath,
-            getContextListFn,
-            contextOptionsFn,
-        });
+    const contextsResult = resolveContextsField(contextsField);
     if (!contextsResult.success) return contextsResult;
     const contexts = contextsResult.data;
 
@@ -444,6 +423,7 @@ function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitPushFn: Gi
 
 /** The author's `contexts`: a list as is, a function called once per RunLumpInput. */
 function resolveContextsField(contexts: unknown): Success<Contexts> | Failure<string> {
+    if (contexts === undefined) return failure(CONTEXTS_REQUIRED);
     if (Array.isArray(contexts)) return success(contexts as Contexts);
     if (typeof contexts === 'function') return success(memoizeContextsFn(contexts as ContextsFn));
     const kind = contexts === null ? 'null' : typeof contexts;
@@ -460,66 +440,6 @@ function memoizeContextsFn(fn: ContextsFn): ContextsFn {
         });
         return cached;
     };
-}
-
-/** Turns the old sourcing fields into one `contexts` function (contexts-migrate deletes it). */
-async function resolveLegacyContexts({
-    contextListJson,
-    contextMatchFn,
-    configBasePath,
-    getContextListFn,
-    contextOptionsFn,
-}: {
-    contextListJson: LumpJsConfig['contextListJson'];
-    contextMatchFn: LumpJsConfig['contextMatchFn'];
-    configBasePath: string;
-    getContextListFn: LumpJsConfig['getContextListFn'];
-    contextOptionsFn: LumpJsConfig['contextOptionsFn'];
-}): Promise<Success<Contexts> | Failure<string>> {
-    if (getContextListFn) {
-        const authorFn = getContextListFn as GetContextListFn;
-        return success(memoizeContextsFn(async ({ files, lumpVariables, discoveryBranch, trigger }) =>
-            authorFn({ codeBasePaths: await files(), lumpVariables, discoveryBranch, trigger })));
-    }
-
-    if (contextMatchFn) {
-        const matchFn = contextMatchFn as ContextMatchFn;
-        return success(memoizeContextsFn(matchFiles(async (codeBasePath, { files, lumpVariables, discoveryBranch, trigger }) => {
-            const match = await matchFn({ codeBasePath, codeBasePaths: await files(), lumpVariables, discoveryBranch, trigger });
-            if (!match) return null;
-            return {
-                name: match.contextName,
-                variables: { [match.filePathVariableName]: codeBasePath.path, ...match.moreContextVariables },
-                ...(match.contextOptions && { options: match.contextOptions }),
-            };
-        })));
-    }
-
-    if (contextListJson !== undefined) {
-        let rawValue: unknown;
-        if (typeof contextListJson === 'string') {
-            const resolvedPath = path.resolve(configBasePath, contextListJson);
-            const readResult = await readJsonFile<unknown>({ filePath: resolvedPath });
-            if (!readResult.success) {
-                return readResult;
-            }
-            rawValue = readResult.data;
-        } else {
-            rawValue = contextListJson;
-        }
-        const parsed = parseContextListJsonValue(rawValue);
-        if (!parsed.success) {
-            return parsed;
-        }
-        if (Array.isArray(parsed.data)) {
-            return success(parsed.data);
-        }
-        return success(memoizeContextsFn(
-            fromPathTemplate(parsed.data, contextOptionsFn ? { options: contextOptionsFn } : {}),
-        ));
-    }
-
-    return failure(SOURCING_FIELD_REQUIRED);
 }
 
 async function loadCommandModule({
@@ -595,110 +515,4 @@ function resolvePostWorkspaceHook<T extends Function>({
     if (fnField !== undefined) return fnField;
     if (commandField !== undefined) return (async () => ({ command: commandField })) as unknown as T;
     return undefined;
-}
-
-const TEMPLATE_PLACEHOLDER_TOKEN = /\$\w+\{[^}]+\}|\{[^}]+\}/;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseContextListJsonValue(
-    value: unknown,
-): Success<ContextListJsonValue> | Failure<string> {
-    if (Array.isArray(value)) {
-        return parseStaticContextList(value);
-    }
-    if (!isPlainObject(value)) {
-        return failure(
-            'contextListJson must be a ContextList array, a path-template object, or a file path',
-        );
-    }
-    const template: ContextListJsonTemplate = {};
-    for (const [key, raw] of Object.entries(value)) {
-        if (typeof raw !== 'string') {
-            return failure(`contextListJson template value for "${key}" must be a string`);
-        }
-        if (!TEMPLATE_PLACEHOLDER_TOKEN.test(raw)) {
-            return failure(
-                `contextListJson template value for "${key}" must contain a {PLACEHOLDER} or $modifier{…} token, or use a ContextList array`,
-            );
-        }
-        template[key] = raw;
-    }
-    return success(template);
-}
-
-function parseStaticContextList(value: unknown[]): Success<ContextList> | Failure<string> {
-    const list: ContextList = [];
-    for (let i = 0; i < value.length; i++) {
-        const item = value[i];
-        if (!isPlainObject(item)) {
-            return failure(`contextListJson[${i}] must be a Context object`);
-        }
-        const extraKeys = Object.keys(item).filter(
-            (key) => key !== 'name' && key !== 'variables' && key !== 'options',
-        );
-        if (extraKeys.length > 0) {
-            return failure(`contextListJson[${i}] has unknown keys: ${extraKeys.join(', ')}`);
-        }
-        if (typeof item.name !== 'string') {
-            return failure(`contextListJson[${i}].name must be a string`);
-        }
-        if (!isPlainObject(item.variables)) {
-            return failure(`contextListJson[${i}].variables must be an object`);
-        }
-        for (const [varKey, varValue] of Object.entries(item.variables)) {
-            if (
-                typeof varValue !== 'string'
-                && typeof varValue !== 'number'
-                && typeof varValue !== 'boolean'
-            ) {
-                return failure(
-                    `contextListJson[${i}].variables.${varKey} must be a string, number, or boolean`,
-                );
-            }
-        }
-        let options: Context['options'];
-        if (item.options !== undefined) {
-            if (!isPlainObject(item.options)) {
-                return failure(`contextListJson[${i}].options must be an object`);
-            }
-            const optionExtra = Object.keys(item.options).filter(
-                (key) => key !== 'priority' && key !== 'dependsOnContexts',
-            );
-            if (optionExtra.length > 0) {
-                return failure(
-                    `contextListJson[${i}].options has unknown keys: ${optionExtra.join(', ')}`,
-                );
-            }
-            if (item.options.priority !== undefined && typeof item.options.priority !== 'number') {
-                return failure(`contextListJson[${i}].options.priority must be a number`);
-            }
-            if (item.options.dependsOnContexts !== undefined) {
-                if (
-                    !Array.isArray(item.options.dependsOnContexts)
-                    || item.options.dependsOnContexts.some((dep) => typeof dep !== 'string')
-                ) {
-                    return failure(
-                        `contextListJson[${i}].options.dependsOnContexts must be an array of strings`,
-                    );
-                }
-            }
-            options = {
-                ...(item.options.priority !== undefined
-                    ? { priority: item.options.priority }
-                    : {}),
-                ...(item.options.dependsOnContexts !== undefined
-                    ? { dependsOnContexts: item.options.dependsOnContexts as string[] }
-                    : {}),
-            };
-        }
-        list.push({
-            name: item.name,
-            variables: item.variables as Context['variables'],
-            ...(options ? { options } : {}),
-        });
-    }
-    return success(list);
 }

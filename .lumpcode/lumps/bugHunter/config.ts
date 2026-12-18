@@ -14,7 +14,7 @@ export default defineLump<CursorPresetLumpVariables>({
     verbose: true,
     keepHistory: true,
     lumpVariables: { model: 'grok-4.7-xhigh' },
-    async getContextListFn() {
+    async contexts() {
         if (!(await shouldRunBugHunter(projectRoot))) {
             return [];
         }

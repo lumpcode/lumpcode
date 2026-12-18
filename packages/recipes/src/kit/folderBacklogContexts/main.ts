@@ -3,7 +3,8 @@ import path from 'node:path';
 import { load as loadYaml } from 'js-yaml';
 import type {
     Context,
-    GetContextListFn,
+    ContextsFn,
+    JsonObject,
     LumpVariables,
     MaybePromise,
 } from '@lumpcode/cli-utils';
@@ -115,7 +116,7 @@ export function folderBacklogContexts<
     includeUmbrellaParents,
     parseItem,
     parseContext,
-}: FolderBacklogContextsOptions<Item>): GetContextListFn<V> {
+}: FolderBacklogContextsOptions<Item>): ContextsFn<JsonObject, V> {
     return async () => {
         const todoDir = path.join(backlogItemsDir, 'todo');
         const folderNames = await listTodoRelativeDirs(todoDir, { includeUmbrellaParents });
