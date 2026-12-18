@@ -103,7 +103,7 @@ describe('workspaceFileLock', () => {
         await first.data();
     });
 
-    it.skip('fail mode busy message names the holder and asks to stop the worker', async () => {
+    it('fail mode busy message names the holder and asks to stop the worker', async () => {
         const first = await acquireWorkspaceFileLock({
             spec: TEST_LOCK_SPEC, globalConfigFolderPath, workspacePath, lumpName: 'lump-a', mode: 'fail',
         });

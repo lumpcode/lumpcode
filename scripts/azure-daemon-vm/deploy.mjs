@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Provision (or reuse) an Azure VM for a dedicated Lumpcode daemon host.
+ * Provision (or reuse) an Azure VM for a dedicated Lumpcode worker host.
  *
  * Bootstrap scope (this script only):
  *   - ensure local SSH keypair exists (generate if missing)
@@ -125,14 +125,14 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Azure daemon VM deploy (bootstrap: VM + SSH only)
+  console.log(`Azure worker VM deploy (bootstrap: VM + SSH only)
 
 What it does
   1. Ensures a local ed25519 SSH keypair (creates one if missing)
   2. Creates the Azure resource group + Ubuntu VM if they do not exist
   3. Regenerates scripts/azure-daemon-vm/connect.sh with the current public IP
   4. Prints an ssh command using the private key under your home dir
-  It does not clone Lumpcode or start the daemon yet.
+  It does not clone Lumpcode or start the worker yet.
 
 Prerequisites
   - Azure CLI on PATH (\`az\`) and logged in: az login
@@ -522,7 +522,7 @@ function printConnectHelp(config, vm) {
   }
   console.log("");
   console.log(
-    "Next (not in this bootstrap): clone Lumpcode on the VM, project-setup dedicated mode, start daemon.",
+    "Next (not in this bootstrap): clone Lumpcode on the VM, project-setup dedicated mode, lumpcode start (the worker runs the committed groups).",
   );
 }
 

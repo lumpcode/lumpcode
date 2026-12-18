@@ -27,7 +27,7 @@ export type AuthoringPackageSource = {
     resolvedPath: string;
 };
 
-/** Set by the `lumpcode` bin to its own package folder; inherited by the daemon and every child. */
+/** Set by the `lumpcode` bin to its own package folder; inherited by the worker processes and every child. */
 export const LUMPCODE_LIBRARY_DIR_ENV = 'LUMPCODE_LIBRARY_DIR';
 
 /** The folder of the `lumpcode` install that started this CLI, or `undefined` (e.g. `@lumpcode/cli`'s own bin). */

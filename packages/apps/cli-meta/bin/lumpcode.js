@@ -13,7 +13,7 @@ const cliBin = path.join(path.dirname(cliPkgJson), 'bin/lumpcode.js');
 const args = process.argv.slice(2);
 
 // The CLI serves a lump's `lumpcode` import from this folder when the project has no copy.
-// An existing value is kept (tests, a dev checkout). The daemon and every child inherit it.
+// An existing value is kept (tests, a dev checkout). The worker processes and every child inherit it.
 const env = { ...process.env };
 if (!env.LUMPCODE_LIBRARY_DIR?.trim()) {
     env.LUMPCODE_LIBRARY_DIR = packageDir;

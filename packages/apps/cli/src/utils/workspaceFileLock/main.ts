@@ -125,12 +125,12 @@ function formatBusyMessage(input: {
     if (clause) {
         return (
             `${spec.workspaceLabel} "${workspacePath}" is in use by another lumpcode run` +
-            `${clause}. Wait for it to finish or stop the daemon before running again.`
+            `${clause}. Wait for it to finish or stop the worker before running again.`
         );
     }
     return (
         `${spec.workspaceLabel} "${workspacePath}" is in use by another lumpcode run. ` +
-        `Wait for it to finish or stop the daemon before running again.`
+        `Wait for it to finish or stop the worker before running again.`
     );
 }
 
@@ -219,7 +219,7 @@ const FAIL_MODE_RETRY_JITTER_MS = 60;
 const START_ID_CACHE_MS = 1_000;
 
 /**
- * Tokens of acquisitions in flight or held by this process. Daemon lines share one pid, so a
+ * Tokens of acquisitions in flight or held by this process. Its concurrent acquisitions share one pid, so a
  * same-pid lock file is live only while its token is here. A token is added before its file is
  * created and removed after the file is deleted; the set dies with the process.
  */
@@ -484,7 +484,7 @@ async function tryAcquireWorkspaceFileLockOnce(input: {
 
 /**
  * Deletes every lock file in `spec`'s folder whose owner is `pid`, once that owner is no longer
- * live. Called when a daemon is known dead so its lines' locks free at once instead of on the
+ * live. Called when a process is known dead so its locks free at once instead of on the
  * next contender's listing.
  */
 export async function removeWorkspaceFileLocksHeldByDeadPid(input: {

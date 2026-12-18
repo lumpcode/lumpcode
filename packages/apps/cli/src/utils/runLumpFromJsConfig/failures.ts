@@ -8,14 +8,6 @@ export function runLumpFromJsConfigFailureMessage(failure: RunLumpFromJsConfigFa
     return failure.message;
 }
 
-export function isRunLumpLockWaitTimeoutFailure(
-    failure: RunLumpFromJsConfigFailure,
-): failure is Extract<RunLumpFromJsConfigFailure, { kind: 'workspacePathBusy' }> & {
-    reason: 'waitTimedOut';
-} {
-    return failure.kind === 'workspacePathBusy' && failure.reason === 'waitTimedOut';
-}
-
 export function toRunLumpMessageFailure(
     message: string,
     extras?: { code: 'detachedHead' },
