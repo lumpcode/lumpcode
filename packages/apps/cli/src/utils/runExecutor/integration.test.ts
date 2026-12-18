@@ -399,4 +399,80 @@ describe('runExecutor', () => {
         expect(await p.queue.list('done')).toEqual([]);
         expect(existsSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }))).toBe(false);
     });
+
+    // push-per-context: unskip in the impl stage.
+    describe.skip('push per context', () => {
+        function pushFalseLumpConfig(input: { notPushed: Record<string, string | null> }): string {
+            return `export default {
+  contexts: [{ name: 'a', variables: {} }, { name: 'b', variables: {} }, { name: 'c', variables: {} }],
+  numberOfContextsPerBranch: 3,
+  async workflow({ context, workspacePath }) {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const file = (name) => path.join(workspacePath, name);
+    const notPushed = ${JSON.stringify(input.notPushed)};
+    if (context.name === 'c') fs.writeFileSync(file('c-saw-ignored.txt'), String(fs.existsSync(file('b-ignored.txt'))));
+    fs.writeFileSync(file(context.name + '.txt'), context.name);
+    if (context.name in notPushed) {
+      fs.mkdirSync(file(context.name + '-dir'), { recursive: true });
+      fs.writeFileSync(file(context.name + '-dir/new.txt'), 'new');
+      fs.writeFileSync(file(context.name + '-ignored.txt'), 'built');
+      const message = notPushed[context.name];
+      return message === null ? { push: false } : { push: false, message };
+    }
+    return { message: 'wrote ' + context.name };
+  },
+};
+`;
+        }
+
+        function markersOn(ref: string, cwd: string): string[] {
+            const subjects = execGit(`log --format=%s ${ref}`, cwd).split('\n');
+            return ['a', 'b', 'c'].filter((name) => subjects.includes(getGitCommitMessage({ lumpName: LUMP, contextName: name })));
+        }
+
+        it('pushes a and c with their markers, discards b (push: false), and ends pushed', async () => {
+            const p = await setup({ gitignore: ['b-ignored.txt'], lumpConfig: pushFalseLumpConfig({ notPushed: { b: 'not ready' } }) });
+            const lumpExecution = await enqueue(p, 'le-ppca0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status, done?.message).toBe('pushed');
+            expect(done?.ranContexts).toEqual(['a', 'b', 'c']);
+            const branch = done!.branch!;
+            const files = execGit(`ls-tree -r --name-only ${branch}`, p.remoteDir).split('\n');
+            expect(files).toEqual(expect.arrayContaining(['a.txt', 'c.txt', 'c-saw-ignored.txt']));
+            expect(files).not.toContain('b.txt');
+            expect(files).not.toContain('b-dir/new.txt');
+            expect(execGit(`show ${branch}:c-saw-ignored.txt`, p.remoteDir)).toBe('true');
+            expect(markersOn(branch, p.remoteDir)).toEqual(['a', 'c']);
+            expect(markersOn('main', p.remoteDir)).toEqual([]);
+        });
+
+        it('pushes nothing and ends nothingToDo with the contexts\' messages when every context returns push: false', async () => {
+            const p = await setup({ lumpConfig: pushFalseLumpConfig({ notPushed: { a: 'x', b: 'y', c: '' } }) });
+            const lumpExecution = await enqueue(p, 'le-ppcn0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status).toBe('nothingToDo');
+            expect(done?.message).toBe('x; y');
+            expect(p.remoteBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
+            expect(markersOn('main', p.remoteDir)).toEqual([]);
+        });
+
+        it('ends nothingToDo with "every context returned push: false" when no context gave a message', async () => {
+            const p = await setup({ lumpConfig: pushFalseLumpConfig({ notPushed: { a: null, b: null, c: null } }) });
+            const lumpExecution = await enqueue(p, 'le-ppcm0001', ['a', 'b', 'c']);
+
+            expect((await execute(p, lumpExecution.id)).success).toBe(true);
+
+            const done = await doneResult(p, lumpExecution.id);
+            expect(done?.status).toBe('nothingToDo');
+            expect(done?.message).toBe('every context returned push: false');
+            expect(p.remoteBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
+        });
+    });
 });

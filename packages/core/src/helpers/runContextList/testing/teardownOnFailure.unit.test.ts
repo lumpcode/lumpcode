@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import type { WorkflowFn } from '../../../types';
-import { success } from '../../../utils';
+import { failure, success } from '../../../utils';
 import { runContextList, type RunContextListParams } from '../main';
 import {
     capturingLogger,
@@ -53,21 +53,52 @@ describe('runContextList teardown on failure (W/G/O/M/N)', () => {
         { name: 'ctx-b', variables: {} },
     ];
 
-    it('N1: push false skips git, runs workspace teardown — reason workflowNotPushed', async () => {
+    // push-per-context: unskip in the impl stage.
+    it.skip('N1: push false runs the discard, no add+commit, no push, workspace teardown — success, outcome notPushed', async () => {
         const events: string[] = [];
 
         const result = await runContextList(recorded({
             events,
-            overrides: { workflow: async () => ({ push: false, message: 'not yet' }) },
+            overrides: {
+                workflow: async () => {
+                    events.push('workflow');
+                    return { push: false, message: 'not yet' };
+                },
+            },
+        }));
+
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        expect(result.data.contextResults[0]).toMatchObject({
+            outcome: 'notPushed',
+            result: { push: false, message: 'not yet' },
+        });
+        expect(events).toEqual(['workflow', 'gitDiscard', 'teardownWorkspaceFn']);
+    });
+
+    it.skip('N2: a discard failure stops the branch, still runs workspace teardown — reason gitDiscardFailed', async () => {
+        const events: string[] = [];
+
+        const result = await runContextList(recorded({
+            events,
+            overrides: {
+                contextList: twoContexts,
+                workflow: async ({ context }) => {
+                    events.push(`walk:${context.name}`);
+                    return { push: false };
+                },
+                gitDiscardFn: () => {
+                    events.push('gitDiscard');
+                    return failure('reset refused');
+                },
+            } as Partial<RunContextListParams>,
         }));
 
         expect(result.success).toBe(false);
         if (!result.success) {
-            expect(result.data.reason).toBe('workflowNotPushed');
-            expect(result.data.message).toBe('not yet');
-            expect(result.data.contextResults?.[0]?.outcome).toBe('notPushed');
+            expect(result.data.reason).toBe('gitDiscardFailed');
         }
-        expect(events).toEqual(['teardownWorkspaceFn']);
+        expect(events).toEqual(['walk:ctx-a', 'gitDiscard', 'teardownWorkspaceFn']);
     });
 
     it('W1: successful workflow + failing workspace teardown → workspaceTeardownFailed after push', async () => {
