@@ -35,13 +35,4 @@ export const command = (async ({
     };
 });
 
-export const setup = (async ({ lumpVariables = {} }) => {
-    const sessionId = await createCodexSession({ model: lumpVariables.model });
-    return { sessionId };
-});
-
-export const teardown = ((() => {
-    return;
-}));
-
 export const presentOutput = () => createNdjsonPresenter(presentCodexEvent);

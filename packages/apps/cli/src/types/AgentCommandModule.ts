@@ -1,4 +1,4 @@
-import type { AgentCommandFn, JsonObject, LumpVariables, SessionId, SetupFn, TeardownFn } from "@lumpcode/core";
+import type { AgentCommandFn, JsonObject, LumpVariables, SessionId } from "@lumpcode/core";
 
 import type { PresentOutputFnFactory } from "./PresentOutputFn";
 
@@ -11,8 +11,6 @@ export interface AgentCommandModule<Options extends JsonObject = JsonObject> {
         model?: string;
         workspacePath: string;
     }) => Promise<SessionId>;
-    setup?: SetupFn;
-    teardown?: TeardownFn;
     /** Factory so parallel lump lines do not share a parse buffer. */
     presentOutput?: PresentOutputFnFactory<Options>;
 }

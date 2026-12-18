@@ -1,6 +1,5 @@
 import type { AgentCommandFn } from './AgentCommand';
 import type { Context } from './Context';
-import type { ContextRunState } from './ContextRunState';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
@@ -73,7 +72,6 @@ export interface Agent {
 export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
     context: Context;
     lumpVariables: V;
-    contextRunState: ContextRunState;
     projectRoot: string;
     workspacePath: string;
     /** One agent call through the executor, with settings already layered. */

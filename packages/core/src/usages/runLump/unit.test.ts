@@ -221,8 +221,7 @@ describe('runLump context trace', () => {
         ]);
     });
 
-    // remove-lifecycle-hooks: unskip in the impl stage.
-    it.skip('returns only the group record, an empty branch and no context names when there are no todo contexts', async () => {
+    it('returns only the group record, an empty branch and no context names when there are no todo contexts', async () => {
         const result = await runLump({
             projectRoot,
             baseBranch: 'main',

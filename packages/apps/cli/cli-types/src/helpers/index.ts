@@ -1,8 +1,6 @@
 export * from './defineBranchFn';
 export * from './defineCommand';
 export * from './defineCommandModule';
-export * from './defineCommandSetup';
-export * from './defineCommandTeardown';
 export * from './defineConfig';
 export * from './defineContextMatchFn';
 export * from './defineContextOptionsFn';
@@ -10,5 +8,3 @@ export * from './defineGetContextListFn';
 export * from './defineGitAddCommitFn';
 export * from './defineGitCommitMessageFn';
 export * from './defineGitPushFn';
-export * from './defineSetupFn';
-export * from './defineTeardownFn';

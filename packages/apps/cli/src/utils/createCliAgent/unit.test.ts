@@ -141,8 +141,7 @@ describe('createCliAgent', () => {
         expect(loaded).toEqual([]);
     });
 
-    // remove-lifecycle-hooks: unskip in the impl stage.
-    it.skip('loads a tag once and calls no module function besides createSession and command', async () => {
+    it('loads a tag once and calls no module function besides createSession and command', async () => {
         const called: string[] = [];
         const catalog = new Map<string, AgentCommandModule>([[
             'alpha',
@@ -199,6 +198,52 @@ describe('createCliAgent', () => {
         const argv = await readArgv();
         expect(argv.map((record) => record.sessionId)).toEqual(['created-1', 'created-1']);
         expect(argv.map((record) => record.prompt)).toEqual(['one', 'two']);
+    });
+
+    it('creates one agent.prompt() session when the first prompts run concurrently', async () => {
+        let created = 0;
+        const catalog = new Map<string, AgentCommandModule>([[
+            'alpha',
+            {
+                command: fixtureCommand('alpha'),
+                createSession: async () => {
+                    created += 1;
+                    const id = `created-${created}`;
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                    return id;
+                },
+            },
+        ]]);
+        const { agent } = openAgent({ catalog, defaultCommand: 'alpha' });
+
+        await Promise.all([agent.prompt('one'), agent.prompt('two')]);
+        await agent.prompt('three');
+
+        expect(created).toBe(1);
+        const argv = await readArgv();
+        expect(argv.map((record) => record.sessionId)).toEqual(['created-1', 'created-1', 'created-1']);
+    });
+
+    it('retries the agent.prompt() session after createSession fails', async () => {
+        let attempts = 0;
+        const catalog = new Map<string, AgentCommandModule>([[
+            'alpha',
+            {
+                command: fixtureCommand('alpha'),
+                createSession: async () => {
+                    attempts += 1;
+                    if (attempts === 1) throw new Error('agent CLI not logged in');
+                    return `created-${attempts}`;
+                },
+            },
+        ]]);
+        const { agent } = openAgent({ catalog, defaultCommand: 'alpha' });
+
+        await expect(agent.prompt('one')).rejects.toThrow('agent CLI not logged in');
+        await agent.prompt('two');
+
+        const argv = await readArgv();
+        expect(argv.map((record) => record.sessionId)).toEqual(['created-2']);
     });
 
     it('creates exactly one session for agent.session(tag)', async () => {
@@ -391,8 +436,7 @@ describe('createCliAgent', () => {
             ]);
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        it.skip('creates the sessions of a module object with its createSession', async () => {
+        it('creates the sessions of a module object with its createSession', async () => {
             const created: Array<{ model?: string }> = [];
             const module: AgentCommandModule = {
                 command: fixtureCommand('modular'),
@@ -409,12 +453,11 @@ describe('createCliAgent', () => {
 
             expect(byArg).toMatchObject({ command: 'modular', sessionId: 'modular-1' });
             expect(byOption).toMatchObject({ command: 'modular', sessionId: 'modular-2' });
-            expect(created).toEqual([{ model: 'session' }, { model: undefined }]);
+            expect(created).toEqual([{ model: 'session' }, { model: 'lump-model' }]);
             expect(await readArgv()).toMatchObject([{ prompt: 'by-arg', sessionId: 'modular-1' }]);
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        it.skip('creates the agent.prompt() session of a default module object with its createSession', async () => {
+        it('creates the agent.prompt() session of a default module object with its createSession', async () => {
             let created = 0;
             const module: AgentCommandModule = {
                 command: fixtureCommand('modular'),
@@ -429,8 +472,7 @@ describe('createCliAgent', () => {
             expect((await readArgv()).map((record) => record.sessionId)).toEqual(['modular-1', 'modular-1']);
         });
 
-        // remove-lifecycle-hooks: unskip in the impl stage.
-        it.skip('fails on the first use of a module object that exports setup, naming createSession', async () => {
+        it('fails on the first use of a module object that exports setup, naming createSession', async () => {
             let setups = 0;
             const module = withLifecycleExports({ command: fixtureCommand('modular') }, {
                 setup: () => {

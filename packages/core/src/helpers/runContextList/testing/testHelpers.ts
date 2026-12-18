@@ -40,8 +40,6 @@ export function contextListParams(
         gitCommitMessageFn: stubGitCommitMessage,
         projectRoot,
         workflow: shellWorkflow('echo ok'),
-        setupFn: async () => ({ contextRunState: {} }),
-        teardownFn: async () => undefined,
         setupWorkspaceFn: async () => ({ command: '', workspacePath: projectRoot }),
         teardownWorkspaceFn: async () => '',
         getKeepHistoryFilePathFn: () => undefined,

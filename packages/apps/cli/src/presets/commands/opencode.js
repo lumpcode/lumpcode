@@ -37,13 +37,4 @@ export const command = (async ({
     };
 });
 
-export const setup = (async ({ lumpVariables = {} }) => {
-    const sessionId = await createOpenCodeSession({ model: lumpVariables.model });
-    return { sessionId };
-});
-
-export const teardown = ((() => {
-    return;
-}));
-
 export const presentOutput = () => createNdjsonPresenter(presentOpenCodeEvent);

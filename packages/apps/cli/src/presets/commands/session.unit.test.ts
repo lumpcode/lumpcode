@@ -252,8 +252,7 @@ describe('preset command input', () => {
     });
 });
 
-// remove-lifecycle-hooks: unskip in the impl stage.
-describe.skip('preset command modules', () => {
+describe('preset command modules', () => {
     it.each(presets)('$name passes the setup / teardown export check and exports createSession', (preset) => {
         expect(rejectCommandLifecycleExports({ module: preset.mod, name: preset.name })).toEqual({
             success: true,
