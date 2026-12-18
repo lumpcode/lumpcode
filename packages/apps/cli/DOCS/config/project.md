@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | `projectName` | yes | Letters, digits, `_`, `-` only. Names the worker's folder, `~/.lumpcode/workers/<projectName>/`. |
 | `primaryBranch` or `primaryBranches` | yes after merge with local | Integration line. Either this file or `local.json` may supply it; local wins. Deprecated alias: `projectBaseBranch`. |
-| `command` | no | Lump default. Tag only, not a `.ts` path. |
+| `command` | no | Fills in the lump's `agent.command` when the lump leaves it out. Tag only, not a `.ts` path. |
 | `maximumNumberOfConcurrentBranches` | no | Lump default. |
 | `keepHistory` | no | Lump default. |
 | `writeTranscripts` | no | Lump default. Omit means on. |
@@ -47,13 +47,20 @@ A worker reads lumps and runs them in fresh git worktrees ([The worker's worktre
 - **`envFiles`** copies ignored files from the worker clone into each new worktree: `.env` files, `.npmrc`, a token file. Globs are relative to the clone. A folder ignored as a whole, such as `node_modules/`, is never searched: name a file inside one by its full path. Only files the branch ignores are copied; a tracked file is never overwritten.
 - **`refreshCommand`** runs with `sh -c` in each worktree after the copy, each time it moves to a new commit, and again after a run switches to its work branch. Install dependencies there with `npm install`, not `npm ci`, which deletes `node_modules` on every move. Build what the config imports. `LUMPCODE_PROJECT_ROOT` holds the path of the worker clone. If it fails or runs past 15 minutes, the worker skips that branch, or ends that run, and tries again later; `worker-status` shows the last error.
 
-What only the workflow needs, such as seeding a database or generating files, stays in the workflow or in `postSetupWorkspaceFn` ([Advanced](advanced.md)). A laptop `run` uses neither field: it works in your checkout as it is.
+What goes where:
+
+| The preparation | Where |
+| --- | --- |
+| What the config load needs: `.env` files, dependencies, a build the config or `contexts` imports | `envFiles` and `refreshCommand` here |
+| What only the work needs: seed a database, start a dev server, generate files | `once(() => prepare())` at the start of the workflow ([Prepare once per branch](../author/workflows.md#prepare-once-per-branch)) |
+
+`contexts` is never a place for setup: it runs in shared discovery worktrees, before the switch to the work branch. A laptop `run` uses neither field: it works in your checkout as it is.
 
 ## Merge
 
 Shared keys present on both project and local: **local wins**. After merge, a primary source is required.
 
-Lump defaults (`command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, `writeTranscripts`): **lump > local > project**, only when the lump leaves the field undefined.
+Lump defaults (`command` for `agent.command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, `writeTranscripts`): **lump > local > project**, only when the lump leaves the field undefined.
 
 On a worker, `project.json` is read from your git remote's primary branch, not from the clone, and `local.json` from the clone. The worker reads them **once**, when it starts: run `lumpcode restart` after you push a `project.json` change or edit `local.json`.
 

@@ -59,7 +59,7 @@ Each prompt and command of a [workflow](../author/workflows.md) gets its own lab
 
 The label is the call's `label` option, or the first line of the prompt or the command text. The session id prefix shows which prompts share a conversation.
 
-Too noisy? Set `outputDetail: "quiet"` in `lumpVariables` to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
+Too noisy? Set `agent: { options: { outputDetail: 'quiet' } }` on the lump to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
 
 ## Worker status and log
 

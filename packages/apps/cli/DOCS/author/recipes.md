@@ -57,11 +57,11 @@ Workflow helpers are async functions you call from a [workflow](workflows.md#the
 | `ephemeralContextListFn` | N fresh synthetic contexts per run (hunts, one-off scans). |
 
 ```ts config.ts
-import { defineConfig, retryUntilGreen } from 'lumpcode'
+import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { TICKET: 'tickets/{NAME}.md' },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({ TICKET: 'tickets/{NAME}.md' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
     const green = await retryUntilGreen({
@@ -89,14 +89,15 @@ import { featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
+  agent: { command: 'cursor' },
   postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
 })
 ```
 
 It needs `gh` on `PATH`, logged in. It skips when the branch never reached `origin` or a PR already exists, and only logs if creating the PR fails. Works with plain `defineConfig` too: `postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' })`.
 
-The default body is `LUMP contexts: <names>`. When a pushed context returned a message, the body is one `### <name>` section per message instead. A pushed context that did not succeed opens the PR as a draft. Pass `draftOnFailure: false` to leave it ready for review. `title` and `body` may be functions of the teardown input, which includes `contextResults`.
+The default title names the pushed contexts (`LUMP: <lumpName> - <names>`). The body has one `### <name>` section per context that returned a `message`, pushed or not, then a `### Not pushed (still toDo)` list of the contexts that returned `push: false`. With neither, the body is `LUMP contexts: <names>`. A pushed context that did not succeed opens the PR as a draft. Pass `draftOnFailure: false` to leave it ready for review. `title` and `body` may be functions of the teardown input, which includes `contextResults`.
 
 ## `defineConfig` generics
 
-Recipes and kit helpers that carry variables keep the same `<V, SV>` defaults as `defineConfig`. Untyped `featureBacklog({ … })` stays valid. Pass explicit type args when you refine preset option bags.
+Recipes and kit helpers that carry variables keep the same `<V, RV, CV>` defaults as `defineConfig`. Untyped `featureBacklog({ … })` stays valid. Pass explicit type args when you refine preset option bags.

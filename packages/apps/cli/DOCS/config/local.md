@@ -55,7 +55,7 @@ Use on a [worker](../start/worker.md) you do not develop in. How it uses its wor
 | `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files and trims the worker log and finished queue records, on `run` and on each worker cleanup pass. |
 | `envFiles` | Overrides the [project's `envFiles`](project.md#prepare-every-worktree) on this machine. |
 
-`command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). `refreshCommand` here overrides the project's on this machine. Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.
+`command` (filling in the lump's `agent.command`), `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). `refreshCommand` here overrides the project's on this machine. Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.
 
 Misplaced keys such as `projectName` fail the parse. Unknown keys fail.
 

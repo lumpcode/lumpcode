@@ -24,9 +24,9 @@ const todoCount = (lane: string) =>
   fs.readdirSync(`.lumpcode/lumps/${lane}/backlogItems/todo`, { withFileTypes: true }).filter((e) => e.isDirectory()).length
 
 export default defineConfig({
-  command: 'cursor',
+  agent: { command: 'cursor' },
   disabled: () => LANES.every((lane) => todoCount(lane) >= MAX_TODO_PER_LANE),
-  async getContextListFn() {
+  async contexts() {
     const ideas = await readYamlList<{ name: string; blocked?: string }>('IDEAS.yaml')
     if (!ideas.some((idea) => !idea.blocked)) return []
     return [{ name: new Date().toISOString().slice(0, 10), variables: {} }]
@@ -61,7 +61,7 @@ import { abstractionFinder } from 'lumpcode'
 
 export default abstractionFinder({
   configUrl: import.meta.url,
-  command: 'copilot',
+  agent: { command: 'copilot' },
   backlogItemsDir: '.lumpcode/lumps/refactors/backlogItems',
   maxPendingAbstractions: 1,
   scanCommand: 'npx jscpd src --reporters json --output .jscpd',
@@ -80,7 +80,7 @@ import { abstractionBacklog } from 'lumpcode'
 
 export default abstractionBacklog({
   configUrl: import.meta.url,
-  command: 'copilot',
+  agent: { command: 'copilot' },
   implValidateCommand: 'npm run lint && npm run build && npm test',
   maximumNumberOfConcurrentBranches: 1,
 })
@@ -96,14 +96,14 @@ export default abstractionBacklog({
 A downstream lump can wait for a specific context of another lump to be **merged**. Write the dependency as `<otherLumpName>/<contextName>`.
 
 ```ts .lumpcode/lumps/apiDocs/config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { ROUTE: 'src/routes/{NAME}.ts' },
-  contextOptionsFn({ name }) {
-    return { dependsOnContexts: [`apiV2Migration/${name}`] }
-  },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate(
+    { ROUTE: 'src/routes/{NAME}.ts' },
+    { options: ({ name }) => ({ dependsOnContexts: [`apiV2Migration/${name}`] }) },
+  ),
   async workflow({ context, agent }) {
     await agent.prompt(`Document the endpoints in @${context.variables.ROUTE} in docs/api/${context.name}.md.`)
   },
