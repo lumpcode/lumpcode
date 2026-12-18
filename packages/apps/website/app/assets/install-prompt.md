@@ -110,13 +110,14 @@ Create `.lumpcode/templates/main.ts` when the repo is TypeScript, or `.lumpcode/
 
 Fill `COMMAND`, `MODEL`, and `OPEN_PR` from the answers. `COMMAND` is the agent tag. `MODEL` is the model string, or `undefined` when the user left it blank, so the agent uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
 
-`defineLump` sets `agent` (the command and the model), and applies `openPrPostTeardown` when pull requests are on. It does not inject validation, and it does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. A caller's `config.agent` merges over the default, so a lump can override the model and keep the command. `lumpVariables` pass through untouched.
+`defineLump` gives every lump the template's `agent` (`TEMPLATE_AGENT`: the command and the model) and applies `openPrPostTeardown` when pull requests are on. A lump's own `agent` merges over it, so a lump can change the model and keep the command. `lumpVariables` pass through untouched. The template does not add validation and does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. `C = typeof COMMAND` types the options of `agent.prompt()` in every lump's workflow.
 
 ```ts
 import {
   defineConfig,
   openPrPostTeardown,
   type JsonObject,
+  type LumpAgentCommand,
   type LumpJsConfig,
   type LumpVariables,
 } from 'lumpcode'
@@ -124,11 +125,14 @@ import {
 const COMMAND = 'cursor'
 const MODEL: string | undefined = undefined
 const OPEN_PR = true
+const TEMPLATE_AGENT = { command: COMMAND, model: MODEL }
 
 export function defineLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
->(config: LumpJsConfig<V, RV>): LumpJsConfig<V, RV> {
+  CV extends JsonObject = JsonObject,
+  C extends LumpAgentCommand = typeof COMMAND,
+>(config: LumpJsConfig<V, RV, CV, C>): LumpJsConfig<V, RV, CV, C> {
   const teardown =
     config.postTeardownWorkspaceCommand !== undefined
       ? {}
@@ -137,15 +141,15 @@ export function defineLump<
             config.postTeardownWorkspaceFn ??
             (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
         }
-  return defineConfig<V, RV>({
+  return defineConfig<V, RV, CV>({
     ...config,
-    agent: { command: COMMAND, ...(MODEL === undefined ? {} : { model: MODEL }), ...config.agent },
+    agent: { ...TEMPLATE_AGENT, ...config.agent },
     ...teardown,
-  })
+  } as LumpJsConfig<V, RV, CV>) as LumpJsConfig<V, RV, CV, C>
 }
 ```
 
-When `OPEN_PR` is false, `postTeardownWorkspaceFn` stays unset. The one-line change to turn pull requests on is `const OPEN_PR = true`. A lump's own `postSetupWorkspaceFn` passes through unchanged: keep it for preparation only its workflow needs, never for `.env` copies or dependency installs.
+When `OPEN_PR` is false, `postTeardownWorkspaceFn` stays unset. The one-line change to turn pull requests on is `const OPEN_PR = true`.
 
 The template file must be committed. That commit happens on the setup branch in step 7, after the real lump's plan passes.
 
@@ -153,9 +157,9 @@ The template file must be committed. That commit happens on the setup branch in 
 
 Create it with `lumpcode lump-create <name>` (TypeScript) or `lumpcode lump-create <name> --config js`, matching the template. The stub is already a `workflow`. Rewrite it:
 
-- Remove the stub `agent` if it has one. The template sets the agent.
+- Remove the stub's `agent` if it has one: the template sets it.
 - Import `defineLump` from `../../templates/main` and export `defineLump({ ... })` instead of the stub's object and its `LumpJsConfig` type import.
-- Use exactly one contexts source built from real paths in this repo. Keep one `workflow`: an async function that does one context's work.
+- Write `contexts` first, from real paths in this repo (a list, or a helper such as `fromPathTemplate`), then one `workflow`: an async function that does one context's work.
 - Keep it to 1 to 3 contexts.
 - Reference real files in the prompt. Prompts are plain strings: read a context variable as `context.variables.FILE` in a template literal, and keep the `@` before a path. Follow the repo's `AGENTS.md`, `CLAUDE.md`, and conventions when they exist.
 - Wrap the work in the validation the user confirmed. The command comes from their answer, not from a default you invent.

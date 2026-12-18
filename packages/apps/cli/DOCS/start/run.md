@@ -28,16 +28,20 @@ Both worktrees are described in [The worker's worktrees](#the-workers-worktrees)
 
 ## When a context is not pushed
 
-The workflow's return value decides what happens to its context ([Write a workflow](../author/workflows.md#decide-what-happens-to-the-branch)):
+The workflow's return value decides what happens to its context, and to that context only ([Write a workflow](../author/workflows.md#decide-what-happens-to-the-branch)). `push` defaults to `true`.
 
-| The workflow | That context | The other contexts of the branch |
+| The workflow | That context (worker) | The other contexts of the branch |
 | --- | --- | --- |
-| returns nothing, `{}`, or `succeeded: true` | Committed. | The next one runs. The branch is pushed at the end. |
-| returns `succeeded: false` | Committed and pushed, marked as failing. `openPrPostTeardown` opens its PR as a draft. | The next one runs. |
-| returns `push: false` | No commit. Stays `toDo`. | The ones after it do not run, and the branch is **not pushed**, so the ones already committed on it stay `toDo` too. |
-| throws, or runs past `timeoutMillis` | Same as `push: false`, with the error as the message. | Same as `push: false`. |
+| returns nothing, `{}`, or `succeeded: true` | Committed and pushed. | Run, and are pushed. |
+| returns `succeeded: false` | Committed and pushed, marked as failing. `openPrPostTeardown` opens its PR as a draft. | Run, and are pushed. |
+| returns `push: false` | No commit: its changes are discarded and it stays `toDo`. | Run, and are pushed. |
+| throws, or runs past `timeoutMillis` | No commit, stays `toDo`. | Not run, and the branch is **not pushed**. |
 
-With the default of one context per branch, `push: false` simply means no branch this time; the context runs again on a later run. With `numberOfContextsPerBranch` above one, one held-back context holds back the whole batch. On a worker, the execution worktree is removed and the next run starts from the base again, so nothing half-done is left behind. On a laptop the edits stay in your working tree.
+On a worker, `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd`), so the next context starts clean. Ignored files survive: the `envFiles`, `node_modules`, and what `once` built. A batch where every context returns `push: false` pushes nothing and ends as `nothingToDo`, not as a failure; those contexts run again on a later run.
+
+In shared mode (a laptop `run`), `push` is ignored and nothing is ever reset in your tree. Every context of the batch runs, then Lumpcode lists each context with the `message` its workflow returned, and the review prompt (`c` to commit, `e` to leave the tree as is) decides for the batch.
+
+When a workflow throws on a worker, the execution worktree is removed and the next run starts from the base again, so nothing half-done is left behind.
 
 ## Where "done" lives
 
@@ -83,7 +87,7 @@ A laptop `run` uses neither: it works in your current checkout.
 
 The lump config and everything it imports load from the latest commit of the discovery branch, before the run switches to its work branch. When the lump's `baseBranch` differs from its discovery branch, a file the workflow reads later comes from the base branch, or is missing there. Such a lump reads what it needs when the config loads.
 
-In the config, `codeBasePaths` and the current directory point to the tree the config was loaded from: the discovery worktree while picking work, the execution worktree while running it. `projectRoot` in the workflow's input is the main worktree: use it only for files that exist on that machine alone, such as a gitignored token. Everything the config, its imports and its contexts need before the workflow starts (`.env` files, dependencies, a build the config imports) must come from `envFiles` and `refreshCommand` in [project config](../config/project.md).
+In the config, `files()` in `contexts` and the current directory read the tree the config was loaded from: the discovery worktree while picking work, the execution worktree while running it. `projectRoot` in the workflow's input is the main worktree: use it only for files that exist on that machine alone, such as a gitignored token. Everything the config, its imports and its contexts need before the workflow starts (`.env` files, dependencies, a build the config imports) must come from `envFiles` and `refreshCommand` in [project config](../config/project.md).
 
 ## Several branches
 

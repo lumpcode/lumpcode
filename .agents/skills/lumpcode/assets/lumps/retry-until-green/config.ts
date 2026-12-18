@@ -1,10 +1,8 @@
-import { defineConfig, retryUntilGreen } from 'lumpcode';
+import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode';
 
 export default defineConfig({
-    command: 'cursor',
-    contextListJson: {
-        FILE: 'src/{NAME}.ts',
-    },
+    agent: { command: 'cursor' },
+    contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
     async workflow({ context, agent, shell }) {
         const session = await agent.session();
         const green = await retryUntilGreen({

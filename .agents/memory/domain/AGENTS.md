@@ -6,7 +6,7 @@ Rules about how Lumpcode behaves: engine, CLI, worker, recipes, and the lumps th
 | --- | --- |
 | `branch-resolution.md` | Primary, discovery, and base branches; shared versus dedicated behavior. Canonical user doc: `packages/apps/cli/DOCS/start/run.md` |
 | `commands-and-presets.md` | Agent command modules, shipped presets, preset options, TypeScript lump loading, prompt-file rules |
-| `context-sourcing.md` | The three mutually exclusive ways a lump finds contexts |
+| `context-sourcing.md` | The one `contexts` field, lazy `files()`, the kit helpers `fromPathTemplate` / `matchFiles` |
 | `distribution.md` | How the CLI is installed and packaged: npm, launcher, postinstall, SEA binaries |
 | `engine-lifecycle.md` | What `runLump` does per run and per context, failure reasons, history and transcripts, process spawning and killing |
 | `locks.md` | The worker's locks and their order, path locks, the git-common-dir lock, the `workspaceFileLock` protocol (CLI only) |

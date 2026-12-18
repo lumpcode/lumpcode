@@ -1,6 +1,6 @@
 # Migrate to 0.12
 
-0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone. A lump that already uses `workflow` in `config.ts` or `config.js` runs with no change. On a worker, daemons are replaced by committed groups: see [Daemons become groups](#daemons-become-groups).
+0.12.0 is a breaking release. A lump's work is one [workflow](../author/workflows.md): steps, the `prompt` field and JSON lump configs are gone, and the lump config keeps `contexts`, `workflow`, `lumpVariables` and `agent` around the scheduling fields: see [The lean lump config](#the-lean-lump-config). On a worker, daemons are replaced by committed groups: see [Daemons become groups](#daemons-become-groups).
 
 Each section below is one change, with its before and after. To migrate a repo in one pass, give this prompt to your coding agent:
 
@@ -11,8 +11,9 @@ Look through .lumpcode/ (lumps, templates, commands, daemons) and project.json, 
 1. A lump config with steps, prompt or registerCommands: write its work as one workflow ("Steps become a workflow"). Keep the agent calls, their order, their models and their sessions.
 2. A lump with only config.json: rewrite it as config.ts ("JSON configs become config.ts").
 3. A custom command module: type it AgentCommandModule and use the 0.12 input ("Command modules become AgentCommandModule"); move permissions to options.permissions.
-4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Keep in postSetupWorkspaceFn only what the workflow alone needs.
-5. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
+4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Move what the workflow alone needs into once() at the start of the workflow.
+5. Every lump and template field removed by "The lean lump config": convert each one as its subsection says (contexts, agent, workflow code, createSession, once, imports, push: false), and write contexts before workflow.
+6. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
 
 Then run `lumpcode lump-plan <lumpName>` for every lump and fix what fails to load.
 
@@ -43,11 +44,11 @@ export default defineConfig({
 ```
 
 ```ts .lumpcode/lumps/vuePort/config.ts (0.12)
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { COMPONENT: 'src/components/{NAME}/index.tsx' },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({ COMPONENT: 'src/components/{NAME}/index.tsx' }),
   async workflow({ context, agent }) {
     const { COMPONENT } = context.variables
     await agent.prompt(`Read @${COMPONENT} and write a short plan to ${context.name}-plan.md. No source changes.`)
@@ -75,7 +76,7 @@ Each piece of a steps lump has a plain counterpart:
 | `contextRunState` shared between steps | A local variable in the workflow. |
 | `registerCommands` | Delete it. A preset or command module loads the first time the workflow uses it. |
 
-A failing step used to stop the context. In a workflow, return `{ push: false }` (or throw) to hold the branch back, and `{ succeeded: false }` to push it marked as failing. See [Decide what happens to the branch](../author/workflows.md#decide-what-happens-to-the-branch).
+A failing step used to stop the context. In a workflow, return `{ push: false }` to hold the context back (throw to stop the branch), and `{ succeeded: false }` to push it marked as failing. See [Decide what happens to the branch](../author/workflows.md#decide-what-happens-to-the-branch).
 
 ## Steps recipes and kit
 
@@ -106,11 +107,11 @@ JSON lump configs were removed in 0.12.0: rewrite config.json as config.ts. See 
 Move the fields into `defineConfig` and write the `prompt` or `steps` as a workflow, as above:
 
 ```ts .lumpcode/lumps/vuePort/config.ts
-import { defineConfig } from 'lumpcode'
+import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: { COMPONENT: 'src/components/{NAME}/index.tsx' },
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({ COMPONENT: 'src/components/{NAME}/index.tsx' }),
   async workflow({ context, agent }) {
     await agent.prompt(`Port @${context.variables.COMPONENT} to Vue 3.`)
   },
@@ -150,7 +151,7 @@ export const command = defineCommand<{ approval?: 'ask' | 'never' }>(({ prompt, 
 }))
 ```
 
-`defineCommand<Options>` and `defineCommandModule<Options>` take the module's options type instead of `<V, SV>`. A preset's `setup` returns `{ sessionId }` only. See [Custom command module](../author/agents.md#custom-command-module).
+`defineCommand<Options>` and `defineCommandModule<Options>` take the module's options type instead of `<V, SV>`. `setup` and `teardown` exports are removed: [The lean lump config](#a-command-modules-setup-and-teardown-become-createsession). See [Custom command module](../author/agents.md#custom-command-module).
 
 ## `permissions` becomes `options.permissions`
 
@@ -166,7 +167,7 @@ const session = await agent.session({ options: { permissions: { permissionMode: 
 await session.prompt('Plan the change.', { options: { permissions: { permissionMode: 'plan' } } })
 ```
 
-`options` layers per top-level key: a call that sets only `outputDetail` keeps the session's `permissions`. `lumpVariables.agentPermissions` and `lumpVariables.outputDetail` stay the lump level. To type a preset's `options`, write `agent.session<ClaudeCodePresetOptions>(…)`. See [Talk to the agent](../author/workflows.md#talk-to-the-agent).
+`options` layers per top-level key: a call that sets only `outputDetail` keeps the session's `permissions`. The lump level is `agent.options` ([`agent`](#command-and-the-agent-keys-of-lumpvariables-become-agent)). `agent.prompt()` is typed from `agent.command`; for a session with another tag, write `agent.session<ClaudeCodePresetOptions>('claude-code', …)`. See [Talk to the agent](../author/workflows.md#talk-to-the-agent).
 
 ## `StepVariables` type arguments are removed
 
@@ -194,6 +195,208 @@ Most configs passed only `V`; they need no change. Drop a second argument that w
 
 - `runLump` requires `workflow`. `steps`, `Step`, `Steps`, `PromptFn`, `PostCommandExecFn` and `ExecuteSteps*` are removed.
 - `ExecuteStepsFailureData` is `RunLumpFailureData` and `ExecuteStepsFailureReason` is `RunLumpFailureReason`. The abort and timeout reason `stepWalkFailed` is `aborted`.
+
+## The lean lump config
+
+0.12.0 also trims the lump config to `contexts`, `workflow`, `lumpVariables`, `agent`, and the scheduling fields ([Lump config](../config/lump.md)). In 0.12.x a removed field still present fails the load (`lump-plan`, `run`, the worker) with one message that lists each removed field found and its replacement:
+
+```text
+Lump fields removed in 0.12.0: getContextListFn (contexts (the same function; call files() instead of reading codeBasePaths)), command (agent: { command }). See https://www.lumpcode.com/docs/reference/migrate-0-12
+```
+
+Unknown fields still load, and keys of `lumpVariables` are never checked: Lumpcode only stops reading `model`, `extraArgs`, `agentPermissions` and `outputDetail` there.
+
+### Context sources become `contexts`
+
+`getContextListFn`, `contextMatchFn`, `contextListJson` and `contextOptionsFn` are one field, `contexts`: a list, or a function. Path templates and file scans are kit helpers imported from `lumpcode` ([Contexts](../author/contexts.md)).
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `getContextListFn` | `contexts`, the same function. It gets `files()` instead of `codeBasePaths`. |
+| `contextListJson: [ … ]` | `contexts: [ … ]` |
+| `contextListJson: { FILE: 'src/{NAME}.ts' }` | `contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' })` |
+| `contextListJson: './list.json'` | A `contexts` function that reads the file |
+| `contextOptionsFn` | `fromPathTemplate(template, { options })`, or `options` on each context |
+| `contextMatchFn` returning `{ contextName, filePathVariableName }` | `contexts: matchFiles(…)` returning `{ name, variables }` |
+
+```ts config.ts (0.11)
+export default defineConfig({
+  contextListJson: { FILE: 'src/{NAME}.ts' },
+  contextOptionsFn: ({ name }) => (name === 'api' ? { priority: 1 } : undefined),
+  // or
+  contextMatchFn({ codeBasePath: { isDir, path } }) {
+    if (isDir || !path.endsWith('.ts')) return null
+    return { contextName: path.replaceAll('/', '_'), filePathVariableName: 'SOURCE' }
+  },
+  // or
+  getContextListFn({ codeBasePaths }) {
+    return codeBasePaths.filter((file) => file.path.endsWith('.md')).map((file) => ({ name: file.path.replaceAll('/', '_'), variables: { FILE: file.path } }))
+  },
+  // or
+  contextListJson: './list.json',
+})
+```
+
+```ts config.ts (0.12)
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { defineConfig, fromPathTemplate, matchFiles } from 'lumpcode'
+
+export default defineConfig({
+  contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }, { options: ({ name }) => (name === 'api' ? { priority: 1 } : undefined) }),
+  // or
+  contexts: matchFiles(({ isDir, path }) => {
+    if (isDir || !path.endsWith('.ts')) return undefined
+    return { name: path.replaceAll('/', '_'), variables: { SOURCE: path } }
+  }),
+  // or
+  async contexts({ files }) {
+    return (await files()).filter((file) => file.path.endsWith('.md')).map((file) => ({ name: file.path.replaceAll('/', '_'), variables: { FILE: file.path } }))
+  },
+  // or
+  async contexts({ projectRoot }) {
+    return JSON.parse(await readFile(join(projectRoot, '.lumpcode/lumps/docs/list.json'), 'utf8'))
+  },
+})
+```
+
+Write `contexts` before `workflow`, so the workflow sees its variables typed. Variable values can now be any JSON value. A lump without `contexts` fails with `contexts is required: a list of contexts or a function returning one.`
+
+### `command` and the agent keys of `lumpVariables` become `agent`
+
+```ts config.ts (0.11)
+export default defineConfig({
+  command: 'claude-code',
+  lumpVariables: { model: 'sonnet', extraArgs: ['--effort', 'high'], agentPermissions: { permissionMode: 'plan' }, outputDetail: 'quiet', testCommand: 'npm test' },
+})
+```
+
+```ts config.ts (0.12)
+export default defineConfig({
+  agent: {
+    command: 'claude-code',
+    model: 'sonnet',
+    extraArgs: ['--effort', 'high'],
+    options: { permissions: { permissionMode: 'plan' }, outputDetail: 'quiet' },
+  },
+  lumpVariables: { testCommand: 'npm test' },
+})
+```
+
+`agent.command` is a preset tag or an imported module, never a file path: `command: './runAgent.ts'` becomes `import * as runAgent from './runAgent.ts'` and `agent: { command: runAgent }`. A bare command function becomes a module (`defineCommandModule({ command })`). `project.json` and `local.json` keep `command`: it fills in `agent.command`. A template merges with plain JavaScript: `agent: { ...TEMPLATE_AGENT, ...config.agent }`. See [Agents](../author/agents.md).
+
+### `setupFn`, `teardownFn` and `contextRunState` become workflow code
+
+```ts config.ts (0.11)
+export default defineConfig({
+  setupFn: () => ({ contextRunState: { startedAt: Date.now() } }),
+  teardownFn: async () => { await cleanUp() },
+  async workflow({ agent, contextRunState }) {
+    await agent.prompt('Do the work.')
+  },
+})
+```
+
+```ts config.ts (0.12)
+export default defineConfig({
+  async workflow({ agent }) {
+    const startedAt = Date.now()
+    try {
+      await agent.prompt('Do the work.')
+      return { variables: { startedAt } }
+    } finally {
+      await cleanUp()
+    }
+  },
+})
+```
+
+The result's `variables` are the context's trace: they replace `contextRunState` in history and in `contextResults` (`RunLumpOutput.contextRunStateList` is gone).
+
+### A command module's `setup` and `teardown` become `createSession`
+
+A module that still exports `setup` or `teardown` fails to load. `createSession` creates every session, the default one of `agent.prompt()` included.
+
+```ts .lumpcode/commands/my-agent.ts (0.11)
+export const setup = async () => ({ sessionId: await newChat() })
+export const teardown = async () => {}
+```
+
+```ts .lumpcode/commands/my-agent.ts (0.12)
+export const createSession = async () => newChat()
+```
+
+### `postSetupWorkspaceFn` and `postSetupWorkspaceCommand` become `once` or `project.json`
+
+What the config load needs goes in `envFiles` and `refreshCommand` ([Preparation moves from templates to `project.json`](#preparation-moves-from-templates-to-projectjson)). What only the work needs runs at the start of the workflow, once per branch ([Prepare once per branch](../author/workflows.md#prepare-once-per-branch)).
+
+```ts config.ts (0.11)
+export default defineConfig({
+  postSetupWorkspaceCommand: 'npm run db:seed',
+})
+```
+
+```ts config.ts (0.12)
+export default defineConfig({
+  async workflow({ agent, shell, once }) {
+    await once(async () => mustSucceed(await shell('npm run db:seed'), 'seed failed'))
+    await agent.prompt('Do the work.')
+  },
+})
+```
+
+`PostSetupWorkspaceFnInput.workspaceStrategy` and the `WorkspaceStrategy` type are gone with them.
+
+### Module paths become imports
+
+A function field (`contexts`, `workflow`, `disabled`, `postTeardownWorkspaceFn`) takes a function only. A string fails with `Function fields take a function since 0.12.0, not a module path`.
+
+```ts config.ts (0.11)
+export default defineConfig({
+  workflow: './workflow.ts',
+})
+```
+
+```ts config.ts (0.12)
+import workflow from './workflow.ts'
+
+export default defineConfig({
+  workflow,
+})
+```
+
+### `skipCommitAndPush` becomes `push: false` or shared mode
+
+```ts config.ts (0.11)
+export default defineConfig({
+  skipCommitAndPush: true,
+})
+```
+
+```ts config.ts (0.12)
+export default defineConfig({
+  async workflow({ agent }) {
+    await agent.prompt('Do the work.')
+    return { push: false }
+  },
+})
+```
+
+To try a lump without publishing anything, run it in shared mode (`"mode": "shared"` in `local.json`): it never pushes.
+
+### `push: false` holds back one context only
+
+With several contexts per branch, `push: false` used to stop the branch: no further contexts and no push. Now it concerns its own context only. On a worker, that context's changes are discarded and it stays `toDo`, while the other contexts run and are pushed. A batch where every context returns `push: false` pushes nothing and is not a failure. In shared mode `push` is ignored. A throw still stops the branch. See [When a context is not pushed](../start/run.md#when-a-context-is-not-pushed).
+
+```ts config.ts (0.11)
+// push: false on the second of three contexts: nothing pushed
+if (!tests.succeeded) return { push: false }
+```
+
+```ts config.ts (0.12)
+// push: false on the second of three contexts: the first and the third are pushed
+if (!tests.succeeded) return { push: false, message: 'Tests red.' }
+```
 
 ## Daemons become groups
 
@@ -323,11 +526,11 @@ Every discovery worktree and execution worktree starts fresh, and the worker loa
 }
 ```
 
-Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, stays in `postSetupWorkspaceFn`.
+Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, moves into the workflow with [`once`](../author/workflows.md#prepare-once-per-branch).
 
 ### A dedicated `lumpcode run` runs in its own worktree
 
-On a worker clone, `lumpcode run` now executes in its own execution worktree, like the worker, not in the clone's checkout. Setup hooks (`setupFn`, `postSetupWorkspaceFn`, `postSetupWorkspaceCommand`) still run in the `run` process, whose current directory is the main worktree. A hook that writes files through relative paths must write them under its `workspacePath` instead, or move that work into the workflow.
+On a worker clone, `lumpcode run` now executes in its own execution worktree, like the worker, not in the clone's checkout. Its process's current directory is the main worktree: code that writes files through relative paths must write them under `workspacePath` instead.
 
 ### Native Windows
 

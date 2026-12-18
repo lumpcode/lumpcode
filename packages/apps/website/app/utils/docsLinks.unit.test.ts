@@ -51,8 +51,7 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-// docs (lean-api): unskip in the impl stage.
-describe.skip('docs links (docs)', () => {
+describe('docs links (docs)', () => {
   it('resolves every relative link between DOCS pages to a file and a heading', () => {
     const broken: string[] = []
     for (const page of pages.keys()) {

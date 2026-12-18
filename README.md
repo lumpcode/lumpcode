@@ -2,7 +2,7 @@
 
 **Stop being the loop. Define the work once.** 40 components to port, every GitHub issue labelled `agent`, every test file to strengthen: say where the items come from and what to do with each one, in a **lump**, a folder in your repo. Your coding agent works through it, one branch per item, and you review diffs, not a chat. Open source and git only: no account, no database, no backend.
 
-A lump is a small software factory, as code: one TypeScript file in three parts. `getContextListFn` returns the items (files, tickets, issues, anything your code can read), `workflow` says what to do with each one (prompts, commands, checks, retries), and an optional `postTeardownWorkspaceFn` runs after the push, for example to open the pull request. It works with the agent you already use (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own). You commit it like the rest of your code, so changing a lump is a pull request. Make it as narrow as one migration or as broad as a spec backlog that keeps growing.
+A lump is a small software factory, as code: one TypeScript file in three parts. `contexts` returns the items (files, tickets, issues, anything your code can read), `workflow` says what to do with each one (prompts, commands, checks, retries), and an optional `postTeardownWorkspaceFn` runs after the push, for example to open the pull request. It works with the agent you already use (Cursor, Claude Code, Copilot, Codex, OpenCode, or your own). You commit it like the rest of your code, so changing a lump is a pull request. Make it as narrow as one migration or as broad as a spec backlog that keeps growing.
 
 Lumpcode runs your coding agent through the lump item by item, inside your repo, so the agent has your skills, `AGENTS.md`, and docs from the first run. It pushes a branch for each item, which you review as a PR (opened by you, or by a helper after the push) or let your CI merge. Git is the only state: progress lives in your branches and commits, so it always picks up where it left off.
 
@@ -23,14 +23,14 @@ lumpcode setup
 
 ```ts
 // .lumpcode/lumps/portToVue/config.ts
-import { defineConfig, retryUntilGreen } from 'lumpcode'
+import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
-  contextListJson: {
+  agent: { command: 'cursor' },
+  contexts: fromPathTemplate({
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',
-  },
+  }),
   async workflow({ context, agent, shell }) {
     const { COMPONENT, TEST } = context.variables
     const session = await agent.session()

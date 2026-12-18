@@ -1,13 +1,13 @@
-import { defineConfig } from 'lumpcode';
+import { defineConfig, fromPathTemplate } from 'lumpcode';
 
 // One context per component folder: {NAME} captures the folder name, and
 // $upperFirst{NAME} requires the .tsx file to be named UpperFirst(NAME).
 export default defineConfig({
-    command: 'copilot',
-    contextListJson: {
+    agent: { command: 'copilot' },
+    contexts: fromPathTemplate({
         COMPONENT: 'src/components/{NAME}/$upperFirst{NAME}.tsx',
         TEST: 'src/components/{NAME}/{NAME}.test.ts',
-    },
+    }),
     async workflow({ context, agent }) {
         const { COMPONENT, TEST } = context.variables;
         const result = await agent.prompt(

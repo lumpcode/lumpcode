@@ -12,7 +12,7 @@ Importing `@lumpcode/cli-types` directly needs it installed in the project:
 npm install --save-dev @lumpcode/cli-types
 ```
 
-> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and cursor/copilot preset variable contracts). This package stays soft-aligned: `defineConfig` / hook helpers accept the same `<V, SV>` (or lump-only `<V>`) signatures.
+> Prefer [`@lumpcode/cli-utils`](https://www.npmjs.com/package/@lumpcode/cli-utils) (or `lumpcode`, which re-exports it) for new authoring work (same `define*` helpers plus runtime utils and preset option types). This package stays soft-aligned: `defineConfig` / hook helpers accept the same generics.
 
 ## Usage
 
@@ -23,15 +23,15 @@ import { defineConfig } from '@lumpcode/cli-types';
 
 export default defineConfig({
   baseBranch: 'main',
-  command: 'copilot',
-  contextListJson: { FILE: 'src/{NAME}.ts' },
+  agent: { command: 'copilot' },
+  contexts: [{ name: 'utils', variables: { FILE: 'src/utils.ts' } }],
   async workflow({ context, agent }) {
     await agent.prompt(`Fix @${context.variables.FILE}`);
   },
 });
 ```
 
-With refined bags: `defineConfig<V, RV>({ … })`. `V` types `lumpVariables` and `RV` the workflow result's `variables`; they default to `LumpVariables` / `JsonObject` so untyped configs keep working.
+`defineConfig` infers `V` from `lumpVariables` and the context variables from `contexts`, so `workflow` sees both typed. Explicit `<V, RV, CV>` still works: `RV` types the workflow result's `variables`; all default to `LumpVariables` / `JsonObject`.
 
 Command module (`.lumpcode/commands/my-agent.ts` or `.js`):
 

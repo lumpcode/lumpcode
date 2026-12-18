@@ -1,6 +1,6 @@
 # Fix what a tool reports
 
-Lumps whose work list comes from outside the repo: a code-quality server, an issue tracker, a monitoring tool. `getContextListFn` queries it on every pass, so new issues show up and fixed ones stop coming back.
+Lumps whose work list comes from outside the repo: a code-quality server, an issue tracker, a monitoring tool. A `contexts` function queries it on every pass, so new issues show up and fixed ones stop coming back.
 
 ## Static-analysis issues, grouped per file
 
@@ -14,8 +14,8 @@ type SonarIssue = { component: string; line?: number; rule: string; message: str
 const isTest = (file: string) => /\.(test|spec)\.[jt]sx?$/.test(file)
 
 export default defineConfig({
-  command: 'copilot',
-  async getContextListFn() {
+  agent: { command: 'copilot' },
+  async contexts() {
     const url = `${process.env.SONAR_URL}/api/issues/search?componentKeys=${process.env.SONAR_PROJECT}&resolved=false&ps=500`
     const auth = Buffer.from(`${process.env.SONAR_TOKEN}:`).toString('base64')
     const response = await fetch(url, { headers: { Authorization: `Basic ${auth}` } })
@@ -55,7 +55,7 @@ export default defineConfig({
 - Secrets come from the worker's environment. Keep them out of the repo; a gitignored `.env` that the config loads is fine.
 - Five files per branch, two branches open at most: the worker produces about ten fixed files per review round, then waits for you.
 - The issue text goes straight into the prompt from a context variable, so the agent knows exactly what to fix and you can see it in `lump-plan --contexts`.
-- A file that stays red is held back with `push: false`. With five files per branch, that holds back the whole branch: see [How a run works](../start/run.md#when-a-context-is-not-pushed).
+- A file that stays red is held back with `push: false`. The other files of its branch are still pushed: see [How a run works](../start/run.md#when-a-context-is-not-pushed).
 
 ## Labelled bugs, verified in a browser
 
@@ -67,8 +67,8 @@ import { defineConfig, openPrPostTeardown, requireArtifact, retryUntilGreen } fr
 import { startDevServer, stopDevServer } from '../../helpers/devServer'
 
 export default defineConfig({
-  command: 'copilot',
-  getContextListFn() {
+  agent: { command: 'copilot' },
+  contexts() {
     const issues: { number: number; title: string; body: string }[] = JSON.parse(execFileSync('gh', [
       'issue', 'list', '--label', 'agent', '--state', 'open', '--json', 'number,title,body',
     ], { encoding: 'utf8' }))
