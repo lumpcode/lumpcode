@@ -1,8 +1,7 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: workflow-once
 task: >-
-  Add once(fn, key = 'default') to WorkflowInput (in-process memo for the
-  batch, any value) and remove postSetupWorkspaceFn, postSetupWorkspaceCommand,
+  Add once(fn, key = 'default') to WorkflowInput (in-process memo for the batch,
+  any value) and remove postSetupWorkspaceFn, postSetupWorkspaceCommand,
   PostSetupWorkspaceFnInput.workspaceStrategy and the WorkspaceStrategy type,
   adding them to REMOVED_IN_0_12. Nothing in this repo, the recipes or the
   scaffolds uses them any more. See the lean-api requirements.md, decisions 9
@@ -10,3 +9,4 @@ task: >-
 priority: 26
 dependsOn:
   - remove-lifecycle-hooks
+completedAt: '2026-12-18T04:59:12.467Z'

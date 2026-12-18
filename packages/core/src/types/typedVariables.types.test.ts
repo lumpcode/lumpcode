@@ -231,8 +231,8 @@ export const branch: BranchFn = ({ contextList, lumpVariables }) => String(conte
 `)).toEqual([]);
   }, 60_000);
 
-  // Compiled at run time: WorkflowInput has no once until the impl stage. workflow-once: unskip in the impl stage.
-  it.skip('WorkflowInput.once returns a promise of the callback value and takes a fn without argument', () => {
+  // Compiled at run time: checks the once signature.
+  it('WorkflowInput.once returns a promise of the callback value and takes a fn without argument', () => {
     expect(semanticErrors(`import type { WorkflowInput } from './index';
 declare const input: WorkflowInput;
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;

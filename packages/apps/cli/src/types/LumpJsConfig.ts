@@ -7,7 +7,6 @@ import type { ContextMatchFn } from "./ContextMatchFn";
 import type { ContextOptionsFn } from "./ContextOptionsFn";
 import type { GetContextListFn } from "./GetContextListFn";
 import { MergeObjs } from "./MergeObjs";
-import type { PostSetupWorkspaceFn } from "./PostSetupWorkspaceFn";
 import type { PostTeardownWorkspaceFn } from "./PostTeardownWorkspaceFn";
 
 /** Variable name → path template (`src/{NAME}.ts`). */
@@ -63,13 +62,6 @@ export type LumpJsConfig<
     keepHistory?: boolean;
     writeTranscripts?: boolean;
     verbose?: boolean;
-    /**
-     * After generated checkout/worktree setup. Mutually exclusive with
-     * `postSetupWorkspaceCommand`.
-     */
-    postSetupWorkspaceFn?: PostSetupWorkspaceFn<V>;
-    /** Shell fragment in the branch workspace. Mutually exclusive with `postSetupWorkspaceFn`. */
-    postSetupWorkspaceCommand?: string;
     /**
      * Before generated workspace teardown. Mutually exclusive with
      * `postTeardownWorkspaceCommand`.
