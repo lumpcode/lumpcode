@@ -6,7 +6,7 @@ import { lumpDirPath } from '../utils/lumpDirPath';
 /** Default runnable lump fields used across CLI tests and fixtures (the workflow is added at write time). */
 export const MINIMAL_RUNNABLE_LUMP_CONFIG = {
     contexts: [],
-    command: 'copilot',
+    agent: { command: 'copilot' },
 } as const;
 
 /**

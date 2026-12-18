@@ -31,7 +31,8 @@ describe('E2E TypeScript config scenarios', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    it('TS-S2 config.ts imports a contexts.ts module', async () => {
+    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
+    it.skip('TS-S2 config.ts imports a contexts.ts module', async () => {
         const lumpName = 'tsHookLump';
         const ctx = 'fromHook';
         const project = await createProject({
@@ -41,7 +42,7 @@ describe('E2E TypeScript config scenarios', () => {
 
 export default {
   contexts,
-  command: 'e2e-agent',
+  agent: { command: 'e2e-agent' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);
   },
@@ -74,7 +75,8 @@ export default {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    it('TS-S5 config.ts wins over coexisting config.js', async () => {
+    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
+    it.skip('TS-S5 config.ts wins over coexisting config.js', async () => {
         const lumpName = 'tsWinsLump';
         const ctx = 'README';
         const markerFile = `.lumpcode/e2e-markers/${lumpName}/ts-wins.txt`;
@@ -83,7 +85,7 @@ export default {
 import path from 'node:path';
 export default {
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'e2e-agent',
+  agent: { command: 'e2e-agent' },
   workflow: async ({ context, agent, workspacePath }) => {
     const marker = path.join(workspacePath, '${markerFile}');
     fs.mkdirSync(path.dirname(marker), { recursive: true });
@@ -143,7 +145,8 @@ export default {
         expectLumpStatus(status, { lumpName, contextName: ctx, status: 'branchPushed' });
     });
 
-    it('TS-S11 config.js imports a relative TypeScript helper and pushes its marker commit', async () => {
+    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
+    it.skip('TS-S11 config.js imports a relative TypeScript helper and pushes its marker commit', async () => {
         const lumpName = 'jsTsHelperLump';
         const ctx = 'README';
         const project = await createProject({
@@ -152,7 +155,7 @@ export default {
                 configJs: `import { helperName } from '../../helpers/jsTsHelper/index.ts';
 export default {
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'e2e-agent',
+  agent: { command: 'e2e-agent' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME + ' ' + helperName);
   },

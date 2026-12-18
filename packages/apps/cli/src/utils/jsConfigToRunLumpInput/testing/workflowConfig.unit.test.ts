@@ -106,7 +106,7 @@ describe('workflow lump config', () => {
     });
 
     it('fails a lump with no workflow', async () => {
-        assertFailure(await resolveWorkflow({ command: 'claude' }), WORKFLOW_REQUIRED);
+        assertFailure(await resolveWorkflow({ agent: { command: 'claude' } } as Partial<LumpJsConfig>), WORKFLOW_REQUIRED);
     });
 
     it('rejects a workflow that is not a function', async () => {

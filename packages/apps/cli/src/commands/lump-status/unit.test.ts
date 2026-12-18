@@ -46,7 +46,7 @@ describe('lump-status command', () => {
             configOverrides: {
                 baseBranch: 'main',
                 contexts: [{ name: 'c1', variables: { FILE: 'README.md' } }],
-                command: 'claude',
+                agent: { command: 'claude' },
             },
         });
     }
@@ -142,7 +142,7 @@ describe('lump-status command', () => {
             configOverrides: {
                 discoveryBranch: 'ver/0.0.9',
                 contexts: [{ name: 'c1', variables: { FILE: 'README.md' } }],
-                command: 'claude',
+                agent: { command: 'claude' },
             },
         });
         execGit('add -A', projectRoot);
@@ -173,7 +173,7 @@ describe('lump-status command', () => {
             configOverrides: {
                 discoveryBranch: 'ver/0.0.9',
                 contexts: [{ name: 'c1', variables: { FILE: 'README.md' } }],
-                command: 'claude',
+                agent: { command: 'claude' },
             },
         });
 

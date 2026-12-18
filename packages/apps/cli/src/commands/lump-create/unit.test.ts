@@ -20,8 +20,9 @@ async function shippedPresetTags(): Promise<string[]> {
 }
 
 function stubCommandTag(config: LumpJsConfig): string {
-    if (typeof config.command !== 'string') throw new Error('workflow stub has no command tag');
-    return config.command;
+    const command = (config as { agent?: { command?: unknown } }).agent?.command;
+    if (typeof command !== 'string') throw new Error('workflow stub has no agent.command tag');
+    return command;
 }
 
 describe('lump-create command', () => {
@@ -53,7 +54,6 @@ describe('lump-create command', () => {
 
         const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts');
         const raw = await fs.readFile(configPath, 'utf-8');
-        expect(raw).toContain(`command: "${DEFAULT_STUB_COMMAND}",`);
         expect(raw).toContain('async workflow({ context, agent })');
         expect(raw).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
         expect(raw).toContain('} satisfies LumpJsConfig;');
@@ -72,7 +72,16 @@ describe('lump-create command', () => {
         await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
     });
 
-    it('leaves command out of the stub when the project sets a default command', async () => {
+    // agent-config: unskip in the impl stage.
+    it.skip('writes agent: { command } with the default stub command, no top-level command', async () => {
+        const result = await makeHandler()({ options: {}, arguments: { lumpName: 'add-tests' } });
+        expect(result.success).toBe(true);
+        const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
+        expect(raw).toContain(`agent: { command: "${DEFAULT_STUB_COMMAND}" }`);
+        expect(raw).not.toMatch(/^\s*command:/m);
+    });
+
+    it('leaves agent out of the stub when the project sets a default command', async () => {
         await fs.writeFile(
             path.join(projectRoot, '.lumpcode', 'project.json'),
             `${JSON.stringify({ projectName: 'p', command: 'claude-code' })}\n`,
@@ -82,7 +91,7 @@ describe('lump-create command', () => {
         const result = await makeHandler()({ options: {}, arguments: { lumpName: 'inherit' } });
         expect(result.success).toBe(true);
         const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'inherit', 'config.ts'), 'utf-8');
-        expect(raw).not.toMatch(/\bcommand:/);
+        expect(raw).not.toMatch(/\bagent:|\bcommand:/);
         expect(raw).toContain('async workflow');
     });
 
@@ -244,7 +253,8 @@ describe('lump-create command', () => {
         expect(result.data.messages[0]).toContain('path separators');
     });
 
-    it('names a shipped preset command tag in every stub format', async () => {
+    // agent-config: unskip in the impl stage.
+    it.skip('names a shipped preset tag as agent.command in every stub format', async () => {
         const tags = await shippedPresetTags();
         expect(tags.length).toBeGreaterThan(0);
 

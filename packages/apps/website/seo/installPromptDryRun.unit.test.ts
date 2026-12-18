@@ -75,7 +75,7 @@ function gitStatus(): string {
 
 type DefineLumpModule = {
   defineLump: (config: Record<string, unknown>) => {
-    command?: unknown
+    agent?: { command?: unknown; model?: string }
     steps?: unknown
     workflow?: unknown
     lumpVariables?: Record<string, unknown>
@@ -163,29 +163,30 @@ afterAll(() => {
 })
 
 describe('defineLump from the runbook', () => {
-  it('injects the command, keeps the agent default model, and does not inject validation', () => {
+  // agent-config: unskip in the impl stage.
+  it.skip('injects agent.command, keeps the agent default model, and does not inject validation', () => {
     const workflow = async () => undefined
     const config = defineLumpModule.defineLump({
       contexts: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
       workflow,
     })
-    expect(config.command).toBe('cursor')
-    expect(config.lumpVariables).toEqual({})
+    expect(config.agent).toEqual({ command: 'cursor' })
+    expect(config.lumpVariables).toBeUndefined()
     expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
     expect(config.postSetupWorkspaceFn).toBeUndefined()
     expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function))
   })
 
-  it('keeps a lump override of lumpVariables and lets the caller replace the command', () => {
+  it('passes lumpVariables through unchanged and lets the caller agent win', () => {
     const config = defineLumpModule.defineLump({
-      command: 'copilot',
-      lumpVariables: { model: 'other', outputDetail: 'quiet' },
+      agent: { command: 'copilot', model: 'other' },
+      lumpVariables: { model: 'x', outputDetail: 'quiet' },
       contexts: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],
       workflow: async () => undefined,
     })
-    expect(config.command).toBe('copilot')
-    expect(config.lumpVariables).toEqual({ model: 'other', outputDetail: 'quiet' })
+    expect(config.agent).toEqual({ command: 'copilot', model: 'other' })
+    expect(config.lumpVariables).toEqual({ model: 'x', outputDetail: 'quiet' })
   })
 
   it('keeps a partial lumpVariables bag', () => {

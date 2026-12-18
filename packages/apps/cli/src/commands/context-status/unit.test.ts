@@ -40,7 +40,7 @@ describe('context-status command', () => {
             lumpName,
             configOverrides: {
                 contexts: [{ name: contextKey, variables: { CTX: contextKey } }],
-                command: 'claude',
+                agent: { command: 'claude' },
                 ...extra,
             },
         });

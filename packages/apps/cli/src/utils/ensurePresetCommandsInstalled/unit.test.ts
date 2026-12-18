@@ -29,7 +29,7 @@ const stubContexts: ContextsFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts
 function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
         contexts: stubContexts,
-        command: stubCommandFn,
+        agent: { command: { command: stubCommandFn } },
         workflow: async ({ agent }) => { await agent.prompt('do something'); },
         ...overrides,
     } as LumpJsConfig;
@@ -380,11 +380,12 @@ describe('ensurePresetCommandsInstalled', () => {
     });
 });
 
-describe('installed preset command resolution', () => {
+// agent-config: unskip in the impl stage (the lump's agent replaces its command).
+describe.skip('installed preset command resolution', () => {
     it('should fall back to a shipped preset when local and global overrides are missing', async () => {
         await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
             const data = assertSuccess(await resolveJsConf(
-                { command: 'cursor' },
+                { agent: { command: 'cursor' } } as Partial<LumpJsConfig>,
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
@@ -416,15 +417,15 @@ describe('installed preset command resolution', () => {
         }));
     });
 
-    it('should set CURSOR_CONFIG_DIR when cursorConfigDir is in lumpVariables', async () => {
+    it('should set CURSOR_CONFIG_DIR when cursorConfigDir is in agent.options.permissions', async () => {
         await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
             const data = assertSuccess(await resolveJsConf(
                 {
-                    command: 'cursor',
-                    lumpVariables: {
-                        agentPermissions: { cursorConfigDir: '.lumpcode/cursor' },
+                    agent: {
+                        command: 'cursor',
+                        options: { permissions: { cursorConfigDir: '.lumpcode/cursor' } },
                     },
-                },
+                } as Partial<LumpJsConfig>,
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
@@ -458,7 +459,7 @@ describe('installed preset command resolution', () => {
     it('should resolve the copilot preset with the session from createSession', async () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const data = assertSuccess(await resolveJsConf(
-                { command: 'copilot' },
+                { agent: { command: 'copilot' } } as Partial<LumpJsConfig>,
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
@@ -492,14 +493,16 @@ describe('installed preset command resolution', () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const data = assertSuccess(await resolveJsConf(
                 {
-                    command: 'copilot',
-                    lumpVariables: {
-                        agentPermissions: {
-                            writablePaths: ['packages/core/src/**'],
-                            denyShell: ['shell(rm)'],
+                    agent: {
+                        command: 'copilot',
+                        options: {
+                            permissions: {
+                                writablePaths: ['packages/core/src/**'],
+                                denyShell: ['shell(rm)'],
+                            },
                         },
                     },
-                },
+                } as Partial<LumpJsConfig>,
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
@@ -532,13 +535,13 @@ describe('installed preset command resolution', () => {
     it('should fail with an actionable error for an unknown command name', async () => {
         await withInstalledPresets(async (globalConfigFolderPath) => {
             const result = await resolveJsConf(
-                { command: 'unknown-agent' },
+                { agent: { command: 'unknown-agent' } } as Partial<LumpJsConfig>,
                 {
                     localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
                     globalConfigFolderPath,
                 },
             );
-            // The top-level command tag loads with the config, so the resolve fails.
+            // The lump's agent.command tag loads with the config, so the resolve fails.
             expect(result.success).toBe(false);
             if (result.success) throw new Error('unreachable');
             expect(result.data).toContain("Failed to load command module 'unknown-agent'");
