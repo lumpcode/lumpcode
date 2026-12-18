@@ -33,7 +33,7 @@ const COMPONENT_CONTEXTS = [
 ];
 
 // contexts: unskip in the impl stage.
-describe.skip('jsConfigToRunLumpInput contexts field', () => {
+describe('jsConfigToRunLumpInput contexts field', () => {
     it('sources a literal list', async () => {
         const projectRoot = await makeGitProject();
         const list = [
@@ -64,6 +64,19 @@ describe.skip('jsConfigToRunLumpInput contexts field', () => {
 
         const second = assertSuccess(await resolveJsConf(withContexts(contexts)));
         await sourcedContexts(second, { projectRoot });
+        expect(contexts).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not keep a throw in the memo: the next sourcing of the same RunLumpInput calls the function again', async () => {
+        const projectRoot = await makeGitProject();
+        const contexts = vi.fn()
+            .mockRejectedValueOnce(new Error('flaky'))
+            .mockResolvedValue([{ name: 'a', variables: {} }]);
+
+        const data = assertSuccess(await resolveJsConf(withContexts(contexts)));
+        await expect(sourcedContexts(data, { projectRoot })).rejects.toThrow('flaky');
+        expect(await sourcedContexts(data, { projectRoot })).toEqual([{ name: 'a', variables: {} }]);
+        expect(await sourcedContexts(data, { projectRoot })).toEqual([{ name: 'a', variables: {} }]);
         expect(contexts).toHaveBeenCalledTimes(2);
     });
 
@@ -107,7 +120,7 @@ describe.skip('jsConfigToRunLumpInput contexts field', () => {
 
 // contexts: unskip in the impl stage. The old fields become a contexts function (resolveLegacyContexts)
 // and source the same contexts as before, through sourceContexts on a real tree.
-describe.skip('jsConfigToRunLumpInput old sourcing fields through contexts', () => {
+describe('jsConfigToRunLumpInput old sourcing fields through contexts', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });

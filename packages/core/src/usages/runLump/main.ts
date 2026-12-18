@@ -1,4 +1,4 @@
-import { Success, Failure, BranchFn, GetContextListFn, LumpTrigger, LumpVariables, JsonObject, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
+import { Success, Failure, BranchFn, Contexts, LumpTrigger, LumpVariables, JsonObject, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
     getReservedContextList,
@@ -12,7 +12,8 @@ import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitPushFn, def
 export async function runLump<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
->(input: RunLumpInput<V, RV>): Promise<
+    CV extends JsonObject = JsonObject,
+>(input: RunLumpInput<V, RV, CV>): Promise<
 Success<RunLumpOutput> | 
 Failure<RunLumpFailureData>
 > {
@@ -20,7 +21,8 @@ Failure<RunLumpFailureData>
         baseBranch,
         branchFn,
         lumpVariables: lumpVariablesInput,
-        getContextListFn,
+        contexts,
+        discoveryBranch,
         gitAddCommitFn = defaultGitAddCommitFn,
         gitCommitMessageFn = defaultGitCommitMessageFn,
         gitPushFn = defaultGitPushFn,
@@ -51,7 +53,8 @@ Failure<RunLumpFailureData>
     const logger = loggerInput ?? createConsoleLogger({});
 
     const sourcing = {
-        getContextListFn,
+        contexts,
+        discoveryBranch: discoveryBranch ?? baseBranch,
         lumpVariables,
         trigger,
         projectRoot,
@@ -116,7 +119,8 @@ Failure<RunLumpFailureData>
         gitPushFn,
         projectRoot,
         ...(workflowProjectRoot !== undefined ? { workflowProjectRoot } : {}),
-        workflow,
+        // The sourced contexts passed validateContexts; CV is the author's claim about them.
+        workflow: workflow as WorkflowFn<V, RV>,
         timeoutMillis,
         createAgent,
         setupWorkspaceFn,
@@ -144,6 +148,7 @@ Failure<RunLumpFailureData>
 export interface RunLumpInput<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
+    CV extends JsonObject = JsonObject,
 > {
     projectRoot: string;
     /**
@@ -154,9 +159,12 @@ export interface RunLumpInput<
     workflowProjectRoot?: string;
     baseBranch: string;
     branchFn: BranchFn<V>;
-    getContextListFn: GetContextListFn<V>;
+    /** The lump's contexts: a literal list, or a function of `ContextsInput`. */
+    contexts: Contexts<CV, V>;
+    /** The branch the contexts are sourced for (`ContextsInput.discoveryBranch`). Omitted: `baseBranch`. */
+    discoveryBranch?: string;
     /** One function per context. */
-    workflow: WorkflowFn<V, RV>;
+    workflow: WorkflowFn<V, RV, CV>;
     /** Host-supplied agent. Omitted: core's default agent. */
     createAgent?: (input: CreateAgentInput<V>) => Agent;
     /**
@@ -196,7 +204,7 @@ export interface RunLumpInput<
      * `contextName` are ignored.
      */
     contextNames?: string[];
-    /** What asked for the work, passed to `getContextListFn`. Default `'run'`. */
+    /** What asked for the work, passed to `contexts`. Default `'run'`. */
     trigger?: LumpTrigger;
 }
 

@@ -1,4 +1,4 @@
-import type { AgentCommandFn, ContextList, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
+import type { AgentCommandFn, ContextList, Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
 
 import type { AgentCommandModule } from "./AgentCommandModule";
 import type { BaseBranchFn } from "./BaseBranchFn";
@@ -18,6 +18,7 @@ export type ContextListJsonValue = ContextList | ContextListJsonTemplate;
 export type LumpJsConfig<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
+    CV extends JsonObject = JsonObject,
 > = MergeObjs<Omit<{
     [K in keyof RunLumpInput<V, RV>]?: RunLumpInput<V, RV>[K];
 }, 
@@ -29,7 +30,8 @@ export type LumpJsConfig<
     | 'teardownWorkspaceFn'
     | 'gitAddCommitFn'
     | 'gitPushFn'
-    | 'getContextListFn'
+    | 'contexts'
+    | 'discoveryBranch'
     | 'refreshRemoteTrackingRefsFn'
     | 'onCommandOutput'
     | 'workflow'
@@ -48,6 +50,11 @@ export type LumpJsConfig<
     discoveryBranches?: string[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     command?: CommandTag | AgentCommandModule<any> | AgentCommandFn<any>;
+    /**
+     * The lump's contexts: a literal list, or a function of `ContextsInput` (`files()` walks the
+     * repo on its first call only). Optional while the old sourcing fields below still work.
+     */
+    contexts?: Contexts<CV, V>;
     contextListJson?: string | ContextListJsonValue;
     contextMatchFn?: ContextMatchFn<V>;
     contextOptionsFn?: ContextOptionsFn;
@@ -56,7 +63,7 @@ export type LumpJsConfig<
     disabled?: boolean | (() => MaybePromise<boolean>);
     maximumNumberOfConcurrentBranches?: number;
     /** The lump's work: one function per context. */
-    workflow: WorkflowFn<V, RV>;
+    workflow: WorkflowFn<V, RV, CV>;
     /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
     timeoutMillis?: number;
     keepHistory?: boolean;

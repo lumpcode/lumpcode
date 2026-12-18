@@ -11,7 +11,7 @@ import { matchFiles } from './main';
 const slug = (file: string) => path.basename(file, path.extname(file));
 
 // contexts: unskip in the impl stage.
-describe.skip('matchFiles', () => {
+describe('matchFiles', () => {
     let projectRoot: string;
 
     beforeEach(() => {

@@ -27,8 +27,8 @@ import {
 } from './defaultInjectedFns';
 import { runLump } from './main';
 
-/** \`contexts\`; getContextListFn feeds the same list until the contexts impl stage drops it. */
-const listed = (list: Context[]) => ({ contexts: list, getContextListFn: async () => list });
+/** A literal list as \`contexts\`. */
+const listed = (list: Context[]) => ({ contexts: list });
 
 function hangCommand(ready: string): CommandDescriptor {
     const script = `

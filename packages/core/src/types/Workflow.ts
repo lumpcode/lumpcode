@@ -11,8 +11,11 @@ import type { MaybePromise } from './MaybePromise';
  */
 export type Once = <T>(fn: () => MaybePromise<T>, key?: string) => Promise<T>;
 
-export interface WorkflowInput<V extends LumpVariables = LumpVariables> {
-    context: Context;
+export interface WorkflowInput<
+    V extends LumpVariables = LumpVariables,
+    CV extends JsonObject = JsonObject,
+> {
+    context: Context<CV>;
     lumpVariables: V;
     projectRoot: string;
     workspacePath: string;
@@ -39,4 +42,5 @@ export interface WorkflowResult<RV extends JsonObject = JsonObject> {
 export type WorkflowFn<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
-> = (input: WorkflowInput<V>) => Promise<WorkflowResult<RV> | void>;
+    CV extends JsonObject = JsonObject,
+> = (input: WorkflowInput<V, CV>) => Promise<WorkflowResult<RV> | void>;

@@ -15,6 +15,7 @@ export * from './ContextOptionsFn';
 export * from './ContextRunHistoryJson';
 export * from './ContextStatusRecord';
 export * from './GetContextListFn';
+export * from './ContextsKitFn';
 export * from './LocalConfig';
 export * from './LocalJsonConfig';
 export * from './LumpJsConfig';

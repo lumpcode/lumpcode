@@ -50,17 +50,18 @@ describe('defineConfig types (CLI)', () => {
     defineConfig<V, RV>({ lumpVariables: { myHookFlag: true } });
   });
 
-  it('untyped defineConfig remains assignable (defaults)', () => {
+  it('defineConfig without type args infers lumpVariables', () => {
     const untyped = defineConfig({
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
       workflow: async () => ({ variables: { alsoAnything: true } }),
     });
-    expectTypeOf(untyped).toMatchTypeOf<LumpJsConfig>();
+    // lumpVariables is inferred since contexts (no NoInfer): V is the literal's type, not LumpVariables.
+    expectTypeOf(untyped).toExtend<LumpJsConfig<{ anything: number }>>();
   });
 
   // Compiled at run time: contexts and the inference only exist after the impl. contexts: unskip in the impl stage.
-  it.skip('infers lumpVariables and context variables like the cli-types defineConfig', () => {
+  it('infers lumpVariables and context variables like the cli-types defineConfig', () => {
     expect(semanticErrors(`import { defineConfig } from './main';
 import { matchFiles } from '../matchFiles';
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
