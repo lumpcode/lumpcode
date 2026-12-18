@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: coordinator-lump
+stages: [manualReq, impl]
+task: >-
+  The coordinator lump pattern: a lump that watches many lump branches and
+  PRs (for example one coordinator per feature branch of the backlog recipe,
+  plus one above them) and coordinates them toward merge with the author's
+  own prompts and rules. Not a Lumpcode feature: a pattern built from
+  contexts, workflow, followup, kept sessions and the shared git input,
+  documented as an example once followup ships (followup's docs ticket).
+  pattern.md is the reference that lump-sessions and followup link to: each
+  of their tickets must keep it possible. Parked until followup lands; the
+  kit helpers it lists are not scheduled.
+priority: 75
+dependsOn:
+  - followup

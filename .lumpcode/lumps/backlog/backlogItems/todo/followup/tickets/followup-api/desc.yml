@@ -2,17 +2,19 @@
 name: followup-api
 task: >-
   followup in the lump config and lump-plan, with FollowupInput as in the
-  followup requirements.md: branch (name, baseBranch, closed), contexts
-  (context, JSON result, agent bound to the context) with ofCommit(sha),
-  lumpVariables, workspacePath, shell, log, lock (reentrant exclusive
-  section), git.commit({ message, context? }) / git.push() under the git
-  lock with the "- LUMP followup: <lump> - <context>" suffix (a test locks
-  that it never matches the LUMP: marker), once(fn, key = 'default')
-  persisted per branch with the different-callback warning, and
-  onBranchClosed handlers run in order after followup resolved. git refuses
-  once the branch is closed. Decide where followup activity shows and
-  whether lumps that do not push start a followup. See the followup
-  requirements.md, decisions 1, 6 and 8 to 13.
+  followup requirements.md: branch (name, baseBranch, closed; undefined when
+  the run pushed nothing), contexts (context, JSON result, pushed, agent
+  bound to the context) with ofCommit(sha), lumpVariables, workspacePath,
+  shell, log, lock (reentrant exclusive section), the shared git from
+  git-input (push to defaults to the pushed branch, commit with the
+  "- LUMP followup: <lump> - <context>" suffix; a test locks that it never
+  matches the LUMP: marker), once(fn, key = 'default') persisted per
+  followup with the different-callback warning, close() and onClose
+  handlers ({ reason: 'merged' | 'branchDeleted' | 'closed' }) run in order
+  after followup resolved. git refuses to push to the pushed branch once it
+  is closed. Decide where followup activity shows and the shared-mode case.
+  See the followup requirements.md, decisions 1, 6 and 8 to 14, 18.
 priority: 31
 dependsOn:
   - followup-host
+  - git-input
