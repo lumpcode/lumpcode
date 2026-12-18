@@ -257,6 +257,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
                 stdout: process.stdout,
                 json: !!json,
                 porcelainLines,
+                contextResults: runSuccess.result.contextResults ?? [],
             });
             if (review.data === 'commit') {
                 const commitRes = await commitSharedRunReview({

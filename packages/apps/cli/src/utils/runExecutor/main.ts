@@ -302,5 +302,6 @@ async function execute(ctx: {
     }
     if (pushed) return { ...base, status: 'pushed', pushedAt: state.pushedAt ?? nowIso() };
     const messages = contextResults.map((contextResult) => contextResult.result.message).filter(Boolean);
-    return { ...base, status: 'failed', message: messages.join('; ') || 'nothing was pushed' };
+    // Every context returned push: false: ran without error, nothing to publish.
+    return { ...base, status: 'nothingToDo', message: messages.join('; ') || 'every context returned push: false' };
 }

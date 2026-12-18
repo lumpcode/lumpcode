@@ -81,7 +81,7 @@ describe('makeGatedGitFns', () => {
     });
 
     // push-per-context: unskip in the impl stage.
-    describe.skip('gitDiscardFn', () => {
+    describe('gitDiscardFn', () => {
         const gitLock = () => ({ globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'test-lump', lockMode: 'fail' as const });
         const discardInput = (workspacePath: string) => ({
             baseBranch: 'main',
@@ -114,6 +114,20 @@ describe('makeGatedGitFns', () => {
             await expect(fs.access(path.join(projectRoot, 'untracked-dir'))).rejects.toThrow();
             expect(await fs.readFile(path.join(projectRoot, 'ignored.txt'), 'utf8')).toBe('built');
             expect(execSync('git log -1 --pretty=%s', { cwd: projectRoot, encoding: 'utf8' }).trim()).toBe('base');
+        });
+
+        it('resets to headBeforeContext: a commit the context made itself is dropped', async () => {
+            await dirtyTree();
+            const start = execSync('git rev-parse HEAD', { cwd: projectRoot, encoding: 'utf8' }).trim();
+            execSync('git add tracked.txt && git commit -m by-the-agent', { cwd: projectRoot, stdio: 'pipe' });
+            const { gitDiscardFn } = makeGatedGitFns({ gitLock: gitLock() });
+
+            const result = await gitDiscardFn({ ...discardInput(projectRoot), headBeforeContext: start });
+
+            expect(result).toEqual({ success: true, data: undefined });
+            expect(execSync('git rev-parse HEAD', { cwd: projectRoot, encoding: 'utf8' }).trim()).toBe(start);
+            expect(await fs.readFile(path.join(projectRoot, 'tracked.txt'), 'utf8')).toBe('base\n');
+            expect(await fs.readFile(path.join(projectRoot, 'ignored.txt'), 'utf8')).toBe('built');
         });
 
         it('runs under the git lock: a held lock fails it and leaves the tree as is', async () => {

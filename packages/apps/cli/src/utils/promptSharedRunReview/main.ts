@@ -1,4 +1,4 @@
-import { success, type Success } from '@lumpcode/core';
+import { success, type ContextResult, type Success } from '@lumpcode/core';
 
 export type SharedRunReviewChoice = 'commit' | 'exit';
 
@@ -17,7 +17,24 @@ function writeMenu(stdout: NodeJS.WriteStream): void {
     writeLine(stdout, MENU_EXIT);
 }
 
-function writeReviewPrompt(stdout: NodeJS.WriteStream, porcelainLines: string[]): void {
+/** `  <name>`, plus `: <message>` on one line when the workflow returned one. */
+function contextLine(contextResult: ContextResult): string {
+    const message = (contextResult.result.message ?? '').replace(/\r?\n/g, ' ').trim();
+    return message ? `  ${contextResult.context.name}: ${message}` : `  ${contextResult.context.name}`;
+}
+
+function writeReviewPrompt(
+    stdout: NodeJS.WriteStream,
+    porcelainLines: string[],
+    contextResults: ContextResult[],
+): void {
+    if (contextResults.length > 0) {
+        writeLine(stdout, 'Contexts run:');
+        for (const contextResult of contextResults) {
+            writeLine(stdout, contextLine(contextResult));
+        }
+        writeLine(stdout, '');
+    }
     writeLine(stdout, PORCELAIN_HEADER);
     for (const line of porcelainLines) {
         writeLine(stdout, line);
@@ -39,13 +56,15 @@ export async function promptSharedRunReview(input: {
     stdout: NodeJS.WriteStream;
     json: boolean;
     porcelainLines: string[];
+    /** The contexts of the run, in run order, listed before the porcelain lines. */
+    contextResults?: ContextResult[];
 }): Promise<Success<SharedRunReviewChoice>> {
-    const { stdin, stdout, json, porcelainLines } = input;
+    const { stdin, stdout, json, porcelainLines, contextResults = [] } = input;
     if (json || !stdin.isTTY) {
         return success('exit');
     }
 
-    writeReviewPrompt(stdout, porcelainLines);
+    writeReviewPrompt(stdout, porcelainLines, contextResults);
 
     return new Promise((resolve) => {
         const rawMode = typeof stdin.setRawMode === 'function' && stdin.isTTY;

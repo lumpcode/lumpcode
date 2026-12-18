@@ -6,6 +6,7 @@ import type {
     ContextsFn,
     Failure,
     GitAddCommitFn,
+    GitDiscardFn,
     GitPushFn,
     Logger,
     Success,
@@ -405,9 +406,10 @@ async function makeBranchFn(input: {
     }));
 }
 
-function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitPushFn: GitPushFn } {
+/** Shared mode never commits, pushes or resets the developer's tree. */
+function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitDiscardFn: GitDiscardFn; gitPushFn: GitPushFn } {
     const noop = async () => success(undefined);
-    return { gitAddCommitFn: noop, gitPushFn: noop };
+    return { gitAddCommitFn: noop, gitDiscardFn: noop, gitPushFn: noop };
 }
 
 /** The author's `contexts`: a list as is, a function called once per RunLumpInput. */
