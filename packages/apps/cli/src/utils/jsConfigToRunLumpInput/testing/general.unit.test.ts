@@ -18,6 +18,7 @@ import {
     makeConfig,
     resolveJsConf,
     stubWorkflow,
+    type RunLumpInputWithContexts,
 } from './testHelpers';
 
 describe('jsConfigToRunLumpInput', () => {
@@ -31,9 +32,15 @@ describe('jsConfigToRunLumpInput', () => {
         expect(data.projectRoot).toBe('/tmp/project');
         expect(data.workflow).toBe(stubWorkflow);
         expect(typeof data.branchFn).toBe('function');
-        expect(typeof data.getContextListFn).toBe('function');
         expect(typeof data.setupWorkspaceFn).toBe('function');
         expect(typeof data.teardownWorkspaceFn).toBe('function');
+    });
+
+    // contexts: unskip in the impl stage.
+    it.skip('sets RunLumpInput.contexts and the concrete discoveryBranch', async () => {
+        const data = assertSuccess(await resolveJsConf({})) as RunLumpInputWithContexts;
+        expect(data.contexts).toBeDefined();
+        expect(data.discoveryBranch).toBe('main');
     });
 
     it('should let lump-level baseBranch override projectBaseBranch', async () => {

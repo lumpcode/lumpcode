@@ -14,9 +14,6 @@ import type {
   CommandOutputEvent,
   ContextResult,
   RunLumpFailureData,
-  GetContextListFn,
-  GetContextListFnInput,
-  LumpTrigger,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitCommitMessageFnInput,
@@ -127,16 +124,6 @@ describe('core lump-only <V> (C9–C12)', () => {
     type _BranchNoRV = BranchFn<V, RV>;
   });
 
-  it('C10: GetContextListFn / input refine lumpVariables', () => {
-    type Input = GetContextListFnInput<V>;
-    expectTypeOf<Input['lumpVariables']>().toEqualTypeOf<V>();
-    const fn: GetContextListFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return [];
-    };
-    void fn;
-  });
-
   it('C11: GitCommitMessageFn / input refine lumpVariables', () => {
     type Input = GitCommitMessageFnInput<V>;
     expectTypeOf<Input['lumpVariables']>().toEqualTypeOf<V>();
@@ -158,17 +145,25 @@ describe('core lump-only <V> (C9–C12)', () => {
 });
 
 describe('dynamic-discovery-branch core type guards (G3t/G4t)', () => {
-  it('G3t: core GetContextListFnInput has no discoveryBranch (dynamic-discovery-branch)', () => {
-    type Input = GetContextListFnInput<V>;
-    // @ts-expect-error discoveryBranch must not exist on core GetContextListFnInput
-    type _NoDiscovery = Input['discoveryBranch'];
-  });
-
-  it('G5t: core GetContextListFnInput carries trigger: cron | run', () => {
-    type Input = GetContextListFnInput<V>;
-    expectTypeOf<Input['trigger']>().toEqualTypeOf<LumpTrigger>();
-    expectTypeOf<LumpTrigger>().toEqualTypeOf<'cron' | 'run'>();
-  });
+  // Compiled at run time: ContextsInput replaces GetContextListFnInput in the impl stage.
+  // contexts: unskip in the impl stage.
+  it.skip('C10, G3t, G5t: ContextsInput carries projectRoot, discoveryBranch, trigger, files() and refines lumpVariables', () => {
+    expect(semanticErrors(`import type { CodeBasePath, ContextsFn, ContextsInput, LumpTrigger } from './index';
+type V = { model?: string; myHookFlag: boolean };
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+type Input = ContextsInput<V>;
+export const lumpVariables: Equal<Input['lumpVariables'], V> = true;
+export const projectRoot: Equal<Input['projectRoot'], string> = true;
+export const discoveryBranch: Equal<Input['discoveryBranch'], string> = true;
+export const trigger: Equal<Input['trigger'], LumpTrigger> = true;
+export const triggers: Equal<LumpTrigger, 'cron' | 'run'> = true;
+export const files: Equal<Input['files'], () => Promise<CodeBasePath[]>> = true;
+// @ts-expect-error the eager codeBasePaths list is gone: call files()
+export type NoCodeBasePaths = Input['codeBasePaths'];
+export const fn: ContextsFn<{ FILE: string }, V> = async ({ files, lumpVariables }) =>
+  (await files()).map((file) => ({ name: String(lumpVariables.myHookFlag), variables: { FILE: file.path } }));
+`)).toEqual([]);
+  }, 60_000);
 
   it('G4t: core RunLumpInput.baseBranch remains string (dynamic-discovery-branch)', () => {
     expectTypeOf<RunLumpInput['baseBranch']>().toEqualTypeOf<string>();
@@ -177,11 +172,11 @@ describe('dynamic-discovery-branch core type guards (G3t/G4t)', () => {
 
 describe('workflow API types', () => {
   it('WorkflowFn infers lumpVariables and variables', () => {
-    const workflowOnly: RunLumpInput<V, RV> = {
+    // Without the sourcing field, which the contexts impl stage renames.
+    const workflowOnly: Omit<RunLumpInput<V, RV>, 'getContextListFn' | 'contexts'> = {
       projectRoot: '/tmp',
       baseBranch: 'main',
       branchFn: () => 'b',
-      getContextListFn: () => [],
       workflow: async (input) => {
         expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
         expectTypeOf(input.signal).toEqualTypeOf<AbortSignal>();
@@ -212,7 +207,7 @@ describe('workflow API types', () => {
 
   it('RunLumpInput requires workflow and has no steps', () => {
     // @ts-expect-error workflow is required
-    const missing: RunLumpInput = { projectRoot: '/tmp', baseBranch: 'main', branchFn: () => 'b', getContextListFn: () => [] };
+    const missing: RunLumpInput = { projectRoot: '/tmp', baseBranch: 'main', branchFn: () => 'b', contexts: [] };
     void missing;
     // @ts-expect-error steps was removed
     type _NoSteps = RunLumpInput['steps'];
@@ -244,6 +239,37 @@ export const isString: Equal<typeof text, Promise<string>> = true;
 export const withArg = input.once((value: number) => value);
 // @ts-expect-error the key is a string
 export const numericKey = input.once(() => 1, 2);
+`)).toEqual([]);
+  }, 60_000);
+
+  // Compiled at run time: Contexts, CV and JSON context variables land in the impl stage.
+  // contexts: unskip in the impl stage.
+  it.skip('Contexts<CV, LV> is a list or a function, WorkflowInput<V, CV> types context.variables, variables are JSON', () => {
+    expect(semanticErrors(`import type { Context, Contexts, JsonObject, WorkflowInput } from './index';
+import type { RunLumpInput } from '../usages/runLump/main';
+type V = { testCommand: string };
+type CV = { FILE: string; meta: { size: number; tags: string[] } };
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+const one: Context<CV> = { name: 'a', variables: { FILE: 'a.ts', meta: { size: 1, tags: [] } } };
+export const list: Contexts<CV, V> = [one];
+export const sync: Contexts<CV, V> = ({ lumpVariables }) => [{ ...one, name: lumpVariables.testCommand }];
+export const later: Contexts<CV, V> = async ({ files }) => (await files()).map(() => one);
+// @ts-expect-error FILE is a string in CV
+export const wrong: Contexts<CV, V> = [{ name: 'a', variables: { FILE: 1, meta: { size: 1, tags: [] } } }];
+declare const input: WorkflowInput<V, CV>;
+export const file: Equal<typeof input.context.variables.FILE, string> = true;
+export const size: Equal<typeof input.context.variables.meta.size, number> = true;
+export const lump: Equal<typeof input.lumpVariables, V> = true;
+declare const untyped: WorkflowInput;
+export const json: Equal<typeof untyped.context, Context> = true;
+export const nested: Context = { name: 'n', variables: { a: { b: [1, 'x', null, { c: true }] } } };
+// @ts-expect-error a Date is not a JSON value
+export const dated: Context = { name: 'd', variables: { when: new Date() } };
+// @ts-expect-error a function is not a JSON value
+export const withFn: Context = { name: 'f', variables: { run: () => 1 } };
+// @ts-expect-error CV must extend JsonObject
+export type NotJsonCV = Context<{ when: Date }>;
+export const input3: Pick<RunLumpInput<V, JsonObject, CV>, 'contexts' | 'discoveryBranch'> = { contexts: list, discoveryBranch: 'dev' };
 `)).toEqual([]);
   }, 60_000);
 
