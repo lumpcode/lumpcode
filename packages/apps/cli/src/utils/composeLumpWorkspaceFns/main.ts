@@ -1,15 +1,12 @@
 import type { ContextResult, LumpVariables, SetupWorkspaceFn, TeardownWorkspaceFn } from '@lumpcode/core';
 import { execAsync } from '@lumpcode/core';
 
-import type { PostSetupWorkspaceFn } from '../../types/PostSetupWorkspaceFn';
 import type { PostSetupWorkspaceFnInput } from '../../types/PostSetupWorkspaceFnInput';
 import type { PostTeardownWorkspaceFn } from '../../types/PostTeardownWorkspaceFn';
-import { atDirectory } from '../atDirectory';
 
 export type ComposeLumpWorkspaceFnsInput<V extends LumpVariables = LumpVariables> = {
     setupWorkspaceFn: SetupWorkspaceFn;
     teardownWorkspaceFn: TeardownWorkspaceFn;
-    postSetupWorkspaceFn?: PostSetupWorkspaceFn<V>;
     postTeardownWorkspaceFn?: PostTeardownWorkspaceFn<V>;
     executionWorkspacePath: string;
     projectRoot: string;
@@ -35,14 +32,13 @@ export function composeLumpWorkspaceFns<V extends LumpVariables = LumpVariables>
     const {
         setupWorkspaceFn: builtInSetup,
         teardownWorkspaceFn: builtInTeardown,
-        postSetupWorkspaceFn,
         postTeardownWorkspaceFn,
         executionWorkspacePath,
         projectRoot,
         lumpVariables,
     } = input;
 
-    if (!postSetupWorkspaceFn && !postTeardownWorkspaceFn) {
+    if (!postTeardownWorkspaceFn) {
         return {
             setupWorkspaceFn: builtInSetup,
             teardownWorkspaceFn: builtInTeardown,
@@ -64,39 +60,11 @@ export function composeLumpWorkspaceFns<V extends LumpVariables = LumpVariables>
         contextResults: base.contextResults ?? [],
         workspacePath,
         executionWorkspacePath,
-        // Always a worktree now; the field stays for templates gated on it until lean-api.
-        workspaceStrategy: 'worktree',
         projectRoot,
         lumpVariables,
     });
 
-    const setupWorkspaceFn: SetupWorkspaceFn = async (setupInput) => {
-        const builtIn = await builtInSetup(setupInput);
-        if (!postSetupWorkspaceFn) {
-            return builtIn;
-        }
-
-        const hookResult = await postSetupWorkspaceFn(
-            hookBag(builtIn.workspacePath, setupInput),
-        );
-        const userCommand = userCommandFromResult(hookResult);
-        if (!userCommand) {
-            return builtIn;
-        }
-
-        const wrapped = atDirectory(builtIn.workspacePath, userCommand);
-        return {
-            command: builtIn.command ? `${builtIn.command} && ${wrapped}` : wrapped,
-            workspacePath: builtIn.workspacePath,
-            afterExec: builtIn.afterExec,
-        };
-    };
-
     const teardownWorkspaceFn: TeardownWorkspaceFn = async (teardownInput) => {
-        if (!postTeardownWorkspaceFn) {
-            return builtInTeardown(teardownInput);
-        }
-
         const hookResult = await postTeardownWorkspaceFn(hookBag(teardownInput.workspacePath, teardownInput));
         const userCommand = userCommandFromResult(hookResult);
 
@@ -115,5 +83,6 @@ export function composeLumpWorkspaceFns<V extends LumpVariables = LumpVariables>
         return builtInCommand;
     };
 
-    return { setupWorkspaceFn, teardownWorkspaceFn };
+    // Workspace preparation is `once` in the workflow: setup stays the built-in one.
+    return { setupWorkspaceFn: builtInSetup, teardownWorkspaceFn };
 }

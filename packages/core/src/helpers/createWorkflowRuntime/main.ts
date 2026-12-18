@@ -14,6 +14,7 @@ import type {
     JsonObject,
     Logger,
     LumpVariables,
+    Once,
     PromptOptions,
     SessionId,
     SessionOptions,
@@ -21,6 +22,7 @@ import type {
     ShellOptions,
     ShellResult,
 } from '../../types';
+import { createOnce } from '../createOnce';
 import { execBinary } from '../execBinary';
 import { detectSystemdScope, systemdScopeUnitName } from '../../utils';
 
@@ -60,6 +62,8 @@ export type CreateWorkflowRuntimeInput<
     /** Names the per-call systemd scope when one is available. */
     lumpName?: string;
     onHistoryEntry?: (entry: HistoryEntry<V, RV>) => Promise<void> | void;
+    /** The batch's once store. Omitted: a store for this runtime only. */
+    once?: Once;
 };
 
 export type WorkflowRuntime = {
@@ -68,6 +72,7 @@ export type WorkflowRuntime = {
     /** Bound to the run signal and the workflow timeout. */
     signal: AbortSignal;
     log: (message: string) => void;
+    once: Once;
 };
 
 type LiveCall = {
@@ -153,6 +158,7 @@ export function createWorkflowRuntime<
         createTimeoutSignal,
         lumpName,
         onHistoryEntry,
+        once = createOnce({ logger }),
     } = input;
 
     const deadline = timeoutMillis ?? TWO_HOURS_MS;
@@ -614,5 +620,5 @@ export function createWorkflowRuntime<
         emit({ kind: 'log', contextName: context.name, message });
     }
 
-    return { agent, shell, signal, log };
+    return { agent, shell, signal, log, once };
 }

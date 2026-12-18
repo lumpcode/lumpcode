@@ -16,6 +16,7 @@ import type {
     ShellResult,
     WorkflowInput,
 } from '@lumpcode/core';
+import { createOnce } from '@lumpcode/core';
 
 import { defaultReqFixPrompt, defaultTestPlanFixPrompt } from './defaultPrompts';
 import { featureBacklog } from './main';
@@ -406,6 +407,7 @@ function fakeRuntime(
         agent,
         shell,
         log: () => undefined,
+        once: createOnce(),
     };
     return { input, prompts, shellCalls, sessionCalls };
 }

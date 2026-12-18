@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createOnce } from '@lumpcode/core';
 import type { Agent, Context, Shell, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
 import { abstractionFinder } from './main';
@@ -177,6 +178,7 @@ function fakeRuntime() {
         agent,
         shell,
         log: () => undefined,
+        once: createOnce(),
     };
     return { input, prompts, shellCalls };
 }

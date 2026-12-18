@@ -85,8 +85,7 @@ describe('composeLumpWorkspaceFns', () => {
             ]);
         });
 
-        // workflow-once: unskip in the impl stage (workspaceStrategy leaves the bag).
-        it.skip('gives postTeardown exactly the bag, with no workspaceStrategy', async () => {
+        it('gives postTeardown exactly the bag, with no workspaceStrategy', async () => {
             const hookInputs: PostSetupWorkspaceFnInput[] = [];
             const { teardownWorkspaceFn } = composeLumpWorkspaceFns({
                 setupWorkspaceFn: makeBuiltInSetup({ command: '', workspacePath: '/wk' }),

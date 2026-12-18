@@ -3,6 +3,13 @@ import type { Context } from './Context';
 import type { LumpVariables } from './LumpVariables';
 import type { Shell } from './Shell';
 import type { JsonObject } from './Json';
+import type { MaybePromise } from './MaybePromise';
+
+/**
+ * Runs `fn` on the first call with `key` (default `'default'`) in the batch (one branch)
+ * and returns its stored value on later calls. A throw stores nothing.
+ */
+export type Once = <T>(fn: () => MaybePromise<T>, key?: string) => Promise<T>;
 
 export interface WorkflowInput<V extends LumpVariables = LumpVariables> {
     context: Context;
@@ -15,6 +22,8 @@ export interface WorkflowInput<V extends LumpVariables = LumpVariables> {
     shell: Shell;
     /** Written to the run log and emitted as a `log` event. */
     log: (message: string) => void;
+    /** Once per batch (one branch): `once(() => prepare())` at the start of the workflow. */
+    once: Once;
 }
 
 export interface WorkflowResult<RV extends JsonObject = JsonObject> {

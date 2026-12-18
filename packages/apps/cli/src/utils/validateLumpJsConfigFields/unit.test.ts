@@ -79,7 +79,8 @@ describe('validateLumpJsConfigFields', () => {
                 { field: 'skipCommitAndPush', replacement: 'return { push: false } from the workflow; mode: "shared" to try a lump' },
             ]);
             for (const { replacement } of REMOVED_IN_0_12) {
-                expect(replacement).toBe(replacement.toLowerCase());
+                // Lower case except field names it quotes (envFiles, refreshCommand).
+                expect(replacement[0]).toBe(replacement[0]?.toLowerCase());
                 expect(replacement).not.toMatch(/\.$|`|\*\*/);
             }
         });
@@ -137,8 +138,7 @@ describe('validateLumpJsConfigFields', () => {
             });
         });
 
-        // workflow-once: unskip in the impl stage.
-        describe.skip('postSetupWorkspaceFn and postSetupWorkspaceCommand', () => {
+        describe('postSetupWorkspaceFn and postSetupWorkspaceCommand', () => {
             const replacement = 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree';
 
             for (const [field, value] of [

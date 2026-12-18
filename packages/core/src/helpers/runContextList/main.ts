@@ -22,6 +22,7 @@ import {
 } from '../../utils';
 import { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
 import type { RunLumpInput } from '../../usages';
+import { createOnce } from '../createOnce';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
 
 function normalizeWorkflowResult<RV extends JsonObject>(
@@ -194,6 +195,8 @@ export async function runContextList<
     injectedGitAndWorkspaceFnsInput.workspacePath = workspacePath;
 
     let runFailure: Failure<RunLumpFailureData> | undefined;
+    // One once store for the batch: every context of this branch shares it.
+    const once = createOnce({ logger });
 
     try {
         for (let i = 0; i < contextList.length; i++) {
@@ -264,6 +267,7 @@ export async function runContextList<
                     createAgent,
                     lumpName,
                     onHistoryEntry: writeHistory,
+                    once,
                 });
 
                 try {
@@ -276,6 +280,7 @@ export async function runContextList<
                         agent: runtime.agent,
                         shell: runtime.shell,
                         log: runtime.log,
+                        once: runtime.once,
                     });
                     const normalized = normalizeWorkflowResult(returned);
                     contextRecord = {

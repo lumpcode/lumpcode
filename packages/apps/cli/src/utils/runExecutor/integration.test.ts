@@ -209,8 +209,7 @@ describe('runExecutor', () => {
         await fs.rm(`${out}.teardown`, { force: true });
     });
 
-    // workflow-once: unskip in the impl stage.
-    it.skip('runs once once for the three contexts of one LumpExecution, and logs a different callback on a used key to worker.log', async () => {
+    it('runs once once for the three contexts of one LumpExecution, and logs a different callback on a used key to worker.log', async () => {
         const out = path.join(os.tmpdir(), `executor-once-${process.pid}-${Date.now()}.log`);
         const p = await setup({
             lumpConfig: writingLumpConfig({
