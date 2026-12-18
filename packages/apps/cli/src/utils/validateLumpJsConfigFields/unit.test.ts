@@ -41,9 +41,9 @@ function removed(...fields: string[]): RemovedLumpField[] {
 
 describe('validateLumpJsConfigFields', () => {
     it('passes a workflow config through unchanged', () => {
-        expect(validate({ command: 'claude', workflow, contexts })).toEqual({
+        expect(validate({ agent: { command: 'claude' }, workflow, contexts })).toEqual({
             success: true,
-            data: { command: 'claude', workflow, contexts },
+            data: { agent: { command: 'claude' }, workflow, contexts },
         });
     });
 
@@ -53,7 +53,7 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     it('fails with no workflow', () => {
-        expect(validate({ command: 'claude' })).toEqual({ success: false, data: WORKFLOW_REQUIRED });
+        expect(validate({ agent: { command: 'claude' } })).toEqual({ success: false, data: WORKFLOW_REQUIRED });
     });
 
     it('never checks unknown keys or lumpVariables keys', () => {
@@ -61,10 +61,10 @@ describe('validateLumpJsConfigFields', () => {
         expect(validate(config)).toEqual({ success: true, data: config });
     });
 
-    it('accepts a string baseBranch, a string command and a function or boolean disabled', () => {
+    it('accepts a string baseBranch, an agent tag and a function or boolean disabled', () => {
         for (const config of [
             { workflow, contexts, baseBranch: 'main' },
-            { workflow, contexts, command: 'claude' },
+            { workflow, contexts, agent: { command: 'claude' } },
             { workflow, contexts, disabled: () => true },
             { workflow, contexts, disabled: false },
         ]) {
@@ -293,7 +293,7 @@ describe('validateLumpJsConfigFields', () => {
         it('fails contexts missing with CONTEXTS_REQUIRED', () => {
             expect(CONTEXTS_REQUIRED).toBe('contexts is required: a list of contexts or a function returning one.');
             expect(validate({ workflow })).toEqual({ success: false, data: CONTEXTS_REQUIRED });
-            expect(validate({ workflow, command: 'claude' })).toEqual({ success: false, data: CONTEXTS_REQUIRED });
+            expect(validate({ workflow, agent: { command: 'claude' } })).toEqual({ success: false, data: CONTEXTS_REQUIRED });
         });
 
         it('fails an old field without contexts at the removed-field check, naming it and contexts', () => {
@@ -333,6 +333,101 @@ describe('validateLumpJsConfigFields', () => {
             expect(MODULE_PATH_FIELDS).not.toContain('contextMatchFn');
             expect(MODULE_PATH_FIELDS).not.toContain('contextOptionsFn');
             expect(MODULE_PATH_FIELDS).toContain('contexts');
+        });
+    });
+
+    describe('agent', () => {
+        const {
+            AGENT_COMMAND_FILE_PATH,
+            invalidAgentMessage,
+        } = validateModule as unknown as {
+            AGENT_COMMAND_FILE_PATH: string;
+            invalidAgentMessage: (key: string) => string;
+        };
+        const mod = { command: () => null, createSession: async () => 'chat-1' };
+
+        it('passes an agent with a tag, a module object or no command, and lumpVariables preset keys', () => {
+            for (const config of [
+                { workflow, contexts, agent: { command: 'claude-code', model: 'm', extraArgs: ['--a'], options: { permissions: {} } } },
+                { workflow, contexts, agent: { command: mod } },
+                { workflow, contexts, agent: { model: 'm' } },
+                { workflow, contexts, agent: {} },
+                { workflow, contexts, lumpVariables: { model: 'x', agentPermissions: { mode: 'plan' }, extraArgs: '--a', outputDetail: 1 } },
+            ]) {
+                expect(validate(config)).toEqual({ success: true, data: config });
+            }
+        });
+
+        it('runs the agent checks after the removed-field check', () => {
+            expect(validate({ workflow, contexts, steps: [], agent: { command: './agents/x.js' } })).toEqual({
+                success: false,
+                data: removedFieldsMessage(removed('steps')),
+            });
+        });
+
+        // agent-config: unskip in the impl stage.
+        describe.skip('load checks (agent-config)', () => {
+            it('lists command after the sourcing fields, replaced by agent: { command }', () => {
+                const fields = REMOVED_IN_0_12.map(({ field }) => field);
+                expect(fields.indexOf('command')).toBeGreaterThan(fields.indexOf('contextOptionsFn'));
+                expect(removed('command')).toEqual([{ field: 'command', replacement: 'agent: { command }' }]);
+            });
+
+            it('fails a top-level command, a tag or a module, with the removed-fields line', () => {
+                for (const command of ['claude', 'cursor', mod]) {
+                    const result = validate({ workflow, contexts, command });
+                    expect(result).toEqual({ success: false, data: removedFieldsMessage(removed('command')) });
+                    if (result.success) throw new Error('unreachable');
+                    expect(result.data).toContain('command (agent: { command })');
+                }
+            });
+
+            it('names command with another removed field in one line, even beside an agent', () => {
+                expect(validate({ command: 'claude', agent: { command: 'claude' }, workflow, contexts, steps: [] })).toEqual({
+                    success: false,
+                    data: removedFieldsMessage(removed('steps', 'command')),
+                });
+            });
+
+            it('fails a file path agent.command with AGENT_COMMAND_FILE_PATH', () => {
+                expect(AGENT_COMMAND_FILE_PATH).toBe(
+                    'agent.command takes a preset tag or an imported command module, not a file path: '
+                    + 'import the module in config.ts and pass it, for example: '
+                    + "import * as myAgent from './agents/my-agent.ts'",
+                );
+                for (const command of ['./agents/x.js', './agents/x.ts', 'agents/x.js']) {
+                    expect(validate({ workflow, contexts, agent: { command } })).toEqual({
+                        success: false,
+                        data: AGENT_COMMAND_FILE_PATH,
+                    });
+                }
+            });
+
+            it('words invalidAgentMessage with the key', () => {
+                expect(invalidAgentMessage('model')).toBe('agent must be { command, model, extraArgs, options }: model is invalid');
+            });
+
+            it('fails any other bad agent shape with invalidAgentMessage naming the key', () => {
+                for (const [agent, key] of [
+                    ['x', 'agent'],
+                    [null, 'agent'],
+                    [['claude'], 'agent'],
+                    [{ command: 3 }, 'command'],
+                    [{ command: '' }, 'command'],
+                    [{ command: () => null }, 'command'],
+                    [{ command: { createSession: async () => 'chat-1' } }, 'command'],
+                    [{ command: 'claude', model: 1 }, 'model'],
+                    [{ command: 'claude', extraArgs: '--a' }, 'extraArgs'],
+                    [{ command: 'claude', extraArgs: ['--a', 1] }, 'extraArgs'],
+                    [{ command: 'claude', options: [] }, 'options'],
+                    [{ command: 'claude', options: 'plan' }, 'options'],
+                ] as const) {
+                    expect(validate({ workflow, contexts, agent }), JSON.stringify(agent) ?? String(agent)).toEqual({
+                        success: false,
+                        data: invalidAgentMessage(key),
+                    });
+                }
+            });
         });
     });
 });

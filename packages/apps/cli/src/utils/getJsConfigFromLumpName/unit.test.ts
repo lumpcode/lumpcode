@@ -22,7 +22,7 @@ describe('getJsConfigFromLumpName', () => {
                 lumpDir,
                 `export default {
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
   workflow: async () => ({ message: 'from-ts' }),
 };`,
             );
@@ -41,7 +41,7 @@ describe('getJsConfigFromLumpName', () => {
                 `export default {
   lumpVariables: { source: 'ts' },
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
   workflow: async () => ({ message: 'ts' }),
 };`,
             );
@@ -50,7 +50,7 @@ describe('getJsConfigFromLumpName', () => {
                 `export default {
   lumpVariables: { source: 'js' },
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
   workflow: async () => ({ message: 'js' }),
 };`,
                 'utf-8',
@@ -70,7 +70,7 @@ describe('getJsConfigFromLumpName', () => {
                 `export default {
   lumpVariables: { source: 'ts' },
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
   workflow: async () => ({ message: 'ts' }),
 };`,
             );
@@ -90,7 +90,7 @@ describe('getJsConfigFromLumpName', () => {
                 `export default {
   lumpVariables: { source: 'js' },
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
   workflow: async () => ({ message: 'js' }),
 };`,
                 'utf-8',
@@ -141,7 +141,7 @@ describe('getJsConfigFromLumpName', () => {
                 lumpDir,
                 `export default {
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
 };`,
             );
 
@@ -278,7 +278,7 @@ describe('discoverLoadableLumpNames with config.ts', () => {
                 lumpDir,
                 `export default {
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude',
+  agent: { command: 'claude' },
   workflow: async () => ({ message: 'Hi' }),
 };`,
             );

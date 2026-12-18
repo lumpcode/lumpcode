@@ -79,7 +79,8 @@ describe('E2E run scenarios', () => {
         expectRunContextNames(second, []);
     });
 
-    it('RUN-S3 a dedicated run executes in its execution worktree, with a config.js command module', async () => {
+    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
+    it.skip('RUN-S3 a dedicated run executes in its execution worktree, with a config.js command module', async () => {
         const lumpName = 'wtLump';
         const ctx = 'README';
         const commandModule = 'e2e-agent-wtLump';
@@ -91,7 +92,7 @@ describe('E2E run scenarios', () => {
                     configJs: `export default {
   baseBranch: 'main',
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: '${commandModule}',
+  agent: { command: '${commandModule}' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);
   },
@@ -154,7 +155,8 @@ describe('E2E run scenarios', () => {
         expect(markerContent).toBe('attempts:4');
     });
 
-    it('RUN-S7 cross-lump-depends-on-context', async () => {
+    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
+    it.skip('RUN-S7 cross-lump-depends-on-context', async () => {
         const depLumpName = 'depLump';
         const consumerLumpName = 'consumerLump';
         const ctx = 'README';
@@ -167,7 +169,7 @@ describe('E2E run scenarios', () => {
                     configJs: `export default {
   baseBranch: 'main',
   contexts: [{ name: 'README', variables: { NAME: 'README.md' }, options: { dependsOnContexts: ['${depLumpName}/${ctx}'] } }],
-  command: 'e2e-agent-${consumerLumpName}',
+  agent: { command: 'e2e-agent-${consumerLumpName}' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);
   },

@@ -65,7 +65,7 @@ describe('resolveTargetLumpNames', () => {
             path.join(lumpDir, 'config.ts'),
             `export default {
   contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
-  command: 'claude' as const,
+  agent: { command: 'claude' as const },
   workflow: async ({ agent }) => { await agent.prompt('Hi'); },
 };`,
             'utf-8',

@@ -22,7 +22,7 @@ const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const KEEP_PROJECT = { projectName: 'keep-this-name', primaryBranch: 'main' };
 const KEEP_STUB = `export default {
   contexts: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
-  command: 'cursor',
+  agent: { command: 'cursor' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('do not rewrite @' + context.variables.FILE);
   },
