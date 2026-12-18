@@ -114,7 +114,8 @@ jobs:
       fail-fast: false
       matrix:
         # Native Windows is not supported from 0.12.0 (WSL 2 runs as Linux): backlog keep/remove-windows-specifics.
-        os: [ubuntu-latest, macos-latest]
+        # PRs into feature/* build on Ubuntu only (macOS runners queue for long); the feature → dev PR runs both.
+        os: ${{ fromJSON(startsWith(github.base_ref, 'feature/') && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
 
     runs-on: ${{ matrix.os }}
     
