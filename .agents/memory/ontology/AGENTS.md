@@ -10,7 +10,7 @@ What each entity is, why it exists, and how it relates to the others. Link to ty
 | `context-status.md` | `toDo` / `branchPushed` / `finished` and the marker commit that decides it |
 | `command.md` | The agent a workflow's `agent.prompt()` runs: tag, module, or inline `CommandFn` |
 | `workspaces.md` | Project, execution, and branch workspaces |
-| `branches.md` | Primary, discovery, base, and work branches; lump lines |
-| `worker-and-daemon.md` | Worker machine, daemon scheduler, tick, supervisor, transcript, dashboard |
+| `branches.md` | Primary, discovery, base, and work branches; lines |
+| `worker.md` | Worker, supervisor, orchestrator loops, executor, group, due item, LumpExecution, line, worktrees, transcript, dashboard |
 | `recipe.md` | Recipe factories versus the kit |
 | `backlog-item.md` | `desc.yml` items, tickets, and the files beside them (`requirements.md`, `expect.yml`, `learnings.md`) |

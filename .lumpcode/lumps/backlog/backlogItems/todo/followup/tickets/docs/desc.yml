@@ -7,7 +7,7 @@ task: >-
   (followups, their sessions and workspaces stay on the worker that pushed;
   not on Windows), the session naming rules in the workflow guide, and
   .agents/memory (ontology lump, context-status and workspaces, domain
-  daemon and engine-lifecycle).
+  worker and engine-lifecycle).
 priority: 33
 dependsOn:
   - workspace-handover

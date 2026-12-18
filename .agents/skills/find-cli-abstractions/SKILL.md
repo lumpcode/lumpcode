@@ -18,7 +18,7 @@ single expression:
 - Whole validation → transform → persist sequences copied across commands or utils.
 - Groups of related operations that always travel together (e.g. scaffold temp git repo → write fixtures → run handler).
 - A parameterizable family of near-identical functions collapsed into one (differ only by a path/key/config).
-- Repeated polling/wait loops, JSON fixture writes, daemon meta setup, or git preflight blocks across unit tests and e2e harness code.
+- Repeated polling/wait loops, JSON fixture writes, worker state setup, or git setup blocks across unit tests and e2e harness code.
 
 A good candidate typically spans **several lines per call site across 3+ sites**. If the best you find is a trivial one- or two-line helper, widen the scope (look at the surrounding block that always wraps it) before settling.
 
@@ -50,7 +50,7 @@ When supplied, use this path exactly — never hardcode or invent it:
   - **Shared** across multiple commands/utils/e2e suites → `packages/apps/cli/src/testing/<name>.ts`, re-exported from `testing/index.ts`.
   - **Confined to one command or util's test suite** → colocate under that owner's `testing/` folder
     (e.g. `commands/start/testing/<name>.ts` or extend `testing/testHelpers.ts` when that is the local convention).
-  Examples: fixture builders in `multiBranchFixtures.ts`, shared wait helpers in `waitForDaemonPidFile.ts`.
+  Examples: fixture builders in `multiBranchFixtures.ts`, shared wait helpers such as `pollUntilPathExists` (`utils/pollUntil`).
 
 When call sites span both production and tests, classify as **util** (not test helper).
 
@@ -65,7 +65,7 @@ When call sites span both production and tests, classify as **util** (not test h
 
 ## Procedure
 
-1. **Scan.** Search `packages/apps/cli` for repeated logic — favor larger recurring blocks over single expressions: copy-pasted command handlers, git/daemon fixture setup, polling loops, JSON read/write boilerplate, lump-config scaffolding, near-duplicate functions differing only by a field/config. Focus on the user's area argument if given.
+1. **Scan.** Search `packages/apps/cli` for repeated logic — favor larger recurring blocks over single expressions: copy-pasted command handlers, git/worker fixture setup, polling loops, JSON read/write boilerplate, lump-config scaffolding, near-duplicate functions differing only by a field/config. Focus on the user's area argument if given.
 2. **Pick one.** Choose the single **highest-impact** candidate that satisfies every Hard constraint (most net lines removed across the most call sites). If two candidates tie, prefer the more ambitious one. Confirm it does not already exist.
 3. **Classify.** Decide util vs test helper by call-site purity (see above) → fixes target folder.
 4. **Name it.** Precise, convention-matching name. Verify no export collision in `utils/index.ts`, `testing/index.ts`, or the relevant colocated `testing/` barrel.

@@ -4,8 +4,8 @@ Durable notes for agents working in this repo. The root `AGENTS.md` is the worki
 
 | Folder | Holds |
 | --- | --- |
-| `ontology/` | What each entity is (project, lump, context, status, workflow, workspaces, branches, worker and daemon, command, recipe, backlog item) and how they relate. Index: `ontology/AGENTS.md` |
-| `domain/` | How the product behaves: engine lifecycle, context sourcing, branches, workspaces, locks, daemon, commands and presets, recipes, distribution, this repo's lumps. Index: `domain/AGENTS.md` |
+| `ontology/` | What each entity is (project, lump, context, status, workflow, workspaces, branches, worker, command, recipe, backlog item) and how they relate. Index: `ontology/AGENTS.md` |
+| `domain/` | How the product behaves: engine lifecycle, context sourcing, branches, workspaces, locks, worker, commands and presets, recipes, distribution, this repo's lumps. Index: `domain/AGENTS.md` |
 | `code-conventions/` | How code is written, tested, built, and released; CLI layout; skills and tickets. Index: `code-conventions/AGENTS.md` |
 | `writing/` | Docs, website, README, and article rules: vocabulary, positioning, what never to claim. Index: `writing/AGENTS.md` |
 
