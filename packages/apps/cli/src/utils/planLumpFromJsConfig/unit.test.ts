@@ -652,7 +652,7 @@ export default {
     });
 
     // contexts: unskip in the impl stage.
-    describe.skip('contexts field', () => {
+    describe('contexts field', () => {
         async function writeConfig(body: string) {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),

@@ -152,7 +152,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
     });
 
     // contexts: unskip in the impl stage. B6 to B10 read RunLumpInput.contexts through sourceContexts.
-    it.skip('B6: author getContextListFn invoked once after bind, however often the contexts are sourced', async () => {
+    it('B6: author getContextListFn invoked once after bind, however often the contexts are sourced', async () => {
         const projectRoot = await makeProjectRoot();
         let authorCalls = 0;
         const authorGetContextListFn = vi.fn(
@@ -175,7 +175,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         expect(authorCalls).toBe(1);
     });
 
-    it.skip('B7: getContextListFn receives discoveryBranch at bind', async () => {
+    it('B7: getContextListFn receives discoveryBranch at bind', async () => {
         const projectRoot = await makeProjectRoot();
         const authorGetContextListFn = vi.fn(
             ({ discoveryBranch }: { discoveryBranch: string; codeBasePaths: unknown[]; lumpVariables: object }) => {
@@ -198,7 +198,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         expect(authorGetContextListFn).toHaveBeenCalledOnce();
     });
 
-    it.skip('B8: contextMatchFn receives discoveryBranch on the converted contexts path', async () => {
+    it('B8: contextMatchFn receives discoveryBranch on the converted contexts path', async () => {
         const projectRoot = await makeProjectRoot({ 'src/Button.ts': 'export {}\n' });
         const receivedDiscoveryBranches: string[] = [];
         const contextMatchFn = ({
@@ -259,7 +259,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         expect(seen).toEqual([[indexContext]]);
     });
 
-    it.skip('B9b: the contexts a function baseBranch saw are the ones sourced later, without a second author call', async () => {
+    it('B9b: the contexts a function baseBranch saw are the ones sourced later, without a second author call', async () => {
         const projectRoot = await makeProjectRoot({ 'src/index.ts': 'export {}\n' });
         const contexts = vi.fn(async ({ files }: { files: () => Promise<Array<{ path: string; isDir: boolean }>> }) =>
             (await files())
@@ -285,7 +285,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         expect(contexts).toHaveBeenCalledOnce();
     });
 
-    it.skip('B10: string baseBranch does not scan and does not pin an empty context list', async () => {
+    it('B10: string baseBranch does not scan and does not pin an empty context list', async () => {
         const missingRoot = path.join(tmpdir(), `lump-no-scan-${process.pid}-${Date.now()}`);
         const data = assertSuccess(
             await resolveJsConf(
@@ -309,7 +309,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         ]);
     });
 
-    it.skip('B12: the concrete discovery branch reaches a contexts function', async () => {
+    it('B12: the concrete discovery branch reaches a contexts function', async () => {
         const projectRoot = await makeProjectRoot();
         const seen: string[] = [];
         const data = assertSuccess(
@@ -330,7 +330,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         expect(seen).toEqual([DISCOVERY]);
     });
 
-    it.skip('B13: function baseBranch with a contexts function that skips files() resolves with no scan', async () => {
+    it('B13: function baseBranch with a contexts function that skips files() resolves with no scan', async () => {
         const missingRoot = path.join(tmpdir(), `lump-no-files-${process.pid}-${Date.now()}`);
         const baseBranchFn: BaseBranchFn = ({ contexts }) => `exec/${contexts[0]!.name}`;
         const data = assertSuccess(

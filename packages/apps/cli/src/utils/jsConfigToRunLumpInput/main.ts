@@ -3,8 +3,9 @@ import * as path from 'node:path';
 import type { 
     RunLumpInput,
     BranchFn,
+    Contexts,
+    ContextsFn,
     Failure,
-    GetContextListFn,
     GitAddCommitFn,
     GitPushFn,
     Logger,
@@ -14,20 +15,20 @@ import type {
     WorkflowFn,
     LumpTrigger,
 } from "@lumpcode/core";
-import { execAsync, success, failure, pathExists, getCodeBasePaths } from "@lumpcode/core";
+import { execAsync, success, failure, pathExists, sourceContexts } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
 import { readJsonFile } from '../readJsonFile';
 import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
 import { getCommandPath } from "../getCommandPath";
 import { rejectCommandLifecycleExports } from "../rejectCommandLifecycleExports";
-import { makeGetContextListFnFromTemplate } from "../makeGetContextListFnFromTemplate";
+import { fromPathTemplate } from "../fromPathTemplate";
+import { matchFiles } from "../matchFiles";
 
 import type {
     BaseBranchFn,
     AgentCommandModule,
     ContextMatchFn,
-    ContextOptionsFn,
-    GetContextListFn as AuthorGetContextListFn,
+    GetContextListFn,
     ContextListJsonTemplate,
     ContextListJsonValue,
     LumpJsConfig,
@@ -53,7 +54,7 @@ import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import { createCliAgent } from '../createCliAgent';
-import { WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
+import { SOURCING_FIELD_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export async function jsConfigToRunLumpInput({
     config,
@@ -112,6 +113,7 @@ export async function jsConfigToRunLumpInput({
         baseBranch: lumpBaseBranchOverride,
         command: defaultCommand,
         timeoutMillis: configTimeoutMillis,
+        contexts: contextsField,
         contextListJson,
         contextMatchFn,
         contextOptionsFn,
@@ -162,41 +164,34 @@ export async function jsConfigToRunLumpInput({
         concreteDiscovery = projectBaseBranch;
     }
 
-    const getContextListFnResult = await resolveGetContextListFn({
-        contextListJson,
-        contextMatchFn,
-        configBasePath: localConfigFolderPath,
-        getContextListFn,
-        contextOptionsFn,
-        discoveryBranch: concreteDiscovery,
-        trigger,
-    });
-    if (!getContextListFnResult.success) return getContextListFnResult;
-
-    const authorGetContextListFn = getContextListFnResult.data;
-    let cachedRawContexts: Context[] | undefined;
-    const coreGetContextListFn: GetContextListFn = async (params) => {
-        if (cachedRawContexts === undefined) {
-            cachedRawContexts = await authorGetContextListFn(params);
-        }
-        return cachedRawContexts;
-    };
-
-    const needsRawContextsEarly = typeof lumpBaseBranchOverride === 'function';
+    const contextsResult = contextsField !== undefined
+        ? resolveContextsField(contextsField)
+        : await resolveLegacyContexts({
+            contextListJson,
+            contextMatchFn,
+            configBasePath: localConfigFolderPath,
+            getContextListFn,
+            contextOptionsFn,
+        });
+    if (!contextsResult.success) return contextsResult;
+    const contexts = contextsResult.data;
 
     let rawContextsForBaseBranch: Context[] = [];
-    if (needsRawContextsEarly) {
-        // Same scan getToDoContextList uses. Caching a list built from
-        // codeBasePaths: [] pins the run to an empty context list.
-        const codeBasePathsResult = await getCodeBasePaths({ cwd: projectRoot, logger });
-        if (!codeBasePathsResult.success) {
-            return failure(codeBasePathsResult.data.message);
+    if (typeof lumpBaseBranchOverride === 'function') {
+        // The same sourcing runLump does; the memo makes it the one author call of this input.
+        try {
+            const sourced = await sourceContexts({
+                contexts,
+                projectRoot,
+                discoveryBranch: concreteDiscovery,
+                lumpVariables: config.lumpVariables ?? {},
+                trigger,
+            });
+            if (!sourced.success) return sourced;
+            rawContextsForBaseBranch = sourced.data;
+        } catch (error) {
+            return failure(error instanceof Error ? error.message : String(error));
         }
-        rawContextsForBaseBranch = await coreGetContextListFn({
-            codeBasePaths: codeBasePathsResult.data,
-            lumpVariables: config.lumpVariables ?? {},
-            trigger,
-        });
     }
 
     const baseBranchResult = await resolveConcreteBaseBranch({
@@ -302,7 +297,8 @@ export async function jsConfigToRunLumpInput({
         projectRoot,
         ...(mainWorktreePath !== undefined ? { workflowProjectRoot: mainWorktreePath } : {}),
         branchFn: branchFnResult.data,
-        getContextListFn: coreGetContextListFn,
+        contexts,
+        discoveryBranch: concreteDiscovery,
         gitCommitMessageFn,
         ...(gatedGitFns ?? {}),
         ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
@@ -446,32 +442,57 @@ function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitPushFn: Gi
     return { gitAddCommitFn: noop, gitPushFn: noop };
 }
 
-async function resolveGetContextListFn({
+/** The author's `contexts`: a list as is, a function called once per RunLumpInput. */
+function resolveContextsField(contexts: unknown): Success<Contexts> | Failure<string> {
+    if (Array.isArray(contexts)) return success(contexts as Contexts);
+    if (typeof contexts === 'function') return success(memoizeContextsFn(contexts as ContextsFn));
+    const kind = contexts === null ? 'null' : typeof contexts;
+    return failure(`contexts must be a list of contexts or a function (got ${kind}).`);
+}
+
+/** One author call per RunLumpInput (the plan and the baseBranch function source again). A throw is not kept. */
+function memoizeContextsFn(fn: ContextsFn): ContextsFn {
+    let cached: Promise<Context[]> | undefined;
+    return (input) => {
+        cached ??= (async () => fn(input))().catch((error: unknown) => {
+            cached = undefined;
+            throw error;
+        });
+        return cached;
+    };
+}
+
+/** Turns the old sourcing fields into one `contexts` function (contexts-migrate deletes it). */
+async function resolveLegacyContexts({
     contextListJson,
     contextMatchFn,
     configBasePath,
     getContextListFn,
     contextOptionsFn,
-    discoveryBranch,
-    trigger,
 }: {
     contextListJson: LumpJsConfig['contextListJson'];
     contextMatchFn: LumpJsConfig['contextMatchFn'];
     configBasePath: string;
     getContextListFn: LumpJsConfig['getContextListFn'];
     contextOptionsFn: LumpJsConfig['contextOptionsFn'];
-    discoveryBranch: string;
-    trigger: LumpTrigger;
-}): Promise<Success<GetContextListFn> | Failure<string>> {
+}): Promise<Success<Contexts> | Failure<string>> {
     if (getContextListFn) {
-        const authorFn = getContextListFn as AuthorGetContextListFn;
-        return success(async ({ codeBasePaths, lumpVariables, trigger: calledWith }) =>
-            authorFn({ codeBasePaths, lumpVariables, discoveryBranch, trigger: calledWith ?? trigger }),
-        );
+        const authorFn = getContextListFn as GetContextListFn;
+        return success(memoizeContextsFn(async ({ files, lumpVariables, discoveryBranch, trigger }) =>
+            authorFn({ codeBasePaths: await files(), lumpVariables, discoveryBranch, trigger })));
     }
 
     if (contextMatchFn) {
-        return success(createGetContextListFromMatchFn(contextMatchFn as ContextMatchFn, discoveryBranch, trigger));
+        const matchFn = contextMatchFn as ContextMatchFn;
+        return success(memoizeContextsFn(matchFiles(async (codeBasePath, { files, lumpVariables, discoveryBranch, trigger }) => {
+            const match = await matchFn({ codeBasePath, codeBasePaths: await files(), lumpVariables, discoveryBranch, trigger });
+            if (!match) return null;
+            return {
+                name: match.contextName,
+                variables: { [match.filePathVariableName]: codeBasePath.path, ...match.moreContextVariables },
+                ...(match.contextOptions && { options: match.contextOptions }),
+            };
+        })));
     }
 
     if (contextListJson !== undefined) {
@@ -491,59 +512,14 @@ async function resolveGetContextListFn({
             return parsed;
         }
         if (Array.isArray(parsed.data)) {
-            const list = parsed.data;
-            return success(async () => list);
+            return success(parsed.data);
         }
-        const templateFn = makeGetContextListFnFromTemplate(
-            parsed.data,
-            undefined,
-            contextOptionsFn || undefined,
-        );
-        return success(
-            (params) => templateFn(params),
-        );
+        return success(memoizeContextsFn(
+            fromPathTemplate(parsed.data, contextOptionsFn ? { options: contextOptionsFn } : {}),
+        ));
     }
 
-    return failure('Either getContextListFn, contextMatchFn, or contextListJson must be provided');
-}
-
-function createGetContextListFromMatchFn(
-    matchFn: ContextMatchFn,
-    discoveryBranch: string,
-    defaultTrigger: LumpTrigger,
-): GetContextListFn {
-    return async ({ codeBasePaths, lumpVariables, trigger = defaultTrigger }) => {
-        const contextsRecord: Record<string, Context> = {};
-        for (const codeBasePath of codeBasePaths) {
-            const match = await matchFn({
-                codeBasePath,
-                codeBasePaths,
-                lumpVariables,
-                discoveryBranch,
-                trigger,
-            });
-            if (match) {
-                const contextName = match.contextName;
-                const currentContext = contextsRecord[contextName];
-                contextsRecord[contextName] = {
-                    ...currentContext,
-                    name: contextName,
-                    variables: {
-                        ...currentContext?.variables,
-                        [match.filePathVariableName]: codeBasePath.path,
-                        ...match.moreContextVariables,
-                    },
-                    ...(match.contextOptions && { 
-                        options: {
-                            ...currentContext?.options,
-                            ...match.contextOptions,
-                        },
-                    }),
-                };
-            }
-        }
-        return Object.values(contextsRecord);
-    };
+    return failure(SOURCING_FIELD_REQUIRED);
 }
 
 async function loadCommandModule({

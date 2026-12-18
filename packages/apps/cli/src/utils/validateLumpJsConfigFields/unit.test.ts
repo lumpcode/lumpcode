@@ -224,7 +224,7 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     // contexts: unskip in the impl stage.
-    describe.skip('contexts and the old sourcing fields', () => {
+    describe('contexts and the old sourcing fields', () => {
         const SOURCING_REQUIRED = 'Either contexts, getContextListFn, contextMatchFn or contextListJson must be provided.';
         const list = [{ name: 'a', variables: {} }];
 
@@ -257,6 +257,13 @@ describe('validateLumpJsConfigFields', () => {
             expect(validate({ workflow, contexts: list, contextListJson: [], getContextListFn: () => list })).toEqual({
                 success: false,
                 data: 'Set contexts or getContextListFn, not both.',
+            });
+        });
+
+        it('fails contexts with contextOptionsFn, which contexts would silently ignore', () => {
+            expect(validate({ workflow, contexts: list, contextOptionsFn: () => ({ priority: 1 }) })).toEqual({
+                success: false,
+                data: 'Set contexts or contextOptionsFn, not both.',
             });
         });
 

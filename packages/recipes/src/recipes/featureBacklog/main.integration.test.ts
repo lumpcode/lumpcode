@@ -120,7 +120,12 @@ describe('featureBacklog workflow run', () => {
                 branch = `lump/ship/${contextList.map((context) => context.name).join('-')}`;
                 return branch;
             },
-            getContextListFn: (input) => list({ ...input, discoveryBranch: 'dev' }),
+            contexts: async (input) => list({
+                codeBasePaths: await input.files(),
+                lumpVariables: input.lumpVariables,
+                trigger: input.trigger,
+                discoveryBranch: 'dev',
+            }),
             workflow,
             createAgent: () => ({
                 async session() {

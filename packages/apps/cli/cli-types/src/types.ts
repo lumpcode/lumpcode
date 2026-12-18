@@ -9,6 +9,7 @@ export type { CommandTag } from '../../src/types/CommandTag';
 export type {
   GetContextListFn,
   GetContextListFnInput,
+  GetContextListFnOutput,
 } from '../../src/types/GetContextListFn';
 export type { LocalConfig } from '../../src/types/LocalConfig';
 export type { Mode } from '../../src/types/Mode';
@@ -18,6 +19,7 @@ export type { GroupConfig, GroupCron } from '../../src/types/GroupConfig';
 export type { PostSetupWorkspaceFnInput } from '../../src/types/PostSetupWorkspaceFnInput';
 export type { PostTeardownWorkspaceFn } from '../../src/types/PostTeardownWorkspaceFn';
 export type { MergeObjs } from '../../src/types/MergeObjs';
+export type { ContextsKitFn } from '../../src/types/ContextsKitFn';
 
 /** Engine types from `@lumpcode/core`. */
 export type {
@@ -27,13 +29,16 @@ export type {
   Context,
   ContextList,
   ContextStatus,
+  Contexts,
+  ContextsFn,
+  ContextsInput,
   ExtractSuccess,
-  GetContextListFnOutput,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,
   JsonObject,
   JsonValue,
+  LumpTrigger,
   LumpVariables,
   Maybe,
   MaybePromise,

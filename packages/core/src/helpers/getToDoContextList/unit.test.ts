@@ -12,11 +12,8 @@ import type { RefreshRemoteTrackingRefsFn } from '../refreshRemoteTrackingRefs';
 const baseBranch = 'main';
 const gitCommitMessageFn: GitCommitMessageFn = ({ context }) => `LUMP:${context.name}`;
 
-/**
- * A literal list as `contexts`. getContextListFn feeds the same list until the contexts impl
- * stage drops it from the sourcing params; from then on only `contexts` is read.
- */
-const listed = (list: Context[]) => ({ contexts: list, getContextListFn: async () => list });
+/** A literal list as `contexts`. */
+const listed = (list: Context[]) => ({ contexts: list });
 
 async function git(projectRoot: string, cmd: string) {
     return execAsync(`git ${cmd}`, { cwd: projectRoot });
@@ -105,8 +102,6 @@ describe('getToDoContextList', () => {
 
         const result = await getToDoContextList({
             contexts,
-            // Until the impl stage: the eager scan fails first.
-            getContextListFn: async () => [],
             lumpVariables: {},
             gitCommitMessageFn,
             projectRoot: missingRoot,
@@ -292,7 +287,7 @@ describe('getToDoContextList', () => {
             triggers.push(trigger);
             return [{ name: 'a', variables: {} }];
         });
-        const sourcing = { contexts, getContextListFn: contexts };
+        const sourcing = { contexts };
         await getToDoContextList({ ...sourcing, lumpVariables: {}, gitCommitMessageFn, projectRoot, baseBranch });
         await getToDoContextList({
             ...sourcing,
@@ -306,7 +301,7 @@ describe('getToDoContextList', () => {
     });
 
     // contexts: unskip in the impl stage.
-    describe.skip('through contexts', () => {
+    describe('through contexts', () => {
         it('runs a function that skips files() on a projectRoot whose scan would fail', async () => {
             const outsideGit = await mkdtemp(join(tmpdir(), 'todo-ctx-nogit-'));
             try {
