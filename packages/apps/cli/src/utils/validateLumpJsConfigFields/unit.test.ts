@@ -114,6 +114,30 @@ describe('validateLumpJsConfigFields', () => {
             expect(result.data).not.toContain('\n');
         });
 
+        // remove-lifecycle-hooks: unskip in the impl stage.
+        describe.skip('setupFn and teardownFn', () => {
+            const setupFnText = 'setupFn (run that code at the start of workflow and return what it records as variables)';
+            const teardownFnText = 'teardownFn (run it in a finally block in workflow)';
+
+            for (const [field, text] of [['setupFn', setupFnText], ['teardownFn', teardownFnText]] as const) {
+                it(`fails a config with ${field}, a function or a module path, naming its replacement`, () => {
+                    for (const value of [() => undefined, `./${field}.ts`]) {
+                        expect(validate({ workflow, [field]: value })).toEqual({
+                            success: false,
+                            data: `Lump fields removed in 0.12.0: ${text}. See ${MIGRATE_0_12_DOCS_URL}`,
+                        });
+                    }
+                });
+            }
+
+            it('names both with another removed field in one line, in list order', () => {
+                expect(validate({ teardownFn: () => undefined, workflow, setupFn: () => ({}), steps: [] })).toEqual({
+                    success: false,
+                    data: `Lump fields removed in 0.12.0: steps (write the lump's work as workflow), ${setupFnText}, ${teardownFnText}. See ${MIGRATE_0_12_DOCS_URL}`,
+                });
+            });
+        });
+
         it('does not count a key set to undefined', () => {
             expect(validate({ workflow, steps: undefined, skipCommitAndPush: undefined }).success).toBe(true);
         });

@@ -87,7 +87,6 @@ describe('createWorkflowRuntime', () => {
         return {
             context: { name: 'ctx', variables: {} },
             lumpVariables: {},
-            contextRunState: {},
             projectRoot,
             workspacePath: projectRoot,
             onCommandOutput: (event) => { events.push(event); },
@@ -525,7 +524,6 @@ describe('createWorkflowRuntime agent command input', () => {
         return {
             context: { name: 'ctx', variables: {} },
             lumpVariables: {},
-            contextRunState: {},
             projectRoot,
             workspacePath: projectRoot,
             onCommandOutput: (event) => { events.push(event); },
@@ -619,6 +617,28 @@ describe('createWorkflowRuntime agent command input', () => {
         expect(history[0]).toMatchObject({ kind: 'prompt', sessionId: session.sessionId, ...recorded });
         const start = events.find((event) => event.kind === 'start');
         expect(start).toMatchObject({ kind: 'start', callKind: 'prompt', ...recorded });
+    });
+
+    // remove-lifecycle-hooks: unskip in the impl stage.
+    it.skip('records a prompt history entry with exactly the call, context and session fields', async () => {
+        const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('keys') }));
+        const session = await runtime.agent.session({ model: 'm1' });
+
+        await session.prompt('hi');
+
+        expect(Object.keys(history[0]!).sort()).toEqual([
+            'command',
+            'commandResult',
+            'commandSucceeded',
+            'context',
+            'kind',
+            'label',
+            'lumpVariables',
+            'model',
+            'projectRoot',
+            'prompt',
+            'sessionId',
+        ]);
     });
 
     it('gives createAgent a runAgentCall that passes model, extraArgs and options to the command', async () => {

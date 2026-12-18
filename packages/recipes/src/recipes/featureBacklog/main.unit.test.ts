@@ -400,7 +400,6 @@ function fakeRuntime(
     const input: WorkflowInput = {
         context,
         lumpVariables: extra.lumpVariables ?? {},
-        contextRunState: {},
         projectRoot,
         workspacePath,
         signal: new AbortController().signal,

@@ -8,13 +8,9 @@ import type {
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,
-  SetupFn,
-  TeardownFn,
 } from '@lumpcode/core';
 import {
   defineBranchFn,
-  defineCommandSetup,
-  defineCommandTeardown,
   defineConfig,
   defineContextMatchFn,
   defineContextOptionsFn,
@@ -22,8 +18,6 @@ import {
   defineGitAddCommitFn,
   defineGitCommitMessageFn,
   defineGitPushFn,
-  defineSetupFn,
-  defineTeardownFn,
   type ContextMatchFn,
   type GetContextListFn,
   type LumpJsConfig,
@@ -53,20 +47,6 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
   });
 
   it('D7: lump-only define* refine V without forcing RV', () => {
-    const setup = defineCommandSetup<V>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return {};
-    });
-    const teardown = defineCommandTeardown<V>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-    });
-    const setupFn = defineSetupFn<V>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return {};
-    });
-    const teardownFn = defineTeardownFn<V>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-    });
     const branch = defineBranchFn<V>((params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
       return 'b';
@@ -85,10 +65,6 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
       expectTypeOf(params.discoveryBranch).toEqualTypeOf<string>();
       return { contextName: 'c', filePathVariableName: 'F' };
     });
-    expectTypeOf(setup).toEqualTypeOf<SetupFn<V>>();
-    expectTypeOf(teardown).toEqualTypeOf<TeardownFn<V>>();
-    expectTypeOf(setupFn).toEqualTypeOf<SetupFn<V>>();
-    expectTypeOf(teardownFn).toEqualTypeOf<TeardownFn<V>>();
     expectTypeOf(branch).toEqualTypeOf<BranchFn<V>>();
     expectTypeOf(getList).toEqualTypeOf<GetContextListFn<V>>();
     expectTypeOf(commitMsg).toEqualTypeOf<GitCommitMessageFn<V>>();

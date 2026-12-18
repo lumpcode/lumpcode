@@ -13,7 +13,7 @@ import { runContextList } from '../main';
 import {
     contextListParams,
     initTestGitRepo,
-    recordingTeardownAndGit,
+    recordingWorkspaceTeardownAndGit,
 } from './testHelpers';
 
 function longLivedCommand(readyFile: string): CommandDescriptor {
@@ -28,7 +28,7 @@ setInterval(() => {}, 60_000);
     };
 }
 
-describe('runContextList timeout/abort (S1–S6)', () => {
+describe('runContextList timeout/abort (S1–S5)', () => {
     let projectRoot: string;
     const activePids = new Set<number>();
 
@@ -87,7 +87,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         const events: string[] = [];
 
         const resultPromise = runContextList(contextListParams(projectRoot, {
-            ...recordingTeardownAndGit(events),
+            ...recordingWorkspaceTeardownAndGit(events),
             timeoutMillis: 2000,
             workflow: async ({ shell }) => {
                 await shell(longLivedCommand(readyFile));
@@ -104,7 +104,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
             expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
         }
         expect(order).toEqual([]);
-        expect(events).toEqual(['teardownFn', 'teardownWorkspaceFn']);
+        expect(events).toEqual(['teardownWorkspaceFn']);
     });
 
     it('S3: a signal abort kills the in-flight shell and stops the run; tree is dead', async () => {
@@ -114,7 +114,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         const events: string[] = [];
 
         const resultPromise = runContextList(contextListParams(projectRoot, {
-            ...recordingTeardownAndGit(events),
+            ...recordingWorkspaceTeardownAndGit(events),
             signal: controller.signal,
             workflow: async ({ shell }) => {
                 await shell(longLivedCommand(readyFile));
@@ -132,7 +132,7 @@ describe('runContextList timeout/abort (S1–S6)', () => {
             expect(result.data.reason).toBe('aborted');
         }
         expect(order).toEqual([]);
-        expect(events).toEqual(['teardownFn', 'teardownWorkspaceFn']);
+        expect(events).toEqual(['teardownWorkspaceFn']);
         for (const pid of pids) {
             await waitForPidGone(pid);
             expect(probeAlive(pid)).toBe(false);
@@ -171,14 +171,14 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         }
     });
 
-    it('S5: an already-aborted signal skips setup and the workflow; workspace teardown still runs', async () => {
+    it('S5: an already-aborted signal skips the workflow; workspace teardown still runs', async () => {
         const controller = new AbortController();
         controller.abort();
         const order: string[] = [];
         const events: string[] = [];
 
         const result = await runContextList(contextListParams(projectRoot, {
-            ...recordingTeardownAndGit(events),
+            ...recordingWorkspaceTeardownAndGit(events),
             signal: controller.signal,
             workflow: async () => {
                 order.push('workflow');
@@ -192,36 +192,5 @@ describe('runContextList timeout/abort (S1–S6)', () => {
         }
         expect(order).toEqual([]);
         expect(events).toEqual(['teardownWorkspaceFn']);
-    });
-
-    it('S6: an abort during setupFn skips the workflow and records an aborted context', async () => {
-        const controller = new AbortController();
-        const order: string[] = [];
-        const events: string[] = [];
-
-        const result = await runContextList(contextListParams(projectRoot, {
-            ...recordingTeardownAndGit(events),
-            signal: controller.signal,
-            setupFn: async () => {
-                controller.abort();
-                return { contextRunState: {} };
-            },
-            workflow: async () => {
-                order.push('workflow');
-            },
-        }));
-
-        expect(result.success).toBe(false);
-        if (!result.success) {
-            expect(result.data.reason).toBe('aborted');
-            expect(result.data.contextResults).toEqual([
-                expect.objectContaining({
-                    outcome: 'aborted',
-                    result: { succeeded: false, push: false, message: 'Process aborted' },
-                }),
-            ]);
-        }
-        expect(order).toEqual([]);
-        expect(events).toEqual(['teardownFn', 'teardownWorkspaceFn']);
     });
 });

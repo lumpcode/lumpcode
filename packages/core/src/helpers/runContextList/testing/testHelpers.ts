@@ -66,12 +66,9 @@ export function recordingGitFns(events: string[]) {
     };
 }
 
-export function recordingTeardownAndGit(events: string[]) {
+export function recordingWorkspaceTeardownAndGit(events: string[]) {
     return {
         ...recordingGitFns(events),
-        teardownFn: async () => {
-            events.push('teardownFn');
-        },
         teardownWorkspaceFn: async () => {
             events.push('teardownWorkspaceFn');
             return '';

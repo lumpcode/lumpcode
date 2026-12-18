@@ -18,7 +18,6 @@ const commandFnCallArgs = {
     context: { name: 'ctx', variables: {} },
     prompt: 'test',
     stepIndex: 0,
-    contextRunState: {},
     lumpVariables: {},
     projectRoot: '/tmp',
     workspacePath: '/tmp',

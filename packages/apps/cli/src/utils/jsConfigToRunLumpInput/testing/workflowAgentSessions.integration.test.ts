@@ -9,30 +9,41 @@ import { createTempTestDirs, initLocalGitRepo, removeTempTestDirs } from '../..'
 import { jsConfigToRunLumpInput } from '../main';
 import { lumpHistoryFilePath } from '../../lumpHistoryFilePath';
 import { noopLogger } from '../../noopLogger';
+import { MIGRATE_0_12_DOCS_URL } from '../../validateLumpJsConfigFields';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** A command module whose createSession appends each id it creates to `createdFile`. */
 function commandModuleSource(input: {
     name: string;
     argvFile: string;
-    setupFile: string;
-    teardownFile: string;
+    createdFile: string;
 }): string {
     const printExpr = JSON.stringify(`process.stdout.write(${JSON.stringify(`${input.name}\n`)})`);
     return [
-        `import { appendFileSync, writeFileSync } from 'node:fs';`,
+        `import { appendFileSync } from 'node:fs';`,
         `const name = ${JSON.stringify(input.name)};`,
-        `export const setup = () => {`,
-        `    appendFileSync(${JSON.stringify(input.setupFile)}, name + '\\n');`,
-        `    return { sessionId: name + '-setup', contextRunState: { setupChatId: name + '-setup' } };`,
+        `let created = 0;`,
+        `export const createSession = async () => {`,
+        `    created += 1;`,
+        `    const id = name + '-' + created;`,
+        `    appendFileSync(${JSON.stringify(input.createdFile)}, id + '\\n');`,
+        `    return id;`,
         `};`,
         `export const command = async ({ prompt, sessionId }) => {`,
         `    appendFileSync(${JSON.stringify(input.argvFile)}, JSON.stringify({ command: name, prompt, sessionId }) + '\\n');`,
         `    return { executable: process.execPath, args: ['-e', ${printExpr}] };`,
         `};`,
-        `export const teardown = () => {`,
-        `    writeFileSync(${JSON.stringify(input.teardownFile)}, name);`,
-        `};`,
+        '',
+    ].join('\n');
+}
+
+/** A 0.11 command module that still exports setup and teardown. */
+function lifecycleModuleSource(): string {
+    return [
+        `export const setup = () => ({ sessionId: 'from-setup' });`,
+        `export const command = async () => ({ executable: process.execPath, args: ['-e', ''] });`,
+        `export const teardown = () => {};`,
         '',
     ].join('\n');
 }
@@ -61,22 +72,18 @@ describe('workflow agent sessions', () => {
         try {
             initLocalGitRepo({ cwd: projectRoot });
             const argvFile = path.join(projectRoot, 'argv.jsonl');
-            const setupFile = path.join(projectRoot, 'setup.txt');
-            const alphaTeardown = path.join(projectRoot, 'alpha-teardown.txt');
-            const betaTeardown = path.join(projectRoot, 'beta-teardown.txt');
+            const createdFile = path.join(projectRoot, 'created.txt');
             const commandsDir = path.join(localConfigFolderPath, 'commands');
             await mkdir(commandsDir, { recursive: true });
             await writeFile(path.join(commandsDir, 'alpha.ts'), commandModuleSource({
                 name: 'alpha',
                 argvFile,
-                setupFile,
-                teardownFile: alphaTeardown,
+                createdFile,
             }));
             await writeFile(path.join(commandsDir, 'beta.ts'), commandModuleSource({
                 name: 'beta',
                 argvFile,
-                setupFile,
-                teardownFile: betaTeardown,
+                createdFile,
             }));
 
             let transcript = '';
@@ -123,12 +130,9 @@ describe('workflow agent sessions', () => {
                 .filter((line) => line.length > 0)
                 .map((line) => JSON.parse(line) as { command: string; prompt: string; sessionId: string });
             expect(argv.map((record) => record.command)).toEqual(['alpha', 'beta']);
-            expect(argv[0]).toMatchObject({ prompt: 'via-default', sessionId: 'alpha-setup' });
-            expect(argv[1]?.prompt).toBe('via-beta');
-            expect(argv[1]?.sessionId).toMatch(UUID);
-            expect(await readFile(setupFile, 'utf8')).toBe('alpha\nbeta\n');
-            expect(await readFile(alphaTeardown, 'utf8')).toBe('alpha');
-            expect(await readFile(betaTeardown, 'utf8')).toBe('beta');
+            expect(argv[0]).toMatchObject({ prompt: 'via-default', sessionId: 'alpha-1' });
+            expect(argv[1]).toMatchObject({ prompt: 'via-beta', sessionId: 'beta-1' });
+            expect(await readFile(createdFile, 'utf8')).toBe('alpha-1\nbeta-1\n');
             expect(transcript).toContain('alpha\n');
             expect(transcript).toContain('beta\n');
 
@@ -208,6 +212,40 @@ describe('workflow agent sessions', () => {
                     options: { permissions: { mode: 'lump' }, tier: 'call' },
                 },
             ]);
+        } finally {
+            await removeTempTestDirs(dirs);
+        }
+    });
+
+    // remove-lifecycle-hooks: unskip in the impl stage.
+    it.skip('fails the load when the default command module still exports setup, naming createSession', async () => {
+        const dirs = await createTempTestDirs({ prefix: 'lump-agent-lifecycle-', remote: false });
+        const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
+        try {
+            initLocalGitRepo({ cwd: projectRoot });
+            const commandsDir = path.join(localConfigFolderPath, 'commands');
+            await mkdir(commandsDir, { recursive: true });
+            await writeFile(path.join(commandsDir, 'old.ts'), lifecycleModuleSource());
+
+            const resolved = await jsConfigToRunLumpInput({
+                config: {
+                    command: 'old',
+                    getContextListFn: () => [{ name: 'ctx', variables: {} }],
+                    workflow: async () => {},
+                } as LumpJsConfig,
+                lumpName: 'agent-lifecycle',
+                localConfigFolderPath,
+                globalConfigFolderPath: globalConfigFolderPath!,
+                projectBaseBranch: 'main',
+                executionWorkspacePath: projectRoot,
+                logger: noopLogger,
+            });
+
+            expect(resolved.success).toBe(false);
+            expect(resolved.data).toContain(
+                "Command module 'old' exports setup and teardown, removed in 0.12.0: "
+                + `createSession alone creates sessions. Delete them. See ${MIGRATE_0_12_DOCS_URL}`,
+            );
         } finally {
             await removeTempTestDirs(dirs);
         }

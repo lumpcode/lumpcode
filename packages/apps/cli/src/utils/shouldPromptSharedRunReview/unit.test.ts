@@ -6,7 +6,7 @@ import { shouldPromptSharedRunReview } from './main';
 function walked(contextNames: string[]): RunLumpFromLumpNameSuccess {
     return {
         skipped: false,
-        result: { branchName: 'feat', contextNames, contextRunStateList: [] },
+        result: { branchName: 'feat', contextNames },
     };
 }
 
