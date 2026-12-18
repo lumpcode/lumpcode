@@ -245,8 +245,7 @@ describe('setup command — js/ts stubs', () => {
         },
     );
 
-    // agent-config: unskip in the impl stage.
-    it.skip.each(['js', 'ts'] as const)('writes agent: { command: "cursor" } into the %s stub', async (format) => {
+    it.each(['js', 'ts'] as const)('writes agent: { command: "cursor" } into the %s stub', async (format) => {
         await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
         await fs.writeFile(path.join(projectRoot, 'src', 'foo.js'), 'export const n = 1;\n');
         await fs.writeFile(path.join(projectRoot, 'src', 'foo.ts'), 'export const n = 1;\n');

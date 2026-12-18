@@ -1,6 +1,7 @@
 import { failure, success, type Failure, type Success } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
+import { isCommandFileRef } from '../lumpConfigPathRef';
 
 export const MIGRATE_0_12_DOCS_URL = 'https://www.lumpcode.com/docs/reference/migrate-0-12';
 
@@ -25,12 +26,44 @@ export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
     { field: 'contextMatchFn', replacement: 'contexts: matchFiles(...) from lumpcode' },
     { field: 'contextListJson', replacement: 'contexts: a list of contexts, fromPathTemplate(...) from lumpcode, or a function that reads the file' },
     { field: 'contextOptionsFn', replacement: 'fromPathTemplate(template, { options }) from lumpcode, or options on each context' },
+    { field: 'command', replacement: 'agent: { command }' },
 ];
 
 /** One line naming every removed field found, with its replacement, and the migration link. */
 export function removedFieldsMessage(found: readonly RemovedLumpField[]): string {
     const list = found.map(({ field, replacement }) => `${field} (${replacement})`).join(', ');
     return `Lump fields removed in 0.12.0: ${list}. See ${MIGRATE_0_12_DOCS_URL}`;
+}
+
+export const AGENT_COMMAND_FILE_PATH = 'agent.command takes a preset tag or an imported command module, not a file path: '
+    + 'import the module in config.ts and pass it, for example: '
+    + "import * as myAgent from './agents/my-agent.ts'";
+
+export function invalidAgentMessage(key: string): string {
+    return `agent must be { command, model, extraArgs, options }: ${key} is invalid`;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The lump's `agent` shape: undefined when valid, else the failure line. */
+function agentFieldError(agent: unknown): string | undefined {
+    if (agent === undefined) return undefined;
+    if (!isPlainObject(agent)) return invalidAgentMessage('agent');
+    const { command, model, extraArgs, options } = agent;
+    if (typeof command === 'string' && isCommandFileRef(command)) return AGENT_COMMAND_FILE_PATH;
+    const commandOk = command === undefined
+        || (typeof command === 'string' && command.length > 0)
+        || (isPlainObject(command) && typeof command.command === 'function');
+    if (!commandOk) return invalidAgentMessage('command');
+    if (model !== undefined && typeof model !== 'string') return invalidAgentMessage('model');
+    if (extraArgs !== undefined
+        && (!Array.isArray(extraArgs) || !extraArgs.every((arg) => typeof arg === 'string'))) {
+        return invalidAgentMessage('extraArgs');
+    }
+    if (options !== undefined && !isPlainObject(options)) return invalidAgentMessage('options');
+    return undefined;
 }
 
 /** Fields that take a function: a string there is a 0.11 module path. */
@@ -51,7 +84,7 @@ export function modulePathFieldsMessage(found: readonly { field: string; value: 
 }
 
 /**
- * Fails, first failure wins, on removed fields, then module path strings in function fields,
+ * Fails, first failure wins, on removed fields, then a bad `agent`, then module path strings in function fields,
  * then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list
  * nor a function. Unknown keys and `lumpVariables` keys are never checked.
  */
@@ -65,6 +98,9 @@ export function validateLumpJsConfigFields(input: {
 
     const removed = REMOVED_IN_0_12.filter(({ field }) => fields[field] !== undefined);
     if (removed.length > 0) return failure(removedFieldsMessage(removed));
+
+    const agentError = agentFieldError(fields.agent);
+    if (agentError !== undefined) return failure(agentError);
 
     const modulePaths = MODULE_PATH_FIELDS.flatMap((field) => {
         const value = fields[field];

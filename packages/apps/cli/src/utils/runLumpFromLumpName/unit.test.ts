@@ -131,8 +131,7 @@ describe('runLumpFromLumpName', () => {
      * clean-local-project-json-config W1: project defaults apply before runLumpFromJsConfig.
      */
     describe('lump defaults wiring (clean-local-project-json-config W1)', () => {
-        // agent-config: unskip in the impl stage.
-        it.skip('W1: applies project command as agent.command when the lump omits it', async () => {
+        it('W1: applies project command as agent.command when the lump omits it', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
                 data: {

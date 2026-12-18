@@ -1,5 +1,5 @@
 import {
-    type CursorPresetLumpVariables,
+    type LumpVariables,
 } from '@lumpcode/cli-utils';
 import { mustSucceed, projectRootFromConfigUrl, retryUntilGreen } from '@lumpcode/recipes';
 
@@ -8,12 +8,12 @@ import { defineLump } from '../../templates/main';
 
 const projectRoot = projectRootFromConfigUrl(import.meta.url);
 
-export default defineLump<CursorPresetLumpVariables>({
+export default defineLump<LumpVariables>({
     discoveryBranch: 'dev',
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
-    lumpVariables: { model: 'claude-opus-5-5-high' },
+    agent: { model: 'claude-opus-5-5-high' },
     async contexts() {
         if (!(await shouldRunAutoTriage(projectRoot))) {
             return [];

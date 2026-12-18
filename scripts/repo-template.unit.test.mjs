@@ -49,8 +49,7 @@ const TEMPLATE_AGENT = {
     options: { permissions: { permissionMode: 'bypassPermissions' } },
 };
 
-// agent-config: unskip in the impl stage (the template sets agent, not command and lumpVariables).
-describe.skip('defineLump', () => {
+describe('defineLump', () => {
     it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions and GitHub PR opening, and no worktree preparation', async () => {
         const { defineLump } = await loadTemplate();
         const source = readFileSync(templatePath, 'utf8');
@@ -92,6 +91,13 @@ describe.skip('defineLump', () => {
 
         const partial = defineLump({ agent: { model: 'other' } });
         expect(partial.agent).toEqual({ ...TEMPLATE_AGENT, model: 'other' });
+
+        // options layer per top-level key, like resolveAgentCallSettings: a lump that only sets
+        // outputDetail keeps the template's bypassPermissions.
+        const quiet = defineLump({ agent: { options: { outputDetail: 'quiet' } } });
+        expect(quiet.agent.options).toEqual({ ...TEMPLATE_AGENT.options, outputDetail: 'quiet' });
+        const ownPermissions = defineLump({ agent: { options: { permissions: { permissionMode: 'plan' } } } });
+        expect(ownPermissions.agent.options).toEqual({ permissions: { permissionMode: 'plan' } });
 
         const withCommands = defineLump({
             postTeardownWorkspaceCommand: 'echo done',

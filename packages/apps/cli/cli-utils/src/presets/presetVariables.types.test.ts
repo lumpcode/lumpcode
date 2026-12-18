@@ -219,8 +219,7 @@ function semanticErrors(source: string): string[] {
 }
 
 // Compiled at run time: PresetOptions.ts in cli-types lands with the impl.
-// agent-config: unskip in the impl stage.
-describe.skip('preset option types move to cli-types (agent-config)', () => {
+describe('preset option types move to cli-types (agent-config)', () => {
   it('the lumpcode root, cli-utils and cli-types export the same preset option types and tag map', () => {
     const names = [
       'ClaudeCodeAgentPermissions', 'ClaudeCodePresetOptions',

@@ -69,8 +69,6 @@ describe('createCliAgent', () => {
         const agent = createCliAgent({
             commandModules,
             agent: input.agent,
-            // agent-config: delete this line in the impl stage (createCliAgent reads agent.command).
-            defaultCommand: input.agent?.command,
             loadCommandModule: async (commandName) => {
                 loaded.push(commandName);
                 const mod = input.catalog.get(commandName);
@@ -172,8 +170,7 @@ describe('createCliAgent', () => {
         expect((await readArgv()).map((record) => record.sessionId)).toEqual(['created-3']);
     });
 
-    // agent-config: unskip in the impl stage.
-    it.skip('creates the agent.prompt() session with createSession on the first prompt, then reuses it', async () => {
+    it('creates the agent.prompt() session with createSession on the first prompt, then reuses it', async () => {
         const created: Array<{ lumpVariables: LumpVariables; model?: string; workspacePath: string }> = [];
         const alpha = fixtureCommand('alpha');
         const lumpVariables = { team: 'core' };
@@ -379,8 +376,7 @@ describe('createCliAgent', () => {
     });
 
     describe('agent call settings', () => {
-        // agent-config: unskip in the impl stage.
-        it.skip('layers prompt options the lump\'s agent, then session, then call', async () => {
+        it('layers prompt options the lump\'s agent, then session, then call', async () => {
             const { agent } = openAgent({
                 catalog: new Map([['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'chat-1' }]]),
                 agent: {
@@ -408,8 +404,7 @@ describe('createCliAgent', () => {
             }]);
         });
 
-        // agent-config: unskip in the impl stage.
-        it.skip('keeps agent.options.permissions when a call sets only outputDetail', async () => {
+        it('keeps agent.options.permissions when a call sets only outputDetail', async () => {
             const { agent } = openAgent({
                 catalog: new Map([['alpha', { command: fixtureCommand('alpha') }]]),
                 agent: { command: 'alpha', options: { permissions: { mode: 'plan' } } },
@@ -421,8 +416,7 @@ describe('createCliAgent', () => {
             expect(record?.options).toEqual({ permissions: { mode: 'plan' }, outputDetail: 'loud' });
         });
 
-        // agent-config: unskip in the impl stage.
-        it.skip('gives the lump\'s agent.model to createSession for agent.prompt() and agent.session()', async () => {
+        it('gives the lump\'s agent.model to createSession for agent.prompt() and agent.session()', async () => {
             const created: Array<string | undefined> = [];
             const { agent } = openAgent({
                 catalog: new Map([['alpha', {
@@ -450,8 +444,7 @@ describe('createCliAgent', () => {
             }]);
         });
 
-        // agent-config: unskip in the impl stage.
-        it.skip('guard: the preset keys of lumpVariables reach no call setting and no createSession', async () => {
+        it('guard: the preset keys of lumpVariables reach no call setting and no createSession', async () => {
             const lumpVariables = {
                 model: 'x',
                 extraArgs: ['--x'],

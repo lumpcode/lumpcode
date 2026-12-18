@@ -1,6 +1,6 @@
-import type { JsonObject, JsonValue, LumpVariables } from '@lumpcode/core';
+import type { JsonObject } from '@lumpcode/core';
 
-/** One layer of agent call settings: a session's or a single call's. */
+/** One layer of agent call settings: the lump's, a session's or a single call's. */
 export type AgentCallSettingsLayer = {
     model?: string;
     extraArgs?: string[];
@@ -13,29 +13,16 @@ export type AgentCallSettings = {
     options: JsonObject;
 };
 
-/** The lump level until agent-config: the preset keys of lumpVariables. */
-function lumpLevel(lumpVariables: LumpVariables): AgentCallSettingsLayer {
-    const options: JsonObject = {};
-    if (lumpVariables.agentPermissions !== undefined) options.permissions = lumpVariables.agentPermissions as JsonValue;
-    if (lumpVariables.outputDetail !== undefined) options.outputDetail = lumpVariables.outputDetail as JsonValue;
-    return {
-        ...(typeof lumpVariables.model === 'string' ? { model: lumpVariables.model } : {}),
-        ...(lumpVariables.extraArgs !== undefined ? { extraArgs: lumpVariables.extraArgs as string[] } : {}),
-        options,
-    };
-}
-
 /**
- * Layers call → session → lump level (`lumpVariables.model`, `extraArgs`,
- * `agentPermissions` → `options.permissions`, `outputDetail` → `options.outputDetail`).
- * `options` layers per top-level key. Throws when the chosen extraArgs is not a string array.
+ * Layers call → session → lump (the lump's `agent` minus `command`). `options` layers per
+ * top-level key. Throws when the chosen extraArgs is not a string array.
  */
 export function resolveAgentCallSettings(input: {
-    lumpVariables: LumpVariables;
+    lump?: AgentCallSettingsLayer;
     session?: AgentCallSettingsLayer;
     call?: AgentCallSettingsLayer;
 }): AgentCallSettings {
-    const layers = [lumpLevel(input.lumpVariables), input.session ?? {}, input.call ?? {}];
+    const layers = [input.lump ?? {}, input.session ?? {}, input.call ?? {}];
     let model: string | undefined;
     let extraArgs: unknown;
     const options: JsonObject = {};

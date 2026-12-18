@@ -414,8 +414,7 @@ export default {
      * clean-local-project-json-config W2 / C4 — skipped until plan path applies lump defaults.
      */
     describe('plan lump defaults (clean-local-project-json-config W2/C4)', () => {
-        // agent-config: unskip in the impl stage.
-        it.skip('W2: plan inherits agent.command from project via applyLumpConfigDefaults', async () => {
+        it('W2: plan inherits agent.command from project via applyLumpConfigDefaults', async () => {
             const { applyLumpConfigDefaults } = await import('../applyLumpConfigDefaults');
             const applySpy = vi.spyOn(
                 await import('../applyLumpConfigDefaults'),
@@ -737,8 +736,7 @@ export default {
         });
     });
 
-    // agent-config: unskip in the impl stage.
-    describe.skip('plan.agent (agent-config)', () => {
+    describe('plan.agent (agent-config)', () => {
         async function writeLump(agentSource: string, header = ''): Promise<void> {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),

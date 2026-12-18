@@ -79,8 +79,7 @@ describe('E2E run scenarios', () => {
         expectRunContextNames(second, []);
     });
 
-    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
-    it.skip('RUN-S3 a dedicated run executes in its execution worktree, with a config.js command module', async () => {
+    it('RUN-S3 a dedicated run executes in its execution worktree, with a config.js command module', async () => {
         const lumpName = 'wtLump';
         const ctx = 'README';
         const commandModule = 'e2e-agent-wtLump';
@@ -155,8 +154,7 @@ describe('E2E run scenarios', () => {
         expect(markerContent).toBe('attempts:4');
     });
 
-    // agent-config: unskip in the impl stage (inline source uses the lump's agent).
-    it.skip('RUN-S7 cross-lump-depends-on-context', async () => {
+    it('RUN-S7 cross-lump-depends-on-context', async () => {
         const depLumpName = 'depLump';
         const consumerLumpName = 'consumerLump';
         const ctx = 'README';

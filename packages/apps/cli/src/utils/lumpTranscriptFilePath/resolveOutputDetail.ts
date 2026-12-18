@@ -6,7 +6,7 @@ function isOutputDetail(value: unknown): value is OutputDetail {
     return value === 'loud' || value === 'quiet';
 }
 
-/** Reads `options.outputDetail`, already layered call → session → lump level by resolveAgentCallSettings. */
+/** Reads `options.outputDetail`, already layered call → session → lump (`agent.options`) by resolveAgentCallSettings. */
 export function resolveOutputDetail({
     options = {},
     logger,

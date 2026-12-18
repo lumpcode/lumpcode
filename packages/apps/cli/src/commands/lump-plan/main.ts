@@ -91,6 +91,11 @@ function formatHumanPlan(data: PlanLumpOutput, todoOnly?: boolean): string[] {
         `executionWorkspacePath: ${data.executionWorkspacePath}`,
         `disabled: ${data.disabled}`,
     );
+    if (data.agent !== undefined) {
+        const command = data.agent.module ? 'imported module' : data.agent.command ?? 'no default command';
+        const model = data.agent.model !== undefined ? ` (model ${data.agent.model})` : '';
+        lines.push(`agent: ${command}${model}`);
+    }
 
     if (data.contexts) {
         lines.push(`contexts (${data.contexts.length}):`);

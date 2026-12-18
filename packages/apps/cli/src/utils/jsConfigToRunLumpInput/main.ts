@@ -13,7 +13,7 @@ import type {
     WorkflowFn,
     LumpTrigger,
 } from "@lumpcode/core";
-import { execAsync, success, failure, pathExists, sourceContexts } from "@lumpcode/core";
+import { execAsync, success, failure, sourceContexts } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
 import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
 import { getCommandPath } from "../getCommandPath";
@@ -41,11 +41,10 @@ import { resolveLumpBaseBranch, resolveLumpDiscoveryBranch } from '../resolveLum
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
 import { newLumpExecutionId } from '../executionQueue';
-import { lumpImportBasePath } from '../lumpDirPath';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import { createCliAgent } from '../createCliAgent';
-import { CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
+import { AGENT_COMMAND_FILE_PATH, CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export async function jsConfigToRunLumpInput({
     config,
@@ -102,7 +101,7 @@ export async function jsConfigToRunLumpInput({
 }): Promise<Success<RunLumpInput> | Failure<string>> {
     const {
         baseBranch: lumpBaseBranchOverride,
-        command: defaultCommand,
+        agent,
         timeoutMillis: configTimeoutMillis,
         contexts: contextsField,
         disabled,
@@ -123,7 +122,6 @@ export async function jsConfigToRunLumpInput({
     if (!presetInstallResult.success) return presetInstallResult;
 
     const projectRoot = path.dirname(localConfigFolderPath);
-    const commandImportBasePath = lumpImportBasePath({ localConfigFolderPath, lumpName });
 
     const workflowResult = resolveWorkflowField(rawWorkflow);
     if (!workflowResult.success) return workflowResult;
@@ -229,16 +227,12 @@ export async function jsConfigToRunLumpInput({
         logger,
     };
 
-    // Load the top-level command tag now, so a wrong tag fails at load (lump-plan, an executor)
+    // Load the agent.command tag now, so a wrong tag fails at load (lump-plan, an executor)
     // rather than at the first agent call. Other commands still load on first use.
-    if (typeof defaultCommand === 'string' && !isCommandFileRef(defaultCommand)) {
+    const defaultCommand = agent?.command;
+    if (typeof defaultCommand === 'string') {
         try {
-            await loadWorkflowCommandModule({
-                commandName: defaultCommand,
-                commandModules,
-                configPaths,
-                importBasePath: commandImportBasePath,
-            });
+            await loadWorkflowCommandModule({ commandName: defaultCommand, commandModules, configPaths });
         } catch (error) {
             return failure(error instanceof Error ? error.message : String(error));
         }
@@ -285,13 +279,8 @@ export async function jsConfigToRunLumpInput({
         ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
         createAgent: createCliAgent({
             commandModules,
-            defaultCommand,
-            loadCommandModule: (commandName) => loadWorkflowCommandModule({
-                commandName,
-                commandModules,
-                configPaths,
-                importBasePath: commandImportBasePath,
-            }),
+            agent,
+            loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
         }),
         setupWorkspaceFn,
         teardownWorkspaceFn,
@@ -446,25 +435,12 @@ async function loadCommandModule({
     cacheKey,
     commandModules,
     importPath,
-    importBasePath,
 }: {
     cacheKey: string;
     commandModules: Map<string, AgentCommandModule>;
     importPath: string;
-    importBasePath?: string;
 }): Promise<Success<void> | Failure<string>> {
-    if (importBasePath) {
-        const absolutePath = path.resolve(importBasePath, importPath);
-        if (!(await pathExists(absolutePath))) {
-            return failure(`Command module file not found: ${cacheKey}`);
-        }
-    }
-
-    const mod = await resolveImportable<AgentCommandModule>(
-        importPath,
-        null,
-        importBasePath ? { importBasePath } : undefined,
-    );
+    const mod = await resolveImportable<AgentCommandModule>(importPath, null);
     if (!mod.success) return failure(`Failed to load command module '${cacheKey}': ${mod.data}`);
     const modData = mod.data;
     const rejected = rejectCommandLifecycleExports({ module: modData, name: cacheKey });
@@ -481,22 +457,19 @@ async function loadWorkflowCommandModule({
     commandName,
     commandModules,
     configPaths,
-    importBasePath,
 }: {
     commandName: string;
     commandModules: Map<string, AgentCommandModule>;
     configPaths: CommandConfigPaths;
-    importBasePath: string;
 }): Promise<AgentCommandModule> {
     const cached = commandModules.get(commandName);
     if (cached !== undefined) return cached;
+    if (isCommandFileRef(commandName)) throw new Error(AGENT_COMMAND_FILE_PATH);
 
-    const fileRef = isCommandFileRef(commandName);
     const loaded = await loadCommandModule({
         cacheKey: commandName,
         commandModules,
-        importPath: fileRef ? commandName : await getCommandPath(commandName, configPaths),
-        ...(fileRef ? { importBasePath } : {}),
+        importPath: await getCommandPath(commandName, configPaths),
     });
     if (!loaded.success) throw new Error(loaded.data);
 

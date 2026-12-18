@@ -53,7 +53,7 @@ function assertSuccess<T>(result: { success: true; data: T } | { success: false;
 
 describe('jsConfigToRunLumpInput TypeScript file-backed hooks', () => {
     it('J5 should load command module backed by local .ts command file through a workflow', async () => {
-        const data = assertSuccess(await resolveWithFixtures({ command: 'test-agent' }));
+        const data = assertSuccess(await resolveWithFixtures({ agent: { command: 'test-agent' } }));
         const commandFn = await agentCommandOf(data);
         expect((await commandFn(commandFnCallArgs))?.executable).toBe('local-agent');
     });

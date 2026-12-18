@@ -163,8 +163,7 @@ afterAll(() => {
 })
 
 describe('defineLump from the runbook', () => {
-  // agent-config: unskip in the impl stage.
-  it.skip('injects agent.command, keeps the agent default model, and does not inject validation', () => {
+  it('injects agent.command, keeps the agent default model, and does not inject validation', () => {
     const workflow = async () => undefined
     const config = defineLumpModule.defineLump({
       contexts: [{ name: 'one', variables: { FILE: 'src/hello.ts' } }],

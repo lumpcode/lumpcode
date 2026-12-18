@@ -365,8 +365,7 @@ describe('validateLumpJsConfigFields', () => {
             });
         });
 
-        // agent-config: unskip in the impl stage.
-        describe.skip('load checks (agent-config)', () => {
+        describe('load checks (agent-config)', () => {
             it('lists command after the sourcing fields, replaced by agent: { command }', () => {
                 const fields = REMOVED_IN_0_12.map(({ field }) => field);
                 expect(fields.indexOf('command')).toBeGreaterThan(fields.indexOf('contextOptionsFn'));

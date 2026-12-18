@@ -5,7 +5,23 @@ export type { AgentCommandModule } from '../../src/types/AgentCommandModule';
 export type { CommandTag } from '../../src/types/CommandTag';
 export type { LocalConfig } from '../../src/types/LocalConfig';
 export type { Mode } from '../../src/types/Mode';
-export type { OutputDetail, OutputDetailVariables } from '../../src/types/OutputDetail';
+export type { OutputDetail } from '../../src/types/OutputDetail';
+export type { LumpAgentCommand, LumpAgentConfig, LumpAgentOptions } from '../../src/types/LumpAgentConfig';
+export type {
+  ClaudeCodeAgentPermissions,
+  ClaudeCodePresetOptions,
+  CodexAgentPermissions,
+  CodexPresetOptions,
+  CopilotAgentPermissions,
+  CopilotPresetOptions,
+  CursorAgentPermissions,
+  CursorPresetOptions,
+  GrokAgentPermissions,
+  GrokPresetOptions,
+  OpenCodeAgentPermissions,
+  OpenCodePresetOptions,
+  PresetOptionsByTag,
+} from '../../src/types/PresetOptions';
 export type { ProjectConfig } from '../../src/types/ProjectConfig';
 export type { GroupConfig, GroupCron } from '../../src/types/GroupConfig';
 export type { PostSetupWorkspaceFnInput } from '../../src/types/PostSetupWorkspaceFnInput';

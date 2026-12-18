@@ -1,8 +1,7 @@
-import type { AgentCommandFn, Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
+import type { Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
 
-import type { AgentCommandModule } from "./AgentCommandModule";
 import type { BaseBranchFn } from "./BaseBranchFn";
-import type { CommandTag } from "./CommandTag";
+import type { LumpAgentCommand, LumpAgentConfig } from "./LumpAgentConfig";
 import { MergeObjs } from "./MergeObjs";
 import type { PostTeardownWorkspaceFn } from "./PostTeardownWorkspaceFn";
 
@@ -10,6 +9,7 @@ export type LumpJsConfig<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
     CV extends JsonObject = JsonObject,
+    C extends LumpAgentCommand = LumpAgentCommand,
 > = MergeObjs<Omit<{
     [K in keyof RunLumpInput<V, RV>]?: RunLumpInput<V, RV>[K];
 }, 
@@ -39,8 +39,8 @@ export type LumpJsConfig<
      * Discovery rules (exact and/or git-glob). Mutually exclusive with `discoveryBranch`.
      */
     discoveryBranches?: string[];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    command?: CommandTag | AgentCommandModule<any> | AgentCommandFn<any>;
+    /** The lump's agent: default command, model, extraArgs and options (typed by the command). */
+    agent?: LumpAgentConfig<C>;
     /** The lump's contexts: a literal list, or a function of `ContextsInput` (`files()` walks the repo on its first call only). */
     contexts: Contexts<CV, V>;
     disabled?: boolean | (() => MaybePromise<boolean>);
