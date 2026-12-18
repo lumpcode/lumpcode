@@ -507,8 +507,7 @@ describe('runLump workflow', () => {
         expect(events.filter((event) => event === 'gitPush')).toHaveLength(1);
     });
 
-    // workflow-once: unskip in the impl stage.
-    describe.skip('once across the contexts of one branch', () => {
+    describe('once across the contexts of one branch', () => {
         const three = [
             { name: 'one', variables: {} },
             { name: 'two', variables: {} },

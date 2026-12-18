@@ -157,8 +157,7 @@ describe('runContextList', () => {
             expect(pwd?.output.trim().endsWith('/ws')).toBe(true);
         });
 
-        // workflow-once: unskip in the impl stage (once joins the input).
-        it.skip('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, log and once', async () => {
+        it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, log and once', async () => {
             const keys: string[][] = [];
 
             const result = await runContextList(contextListParams(projectRoot, {
@@ -181,8 +180,7 @@ describe('runContextList', () => {
             ]]);
         });
 
-        // workflow-once: unskip in the impl stage.
-        it.skip('gives every context of the call one once store: fn runs once, both contexts get its value', async () => {
+        it('gives every context of the call one once store: fn runs once, both contexts get its value', async () => {
             let calls = 0;
             const seen: Array<{ context: string; value: { n: number } }> = [];
 

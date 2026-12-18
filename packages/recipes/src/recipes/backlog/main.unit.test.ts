@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createOnce } from '@lumpcode/core';
 import type { WorkflowFn } from '@lumpcode/core';
 
 import { backlog } from './main';
@@ -173,5 +174,6 @@ async function run(
             throw new Error('stage workflow owns the shell');
         },
         log: () => undefined,
+        once: createOnce(),
     });
 }

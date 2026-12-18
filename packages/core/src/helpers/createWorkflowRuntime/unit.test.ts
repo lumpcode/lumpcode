@@ -515,8 +515,7 @@ describe('createWorkflowRuntime', () => {
         await releasePids([...pidsA.pids, ...pidsB.pids]);
     });
 
-    // workflow-once: unskip in the impl stage.
-    describe.skip('once', () => {
+    describe('once', () => {
         it('uses the store passed as input: two runtimes sharing it run fn once', async () => {
             const once = createOnce({ logger });
             const first = createWorkflowRuntime(runtimeInput({ once }));

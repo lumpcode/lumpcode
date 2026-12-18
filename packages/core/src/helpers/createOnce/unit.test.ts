@@ -19,8 +19,7 @@ function warnLogger(warnings: string[]): Logger {
 const warning = (key: string) =>
     `once: key "${key}" was first used with a different callback; returning its stored value.`;
 
-// workflow-once: unskip in the impl stage.
-describe.skip('createOnce', () => {
+describe('createOnce', () => {
     it('runs fn on the first call and returns the stored value, same identity, on the next', async () => {
         const once = createOnce();
         const fn = vi.fn(() => ({ port: 3000 }));
@@ -138,6 +137,24 @@ describe.skip('createOnce', () => {
         await once(() => 4, 'b');
 
         expect(warnings).toEqual([warning('a'), warning('b')]);
+    });
+
+    it('warns once per key for the whole batch, even when a rejection empties the key in between', async () => {
+        const warnings: string[] = [];
+        const once = createOnce({ logger: warnLogger(warnings) });
+        let reject!: (error: Error) => void;
+        const first = once(() => new Promise<string>((_resolve, rejectFn) => {
+            reject = rejectFn;
+        }), 'k');
+        const joined = once(() => 'other', 'k');
+        reject(new Error('rejected'));
+        await expect(first).rejects.toThrow('rejected');
+        await expect(joined).rejects.toThrow('rejected');
+
+        await expect(once(() => 'retry', 'k')).resolves.toBe('retry');
+        await expect(once(() => 'different again', 'k')).resolves.toBe('retry');
+
+        expect(warnings).toEqual([warning('k')]);
     });
 
     it('does not warn for the same source text with another captured value', async () => {

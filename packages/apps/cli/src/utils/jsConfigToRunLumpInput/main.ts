@@ -32,7 +32,6 @@ import type {
     ContextListJsonValue,
     LumpJsConfig,
     CommandConfigPaths,
-    PostSetupWorkspaceFn,
     PostTeardownWorkspaceFn,
 } from "../../types";
 import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
@@ -120,8 +119,6 @@ export async function jsConfigToRunLumpInput({
         getContextListFn,
         keepHistory,
         maximumNumberOfConcurrentBranches,
-        postSetupWorkspaceFn: postSetupWorkspaceFnField,
-        postSetupWorkspaceCommand,
         postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
         postTeardownWorkspaceCommand,
         verbose: _configVerbose,
@@ -129,9 +126,6 @@ export async function jsConfigToRunLumpInput({
         ...rest
     } = config;
 
-    if (postSetupWorkspaceFnField !== undefined && postSetupWorkspaceCommand !== undefined) {
-        return failure('postSetupWorkspaceFn and postSetupWorkspaceCommand are mutually exclusive');
-    }
     if (postTeardownWorkspaceFnField !== undefined && postTeardownWorkspaceCommand !== undefined) {
         return failure('postTeardownWorkspaceFn and postTeardownWorkspaceCommand are mutually exclusive');
     }
@@ -228,10 +222,6 @@ export async function jsConfigToRunLumpInput({
     });
 
     if (!skipPostWorkspaceHooks) {
-        const postSetupWorkspaceFn = resolvePostWorkspaceHook<PostSetupWorkspaceFn>({
-            fnField: postSetupWorkspaceFnField as PostSetupWorkspaceFn | undefined,
-            commandField: postSetupWorkspaceCommand,
-        });
         const postTeardownWorkspaceFn = resolvePostWorkspaceHook<PostTeardownWorkspaceFn>({
             fnField: postTeardownWorkspaceFnField as PostTeardownWorkspaceFn | undefined,
             commandField: postTeardownWorkspaceCommand,
@@ -240,7 +230,6 @@ export async function jsConfigToRunLumpInput({
         ({ setupWorkspaceFn, teardownWorkspaceFn } = composeLumpWorkspaceFns({
             setupWorkspaceFn,
             teardownWorkspaceFn,
-            postSetupWorkspaceFn,
             postTeardownWorkspaceFn,
             executionWorkspacePath: resolvedExecutionWorkspacePath,
             projectRoot,

@@ -588,8 +588,7 @@ export default {
             expect(result.data.plan?.setupWorkspaceCommand).toBeTruthy();
         });
 
-        // workflow-once: unskip in the impl stage.
-        it.skip('fails a lump with postSetupWorkspaceCommand, naming once', async () => {
+        it('fails a lump with postSetupWorkspaceCommand, naming once', async () => {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {

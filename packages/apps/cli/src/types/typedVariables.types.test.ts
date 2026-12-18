@@ -117,8 +117,7 @@ export const current: AgentCommandModule = { command, createSession: async () =>
   });
 
   // Compiled at run time: the @ts-expect-error lines only hold once postSetupWorkspace* are gone.
-  // workflow-once: unskip in the impl stage.
-  it.skip('LumpJsConfig has no postSetupWorkspaceFn or postSetupWorkspaceCommand, the hook input no workspaceStrategy', () => {
+  it('LumpJsConfig has no postSetupWorkspaceFn or postSetupWorkspaceCommand, the hook input no workspaceStrategy', () => {
     expect(semanticErrors(`import type { LumpJsConfig } from './LumpJsConfig';
 import type { PostSetupWorkspaceFnInput } from './PostSetupWorkspaceFnInput';
 const workflow = async () => {};
