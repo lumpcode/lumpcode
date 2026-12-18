@@ -175,6 +175,18 @@ describe('run command — dedicated mode (independent-run)', () => {
         const skipped = await makeHandler(disabled)({ options: {}, arguments: { lumpName: 'releaseLine' } });
         expect(skipped.success && skipped.data.messages).toEqual(['Lump "releaseLine" is disabled; skipping run.']);
     });
+
+    // push-per-context: unskip in the impl stage.
+    it.skip('exits 0 on a LumpExecution that pushed nothing (every context push: false) and prints the messages', async () => {
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('nothingToDo', 'x; y'));
+
+        const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
+
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('unreachable');
+        expect(result.data.messages.join('\n')).toContain('le-abcdefgh12345678 nothingToDo');
+        expect(result.data.messages.join('\n')).toContain('(x; y)');
+    });
 });
 
 describe('run command — shared mode', () => {
@@ -412,6 +424,26 @@ describe('run command — shared run review (shared-run-review)', () => {
         expect(result.data.messages[0]).toMatch(/fatal: hook failed/);
         expect(JSON.stringify(result.data)).toContain('sharedRunCommitFailed');
         expect(result.data.messages.join(' ')).not.toMatch(/SUCCESS: Lump run successfully/);
+    });
+
+    // push-per-context: unskip in the impl stage.
+    it.skip('passes the run\'s contextResults to the prompt, and [c] commits every context\'s marker, a notPushed one included', async () => {
+        const contextResults = [
+            { context: { name: 'ctxA', variables: {} }, outcome: 'pushed' as const, result: { succeeded: true, push: true } },
+            { context: { name: 'ctxB', variables: {} }, outcome: 'notPushed' as const, result: { succeeded: true, push: false, message: 'not ready' } },
+        ];
+        vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(core.success({
+            skipped: false,
+            result: { branchName: 'make-my-new-lump', contextNames: ['ctxA', 'ctxB'], contextResults },
+        }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>);
+        const promptSpy = vi.spyOn(promptSharedRunReviewModule, 'promptSharedRunReview').mockResolvedValue(core.success('commit'));
+        const commitSpy = vi.spyOn(commitSharedRunReviewModule, 'commitSharedRunReview').mockResolvedValue(core.success(undefined));
+
+        const result = await makeHandler()({ options: {}, arguments: { lumpName: 'reviewLump' } });
+
+        expect(result.success).toBe(true);
+        expect(promptSpy).toHaveBeenCalledWith(expect.objectContaining({ contextResults }));
+        expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({ contextNames: ['ctxA', 'ctxB'] }));
     });
 });
 

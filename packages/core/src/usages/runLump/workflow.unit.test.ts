@@ -196,7 +196,8 @@ describe('runLump workflow', () => {
         expect(events).toEqual(expect.arrayContaining(['gitAddCommit', 'gitPush']));
     });
 
-    it('does not commit or push when push is false', async () => {
+    // push-per-context: unskip in the impl stage.
+    it.skip('discards instead of committing when push is false, succeeds, and the context stays toDo', async () => {
         const events: string[] = [];
         const { seen, input } = captured({
             ...recordingGitFns(events),
@@ -204,18 +205,35 @@ describe('runLump workflow', () => {
         });
         const result = await runLump(input);
 
-        expect(result.success).toBe(false);
-        if (result.success) return;
-        expect(result.data.reason).toBe('workflowNotPushed');
-        expect(result.data.message).toContain('hold');
-        expect(result.data.contextResults?.[0]).toMatchObject({
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        expect(result.data.result.contextResults?.[0]).toMatchObject({
             outcome: 'notPushed',
             result: { succeeded: true, push: false, message: 'hold' },
         });
         expect(seen.teardown[0]?.outcome).toBe('notPushed');
+        expect(events.filter((event) => event === 'gitDiscard')).toHaveLength(1);
         expect(events).not.toContain('gitAddCommit');
         expect(events).not.toContain('gitPush');
         expect(await contextStatus()).toBe('toDo');
+    });
+
+    it.skip('commits and pushes the second context of a branch when the first returns push: false', async () => {
+        const events: string[] = [];
+        const result = await runLump({
+            ...common({ ...recordingGitFns(events) }),
+            numberOfContextsPerBranch: 2,
+            ...listed([{ name: 'first', variables: {} }, { name: 'second', variables: {} }]),
+            workflow: async ({ context }) => {
+                events.push(`walk:${context.name}`);
+                return context.name === 'first' ? { push: false } : undefined;
+            },
+        });
+
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        expect(result.data.result.contextResults?.map((entry) => entry.outcome)).toEqual(['notPushed', 'pushed']);
+        expect(events).toEqual(['walk:first', 'gitDiscard', 'walk:second', 'gitAddCommit', 'gitPush']);
     });
 
     it('stays toDo when the workflow throws', async () => {

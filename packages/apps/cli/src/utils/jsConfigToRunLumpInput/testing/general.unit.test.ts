@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -208,6 +209,28 @@ describe('jsConfigToRunLumpInput', () => {
             expect(data.gitAddCommitFn).toBeUndefined();
             expect(data.gitPushFn).toBeUndefined();
         });
+
+        // push-per-context: unskip in the impl stage.
+        it.skip('spreads gitDiscardFn with the gated pair when gitLock is set, omits it when unset', async () => {
+            const gated = assertSuccess(await jsConfigToRunLumpInput({
+                config: makeConfig({}),
+                lumpName: 'my-lump',
+                localConfigFolderPath: DEFAULT_TEST_LOCAL_CONFIG,
+                globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
+                projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
+                executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
+                gitLock: {
+                    globalConfigFolderPath: DEFAULT_TEST_GLOBAL_CONFIG,
+                    gitCwd: DEFAULT_TEST_WORKSPACE,
+                    lumpName: 'my-lump',
+                    lockMode: 'fail',
+                },
+            }));
+            expect(typeof gated.gitDiscardFn).toBe('function');
+
+            const ungated = assertSuccess(await resolveJsConf({}));
+            expect(ungated.gitDiscardFn).toBeUndefined();
+        });
     });
 
     describe('git fns by mode, with a git repo', () => {
@@ -249,6 +272,17 @@ describe('jsConfigToRunLumpInput', () => {
             const pushResult = await data.gitPushFn!({ baseBranch: 'main', branchName, workspacePath: projectRoot, contextList: [context] });
             expect(pushResult).toEqual({ success: true, data: undefined });
             expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('init');
+        });
+
+        // push-per-context: unskip in the impl stage.
+        it.skip('shared mode installs a no-op discard that leaves a dirty tree dirty', async () => {
+            const data = await resolveInMode('shared');
+            await fs.writeFile(path.join(projectRoot, 'dirty.txt'), 'kept');
+
+            const discardResult = await data.gitDiscardFn!({ baseBranch: 'main', branchName, workspacePath: projectRoot, context, contextResults: [] });
+
+            expect(discardResult).toEqual({ success: true, data: undefined });
+            expect(execGit('status --porcelain', projectRoot)).toContain('dirty.txt');
         });
 
         it('dedicated mode with a git lock commits', async () => {

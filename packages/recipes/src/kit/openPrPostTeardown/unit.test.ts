@@ -251,80 +251,6 @@ describe('openPrPostTeardown context results', () => {
         vi.clearAllMocks();
     });
 
-    it('keeps today\'s body when no pushed context has a message', async () => {
-        primeCreate();
-        const hook = openPrPostTeardown({ provider: 'github' });
-        await hook(hookInput({
-            contextList: [
-                { name: 'beta', variables: {} },
-                { name: 'alpha', variables: {} },
-            ],
-            contextResults: [
-                contextResult({ name: 'alpha', outcome: 'pushed', succeeded: true }),
-                contextResult({ name: 'beta', outcome: 'failed', succeeded: false, message: 'not pushed' }),
-            ],
-        }));
-
-        expect(execBinaryMock).toHaveBeenNthCalledWith(3, {
-            binaryPath: 'gh',
-            args: prCreateArgs({
-                title: 'LUMP: backlog - beta, alpha',
-                body: 'LUMP contexts: beta, alpha',
-                draft: false,
-            }),
-            cwd: '/tmp/ws',
-        });
-    });
-
-    it('builds the body from pushed contexts that have a message, in result order', async () => {
-        primeCreate();
-        const hook = openPrPostTeardown({ provider: 'github' });
-        await hook(hookInput({
-            contextList: [
-                { name: 'beta', variables: {} },
-                { name: 'alpha', variables: {} },
-            ],
-            contextResults: [
-                contextResult({
-                    name: 'alpha',
-                    outcome: 'pushed',
-                    succeeded: true,
-                    message: 'Alpha done.\nStill reviewing.',
-                }),
-                contextResult({
-                    name: 'skipped',
-                    outcome: 'notPushed',
-                    succeeded: false,
-                    message: 'left out',
-                }),
-                contextResult({ name: 'beta', outcome: 'pushed', succeeded: true, message: '' }),
-                contextResult({
-                    name: 'gamma',
-                    outcome: 'pushed',
-                    succeeded: false,
-                    message: 'Gamma still red.',
-                }),
-            ],
-        }));
-
-        expect(execBinaryMock).toHaveBeenNthCalledWith(3, {
-            binaryPath: 'gh',
-            args: prCreateArgs({
-                title: 'LUMP: backlog - beta, alpha',
-                body: [
-                    '### alpha',
-                    'Alpha done.',
-                    'Still reviewing.',
-                    '',
-                    '### gamma',
-                    'Gamma still red.',
-                ].join('\n'),
-                draft: true,
-            }),
-            cwd: '/tmp/ws',
-        });
-    });
-
     it('opens a draft when a pushed context did not succeed, even with no message', async () => {
         primeCreate();
         const hook = openPrPostTeardown({ provider: 'github' });
@@ -372,29 +298,6 @@ describe('openPrPostTeardown context results', () => {
         });
     });
 
-    it('does not draft for a context that was not pushed', async () => {
-        primeCreate();
-        const hook = openPrPostTeardown({ provider: 'github' });
-        await hook(hookInput({
-            contextList: [{ name: 'alpha', variables: {} }],
-            contextResults: [
-                contextResult({ name: 'alpha', outcome: 'failed', succeeded: false, message: 'crashed' }),
-                contextResult({ name: 'beta', outcome: 'aborted', succeeded: false, message: 'stopped' }),
-                contextResult({ name: 'gamma', outcome: 'pushed', succeeded: true, message: 'Gamma done.' }),
-            ],
-        }));
-
-        expect(execBinaryMock).toHaveBeenNthCalledWith(3, {
-            binaryPath: 'gh',
-            args: prCreateArgs({
-                title: 'LUMP: backlog - alpha',
-                body: '### gamma\nGamma done.',
-                draft: false,
-            }),
-            cwd: '/tmp/ws',
-        });
-    });
-
     it('passes contextResults to title and body overrides', async () => {
         primeCreate();
         const hook = openPrPostTeardown({
@@ -419,6 +322,95 @@ describe('openPrPostTeardown context results', () => {
             }),
             cwd: '/tmp/ws',
         });
+    });
+});
+
+// push-per-context: unskip in the impl stage.
+describe.skip('openPrPostTeardown push per context', () => {
+    beforeEach(() => {
+        execBinaryMock.mockReset();
+    });
+
+    afterEach(() => {
+        vi.clearAllMocks();
+    });
+
+    /** Title, body and draft of the `gh pr create` call. */
+    function createdPr(): { title: string; body: string; draft: boolean } {
+        const args = execBinaryMock.mock.calls[2]?.[0].args ?? [];
+        return {
+            title: args[args.indexOf('--title') + 1]!,
+            body: args[args.indexOf('--body') + 1]!,
+            draft: args.includes('--draft'),
+        };
+    }
+
+    async function open(contextResults: ContextResult[]) {
+        primeCreate();
+        const hook = openPrPostTeardown({ provider: 'github' });
+        await hook(hookInput({
+            contextList: contextResults.map((entry) => entry.context),
+            contextResults,
+        }));
+        return createdPr();
+    }
+
+    it('lists every context\'s message, pushed or not, then the contexts not pushed; the title names the pushed ones', async () => {
+        const pr = await open([
+            contextResult({ name: 'a', outcome: 'pushed', succeeded: true, message: 'done' }),
+            contextResult({ name: 'b', outcome: 'notPushed', succeeded: true, message: 'left out' }),
+        ]);
+
+        expect(pr).toEqual({
+            title: 'LUMP: backlog - a',
+            body: ['### a', 'done', '', '### b', 'left out', '', '### Not pushed (still toDo)', '- b'].join('\n'),
+            draft: false,
+        });
+    });
+
+    it('lists a notPushed context without a message only under the not pushed section', async () => {
+        const pr = await open([
+            contextResult({ name: 'a', outcome: 'pushed', succeeded: true, message: 'done' }),
+            contextResult({ name: 'b', outcome: 'notPushed', succeeded: true }),
+            contextResult({ name: 'c', outcome: 'pushed', succeeded: true }),
+        ]);
+
+        expect(pr.title).toBe('LUMP: backlog - a, c');
+        expect(pr.body).toBe(['### a', 'done', '', '### Not pushed (still toDo)', '- b'].join('\n'));
+    });
+
+    it('adds no not pushed section when every context was pushed', async () => {
+        const pr = await open([
+            contextResult({ name: 'a', outcome: 'pushed', succeeded: true, message: 'done' }),
+            contextResult({ name: 'b', outcome: 'pushed', succeeded: true, message: 'more' }),
+        ]);
+
+        expect(pr.body).toBe(['### a', 'done', '', '### b', 'more'].join('\n'));
+    });
+
+    it('keeps "LUMP contexts: <pushed names>" with no message and nothing notPushed', async () => {
+        const pr = await open([
+            contextResult({ name: 'alpha', outcome: 'pushed', succeeded: true }),
+            contextResult({ name: 'beta', outcome: 'pushed', succeeded: true, message: '' }),
+        ]);
+
+        expect(pr).toEqual({ title: 'LUMP: backlog - alpha, beta', body: 'LUMP contexts: alpha, beta', draft: false });
+    });
+
+    it('drafts only for a pushed context that did not succeed, never for a notPushed one', async () => {
+        const notDraft = await open([
+            contextResult({ name: 'a', outcome: 'pushed', succeeded: true }),
+            contextResult({ name: 'b', outcome: 'notPushed', succeeded: false, message: 'red' }),
+        ]);
+        expect(notDraft.draft).toBe(false);
+        expect(notDraft.title).toBe('LUMP: backlog - a');
+
+        execBinaryMock.mockReset();
+        const draft = await open([
+            contextResult({ name: 'a', outcome: 'pushed', succeeded: false }),
+            contextResult({ name: 'b', outcome: 'notPushed', succeeded: true }),
+        ]);
+        expect(draft.draft).toBe(true);
     });
 });
 
