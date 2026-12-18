@@ -90,7 +90,7 @@ export default {
     });
 
     // push-per-context: unskip in the impl stage.
-    it.skip('shared mode ignores push: false: the three contexts run, nothing is reset, committed or pushed', async () => {
+    it('shared mode ignores push: false: the three contexts run, nothing is reset, committed or pushed', async () => {
         const dirs = await createTempTestDirs({ prefix: 'lump-workflow-shared-push-' });
         const { projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = dirs;
         const lumpName = 'shared-push-lump';

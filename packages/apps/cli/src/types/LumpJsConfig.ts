@@ -21,6 +21,7 @@ export type LumpJsConfig<
     | 'teardownWorkspaceFn'
     | 'gitAddCommitFn'
     | 'gitPushFn'
+    | 'gitDiscardFn'
     | 'contexts'
     | 'discoveryBranch'
     | 'refreshRemoteTrackingRefsFn'

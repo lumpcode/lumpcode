@@ -29,6 +29,7 @@ export type LumpExecution = {
 };
 
 export type LumpExecutionResult = {
+    /** `nothingToDo` also covers a batch whose contexts all returned `push: false`. */
     status: 'pushed' | 'nothingToDo' | 'failed' | 'cancelled' | 'cancelledAfterPush' | 'orphaned';
     finishedAt: string;
     /** The latest discovery branch sha the executor loaded. */

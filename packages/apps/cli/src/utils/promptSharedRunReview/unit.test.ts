@@ -116,7 +116,7 @@ describe('promptSharedRunReview (shared-run-review)', () => {
     });
 
     // push-per-context: unskip in the impl stage.
-    it.skip('lists every context run, with its message on one line, before the porcelain header', async () => {
+    it('lists every context run, with its message on one line, before the porcelain header', async () => {
         const io = fakeStdio(true);
         const pending = promptSharedRunReview({
             ...io,

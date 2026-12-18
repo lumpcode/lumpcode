@@ -197,7 +197,7 @@ describe('runLump workflow', () => {
     });
 
     // push-per-context: unskip in the impl stage.
-    it.skip('discards instead of committing when push is false, succeeds, and the context stays toDo', async () => {
+    it('discards instead of committing when push is false, succeeds, and the context stays toDo', async () => {
         const events: string[] = [];
         const { seen, input } = captured({
             ...recordingGitFns(events),
@@ -218,7 +218,7 @@ describe('runLump workflow', () => {
         expect(await contextStatus()).toBe('toDo');
     });
 
-    it.skip('commits and pushes the second context of a branch when the first returns push: false', async () => {
+    it('commits and pushes the second context of a branch when the first returns push: false', async () => {
         const events: string[] = [];
         const result = await runLump({
             ...common({ ...recordingGitFns(events) }),

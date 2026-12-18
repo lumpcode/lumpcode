@@ -5,6 +5,7 @@ import {
     success,
     type Failure,
     type GitAddCommitFn,
+    type GitDiscardFn,
     type GitPushFn,
     type Success,
 } from '@lumpcode/core';
@@ -15,7 +16,7 @@ import {
 } from '../gitCommonDirLock';
 
 /**
- * CLI-owned git injectors: locked add+commit and push.
+ * CLI-owned git injectors: locked add+commit, discard and push.
  * Return `success(undefined)` so core skips execAsync (work already done).
  * Supported path returns `failure(msg)` — no throws.
  */
@@ -23,6 +24,7 @@ export function makeGatedGitFns(input: {
     gitLock: GitCommonDirLockContext;
 }): {
     gitAddCommitFn: GitAddCommitFn;
+    gitDiscardFn: GitDiscardFn;
     gitPushFn: GitPushFn;
 } {
     const { gitLock } = input;
@@ -41,6 +43,32 @@ export function makeGatedGitFns(input: {
                 const commitResult = await execAsync(commitCmd, { cwd: fnInput.workspacePath });
                 if (!commitResult.success) {
                     return failure(commitResult.data.message);
+                }
+                return success(undefined);
+            },
+        });
+        if (!locked.success) {
+            return failure(
+                typeof locked.data === 'string' ? locked.data : locked.data.message,
+            );
+        }
+        return locked.data;
+    };
+
+    // push: false: back to the commit the context started from (the previous context's), so a
+    // commit the workflow made itself goes too; no -x, ignored files survive.
+    const gitDiscardFn: GitDiscardFn = async (fnInput) => {
+        const resetCmd = fnInput.headBeforeContext
+            ? `git reset --hard ${shellSingleQuote(fnInput.headBeforeContext)}`
+            : 'git reset --hard';
+        const locked = await withGitCommonDirLock({
+            lock: { ...gitLock, gitCwd: fnInput.workspacePath },
+            fn: async (): Promise<Success<undefined> | Failure<string>> => {
+                for (const command of [resetCmd, 'git clean -fd']) {
+                    const result = await execAsync(command, { cwd: fnInput.workspacePath });
+                    if (!result.success) {
+                        return failure(result.data.message);
+                    }
                 }
                 return success(undefined);
             },
@@ -73,5 +101,5 @@ export function makeGatedGitFns(input: {
         return locked.data;
     };
 
-    return { gitAddCommitFn, gitPushFn };
+    return { gitAddCommitFn, gitDiscardFn, gitPushFn };
 }

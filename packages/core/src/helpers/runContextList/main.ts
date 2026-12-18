@@ -21,6 +21,8 @@ import {
     success,
 } from '../../utils';
 import { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
+import { GitDiscardFn } from '../../types/GitDiscardFn';
+import { defaultGitDiscardFn } from '../../usages/runLump/defaultInjectedFns';
 import type { RunLumpInput } from '../../usages';
 import { createOnce } from '../createOnce';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
@@ -63,7 +65,7 @@ type GitHookExecOutcome =
     | { status: 'failed'; detail: string };
 
 /**
- * Result-aware runner for `gitAddCommitFn` / `gitPushFn`.
+ * Result-aware runner for `gitAddCommitFn` / `gitDiscardFn` / `gitPushFn`.
  * nullish Success → no-op; empty string / Failure / throw / exec fail → failed.
  */
 async function runGitResultHook(input: {
@@ -124,6 +126,8 @@ export type RunContextListParams<
     onCommandOutput?: RunLumpInput<V, RV>['onCommandOutput'];
     lumpName?: string;
     createAgent?: RunLumpInput<V, RV>['createAgent'];
+    /** Runs for a `push: false` context, where its commit would. Omitted: `defaultGitDiscardFn`. */
+    gitDiscardFn?: GitDiscardFn;
 }
 
 export async function runContextList<
@@ -136,6 +140,7 @@ export async function runContextList<
     contextList,
     gitAddCommitFn,
     gitPushFn,
+    gitDiscardFn = defaultGitDiscardFn,
     gitCommitMessageFn,
     projectRoot,
     workflowProjectRoot,
@@ -288,15 +293,6 @@ export async function runContextList<
                         result: normalized,
                     };
                     await settleWorkflow(normalized);
-                    if (!normalized.push) {
-                        contextFailure = {
-                            success: false,
-                            data: {
-                                message: normalized.message ?? 'Workflow did not push.',
-                                reason: 'workflowNotPushed',
-                            },
-                        };
-                    }
                 } catch (error) {
                     if (isAbortError(error)) {
                         await settleWorkflow(contextRecord.result);
@@ -317,9 +313,13 @@ export async function runContextList<
                 }
             }
 
+            // The discard target for push: false: a commit the workflow made itself goes too.
+            let headBeforeContext: string | undefined;
             if (signal?.aborted) {
                 contextFailure = abortedFailure();
             } else {
+                const head = await execAsync('git rev-parse HEAD', { cwd: workspacePath });
+                headBeforeContext = head.success ? head.data.stdout.trim() || undefined : undefined;
                 await runWorkflow();
             }
 
@@ -328,6 +328,28 @@ export async function runContextList<
             if (contextFailure) {
                 runFailure = contextFailure;
                 break;
+            }
+
+            if (contextRecord.outcome === 'notPushed') {
+                // push: false concerns only this context: discard its changes, go on.
+                const discardOutcome = await runGitResultHook({
+                    getResult: () => gitDiscardFn({
+                        ...injectedGitAndWorkspaceFnsInput,
+                        context,
+                        ...(headBeforeContext ? { headBeforeContext } : {}),
+                    }),
+                    cwd: workspacePath,
+                    logger,
+                    execLabel: `git discard for context ${context.name}`,
+                });
+                if (discardOutcome.status === 'failed') {
+                    const message =
+                        `Failed to discard the changes of context ${context.name}: ${discardOutcome.detail}`;
+                    logger.error(message);
+                    runFailure = { success: false, data: { message, reason: 'gitDiscardFailed' } };
+                    break;
+                }
+                continue;
             }
 
             const commitMessage = gitCommitMessageFn({ context, lumpVariables, baseBranch });
@@ -358,7 +380,9 @@ export async function runContextList<
             }
         }
 
-        if (!runFailure) {
+        const anyPushed = injectedGitAndWorkspaceFnsInput.contextResults
+            .some(entry => entry.outcome === 'pushed');
+        if (!runFailure && anyPushed) {
             const pushExecLabel = `git push on branch ${branchName}`;
             const pushOutcome = await runGitResultHook({
                 getResult: () => gitPushFn(injectedGitAndWorkspaceFnsInput),

@@ -303,7 +303,8 @@ if (result.success) {
 }
 ```
 
-`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'workflowThrew' | 'workflowNotPushed' | 'gitAddCommitFailed' | 'workspaceTeardownFailed'`.
+`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'workflowThrew' | 'gitAddCommitFailed' | 'gitDiscardFailed' | 'workspaceTeardownFailed'`.
+A context that returns `push: false` is not a failure: `gitDiscardFn` (default `git reset --hard <commit the context started from> && git clean -fd`) discards its changes, commits the workflow made included, and the next context runs; the branch is pushed when at least one context was committed.
 
 ## Context Tracking with Git Commits
 

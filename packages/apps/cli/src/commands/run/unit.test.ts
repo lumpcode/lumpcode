@@ -177,7 +177,7 @@ describe('run command — dedicated mode (independent-run)', () => {
     });
 
     // push-per-context: unskip in the impl stage.
-    it.skip('exits 0 on a LumpExecution that pushed nothing (every context push: false) and prints the messages', async () => {
+    it('exits 0 on a LumpExecution that pushed nothing (every context push: false) and prints the messages', async () => {
         const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('nothingToDo', 'x; y'));
 
         const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
@@ -427,7 +427,7 @@ describe('run command — shared run review (shared-run-review)', () => {
     });
 
     // push-per-context: unskip in the impl stage.
-    it.skip('passes the run\'s contextResults to the prompt, and [c] commits every context\'s marker, a notPushed one included', async () => {
+    it('passes the run\'s contextResults to the prompt, and [c] commits every context\'s marker, a notPushed one included', async () => {
         const contextResults = [
             { context: { name: 'ctxA', variables: {} }, outcome: 'pushed' as const, result: { succeeded: true, push: true } },
             { context: { name: 'ctxB', variables: {} }, outcome: 'notPushed' as const, result: { succeeded: true, push: false, message: 'not ready' } },

@@ -401,7 +401,7 @@ describe('runExecutor', () => {
     });
 
     // push-per-context: unskip in the impl stage.
-    describe.skip('push per context', () => {
+    describe('push per context', () => {
         function pushFalseLumpConfig(input: { notPushed: Record<string, string | null> }): string {
             return `export default {
   contexts: [{ name: 'a', variables: {} }, { name: 'b', variables: {} }, { name: 'c', variables: {} }],

@@ -12,7 +12,7 @@ import { runLump } from '../../../usages/runLump/main';
 
 // push-per-context: unskip in the impl stage.
 // A real repo and a bare remote under os.tmpdir(), core's default add+commit, push and discard.
-describe.skip('push per context (core default git functions)', () => {
+describe('push per context (core default git functions)', () => {
     const three: Context[] = [
         { name: 'a', variables: {} },
         { name: 'b', variables: {} },
@@ -109,6 +109,43 @@ describe.skip('push per context (core default git functions)', () => {
         expect(files).toEqual(expect.arrayContaining(['a.txt', 'c.txt']));
         expect(files).not.toContain('untracked-b.txt');
         expect(git(`show ${branch}:tracked.txt`, remoteDir)).toBe('base');
+    });
+
+    it('drops a commit b made itself: b\'s edits never reach the branch', async () => {
+        const result = await run(async ({ context, workspacePath }) => {
+            await writeFile(join(workspacePath, `${context.name}.txt`), context.name);
+            if (context.name === 'b') {
+                execSync('git add b.txt && git commit -m by-b', { cwd: workspacePath, stdio: 'pipe' });
+                return { push: false };
+            }
+        });
+
+        expect(result.success, result.success ? '' : result.data.message).toBe(true);
+        expect(remoteSubjects()).toEqual(['LUMP:c', 'LUMP:a', 'init']);
+        const files = git(`ls-tree -r --name-only ${branch}`, remoteDir).split('\n');
+        expect(files).toEqual(expect.arrayContaining(['a.txt', 'c.txt']));
+        expect(files).not.toContain('b.txt');
+    });
+
+    it('an abort while b returns push: false stops the branch: c never runs, a is not pushed', async () => {
+        const controller = new AbortController();
+        const ran: string[] = [];
+
+        const result = await run(async ({ context, workspacePath }) => {
+            ran.push(context.name);
+            await writeFile(join(workspacePath, `${context.name}.txt`), context.name);
+            if (context.name === 'b') {
+                controller.abort();
+                return { push: false };
+            }
+        }, { signal: controller.signal });
+
+        expect(result.success).toBe(false);
+        if (result.success) return;
+        expect(result.data.reason).toBe('aborted');
+        expect(ran).toEqual(['a', 'b']);
+        expect(pushes).toBe(0);
+        expect(remoteBranches()).toEqual(['main']);
     });
 
     it('pushes nothing and succeeds when every context returns push: false', async () => {
