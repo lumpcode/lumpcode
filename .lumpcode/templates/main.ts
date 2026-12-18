@@ -3,6 +3,7 @@ import {
   type LumpJsConfig,
   type LumpVariables,
   type JsonObject,
+  type LumpAgentCommand,
 } from '@lumpcode/cli-utils'
 import { openPrPostTeardown } from '@lumpcode/recipes'
 
@@ -27,7 +28,8 @@ export function defineLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
->(config: LumpJsConfig<V, RV, CV>): LumpJsConfig<V, RV, CV> {
+  C extends LumpAgentCommand = typeof COMMAND,
+>(config: LumpJsConfig<V, RV, CV, C>): LumpJsConfig<V, RV, CV, C> {
   const teardown =
     config.postTeardownWorkspaceCommand !== undefined
       ? {}
@@ -49,5 +51,6 @@ export function defineLump<
           options: { ...TEMPLATE_AGENT.options, ...config.agent?.options },
         }
       : { ...config.agent, command }
-  return defineConfig<V, RV, CV>({ ...config, agent, ...teardown })
+  // The merge erases `C`; the result keeps it, so `workflow` stays typed by the lump's command.
+  return defineConfig<V, RV, CV>({ ...config, agent, ...teardown } as LumpJsConfig<V, RV, CV>) as LumpJsConfig<V, RV, CV, C>
 }

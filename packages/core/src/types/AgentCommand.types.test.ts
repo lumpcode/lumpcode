@@ -132,8 +132,7 @@ describe('agent command types (module-type)', () => {
 });
 
 // Compiled at run time: Agent<Options> and WorkflowInput's AO land with the impl.
-// agent-prompt-options: unskip in the impl stage.
-describe.skip('Agent<Options> types the default command (agent-prompt-options)', () => {
+describe('Agent<Options> types the default command (agent-prompt-options)', () => {
     it('prompt(), session() and session({ model }) take the default Options', () => {
         expect(semanticErrors(`${probeHeader}
 export async function check() {
@@ -172,6 +171,20 @@ export async function check() {
     const bareSession = await bare.session();
     const bareIsJson: Equal<typeof bareSession, AgentSession<JsonObject>> = true;
     return [taggedIsJson, optionTagIsJson, namedIsTyped, fromModuleIsTyped, fromOptionIsTyped, bareIsJson];
+}
+`)).toEqual([]);
+    }, 60_000);
+
+    it('an options.command that may be undefined still type-checks, as JsonObject (review)', () => {
+        expect(semanticErrors(`${probeHeader}
+export async function check(command: string | undefined) {
+    const maybe = await bare.session({ command, model: 'm' });
+    const maybeIsJson: Equal<typeof maybe, AgentSession<JsonObject>> = true;
+    const typedMaybe = await agent.session({ command, model: 'm' });
+    const typedMaybeIsJson: Equal<typeof typedMaybe, AgentSession<JsonObject>> = true;
+    // @ts-expect-error without a command key, the default Options apply
+    await agent.session({ options: { effort: 'high' } });
+    return [maybeIsJson, typedMaybeIsJson];
 }
 `)).toEqual([]);
     }, 60_000);

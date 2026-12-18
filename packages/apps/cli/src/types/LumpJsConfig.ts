@@ -1,5 +1,6 @@
 import type { Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
 
+import type { AgentOptionsOf } from "./AgentOptionsOf";
 import type { BaseBranchFn } from "./BaseBranchFn";
 import type { LumpAgentCommand, LumpAgentConfig } from "./LumpAgentConfig";
 import { MergeObjs } from "./MergeObjs";
@@ -47,7 +48,7 @@ export type LumpJsConfig<
     disabled?: boolean | (() => MaybePromise<boolean>);
     maximumNumberOfConcurrentBranches?: number;
     /** The lump's work: one function per context. */
-    workflow: WorkflowFn<V, RV, CV>;
+    workflow: WorkflowFn<V, RV, CV, AgentOptionsOf<C>>;
     /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
     timeoutMillis?: number;
     keepHistory?: boolean;
