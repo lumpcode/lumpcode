@@ -35,7 +35,7 @@ describe('workflow config run', () => {
 const hookOut = ${JSON.stringify(hookOut)};
 
 export default {
-  getContextListFn: () => [
+  contexts: [
     { name: 'one', variables: {} },
     { name: 'two', variables: {} },
   ],

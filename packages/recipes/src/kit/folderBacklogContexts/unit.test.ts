@@ -3,7 +3,23 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { Context, ContextsInput } from '@lumpcode/core';
+
 import { folderBacklogContexts } from './main';
+
+/** A ContextsInput, as the engine passes a `contexts` function. */
+const contextsInput: ContextsInput = {
+    projectRoot: '/tmp/project',
+    discoveryBranch: 'main',
+    lumpVariables: {},
+    trigger: 'run',
+    files: async () => [],
+};
+
+/** Calls the kit's function with a ContextsInput (the cast drops once it returns ContextsFn). */
+function callContexts(fn: unknown): Promise<Context[]> {
+    return Promise.resolve((fn as (input: ContextsInput) => Context[] | Promise<Context[]>)(contextsInput));
+}
 
 async function writeTodoItem(
     backlogItemsDir: string,
@@ -37,8 +53,8 @@ describe('folderBacklogContexts', () => {
     });
 
     it('returns empty list when backlogItems/todo is missing', async () => {
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
         expect(contexts).toEqual([]);
     });
 
@@ -47,8 +63,8 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 'alpha', { task: 'Alpha', priority: 1 });
         await writeTodoItem(backlogItemsDir, 'gamma', { task: 'Gamma', priority: 2 });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['alpha', 'beta', 'gamma']);
         expect(contexts[0]).toMatchObject({
@@ -60,18 +76,18 @@ describe('folderBacklogContexts', () => {
     it('throws when desc.yml name does not match folder name', async () => {
         await writeTodoItem(backlogItemsDir, 'alpha', { task: 'Alpha', priority: 1, name: 'beta' });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
+            callContexts(contextsFn),
         ).rejects.toThrow(/must match folder name/);
     });
 
     it('throws when desc.yml is missing', async () => {
         await mkdir(path.join(backlogItemsDir, 'todo', 'alpha'), { recursive: true });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
+            callContexts(contextsFn),
         ).rejects.toThrow(/missing desc.yml/);
     });
 
@@ -80,9 +96,9 @@ describe('folderBacklogContexts', () => {
         await mkdir(itemDir, { recursive: true });
         await writeFile(path.join(itemDir, 'desc.yml'), '- name: alpha\n');
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
+            callContexts(contextsFn),
         ).rejects.toThrow(/must be an object/);
     });
 
@@ -93,7 +109,7 @@ describe('folderBacklogContexts', () => {
             manualReq: true,
         });
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             parseItem(baseItem, folderName, raw) {
                 expect(folderName).toBe('alpha');
@@ -111,21 +127,21 @@ describe('folderBacklogContexts', () => {
             },
         });
 
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
+        const contexts = await callContexts(contextsFn);
         expect(contexts[0]?.variables).toMatchObject({ FLAG: 'yes' });
     });
 
     it('drops ignored items from parseContext', async () => {
         await writeTodoItem(backlogItemsDir, 'alpha', { task: 'Alpha', priority: 1 });
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             parseContext() {
                 return { ignored: true };
             },
         });
 
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
+        const contexts = await callContexts(contextsFn);
         expect(contexts).toEqual([]);
     });
 
@@ -134,8 +150,8 @@ describe('folderBacklogContexts', () => {
         await writeFile(path.join(backlogItemsDir, 'todo', 'stray.txt'), 'noop\n');
         await writeTodoItem(backlogItemsDir, 'alpha', { task: 'Alpha', priority: 1 });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
         expect(contexts).toHaveLength(1);
         expect(contexts[0]?.name).toBe('alpha');
     });
@@ -152,13 +168,8 @@ describe('folderBacklogContexts', () => {
             priority: 2,
         });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['standalone', 't1', 't2']);
         expect(contexts.find((ctx) => ctx.name === 'umbrella')).toBeUndefined();
@@ -169,13 +180,8 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 'umbrella', { task: 'Parent', priority: 1 });
         await mkdir(path.join(backlogItemsDir, 'todo', 'umbrella', 'tickets'), { recursive: true });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts).toEqual([]);
     });
@@ -196,13 +202,8 @@ describe('folderBacklogContexts', () => {
             'name: t1\ntask: Done ticket\npriority: 1\ncompletedAt: 2026-01-01T00:00:00.000Z\n',
         );
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['standalone']);
         expect(contexts.find((ctx) => ctx.name === 'umbrella')).toBeUndefined();
@@ -226,13 +227,8 @@ describe('folderBacklogContexts', () => {
             'name: t1\ntask: Done ticket\npriority: 1\ncompletedAt: 2026-01-01T00:00:00.000Z\n',
         );
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['t2']);
     });
@@ -244,16 +240,11 @@ describe('folderBacklogContexts', () => {
         });
         await writeTodoItem(backlogItemsDir, 'umbrella', { task: 'Parent', priority: 2 });
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             includeUmbrellaParents: true,
         });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['t1', 'umbrella']);
     });
@@ -273,16 +264,11 @@ describe('folderBacklogContexts', () => {
             'name: t1\ntask: Done ticket\npriority: 1\ncompletedAt: 2026-01-01T00:00:00.000Z\n',
         );
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             includeUmbrellaParents: true,
         });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['umbrella']);
     });
@@ -291,16 +277,11 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 'umbrella', { task: 'Parent', priority: 1 });
         await mkdir(path.join(backlogItemsDir, 'todo', 'umbrella', 'tickets'), { recursive: true });
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             includeUmbrellaParents: true,
         });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts).toEqual([]);
     });
@@ -311,7 +292,7 @@ describe('folderBacklogContexts', () => {
             priority: 1,
         });
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             parseItem(baseItem, folderName) {
                 expect(folderName).toBe('umbrella/tickets/t1');
@@ -323,12 +304,7 @@ describe('folderBacklogContexts', () => {
             },
         });
 
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contexts = await callContexts(contextsFn);
         expect(contexts).toHaveLength(1);
         expect(contexts[0]?.name).toBe('t1');
     });
@@ -338,9 +314,9 @@ describe('folderBacklogContexts', () => {
             recursive: true,
         });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
+            callContexts(contextsFn),
         ).rejects.toThrow(/missing desc.yml/);
     });
 
@@ -348,19 +324,14 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 'alpha/tickets/docs', { task: 'Alpha docs', priority: 1 });
         await writeTodoItem(backlogItemsDir, 'beta/tickets/docs', { task: 'Beta docs', priority: 2 });
 
-        const getContextListFn = folderBacklogContexts({
+        const contextsFn = folderBacklogContexts({
             backlogItemsDir,
             parseContext: async (item, folderName) => ({
                 parsed: { name: `${folderName.split('/')[0]}-${item.name}` },
                 ignored: false,
             }),
         });
-        const contexts = await getContextListFn({
-            codeBasePaths: [],
-            lumpVariables: {},
-            discoveryBranch: 'main',
-            trigger: 'run',
-        });
+        const contexts = await callContexts(contextsFn);
 
         expect(contexts.map((ctx) => ctx.name)).toEqual(['alpha-docs', 'beta-docs']);
     });
@@ -369,9 +340,9 @@ describe('folderBacklogContexts', () => {
         await writeTodoItem(backlogItemsDir, 't1', { task: 'Top', priority: 1 });
         await writeTodoItem(backlogItemsDir, 'umbrella/tickets/t1', { task: 'Nested', priority: 2 });
 
-        const getContextListFn = folderBacklogContexts({ backlogItemsDir });
+        const contextsFn = folderBacklogContexts({ backlogItemsDir });
         await expect(
-            getContextListFn({ codeBasePaths: [], lumpVariables: {}, discoveryBranch: 'main', trigger: 'run' }),
+            callContexts(contextsFn),
         ).rejects.toThrow(/Duplicate backlog context name "t1"/);
     });
 });

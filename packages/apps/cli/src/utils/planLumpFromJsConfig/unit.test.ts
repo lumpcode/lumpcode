@@ -12,7 +12,7 @@ import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { writeJsonFile } from '../writeJsonFile';
 
 const LUMP_CONFIG_JS = `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
@@ -21,7 +21,7 @@ const LUMP_CONFIG_JS = `export default {
 `;
 
 const TWO_CONTEXT_CONFIG_JS = `export default {
-  getContextListFn: () => [
+  contexts: [
     { name: 'ctx-a', variables: { FILE: 'a.ts' } },
     { name: 'ctx-b', variables: { FILE: 'b.ts' } },
   ],
@@ -295,21 +295,21 @@ describe('planLumpFromJsConfig', () => {
         expect(result.data.valid).toBe(true);
     });
 
-    it('P2 contexts depth lists contexts from TS getContextListFn file', async () => {
+    it('P2 contexts depth lists contexts from a TS contexts module', async () => {
         const lumpDir = path.join(localConfigFolderPath, 'lumps', 'preview-lump');
         await fs.writeFile(
-            path.join(lumpDir, 'getContextList.ts'),
-            `export default function getContextListFn() {
+            path.join(lumpDir, 'contexts.ts'),
+            `export default function contexts() {
   return [{ name: 'from-ts-file', variables: { FILE: 'ctx.ts' } }];
 }`,
             'utf-8',
         );
         await fs.writeFile(
             path.join(lumpDir, 'config.ts'),
-            `import getContextListFn from './getContextList.ts';
+            `import contexts from './contexts.ts';
 
 export default {
-  getContextListFn,
+  contexts,
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
@@ -344,7 +344,7 @@ export default {
             path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
             `export default {
   discoveryBranch: 'ver/0.0.7',
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
@@ -379,7 +379,7 @@ export default {
             `export default {
   discoveryBranch: 'ver/0.0.9',
   baseBranch: 'ver/0.0.9',
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
@@ -431,7 +431,7 @@ export default {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
   },
@@ -532,7 +532,7 @@ export default {
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
   maximumNumberOfConcurrentBranches: 1,
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');
@@ -563,7 +563,7 @@ export default {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   postTeardownWorkspaceFn: () => {
     throw new Error('plan must not invoke postTeardownWorkspaceFn');
   },
@@ -592,7 +592,7 @@ export default {
             await fs.writeFile(
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: {} }],
+  contexts: [{ name: 'ctx1', variables: {} }],
   postSetupWorkspaceCommand: 'npm i',
   async workflow() {},
 };
@@ -614,7 +614,7 @@ export default {
     });
 
     describe('shared mode discoveryBranch override', () => {
-        it('binds --discoveryBranch into getContextListFn when honor is enabled', async () => {
+        it('binds --discoveryBranch into contexts when honor is enabled', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'local.json'),
                 data: { mode: 'shared', primaryBranch: 'main' },
@@ -623,7 +623,7 @@ export default {
                 path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
                 `export default {
   discoveryBranches: ['main', 'feature/*'],
-  getContextListFn: ({ discoveryBranch }) => [
+  contexts: ({ discoveryBranch }) => [
     { name: \`branch-\${discoveryBranch.replace('/', '-')}\`, variables: {} },
   ],
   command: () => ({ executable: 'test-cli', args: [] }),

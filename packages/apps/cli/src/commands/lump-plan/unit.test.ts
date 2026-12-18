@@ -17,7 +17,7 @@ import { writeJsonFile } from '../../utils/writeJsonFile';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 
 const LUMP_CONFIG_JS = `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('hello');
@@ -119,7 +119,7 @@ describe('lump-plan command', () => {
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
   discoveryBranch: 'ver/0.0.9',
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('hello');
@@ -150,7 +150,7 @@ describe('lump-plan command', () => {
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
   discoveryBranch: 'ver/0.0.9',
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('hello');
@@ -183,7 +183,7 @@ describe('lump-plan command', () => {
         await fs.writeFile(
             path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
             `export default {
-  getContextListFn: () => [],
+  contexts: [],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('hello');

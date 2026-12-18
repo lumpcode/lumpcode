@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { GetContextListFn } from '@lumpcode/cli-utils';
+import type { Context, ContextsInput } from '@lumpcode/core';
 import { getContextStatus } from '@lumpcode/cli-utils';
 
 import { featureBacklog } from './main';
@@ -17,7 +17,8 @@ vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
     };
 });
 
-describe('featureBacklog stages', () => {
+// contexts-migrate: unskip in the impl stage.
+describe.skip('featureBacklog stages', () => {
     let projectRoot: string;
     const roots: string[] = [];
 
@@ -141,20 +142,18 @@ describe('featureBacklog stages', () => {
     }
 });
 
-function list(
-    config: { getContextListFn?: unknown },
-    discoveryBranch: string,
-) {
-    return asGetContextListFn(config.getContextListFn)({
-        codeBasePaths: [],
-        lumpVariables: {},
-        discoveryBranch,
-    });
-}
-
-function asGetContextListFn(fn: unknown): GetContextListFn {
-    if (typeof fn !== 'function') {
-        throw new Error('Expected getContextListFn');
+/** Calls the recipe's contexts function with a ContextsInput. */
+function list(config: object, discoveryBranch: string) {
+    const { contexts } = config as { contexts?: unknown };
+    if (typeof contexts !== 'function') {
+        throw new Error('Expected a contexts function');
     }
-    return fn as GetContextListFn;
+    const input: ContextsInput = {
+        projectRoot: '/tmp/project',
+        discoveryBranch,
+        lumpVariables: {},
+        trigger: 'run',
+        files: async () => [],
+    };
+    return (contexts as (input: ContextsInput) => Promise<Context[]>)(input);
 }

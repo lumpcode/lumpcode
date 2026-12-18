@@ -28,7 +28,7 @@ const LUMPCODE_AND_RECIPES_CONFIG_TS = `import { defineConfig } from 'lumpcode';
 import { recipesMarker } from '@lumpcode/recipes';
 
 export default defineConfig({
-  getContextListFn: () => [{ name: 'alpha', variables: { MARKER: recipesMarker } }],
+  contexts: [{ name: 'alpha', variables: { MARKER: recipesMarker } }],
   async workflow() {
     return { message: 'ok' };
   },
@@ -38,7 +38,7 @@ export default defineConfig({
 const LUMPCODE_CONFIG_TS = `import { defineConfig, lumpcodeMarker } from 'lumpcode';
 
 export default defineConfig({
-  getContextListFn: () => [{ name: 'alpha', variables: { MARKER: lumpcodeMarker } }],
+  contexts: [{ name: 'alpha', variables: { MARKER: lumpcodeMarker } }],
   async workflow() {
     return { message: 'ok' };
   },
@@ -48,7 +48,7 @@ export default defineConfig({
 const CLI_UTILS_CONFIG_TS = `import { defineConfig } from '@lumpcode/cli-utils';
 
 export default defineConfig({
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   async workflow() {
     return { message: 'ok' };
   },
@@ -58,7 +58,7 @@ export default defineConfig({
 const NO_AUTHORING_IMPORT_CONFIG_TS = `import * as nodePath from 'node:path';
 
 export default {
-  getContextListFn: () => [{ name: nodePath.basename('alpha'), variables: {} }],
+  contexts: [{ name: nodePath.basename('alpha'), variables: {} }],
   async workflow() {
     return { message: 'ok' };
   },

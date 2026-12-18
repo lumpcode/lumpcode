@@ -13,7 +13,7 @@ import { createExecutorProject, EXECUTOR_TEST_PROJECT } from './executorProject'
 export function contextsLumpConfig(input: { contexts: Array<[string, number]>; extra?: string }): string {
     const list = input.contexts.map(([name, priority]) => ({ name, variables: {}, options: { priority } }));
     return `export default {
-  getContextListFn: () => ${JSON.stringify(list)},
+  contexts: ${JSON.stringify(list)},
 ${input.extra ?? ''}
   async workflow() {
     return { message: 'noop' };

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { AgentCommandFn, CommandDescriptor, CreateAgentInput, GetContextListFn, RunLumpInput } from '@lumpcode/core';
+import type { AgentCommandFn, CommandDescriptor, ContextsFn, CreateAgentInput, RunLumpInput } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION } from '../cliVersion';
@@ -24,11 +24,11 @@ const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
 const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
-const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
+const stubContexts: ContextsFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 
 function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
-        getContextListFn: stubGetContextListFn,
+        contexts: stubContexts,
         command: stubCommandFn,
         workflow: async ({ agent }) => { await agent.prompt('do something'); },
         ...overrides,

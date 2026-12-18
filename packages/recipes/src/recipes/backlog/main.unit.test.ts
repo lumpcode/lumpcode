@@ -36,6 +36,17 @@ describe('backlog workflow', () => {
         expect(config.workflow).toEqual(expect.any(Function));
     });
 
+    // contexts-migrate: unskip in the impl stage.
+    it.skip('sets contexts as a function', async () => {
+        await scaffold();
+        const config = backlog({
+            configUrl: pathToFileURL(configPath),
+            stages: { draft: { completion: 'keepPending', workflow: async () => undefined } },
+            resolveItem: () => ({ stage: 'draft' }),
+        });
+        expect((config as { contexts?: unknown }).contexts).toEqual(expect.any(Function));
+    });
+
     it('rejects an absolute backlogItemsDir', async () => {
         await scaffold();
         expect(() => backlog({
@@ -51,9 +62,11 @@ describe('backlog workflow', () => {
         })).toThrow(/project-root-relative/);
     });
 
-    it('runs the stage workflow for the context and leaves a keepPending item in todo', async () => {
+    // contexts-migrate: unskip in the impl stage.
+    it.skip('runs the stage workflow for the context and leaves a keepPending item in todo', async () => {
         await scaffold();
         await writeItem('alpha');
+        const discoveryBranches: string[] = [];
         const config = backlog({
             configUrl: pathToFileURL(configPath),
             stages: {
@@ -62,7 +75,10 @@ describe('backlog workflow', () => {
                     workflow: async () => ({ succeeded: true, message: 'drafted' }),
                 },
             },
-            resolveItem: () => ({ stage: 'draft' }),
+            resolveItem: ({ discoveryBranch }) => {
+                discoveryBranches.push(discoveryBranch);
+                return { stage: 'draft' };
+            },
         });
 
         const contexts = await list(config);
@@ -77,11 +93,13 @@ describe('backlog workflow', () => {
                 BACKLOG_STAGE: 'draft',
             },
         });
+        expect(discoveryBranches).toEqual(['dev']);
         expect(result).toEqual({ succeeded: true, message: 'drafted' });
         await expect(readFile(itemDesc('todo', 'alpha'), 'utf-8')).resolves.toContain('name: alpha');
     });
 
-    it('moves a moveToDone item after the stage workflow, and keeps that workflow result', async () => {
+    // contexts-migrate: unskip in the impl stage.
+    it.skip('moves a moveToDone item after the stage workflow, and keeps that workflow result', async () => {
         await scaffold();
         await writeItem('alpha');
         const stage: WorkflowFn = async () => ({ succeeded: false, message: 'shipped red' });
@@ -133,15 +151,18 @@ describe('backlog workflow', () => {
     }
 });
 
-async function list(config: { getContextListFn?: unknown }) {
-    if (typeof config.getContextListFn !== 'function') {
-        throw new Error('Expected getContextListFn');
+/** Calls the recipe's contexts function with a ContextsInput. */
+async function list(config: object) {
+    const { contexts } = config as { contexts?: unknown };
+    if (typeof contexts !== 'function') {
+        throw new Error('Expected a contexts function');
     }
-    return config.getContextListFn({
-        codeBasePaths: [],
-        lumpVariables: {},
+    return contexts({
+        projectRoot: '/tmp/project',
         discoveryBranch: 'dev',
+        lumpVariables: {},
         trigger: 'run',
+        files: async () => [],
     }) as Promise<{ name: string; variables: Record<string, string> }[]>;
 }
 

@@ -7,7 +7,6 @@ import ts from 'typescript';
 import { describe, expect, it, expectTypeOf } from 'vitest';
 import type { WorkflowFn } from '@lumpcode/core';
 import type { AgentCommandModule } from './AgentCommandModule';
-import type { ContextMatchFn } from './ContextMatchFn';
 import type { LumpJsConfig } from './LumpJsConfig';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
@@ -46,6 +45,7 @@ describe('CLI authoring types <V, RV> (A1–A6)', () => {
     const config: LumpJsConfig<V, RV> = {
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
+      contexts: [],
       workflow,
     };
     expectTypeOf(config.lumpVariables).toEqualTypeOf<V | undefined>();
@@ -65,7 +65,7 @@ export const pathWorkflow: LumpJsConfig = { workflow: './workflow.ts' };
 export const pathDisabled: LumpJsConfig = { disabled: './off.ts', workflow };
 // @ts-expect-error skipCommitAndPush was removed in 0.12.0
 export const skip: LumpJsConfig = { skipCommitAndPush: true, workflow };
-export const branch: LumpJsConfig = { baseBranch: 'main', workflow };
+export const branch: LumpJsConfig = { baseBranch: 'main', contexts: [], workflow };
 `)).toEqual([]);
   }, 60_000);
 
@@ -81,18 +81,11 @@ export const current: AgentCommandModule = { command, createSession: async () =>
 `)).toEqual([]);
   }, 60_000);
 
-  it('A5: ContextMatchFn<V> refines lumpVariables', () => {
-    const match: ContextMatchFn<V> = (params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      return { contextName: 'c', filePathVariableName: 'FILE' };
-    };
-    void match;
-  });
-
   it('A6: untyped defaults remain assignable', () => {
     const config: LumpJsConfig = {
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
+      contexts: [],
       workflow: async () => ({ variables: { alsoAnything: true } }),
     };
     const mod: AgentCommandModule = {
@@ -111,6 +104,7 @@ export const current: AgentCommandModule = { command, createSession: async () =>
     const config: LumpJsConfig<V, RV> = {
       lumpVariables: { myHookFlag: true },
       postTeardownWorkspaceFn: postTeardown,
+      contexts: [],
       workflow: async () => {},
     };
     expectTypeOf(config.postTeardownWorkspaceFn).toEqualTypeOf<LumpJsConfig<V, RV>['postTeardownWorkspaceFn']>();

@@ -65,7 +65,7 @@ describe('writeRunnableLumpConfigTs', () => {
 
         expect(loaded.success).toBe(true);
         if (!loaded.success) return;
-        expect(loaded.data).toMatchObject({ contextListJson: [], discoveryBranch: 'main', disabled: true });
+        expect(loaded.data).toMatchObject({ contexts: [], discoveryBranch: 'main', disabled: true });
         expect(loaded.data).not.toHaveProperty('command');
         expect(typeof loaded.data.workflow).toBe('function');
     });

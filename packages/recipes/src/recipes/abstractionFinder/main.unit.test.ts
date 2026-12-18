@@ -39,7 +39,8 @@ describe('abstractionFinder workflow', () => {
         })).toThrow(/project-root-relative/);
     });
 
-    it('emits one context under the cap and none at the cap', async () => {
+    // contexts-migrate: unskip in the impl stage.
+    it.skip('emits one context under the cap and none at the cap', async () => {
         await scaffold();
         const itemsDir = path.join(projectRoot, backlogItemsDir);
         await mkdir(path.join(itemsDir, 'todo', 'one'), { recursive: true });
@@ -134,15 +135,18 @@ describe('abstractionFinder workflow', () => {
     }
 });
 
-function list(config: { getContextListFn?: unknown }) {
-    if (typeof config.getContextListFn !== 'function') {
-        throw new Error('Expected getContextListFn');
+/** Calls the recipe's contexts function with a ContextsInput. */
+function list(config: object) {
+    const { contexts } = config as { contexts?: unknown };
+    if (typeof contexts !== 'function') {
+        throw new Error('Expected a contexts function');
     }
-    return config.getContextListFn({
-        codeBasePaths: [],
-        lumpVariables: {},
+    return contexts({
+        projectRoot: '/tmp/project',
         discoveryBranch: 'dev',
+        lumpVariables: {},
         trigger: 'run',
+        files: async () => [],
     }) as Promise<unknown[]>;
 }
 

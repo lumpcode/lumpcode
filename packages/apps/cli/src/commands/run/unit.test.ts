@@ -223,7 +223,7 @@ describe('run command — shared mode', () => {
         await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
         const lumpDir = path.join(localConfigFolderPath, 'lumps', 'legacy');
         await fs.mkdir(lumpDir, { recursive: true });
-        await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: { contextListJson: { NAME: '{NAME}.md' } } });
+        await writeJsonFile({ filePath: path.join(lumpDir, 'config.json'), data: { contexts: [] } });
 
         const result = await makeHandler()({ options: { json: true }, arguments: { lumpName: 'legacy' } });
 

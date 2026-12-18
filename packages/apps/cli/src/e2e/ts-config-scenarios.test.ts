@@ -31,16 +31,16 @@ describe('E2E TypeScript config scenarios', () => {
         expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
     });
 
-    it('TS-S2 config.ts with file getContextList.ts hook', async () => {
+    it('TS-S2 config.ts imports a contexts.ts module', async () => {
         const lumpName = 'tsHookLump';
         const ctx = 'fromHook';
         const project = await createProject({
             lumps: [{
                 name: lumpName,
-                configTs: `import getContextListFn from './getContextList.ts';
+                configTs: `import contexts from './contexts.ts';
 
 export default {
-  getContextListFn,
+  contexts,
   command: 'e2e-agent',
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME);
@@ -48,7 +48,7 @@ export default {
   numberOfContextsPerBranch: 1,
 };`,
                 hookFiles: {
-                    'getContextList.ts': `export default function getContextListFn() {
+                    'contexts.ts': `export default function contexts() {
   return [{ name: 'fromHook', variables: { NAME: 'fromHook' } }];
 }`,
                 },
@@ -82,7 +82,7 @@ export default {
         const config = (from: string) => `import fs from 'node:fs';
 import path from 'node:path';
 export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'e2e-agent',
   workflow: async ({ context, agent, workspacePath }) => {
     const marker = path.join(workspacePath, '${markerFile}');
@@ -151,7 +151,7 @@ export default {
                 name: lumpName,
                 configJs: `import { helperName } from '../../helpers/jsTsHelper/index.ts';
 export default {
-  contextListJson: { NAME: '{NAME}.md' },
+  contexts: [{ name: 'README', variables: { NAME: 'README.md' } }],
   command: 'e2e-agent',
   workflow: async ({ context, agent }) => {
     await agent.prompt('E2E ' + context.variables.NAME + ' ' + helperName);

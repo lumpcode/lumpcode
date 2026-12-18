@@ -54,7 +54,7 @@ describe('discoverBranch', () => {
 
     it('returns toDo contexts with priority and finished dependsOnContexts, baseBranch and sha', async () => {
         await project.writeLump('ranked', lumpConfig(`  baseBranch: 'main',
-  getContextListFn: () => [
+  contexts: [
     { name: 'base', variables: {}, options: { priority: 1 } },
     { name: 'late', variables: {}, options: { priority: 5 } },
     { name: 'early', variables: {}, options: { priority: 2 } },
@@ -88,7 +88,7 @@ describe('discoverBranch', () => {
     });
 
     it('passes each trigger to the context sourcing, one line per trigger', async () => {
-        await project.writeLump('triggered', lumpConfig(`  getContextListFn: ({ trigger }) => [{ name: 'from-' + trigger, variables: {} }],`));
+        await project.writeLump('triggered', lumpConfig(`  contexts: ({ trigger }) => [{ name: 'from-' + trigger, variables: {} }],`));
         const result = (await discover([{ lumpName: 'triggered', triggers: ['run', 'cron'] }])) as BranchDiscoveryLines;
         expect(result.lines.map((line) => [line.trigger, line.contexts.map((c) => c.name)])).toEqual([
             ['run', ['from-run']],
@@ -112,8 +112,8 @@ describe('discoverBranch', () => {
     });
 
     it('gives no line for a disabled lump or a branch outside its discovery rules', async () => {
-        await project.writeLump('off', lumpConfig(`  disabled: true,\n  getContextListFn: () => [{ name: 'a', variables: {} }],`));
-        await project.writeLump('elsewhere', lumpConfig(`  discoveryBranch: 'other',\n  getContextListFn: () => [{ name: 'a', variables: {} }],`));
+        await project.writeLump('off', lumpConfig(`  disabled: true,\n  contexts: [{ name: 'a', variables: {} }],`));
+        await project.writeLump('elsewhere', lumpConfig(`  discoveryBranch: 'other',\n  contexts: [{ name: 'a', variables: {} }],`));
         const result = (await discover([
             { lumpName: 'off', triggers: ['run'] },
             { lumpName: 'elsewhere', triggers: ['run'] },
@@ -128,7 +128,7 @@ describe('discoverBranch', () => {
 
     it('turns a config that throws into the line error and still reads the other lumps', async () => {
         await project.writeLump('broken', `throw new Error('config exploded');\nexport default {};\n`);
-        await project.writeLump('fine', lumpConfig(`  getContextListFn: () => [{ name: 'ok', variables: {} }],`));
+        await project.writeLump('fine', lumpConfig(`  contexts: [{ name: 'ok', variables: {} }],`));
         const result = (await discover([
             { lumpName: 'broken', triggers: ['run'] },
             { lumpName: 'fine', triggers: ['run'] },
@@ -141,21 +141,21 @@ describe('discoverBranch', () => {
     });
 
     it('turns a context sourcing that throws into the line error', async () => {
-        await project.writeLump('badContexts', lumpConfig(`  getContextListFn: () => { throw new Error('no contexts today'); },`));
+        await project.writeLump('badContexts', lumpConfig(`  contexts: () => { throw new Error('no contexts today'); },`));
         const result = (await discover([{ lumpName: 'badContexts', triggers: ['run'] }])) as BranchDiscoveryLines;
         expect(result.lines[0]!.error).toMatch(/no contexts today/);
         await expectSlotsFree();
     });
 
     it('returns a move failure for a branch missing on origin and releases the slot', async () => {
-        await project.writeLump('fine', lumpConfig(`  getContextListFn: () => [{ name: 'ok', variables: {} }],`));
+        await project.writeLump('fine', lumpConfig(`  contexts: [{ name: 'ok', variables: {} }],`));
         const result = await discover([{ lumpName: 'fine', triggers: ['run'] }], 'missing');
         expect(result).toMatchObject({ ok: false, branch: 'missing', stage: 'fetch' });
         await expectSlotsFree();
     });
 
     it('reads project.json at origin/<primary>, not from the main worktree disk', async () => {
-        await project.writeLump('fine', lumpConfig(`  getContextListFn: () => [{ name: 'ok', variables: {} }],`));
+        await project.writeLump('fine', lumpConfig(`  contexts: [{ name: 'ok', variables: {} }],`));
         // An uncommitted project.json with another name: the worker locks would use it if read from disk.
         await writeJsonFile({ filePath: path.join(project.localConfigFolderPath, 'project.json'), data: { projectName: 'not-committed' } });
         const result = (await discover([{ lumpName: 'fine', triggers: ['run'] }])) as BranchDiscoveryLines;
@@ -166,7 +166,7 @@ describe('discoverBranch', () => {
     });
 
     it('local.json disabled skips scheduled triggers but never a manual run', async () => {
-        await project.writeLump('fine', lumpConfig(`  getContextListFn: () => [{ name: 'ok', variables: {} }],`));
+        await project.writeLump('fine', lumpConfig(`  contexts: [{ name: 'ok', variables: {} }],`));
         const localJson = path.join(project.localConfigFolderPath, 'local.json');
         await writeJsonFile({ filePath: localJson, data: { mode: 'dedicated', primaryBranch: 'main', disabled: true } });
         const result = (await discover([{ lumpName: 'fine', triggers: ['run', 'cron'] }])) as BranchDiscoveryLines;
