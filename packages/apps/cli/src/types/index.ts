@@ -7,6 +7,7 @@ export * from './CommandConfigPaths';
 export * from './CommandHandler';
 export * from './CommandHandlerMaker';
 export * from './AgentCommandModule';
+export * from './AgentOptionsOf';
 export * from './CommandInputSchema';
 export * from './CommandOutput';
 export * from './CommandTag';

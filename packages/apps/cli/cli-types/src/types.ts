@@ -2,6 +2,7 @@
 export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
 export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
 export type { AgentCommandModule } from '../../src/types/AgentCommandModule';
+export type { AgentOptionsOf } from '../../src/types/AgentOptionsOf';
 export type { CommandTag } from '../../src/types/CommandTag';
 export type { LocalConfig } from '../../src/types/LocalConfig';
 export type { Mode } from '../../src/types/Mode';

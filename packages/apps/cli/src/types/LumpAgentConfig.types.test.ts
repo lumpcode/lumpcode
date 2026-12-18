@@ -118,7 +118,8 @@ export const custom = defineConfig({
 });
 export const modelOnly = defineConfig({ agent: { model: 'm', options: { tier: 'x' } }, contexts: [], workflow });
 type Options = NonNullable<NonNullable<LumpJsConfig['agent']>['options']>;
-export const json: Equal<Options extends JsonObject ? true : false, true> = true;
+// agent-prompt-options: options are Partial<AgentOptionsOf<C>>, so a custom tag gives Partial<JsonObject>.
+export const json: Equal<Options, Partial<JsonObject>> = true;
 `)).toEqual([]);
     expectTypeError(`export const c = defineConfig({ agent: { command: 'my-agent', options: { fn: () => 1 } }, contexts: [], workflow });`, /fn|=>/);
   }, 60_000);

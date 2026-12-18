@@ -49,8 +49,7 @@ type Tier = { tier: 'a' | 'b' };
 `;
 
 // Compiled at run time: AgentOptionsOf lands with the impl.
-// agent-prompt-options: unskip in the impl stage.
-describe.skip('AgentOptionsOf (agent-prompt-options)', () => {
+describe('AgentOptionsOf (agent-prompt-options)', () => {
   it('a built-in tag gives its preset options, a module or namespace its O, anything else JsonObject', () => {
     expect(semanticErrors(`${header}
 export const claude: Equal<AgentOptionsOf<'claude-code'>, ClaudeCodePresetOptions> = true;

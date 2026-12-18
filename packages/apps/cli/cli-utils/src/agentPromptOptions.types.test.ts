@@ -64,8 +64,7 @@ export function defineLump<
 `;
 
 // Compiled at run time: the typed default agent lands with the impl.
-// agent-prompt-options: unskip in the impl stage.
-describe.skip('defineConfig types the default agent (agent-prompt-options)', () => {
+describe('defineConfig types the default agent (agent-prompt-options)', () => {
   it('a preset tag types agent.prompt and agent.session() options, agent before or after workflow', () => {
     const body = `async ({ agent }) => {
     await agent.prompt('x', { options: { permissions: { permissionMode: 'bypassPermissions' }, outputDetail: 'quiet' } });

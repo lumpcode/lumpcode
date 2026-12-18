@@ -14,6 +14,7 @@ export type Once = <T>(fn: () => MaybePromise<T>, key?: string) => Promise<T>;
 export interface WorkflowInput<
     V extends LumpVariables = LumpVariables,
     CV extends JsonObject = JsonObject,
+    AO extends JsonObject = JsonObject,
 > {
     context: Context<CV>;
     lumpVariables: V;
@@ -21,7 +22,8 @@ export interface WorkflowInput<
     workspacePath: string;
     /** Read-only. For the author's own async work. Never passed to agent or shell. */
     signal: AbortSignal;
-    agent: Agent;
+    /** `AO` types the default command's options. */
+    agent: Agent<AO>;
     shell: Shell;
     /** Written to the run log and emitted as a `log` event. */
     log: (message: string) => void;
@@ -43,4 +45,5 @@ export type WorkflowFn<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
     CV extends JsonObject = JsonObject,
-> = (input: WorkflowInput<V, CV>) => Promise<WorkflowResult<RV> | void>;
+    AO extends JsonObject = JsonObject,
+> = (input: WorkflowInput<V, CV, AO>) => Promise<WorkflowResult<RV> | void>;
