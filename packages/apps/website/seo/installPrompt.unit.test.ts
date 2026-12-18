@@ -25,6 +25,11 @@ function section(markdown: string, start: string, end: string): string {
   return markdown.slice(from, to)
 }
 
+/** The ts fences that export a lump: a top-level `command:` there is a removed field. */
+function lumpBlocks(markdown: string): string[] {
+  return [...markdown.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1] ?? '').filter((b) => b.includes('export default'))
+}
+
 describe('install prompt asset', () => {
   const prompt = readWebsite('app/assets/install-prompt.md')
 
@@ -57,7 +62,6 @@ describe('install prompt asset', () => {
       '"refreshCommand": "<REFRESH_COMMAND>"',
       '"envFiles": [".env", ".env.*", "**/.env"]',
       'export function defineLump',
-      'postSetupWorkspaceFn',
       'openPrPostTeardown',
       'npm ci',
       'pnpm install',
@@ -135,6 +139,14 @@ describe('install prompt asset', () => {
     expect(prompt.toLowerCase()).not.toContain('smoke')
   })
 
+  // docs (lean-api): unskip in the impl stage.
+  it.skip('shows the lean lump config: agent, contexts, fromPathTemplate (docs)', () => {
+    expect(section(prompt, 'export function defineLump', '```')).toContain('agent: { ...TEMPLATE_AGENT, ...config.agent }')
+    for (const marker of ['contexts: fromPathTemplate(', "from 'lumpcode'"]) expect(prompt, marker).toContain(marker)
+    for (const removed of ['postSetupWorkspace', 'contextListJson', 'getContextListFn']) expect(prompt, removed).not.toContain(removed)
+    expect(lumpBlocks(prompt).join('\n')).not.toMatch(/^ {2}command:/m)
+  })
+
   it('tests the lump in the worker clone before the merge, and starts the worker after it', () => {
     const order = [
       '## Step 7: Setup branch',
@@ -206,7 +218,6 @@ describe('lumpcode skill', () => {
   it('adds defineLump and validation proposal without dropping the authoring rules', () => {
     const section = skill.slice(skill.indexOf('## A shared defineLump for your repo'))
     expect(section).toContain('export function defineLump')
-    expect(section).toContain('postSetupWorkspaceFn')
     expect(section).toContain('openPrPostTeardown')
     expect(section).toContain('async workflow(')
     expect(section).toContain('retryUntilGreen')
@@ -221,6 +232,16 @@ describe('lumpcode skill', () => {
     expect(skill).toContain('exactly one prompt definition')
     expect(skill).toContain('lumpcode lump-plan <lumpName>')
     expect(skill).toContain('Do not run the lump unless the user asks.')
+  })
+
+  // docs (lean-api): unskip in the impl stage.
+  it.skip('teaches the lean lump config: agent, contexts, fromPathTemplate (docs)', () => {
+    const section = skill.slice(skill.indexOf('## A shared defineLump for your repo'))
+    expect(section).toContain('agent: { ...TEMPLATE_AGENT, ...config.agent }')
+    expect(skill).toContain('fromPathTemplate(')
+    expect(skill).toContain('contexts:')
+    for (const removed of ['postSetupWorkspace', 'contextListJson', 'getContextListFn', 'contextMatchFn']) expect(skill, removed).not.toContain(removed)
+    expect(lumpBlocks(skill).join('\n')).not.toMatch(/^ {2}command:/m)
   })
 
   it('leads with workflows and points old lumps at the 0.12 migration', () => {
