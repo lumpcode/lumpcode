@@ -14,7 +14,7 @@ export type TsLumpProjectContext = {
 
 /** Shared inline lump config for lump-plan command tests (P3). */
 export const LUMP_PLAN_COMMAND_CONFIG_TS = `export default {
-  getContextListFn: () => [{ name: 'alpha', variables: {} }],
+  contexts: [{ name: 'alpha', variables: {} }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('hello');
@@ -24,7 +24,7 @@ export const LUMP_PLAN_COMMAND_CONFIG_TS = `export default {
 
 /** Shared inline lump config for planLumpFromJsConfig tests (P1). */
 export const LUMP_PLAN_UTIL_CONFIG_TS = `export default {
-  getContextListFn: () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
     await agent.prompt('preview prompt');

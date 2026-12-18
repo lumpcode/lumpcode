@@ -76,7 +76,7 @@ describe('E2E executor scenarios', () => {
     it.skipIf(process.platform === 'win32')('EXEC-S2 kill -9 of the executor mid-agent leaves its call alive until killExecutionLeftovers kills it and removes the worktree; nothing pushes afterwards', async () => {
         project = await createExecutorProject({ prefix: 'e2e-executor-kill-' });
         await project.writeLump('slowLump', `export default {
-  getContextListFn: () => [{ name: 'slow', variables: {} }],
+  contexts: [{ name: 'slow', variables: {} }],
   async workflow({ shell }) {
     await shell('sleep 20 && echo late > late.txt');
     return { message: 'done' };

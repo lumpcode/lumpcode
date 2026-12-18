@@ -23,7 +23,7 @@ const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
 function workflowLump(fields: Record<string, unknown> = {}): LumpJsConfig {
     return {
-        getContextListFn: () => [{ name: 'ctx', variables: {} }],
+        contexts: [{ name: 'ctx', variables: {} }],
         ...fields,
     } as LumpJsConfig;
 }
@@ -55,7 +55,7 @@ describe('workflow lump config', () => {
             await fs.writeFile(
                 path.join(lumpDir, 'config.js'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx', variables: {} }],
+  contexts: [{ name: 'ctx', variables: {} }],
   async workflow() { return { message: 'from-js' }; },
 };
 `,
@@ -81,7 +81,7 @@ describe('workflow lump config', () => {
             await fs.writeFile(
                 path.join(lumpDir, 'config.ts'),
                 `export default {
-  getContextListFn: () => [{ name: 'ctx', variables: {} }],
+  contexts: [{ name: 'ctx', variables: {} }],
   async workflow({ context }: { context: { name: string } }) {
     return { message: context.name };
   },

@@ -45,8 +45,8 @@ describe('AgentCommandModule<Options> (A4)', () => {
 
     it('LumpJsConfig.command takes a module or its command', () => {
         const mod = { command: () => null } as AgentCommandModule<TierOptions>;
-        const byModule: LumpJsConfig = { command: mod, workflow: async () => {} };
-        const byFunction: LumpJsConfig = { command: mod.command, workflow: async () => {} };
+        const byModule: LumpJsConfig = { command: mod, contexts: [], workflow: async () => {} };
+        const byFunction: LumpJsConfig = { command: mod.command, contexts: [], workflow: async () => {} };
         void byModule;
         void byFunction;
     });

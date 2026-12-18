@@ -14,14 +14,9 @@ import type {
 import {
   defineBranchFn,
   defineConfig,
-  defineContextMatchFn,
-  defineContextOptionsFn,
-  defineGetContextListFn,
   defineGitAddCommitFn,
   defineGitCommitMessageFn,
   defineGitPushFn,
-  type ContextMatchFn,
-  type GetContextListFn,
   type LumpJsConfig,
 } from '@lumpcode/cli-utils';
 
@@ -67,6 +62,7 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     const cfg = defineConfig<V, RV>({
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
+      contexts: [],
       workflow: async ({ lumpVariables }) => {
         expectTypeOf(lumpVariables).toEqualTypeOf<V>();
         return { variables: { stepOnly: 1, newChat: true, model: 'auto' } };
@@ -78,6 +74,7 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     defineConfig<V, RV>({
       // @ts-expect-error — closed V
       lumpVariables: { myHookFlag: true, notALumpKey: 1 },
+      contexts: [],
       workflow: async () => {},
     });
   });
@@ -87,35 +84,21 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
       return 'b';
     });
-    const getList = defineGetContextListFn<V>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.discoveryBranch).toEqualTypeOf<string>();
-      return [];
-    });
     const commitMsg = defineGitCommitMessageFn<V>((params) => {
       expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
       return 'm';
     });
-    const match = defineContextMatchFn<V>((params) => {
-      expectTypeOf(params.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(params.discoveryBranch).toEqualTypeOf<string>();
-      return { contextName: 'c', filePathVariableName: 'F' };
-    });
     expectTypeOf(branch).toEqualTypeOf<BranchFn<V>>();
-    expectTypeOf(getList).toEqualTypeOf<GetContextListFn<V>>();
     expectTypeOf(commitMsg).toEqualTypeOf<GitCommitMessageFn<V>>();
-    expectTypeOf(match).toEqualTypeOf<ContextMatchFn<V>>();
   });
 
-  it('D8: git / contextOptions helpers stay unparameterized', () => {
+  it('D8: git helpers stay unparameterized', () => {
     const addCommit = defineGitAddCommitFn((input) =>
       ({ success: true as const, data: `git add . && git commit -m ${input.commitMessage}` }),
     );
     const push = defineGitPushFn(() => ({ success: true as const, data: 'git push' }));
-    const opts = defineContextOptionsFn(() => undefined);
     expectTypeOf(addCommit).toEqualTypeOf<GitAddCommitFn>();
     expectTypeOf(push).toEqualTypeOf<GitPushFn>();
-    void opts;
     // @ts-expect-error — no new type params on defineGitAddCommitFn
     defineGitAddCommitFn<V>(() => ({ success: true as const, data: 'git add' }));
   });
@@ -124,6 +107,7 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     const cfg = defineConfig({
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
+      contexts: [],
       workflow: async () => ({ variables: { alsoAnything: true } }),
     });
     // lumpVariables is inferred since contexts (no NoInfer): V is the literal's type, not LumpVariables.
@@ -133,25 +117,11 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
   it('D10: erasure guard — return is LumpJsConfig<V, RV> not bare LumpJsConfig', () => {
     const cfg = defineConfig<V, RV>({
       lumpVariables: { myHookFlag: true },
+      contexts: [],
       workflow: async () => ({ variables: { stepOnly: 1 } }),
     });
     expectTypeOf(cfg).toEqualTypeOf<LumpJsConfig<V, RV>>();
     expectTypeOf(cfg).not.toEqualTypeOf<LumpJsConfig>();
-  });
-});
-
-describe('dynamic-discovery-branch author discoveryBranch types (G1t/G2t)', () => {
-  it('G1t/G2t: author GetContextListFn / ContextMatchFn require discoveryBranch', () => {
-    const getList = defineGetContextListFn<V>((params) => {
-      expectTypeOf(params.discoveryBranch).toEqualTypeOf<string>();
-      return [];
-    });
-    const match = defineContextMatchFn<V>((params) => {
-      expectTypeOf(params.discoveryBranch).toEqualTypeOf<string>();
-      return { contextName: 'c', filePathVariableName: 'F' };
-    });
-    expectTypeOf(getList).toEqualTypeOf<GetContextListFn<V>>();
-    expectTypeOf(match).toEqualTypeOf<ContextMatchFn<V>>();
   });
 });
 
@@ -293,6 +263,21 @@ export const explicitWrong = defineConfig<V, RV, CV>({
   contexts: [{ name: 'a', variables: { FILE: 1 } }],
   workflow: async () => {},
 });
+`)).toEqual([]);
+  }, 60_000);
+});
+
+// Compiled at run time: contexts is optional until the impl.
+// contexts-migrate: unskip in the impl stage.
+describe.skip('defineConfig requires contexts (contexts-migrate)', () => {
+  it('a config without contexts is a type error; a list or a function compiles', () => {
+    expect(semanticErrors(`${probeHeader}
+// @ts-expect-error contexts is required
+export const none = defineConfig({ workflow: async () => {} });
+export const list = defineConfig({ contexts: [], workflow: async () => {} });
+export const fn = defineConfig({ contexts: async ({ files }) => (await files()).map((file) => ({ name: 'n', variables: { FILE: file.path } })), workflow: async () => {} });
+// @ts-expect-error contexts is required
+export const typed: LumpJsConfig = { workflow: async () => {} };
 `)).toEqual([]);
   }, 60_000);
 });

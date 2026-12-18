@@ -112,6 +112,42 @@ describe('lump-create command', () => {
         }
     });
 
+    // contexts-migrate: unskip in the impl stage.
+    it.skip.each(['ts', 'js'] as const)('writes contexts({ files }) over src/*.ts before workflow, and lump-plan lists src/a.ts (%s)', async (format) => {
+        await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
+        await fs.writeFile(
+            path.join(projectRoot, '.lumpcode', 'local.json'),
+            `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' })}\n`,
+        );
+        await fs.mkdir(path.join(projectRoot, 'src', 'nested'), { recursive: true });
+        for (const file of ['src/a.ts', 'src/b.js', 'src/nested/c.ts', 'a.ts']) {
+            await fs.writeFile(path.join(projectRoot, file), 'export {};\n');
+        }
+        expect((await makeHandler()({ options: { config: format }, arguments: { lumpName: 'sourced' } })).success).toBe(true);
+
+        const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'sourced', `config.${format}`), 'utf-8');
+        expect(raw).toMatch(/async contexts\(\{ files \}\)/);
+        expect(raw).toContain('FILE');
+        expect(raw.indexOf('contexts(')).toBeLessThan(raw.indexOf('async workflow('));
+        expect(raw).not.toMatch(/contextListJson/);
+
+        const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-plan-'));
+        try {
+            const plan = await lumpPlanCommand.handlerMaker({
+                projectRoot,
+                runBranchInspection: inProcessBranchInspection({ projectRoot }),
+                localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+                globalConfigFolderPath,
+            })({ options: { json: true }, arguments: { lumpName: 'sourced' } });
+            expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
+            if (!plan.success) throw new Error('unreachable');
+            const contexts = (plan.data.data as { contexts?: { variables: Record<string, unknown> }[] }).contexts;
+            expect(contexts?.map((context) => context.variables.FILE)).toEqual(['src/a.ts']);
+        } finally {
+            await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+        }
+    });
+
     it('creates config.js when --config js', async () => {
         const handle = makeHandler();
         const result = await handle({

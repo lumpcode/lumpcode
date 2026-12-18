@@ -30,7 +30,7 @@ function rankLumpConfigTs(input: { lumpName: string; mainPriority: number }): st
   discoveryBranches: ['ver/0.0.9', 'main'],
   baseBranch: 'main',
   numberOfContextsPerBranch: 1,
-  getContextListFn: ({ discoveryBranch }) => [{
+  contexts: ({ discoveryBranch }) => [{
     name: 'ctx-' + discoveryBranch.replace(/\\W/g, '-'),
     variables: {},
     options: { priority: discoveryBranch === 'main' ? ${input.mainPriority} : 5 },

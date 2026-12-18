@@ -180,6 +180,7 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
   it('P10: consumer pattern defineConfig<Preset & Extra, RV>', () => {
     const cfg = defineConfig<CursorPresetLumpVariables & Extra, CursorPresetLumpVariables & Extra>({
       lumpVariables: { model: 'auto', customKey: 'x' },
+      contexts: [],
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
     void cfg;
@@ -359,14 +360,17 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
 
     const claudeCfg = defineConfig<ClaudeLump, ClaudeLump>({
       lumpVariables: { model: 'auto', customKey: 'x' },
+      contexts: [],
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
     const openCodeCfg = defineConfig<OpenCodeLump, OpenCodeLump>({
       lumpVariables: { customKey: 'x' },
+      contexts: [],
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
     const codexCfg = defineConfig<CodexLump, CodexLump>({
       lumpVariables: { model: 'auto', customKey: 'x' },
+      contexts: [],
       workflow: async () => ({ variables: { customKey: 'x' } }),
     });
     void claudeCfg;

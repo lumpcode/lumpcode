@@ -49,7 +49,7 @@ describe('runLumpFromJsConfig', () => {
     function makeJsConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
         return {
             projectRoot,
-            getContextListFn: () => [{ name: 'ctx1', variables: {} }],
+            contexts: [{ name: 'ctx1', variables: {} }],
             command: () => ({ executable: 'echo', args: ['hi'] }),
             workflow: async ({ agent }) => { await agent.prompt('do thing'); },
             ...overrides,

@@ -20,6 +20,7 @@ describe('soft-align @lumpcode/cli-types define* (S1–S2)', () => {
   it('S1: defineConfig accepts <V, RV>', () => {
     const cfg = defineConfig<V, RV>({
       lumpVariables: { myHookFlag: true, model: 'auto' },
+      contexts: [],
       workflow: async ({ lumpVariables }) => {
         expectTypeOf(lumpVariables).toEqualTypeOf<V>();
         return { message: 'ok' };

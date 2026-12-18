@@ -223,48 +223,20 @@ describe('validateLumpJsConfigFields', () => {
         });
     });
 
-    // contexts: unskip in the impl stage.
-    describe('contexts and the old sourcing fields', () => {
-        const SOURCING_REQUIRED = 'Either contexts, getContextListFn, contextMatchFn or contextListJson must be provided.';
+    describe('contexts', () => {
         const list = [{ name: 'a', variables: {} }];
-
-        it('fails with no sourcing field at all', () => {
-            expect(validate({ workflow })).toEqual({ success: false, data: SOURCING_REQUIRED });
-        });
 
         it('reports a missing workflow first', () => {
             expect(validate({})).toEqual({ success: false, data: WORKFLOW_REQUIRED });
         });
 
-        it('passes contexts as a list or a function, and each old field alone', () => {
+        it('passes contexts as a list or a function', () => {
             for (const config of [
                 { workflow, contexts: list },
                 { workflow, contexts: async () => list },
-                { workflow, getContextListFn: () => list },
-                { workflow, contextMatchFn: () => null },
-                { workflow, contextListJson: { FILE: 'src/{NAME}.ts' } },
-                { workflow, contextListJson: './contexts.json' },
             ]) {
                 expect(validate(config)).toEqual({ success: true, data: config });
             }
-        });
-
-        it('fails contexts with an old sourcing field, naming the first one found', () => {
-            expect(validate({ workflow, contexts: list, contextMatchFn: () => null })).toEqual({
-                success: false,
-                data: 'Set contexts or contextMatchFn, not both.',
-            });
-            expect(validate({ workflow, contexts: list, contextListJson: [], getContextListFn: () => list })).toEqual({
-                success: false,
-                data: 'Set contexts or getContextListFn, not both.',
-            });
-        });
-
-        it('fails contexts with contextOptionsFn, which contexts would silently ignore', () => {
-            expect(validate({ workflow, contexts: list, contextOptionsFn: () => ({ priority: 1 }) })).toEqual({
-                success: false,
-                data: 'Set contexts or contextOptionsFn, not both.',
-            });
         });
 
         it('lists contexts with the function fields: a string is a module path', () => {
@@ -282,6 +254,86 @@ describe('validateLumpJsConfigFields', () => {
                     data: `contexts must be a list of contexts or a function (got ${kind}).`,
                 });
             }
+        });
+    });
+
+    // contexts-migrate: unskip in the impl stage.
+    describe.skip('contexts required, the old sourcing fields removed', () => {
+        const { CONTEXTS_REQUIRED } = validateModule as unknown as { CONTEXTS_REQUIRED: string };
+        const list = [{ name: 'a', variables: {} }];
+        const sourcingText = 'getContextListFn (contexts (the same function; call files() instead of reading codeBasePaths)), '
+            + 'contextMatchFn (contexts: matchFiles(...) from lumpcode), '
+            + 'contextListJson (contexts: a list of contexts, fromPathTemplate(...) from lumpcode, or a function that reads the file), '
+            + 'contextOptionsFn (fromPathTemplate(template, { options }) from lumpcode, or options on each context)';
+
+        it('lists the four sourcing fields in order with their replacements, after the earlier entries', () => {
+            const fields = REMOVED_IN_0_12.map(({ field }) => field);
+            const first = fields.indexOf('getContextListFn');
+            expect(first).toBeGreaterThan(fields.indexOf('postSetupWorkspaceCommand'));
+            expect(REMOVED_IN_0_12.slice(first, first + 4)).toEqual([
+                { field: 'getContextListFn', replacement: 'contexts (the same function; call files() instead of reading codeBasePaths)' },
+                { field: 'contextMatchFn', replacement: 'contexts: matchFiles(...) from lumpcode' },
+                { field: 'contextListJson', replacement: 'contexts: a list of contexts, fromPathTemplate(...) from lumpcode, or a function that reads the file' },
+                { field: 'contextOptionsFn', replacement: 'fromPathTemplate(template, { options }) from lumpcode, or options on each context' },
+            ]);
+        });
+
+        it('names all four in one line, in list order, whatever the key order', () => {
+            expect(validate({
+                contextOptionsFn: () => ({ priority: 1 }),
+                contextListJson: { FILE: 'src/{NAME}.ts' },
+                workflow,
+                contextMatchFn: () => null,
+                getContextListFn: () => list,
+            })).toEqual({
+                success: false,
+                data: `Lump fields removed in 0.12.0: ${sourcingText}. See ${MIGRATE_0_12_DOCS_URL}`,
+            });
+        });
+
+        it('fails contexts missing with CONTEXTS_REQUIRED', () => {
+            expect(CONTEXTS_REQUIRED).toBe('contexts is required: a list of contexts or a function returning one.');
+            expect(validate({ workflow })).toEqual({ success: false, data: CONTEXTS_REQUIRED });
+            expect(validate({ workflow, command: 'claude' })).toEqual({ success: false, data: CONTEXTS_REQUIRED });
+        });
+
+        it('fails an old field without contexts at the removed-field check, naming it and contexts', () => {
+            for (const [field, value] of [
+                ['getContextListFn', () => list],
+                ['getContextListFn', './getContextList.ts'],
+                ['contextMatchFn', () => null],
+                ['contextListJson', './contexts.json'],
+                ['contextListJson', list],
+                ['contextOptionsFn', () => ({ priority: 1 })],
+            ] as const) {
+                const result = validate({ workflow, [field]: value });
+                expect(result).toEqual({ success: false, data: removedFieldsMessage(removed(field)) });
+                if (result.success) throw new Error('unreachable');
+                expect(result.data).not.toBe(CONTEXTS_REQUIRED);
+                expect(result.data).toContain(`${field} (`);
+            }
+            expect(removedFieldsMessage(removed('getContextListFn'))).toContain('contexts (the same function');
+        });
+
+        it('fails an old field set beside contexts at the removed-field check', () => {
+            expect(validate({ workflow, contexts: list, contextMatchFn: () => null })).toEqual({
+                success: false,
+                data: removedFieldsMessage(removed('contextMatchFn')),
+            });
+        });
+
+        it('names an old field with an earlier removed field in one line', () => {
+            expect(validate({ getContextListFn: () => list, workflow, steps: [] })).toEqual({
+                success: false,
+                data: removedFieldsMessage(removed('steps', 'getContextListFn')),
+            });
+        });
+
+        it('leaves the old function fields out of the module path fields', () => {
+            expect(MODULE_PATH_FIELDS).not.toContain('getContextListFn');
+            expect(MODULE_PATH_FIELDS).not.toContain('contextMatchFn');
+            expect(MODULE_PATH_FIELDS).not.toContain('contextOptionsFn');
+            expect(MODULE_PATH_FIELDS).toContain('contexts');
         });
     });
 });

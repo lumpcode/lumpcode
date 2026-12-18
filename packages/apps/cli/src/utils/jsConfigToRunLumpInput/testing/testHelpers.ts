@@ -7,7 +7,7 @@ import { expect, onTestFinished } from 'vitest';
 import { sourceContexts } from '@lumpcode/core';
 import type { AgentCommandFn, AgentResult, Context, LumpTrigger, RunLumpInput, WorkflowFn } from '@lumpcode/core';
 
-import type { GetContextListFn, LocalConfig, LumpJsConfig } from '../../../types';
+import type { LocalConfig, LumpJsConfig } from '../../../types';
 import { initLocalGitRepo } from '../../initLocalGitRepo';
 import { jsConfigToRunLumpInput } from '../main';
 
@@ -21,7 +21,7 @@ export const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 export const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
 export const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
-export const stubGetContextListFn: GetContextListFn = () => [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
+export const stubContexts: Context[] = [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 export const stubWorkflow: WorkflowFn = async () => ({ message: 'done' });
 
 export function initTestGitRepo(projectRoot: string) {
@@ -33,7 +33,7 @@ export function initTestGitRepo(projectRoot: string) {
 
 export function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
     return {
-        getContextListFn: stubGetContextListFn,
+        contexts: stubContexts,
         workflow: stubWorkflow,
         ...overrides,
     } as LumpJsConfig;

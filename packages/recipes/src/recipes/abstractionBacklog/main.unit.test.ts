@@ -28,7 +28,8 @@ describe('abstractionBacklog workflow', () => {
         expect(config.workflow).toEqual(expect.any(Function));
     });
 
-    it('ignores items without requirements and emits implementation contexts for ready items', async () => {
+    // contexts-migrate: unskip in the impl stage.
+    it.skip('ignores items without requirements and emits implementation contexts for ready items', async () => {
         await scaffold();
         await writeItem('ready');
         await writeItem('waiting');
@@ -137,15 +138,18 @@ describe('abstractionBacklog workflow', () => {
     }
 });
 
-function list(config: { getContextListFn?: unknown }) {
-    if (typeof config.getContextListFn !== 'function') {
-        throw new Error('Expected getContextListFn');
+/** Calls the recipe's contexts function with a ContextsInput. */
+function list(config: object) {
+    const { contexts } = config as { contexts?: unknown };
+    if (typeof contexts !== 'function') {
+        throw new Error('Expected a contexts function');
     }
-    return config.getContextListFn({
-        codeBasePaths: [],
-        lumpVariables: {},
+    return contexts({
+        projectRoot: '/tmp/project',
         discoveryBranch: 'dev',
+        lumpVariables: {},
         trigger: 'run',
+        files: async () => [],
     }) as Promise<{ name: string; variables: Record<string, string> }[]>;
 }
 
