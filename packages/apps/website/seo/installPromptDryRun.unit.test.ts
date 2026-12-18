@@ -79,9 +79,7 @@ type DefineLumpModule = {
     steps?: unknown
     workflow?: unknown
     lumpVariables?: Record<string, unknown>
-    postSetupWorkspaceFn?: (input: Record<string, unknown>) => { command?: string } | undefined
     postTeardownWorkspaceFn?: unknown
-    postSetupWorkspaceCommand?: unknown
     postTeardownWorkspaceCommand?: unknown
   }
 }
@@ -173,7 +171,6 @@ describe('defineLump from the runbook', () => {
     expect(config.lumpVariables).toBeUndefined()
     expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
-    expect(config.postSetupWorkspaceFn).toBeUndefined()
     expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function))
   })
 
@@ -198,26 +195,20 @@ describe('defineLump from the runbook', () => {
   })
 
   it('keeps a caller hook and skips injection when a hook command is set', () => {
-    const customSetup = () => undefined
     const customTeardown = () => undefined
     const withFns = defineLumpModule.defineLump({
-      postSetupWorkspaceFn: customSetup,
       postTeardownWorkspaceFn: customTeardown,
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(withFns.postSetupWorkspaceFn).toBe(customSetup)
     expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown)
 
     const withCommands = defineLumpModule.defineLump({
-      postSetupWorkspaceCommand: 'npm ci',
       postTeardownWorkspaceCommand: 'echo done',
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(withCommands.postSetupWorkspaceFn).toBeUndefined()
     expect(withCommands.postTeardownWorkspaceFn).toBeUndefined()
-    expect(withCommands.postSetupWorkspaceCommand).toBe('npm ci')
     expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done')
   })
 
@@ -227,8 +218,7 @@ describe('defineLump from the runbook', () => {
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(config.postSetupWorkspaceFn).toBeUndefined()
-    expect(config.postSetupWorkspaceCommand).toBeUndefined()
+    expect(config.postTeardownWorkspaceCommand).toBeUndefined()
     expect(extractDefineLump(readFileSync(promptPath, 'utf8'))).not.toContain('npm ci')
     expect(gitStatus()).toBe(before)
     expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head)
