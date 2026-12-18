@@ -211,7 +211,7 @@ describe('jsConfigToRunLumpInput', () => {
         });
 
         // push-per-context: unskip in the impl stage.
-        it.skip('spreads gitDiscardFn with the gated pair when gitLock is set, omits it when unset', async () => {
+        it('spreads gitDiscardFn with the gated pair when gitLock is set, omits it when unset', async () => {
             const gated = assertSuccess(await jsConfigToRunLumpInput({
                 config: makeConfig({}),
                 lumpName: 'my-lump',
@@ -275,7 +275,7 @@ describe('jsConfigToRunLumpInput', () => {
         });
 
         // push-per-context: unskip in the impl stage.
-        it.skip('shared mode installs a no-op discard that leaves a dirty tree dirty', async () => {
+        it('shared mode installs a no-op discard that leaves a dirty tree dirty', async () => {
             const data = await resolveInMode('shared');
             await fs.writeFile(path.join(projectRoot, 'dirty.txt'), 'kept');
 

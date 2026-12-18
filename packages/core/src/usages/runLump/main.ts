@@ -1,4 +1,4 @@
-import { Success, Failure, BranchFn, Contexts, LumpTrigger, LumpVariables, JsonObject, GitAddCommitFn, GitCommitMessageFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
+import { Success, Failure, BranchFn, Contexts, LumpTrigger, LumpVariables, JsonObject, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, SetupWorkspaceFn, TeardownWorkspaceFn, Context, ContextResult, Logger, RunLumpFailureData, CommandOutputEvent, WorkflowFn, CreateAgentInput, Agent } from "../../types";
 import { createConsoleLogger, failure, set, success } from "../../utils";
 import { 
     getReservedContextList,
@@ -7,7 +7,7 @@ import {
     runContextList,
     type RefreshRemoteTrackingRefsFn,
 } from "../../helpers";
-import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitPushFn, defaultSetupWorkspaceFn, defaultTeardownWorkspaceFn } from "./defaultInjectedFns";
+import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitDiscardFn, defaultGitPushFn, defaultSetupWorkspaceFn, defaultTeardownWorkspaceFn } from "./defaultInjectedFns";
 
 export async function runLump<
     V extends LumpVariables = LumpVariables,
@@ -26,6 +26,7 @@ Failure<RunLumpFailureData>
         gitAddCommitFn = defaultGitAddCommitFn,
         gitCommitMessageFn = defaultGitCommitMessageFn,
         gitPushFn = defaultGitPushFn,
+        gitDiscardFn = defaultGitDiscardFn,
         numberOfContextsPerBranch = 1,
         projectRoot,
         workflowProjectRoot,
@@ -117,6 +118,7 @@ Failure<RunLumpFailureData>
         gitAddCommitFn,
         gitCommitMessageFn,
         gitPushFn,
+        gitDiscardFn,
         projectRoot,
         ...(workflowProjectRoot !== undefined ? { workflowProjectRoot } : {}),
         // The sourced contexts passed validateContexts; CV is the author's claim about them.
@@ -177,6 +179,8 @@ export interface RunLumpInput<
     gitAddCommitFn?: GitAddCommitFn;
     gitCommitMessageFn?: GitCommitMessageFn<V>;
     gitPushFn?: GitPushFn;
+    /** Runs for a context that returned `push: false`. Default: `git reset --hard && git clean -fd`. */
+    gitDiscardFn?: GitDiscardFn;
     setupWorkspaceFn?: SetupWorkspaceFn;
     teardownWorkspaceFn?: TeardownWorkspaceFn;
     logger?: Logger;

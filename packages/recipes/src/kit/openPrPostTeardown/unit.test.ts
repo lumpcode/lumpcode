@@ -326,7 +326,7 @@ describe('openPrPostTeardown context results', () => {
 });
 
 // push-per-context: unskip in the impl stage.
-describe.skip('openPrPostTeardown push per context', () => {
+describe('openPrPostTeardown push per context', () => {
     beforeEach(() => {
         execBinaryMock.mockReset();
     });

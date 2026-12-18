@@ -54,7 +54,7 @@ describe('runContextList teardown on failure (W/G/O/M/N)', () => {
     ];
 
     // push-per-context: unskip in the impl stage.
-    it.skip('N1: push false runs the discard, no add+commit, no push, workspace teardown — success, outcome notPushed', async () => {
+    it('N1: push false runs the discard, no add+commit, no push, workspace teardown — success, outcome notPushed', async () => {
         const events: string[] = [];
 
         const result = await runContextList(recorded({
@@ -76,7 +76,7 @@ describe('runContextList teardown on failure (W/G/O/M/N)', () => {
         expect(events).toEqual(['workflow', 'gitDiscard', 'teardownWorkspaceFn']);
     });
 
-    it.skip('N2: a discard failure stops the branch, still runs workspace teardown — reason gitDiscardFailed', async () => {
+    it('N2: a discard failure stops the branch, still runs workspace teardown — reason gitDiscardFailed', async () => {
         const events: string[] = [];
 
         const result = await runContextList(recorded({

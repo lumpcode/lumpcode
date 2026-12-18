@@ -11,6 +11,7 @@ export * from './Contexts';
 export * from './HistoryEntry';
 export * from './GitAddCommitFn';
 export * from './GitCommitMessageFn';
+export * from './GitDiscardFn';
 export * from './GitPushFn';
 export * from './Logger';
 export * from './LumpVariables';

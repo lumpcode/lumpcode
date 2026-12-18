@@ -1,6 +1,7 @@
 import {
     GitAddCommitFn,
     GitCommitMessageFn,
+    GitDiscardFn,
     GitPushFn,
     SetupWorkspaceFn,
     TeardownWorkspaceFn,
@@ -15,6 +16,12 @@ export const defaultGitAddCommitFn: GitAddCommitFn = (input) => {
     return success(
         `git add . && git commit --allow-empty -m ${shellSingleQuote(input.commitMessage)}`,
     );
+};
+
+/** Back to the commit the context started from; no `-x`, so ignored files (env files, dependencies) survive. */
+export const defaultGitDiscardFn: GitDiscardFn = (input) => {
+    const target = input.headBeforeContext ? ` ${shellSingleQuote(input.headBeforeContext)}` : '';
+    return success(`git reset --hard${target} && git clean -fd`);
 };
 
 export const defaultGitPushFn: GitPushFn = (input) => {
