@@ -19,22 +19,49 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         verbose: true,
     };
 
-    function apply(jsConfig: LumpJsConfig, resolved: ResolvedProjectLocalConfig = baseResolved) {
-        return applyLumpConfigDefaults({ jsConfig, resolved });
+    /** The lump's agent field (agent-config) and the result read through it. */
+    type AgentConfig = { command?: unknown; model?: string; extraArgs?: string[]; options?: Record<string, unknown> };
+    type WithAgent = LumpJsConfig & { agent?: AgentConfig };
+
+    function apply(jsConfig: LumpJsConfig | WithAgent, resolved: ResolvedProjectLocalConfig = baseResolved): WithAgent {
+        return applyLumpConfigDefaults({ jsConfig: jsConfig as LumpJsConfig, resolved }) as WithAgent;
     }
 
-    it('D1: all undefined on lump filled from resolved', () => {
+    // agent-config: unskip in the impl stage.
+    it.skip('D1: all undefined on lump filled from resolved, the command as agent.command', () => {
         const result = apply({});
-        expect(result.command).toBe('cursor');
+        expect(result.agent).toEqual({ command: 'cursor' });
+        expect('command' in result).toBe(false);
         expect(result.maximumNumberOfConcurrentBranches).toBe(2);
         expect(result.keepHistory).toBe(true);
         expect(result.writeTranscripts).toBe(true);
         expect(result.verbose).toBe(true);
     });
 
-    it('D2: lump command wins', () => {
-        const result = apply({ command: 'copilot' });
-        expect(result.command).toBe('copilot');
+    it('D2: the lump\'s agent.command wins, a tag or a module', () => {
+        expect(apply({ agent: { command: 'copilot' } }).agent).toEqual({ command: 'copilot' });
+        const mod = { command: () => null };
+        expect(apply({ agent: { command: mod, model: 'm' } }).agent).toEqual({ command: mod, model: 'm' });
+    });
+
+    // agent-config: unskip in the impl stage.
+    it.skip('fills agent.command into a lump agent that leaves it out, keeping model, extraArgs and options', () => {
+        const result = apply({
+            agent: { model: 'm', extraArgs: ['--x'], options: { permissions: { mode: 'plan' } } },
+        });
+        expect(result.agent).toEqual({
+            command: 'cursor',
+            model: 'm',
+            extraArgs: ['--x'],
+            options: { permissions: { mode: 'plan' } },
+        });
+        expect('command' in result).toBe(false);
+    });
+
+    it('leaves agent out when neither the lump nor project / local sets a command', () => {
+        const { command: _command, ...withoutCommand } = baseResolved;
+        expect(apply({}, withoutCommand).agent).toBeUndefined();
+        expect(apply({ agent: { model: 'm' } }, withoutCommand).agent).toEqual({ model: 'm' });
     });
 
     it('D3: lump keepHistory false not overridden', () => {
@@ -66,29 +93,31 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         expect(result.verbose).toBe(false);
     });
 
-    it('D6: explicit undefined inherits', () => {
-        const jsConfig: LumpJsConfig = { command: undefined };
-        const result = apply(jsConfig);
-        expect(result.command).toBe('cursor');
+    // agent-config: unskip in the impl stage.
+    it.skip('D6: explicit undefined agent.command inherits', () => {
+        const result = apply({ agent: { command: undefined, model: 'm' } });
+        expect(result.agent).toEqual({ command: 'cursor', model: 'm' });
     });
 
-    it('D7: uses resolved value (local already won); no re-read', () => {
+    // agent-config: unskip in the impl stage.
+    it.skip('D7: uses resolved value (local already won over project); no re-read', () => {
         const resolved: ResolvedProjectLocalConfig = {
             ...baseResolved,
             command: 'copilot',
         };
-        const result = apply({}, resolved);
-        expect(result.command).toBe('copilot');
+        const result = apply({ agent: { model: 'm' } }, resolved);
+        expect(result.agent).toEqual({ command: 'copilot', model: 'm' });
     });
 
-    it('D8: does not touch other lump keys', () => {
+    // agent-config: unskip in the impl stage.
+    it.skip('D8: does not touch other lump keys', () => {
         const result = apply({
             baseBranch: 'feature/x',
             numberOfContextsPerBranch: 3,
         } as LumpJsConfig);
         expect(result.baseBranch).toBe('feature/x');
         expect(result.numberOfContextsPerBranch).toBe(3);
-        expect(result.command).toBe('cursor');
+        expect(result.agent?.command).toBe('cursor');
     });
 
     it('D9: no project verbose backdoor when resolved omits verbose', () => {
@@ -103,11 +132,11 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
     });
 
     it('D10: pure — same inputs twice; does not mutate input jsConfig', () => {
-        const jsConfig: LumpJsConfig = { baseBranch: 'main' };
+        const jsConfig: WithAgent = { baseBranch: 'main', agent: { model: 'm' } };
         const first = apply(jsConfig);
         const second = apply(jsConfig);
         expect(first).toEqual(second);
-        expect(jsConfig.command).toBeUndefined();
+        expect(jsConfig.agent).toEqual({ model: 'm' });
         expect(jsConfig.keepHistory).toBeUndefined();
         expect(jsConfig.verbose).toBeUndefined();
         expect(jsConfig.maximumNumberOfConcurrentBranches).toBeUndefined();

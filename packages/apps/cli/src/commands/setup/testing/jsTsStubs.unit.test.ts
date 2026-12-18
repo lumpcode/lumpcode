@@ -32,7 +32,7 @@ const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
 const ORIGINAL_PATH = process.env.PATH;
 type GeneratedJsStub = {
     contexts: core.ContextsFn;
-    command: string;
+    agent?: { command?: string };
     workflow: unknown;
 };
 
@@ -221,7 +221,6 @@ describe('setup command — js/ts stubs', () => {
             expect(source.indexOf('contexts(')).toBeLessThan(source.indexOf('async workflow('));
             expect(source).not.toMatch(/contextMatchFn/);
             expect(source).toMatch(/contextNameFromPath/);
-            expect(source).toContain('command: "cursor",');
             expect(source).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
             expect(source).not.toMatch(/\bprompt:/);
             expect(source).not.toMatch(/defineConfig/);
@@ -235,7 +234,6 @@ describe('setup command — js/ts stubs', () => {
             } else {
                 expect(source).not.toMatch(/import|satisfies/);
                 const loaded = (await import(pathToFileURL(lumpConfigPath('config.js')).href)).default as GeneratedJsStub;
-                expect(loaded.command).toBe('cursor');
                 expect(loaded.workflow).toEqual(expect.any(Function));
                 expect(await contextsOver(loaded, [
                     { path: 'src', isDir: true },
@@ -246,6 +244,23 @@ describe('setup command — js/ts stubs', () => {
             }
         },
     );
+
+    // agent-config: unskip in the impl stage.
+    it.skip.each(['js', 'ts'] as const)('writes agent: { command: "cursor" } into the %s stub', async (format) => {
+        await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
+        await fs.writeFile(path.join(projectRoot, 'src', 'foo.js'), 'export const n = 1;\n');
+        await fs.writeFile(path.join(projectRoot, 'src', 'foo.ts'), 'export const n = 1;\n');
+        const result = await runSetup(formatPrompter(format));
+        expect(result.success).toBe(true);
+
+        const source = await fs.readFile(lumpConfigPath(`config.${format}`), 'utf-8');
+        expect(source).toContain('agent: { command: "cursor" }');
+        expect(source).not.toMatch(/^\s*command:/m);
+        if (format === 'js') {
+            const loaded = (await import(pathToFileURL(lumpConfigPath('config.js')).href)).default as GeneratedJsStub;
+            expect(loaded.agent?.command).toBe('cursor');
+        }
+    });
 
     it('asks for a suffix when no scanned file ends with .js', async () => {
         await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });

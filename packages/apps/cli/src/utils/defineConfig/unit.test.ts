@@ -12,7 +12,7 @@ describe('defineConfig', () => {
         const config = {
             baseBranch: 'develop',
             keepHistory: true,
-            command: 'claude',
+            agent: { command: 'claude' },
             workflow: async () => {},
             maximumNumberOfConcurrentBranches: 4,
         };

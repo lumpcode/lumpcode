@@ -2,11 +2,11 @@
  * Type contracts for AgentCommandModule<Options> (agent-command-module / module-type).
  * Replaces A4 of typedVariables.types.test.ts (the old CommandModule). A module literal with
  * setup / teardown is a type error since 0.12.0: checked at run time in typedVariables.types.test.ts.
+ * A module as the lump's agent.command (agent-config): LumpAgentConfig.types.test.ts.
  */
 import { describe, it, expectTypeOf } from 'vitest';
 import type { AgentCommandFn, JsonObject } from '@lumpcode/core';
 import type { AgentCommandModule } from './AgentCommandModule';
-import type { LumpJsConfig } from './LumpJsConfig';
 
 type TierOptions = { tier: string; outputDetail?: 'loud' | 'quiet' };
 
@@ -41,13 +41,5 @@ describe('AgentCommandModule<Options> (A4)', () => {
 
     it('defaults Options to JsonObject', () => {
         expectTypeOf<AgentCommandModule['command']>().toEqualTypeOf<AgentCommandFn<JsonObject>>();
-    });
-
-    it('LumpJsConfig.command takes a module or its command', () => {
-        const mod = { command: () => null } as AgentCommandModule<TierOptions>;
-        const byModule: LumpJsConfig = { command: mod, contexts: [], workflow: async () => {} };
-        const byFunction: LumpJsConfig = { command: mod.command, contexts: [], workflow: async () => {} };
-        void byModule;
-        void byFunction;
     });
 });

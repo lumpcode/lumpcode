@@ -58,7 +58,7 @@ describe('writeRunnableLumpConfigTs', () => {
         await writeRunnableLumpConfigTs({
             localConfigFolderPath,
             lumpName: 'override',
-            configOverrides: { discoveryBranch: 'main', disabled: true, command: undefined },
+            configOverrides: { discoveryBranch: 'main', disabled: true, agent: undefined },
         });
 
         const loaded = await getJsConfigFromLumpName({ localConfigFolderPath, lumpName: 'override' });
@@ -66,13 +66,13 @@ describe('writeRunnableLumpConfigTs', () => {
         expect(loaded.success).toBe(true);
         if (!loaded.success) return;
         expect(loaded.data).toMatchObject({ contexts: [], discoveryBranch: 'main', disabled: true });
-        expect(loaded.data).not.toHaveProperty('command');
+        expect(loaded.data).not.toHaveProperty('agent');
         expect(typeof loaded.data.workflow).toBe('function');
     });
 
     it('uses workflowSource in place of the default workflow', () => {
         const source = runnableLumpConfigTsSource({
-            fields: { command: 'copilot' },
+            fields: { agent: { command: 'copilot' } },
             workflowSource: 'async () => ({ message: "custom" })',
         });
 
