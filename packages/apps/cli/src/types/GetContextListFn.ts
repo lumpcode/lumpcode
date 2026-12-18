@@ -1,13 +1,16 @@
 import type {
     CodeBasePath,
-    GetContextListFnOutput,
+    ContextList,
     LumpTrigger,
     LumpVariables,
+    MaybePromise,
 } from '@lumpcode/core';
+
+export type GetContextListFnOutput = MaybePromise<ContextList>;
 
 /**
  * Author-facing CLI context list fn. Requires concrete `discoveryBranch`.
- * At the run boundary, CLI adapts this to core `GetContextListFn` (no discovery field).
+ * The CLI turns it into a `contexts` function (`codeBasePaths` from `files()`).
  */
 export type GetContextListFnInput<V extends LumpVariables = LumpVariables> = {
     codeBasePaths: CodeBasePath[];

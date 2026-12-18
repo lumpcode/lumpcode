@@ -37,7 +37,7 @@ describe('jsConfigToRunLumpInput', () => {
     });
 
     // contexts: unskip in the impl stage.
-    it.skip('sets RunLumpInput.contexts and the concrete discoveryBranch', async () => {
+    it('sets RunLumpInput.contexts and the concrete discoveryBranch', async () => {
         const data = assertSuccess(await resolveJsConf({})) as RunLumpInputWithContexts;
         expect(data.contexts).toBeDefined();
         expect(data.discoveryBranch).toBe('main');

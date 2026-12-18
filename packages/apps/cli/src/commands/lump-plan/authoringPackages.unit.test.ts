@@ -273,7 +273,7 @@ describe('lump-plan authoring packages', () => {
     });
 
     // contexts: unskip in the impl stage.
-    it.skip('LA9 plans a lump importing matchFiles and fromPathTemplate from lumpcode with no project install', async () => {
+    it('LA9 plans a lump importing matchFiles and fromPathTemplate from lumpcode with no project install', async () => {
         await withProject(KIT_HELPERS_CONFIG_TS, async ({ projectRoot, globalDir, plan }) => {
             await fs.mkdir(path.join(projectRoot, 'docs'), { recursive: true });
             await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });

@@ -7,7 +7,7 @@ export * from './Context';
 export * from './ContextList';
 export * from './ContextStatus';
 export * from './Failure';
-export * from './GetContextListFn';
+export * from './Contexts';
 export * from './HistoryEntry';
 export * from './GitAddCommitFn';
 export * from './GitCommitMessageFn';

@@ -11,11 +11,8 @@ import { runLump } from './main';
 const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
 const okWorkflow: WorkflowFn = async () => undefined;
 
-/**
- * A literal list as `contexts`. getContextListFn feeds the same list until the contexts impl
- * stage drops it from RunLumpInput; from then on only `contexts` is read.
- */
-const listed = (list: Context[]) => ({ contexts: list, getContextListFn: async () => list });
+/** A literal list as `contexts`. */
+const listed = (list: Context[]) => ({ contexts: list });
 
 function initTestGitRepo(projectRoot: string) {
     execSync(
@@ -297,7 +294,7 @@ describe('runLump contextNames (reserved contexts)', () => {
                     input.triggers?.push(trigger);
                     return input.contexts;
                 };
-                return { contexts: source, getContextListFn: source };
+                return { contexts: source };
             })(),
             workflow: async ({ context }) => {
                 ran.push({ name: context.name, variables: context.variables });
@@ -392,7 +389,7 @@ describe('runLump contextNames (reserved contexts)', () => {
 });
 
 // contexts: unskip in the impl stage.
-describe.skip('runLump through contexts', () => {
+describe('runLump through contexts', () => {
     let projectRoot: string;
 
     beforeEach(async () => {
@@ -408,7 +405,6 @@ describe.skip('runLump through contexts', () => {
     });
 
     function run(input: { contexts: unknown; workflow?: WorkflowFn; discoveryBranch?: string }) {
-        // Cast: RunLumpInput has no contexts (and needs getContextListFn) until the impl stage.
         return runLump({
             projectRoot,
             baseBranch: 'main',

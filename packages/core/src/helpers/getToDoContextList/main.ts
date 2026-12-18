@@ -1,7 +1,6 @@
-import { getCodeBasePaths } from "../getCodeBasePaths";
-import { Context, ContextStatus, type Failure, GetContextListFn, Logger, LumpTrigger, LumpVariables, type Success } from "../../types";
+import { Context, type Contexts, ContextStatus, type Failure, Logger, LumpTrigger, LumpVariables, type Success } from "../../types";
 import { getContextStatus } from "../getContextStatus";
-import { validateContextListNames } from "../validateContextListNames";
+import { CodeBasePathsError, sourceContexts } from "../sourceContexts";
 import { GitCommitMessageFn } from "../../types/GitCommitMessageFn";
 import { failure, success } from "../../utils";
 import {
@@ -16,9 +15,12 @@ export type GetToDoContextListFailure = {
 };
 
 type ContextSourcingParams<V extends LumpVariables> = {
-    getContextListFn: GetContextListFn<V>;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    contexts: Contexts<any, V>;
+    /** The branch the contexts are sourced for (`ContextsInput.discoveryBranch`). Omitted: `baseBranch`. */
+    discoveryBranch?: string;
     lumpVariables: V;
-    /** What asked for the work, passed to `getContextListFn`. Default `'run'`. */
+    /** What asked for the work, passed to `contexts`. Default `'run'`. */
     trigger?: LumpTrigger;
     gitCommitMessageFn: GitCommitMessageFn<V>;
     projectRoot: string;
@@ -88,7 +90,8 @@ async function loadContextsAndStatuses<V extends LumpVariables>(
     params: ContextSourcingParams<V>,
 ): Promise<Success<{ contextList: Context[]; contextStatusMap: Map<string, ContextStatus> }> | Failure<GetToDoContextListFailure>> {
     const {
-        getContextListFn,
+        contexts,
+        discoveryBranch,
         lumpVariables,
         trigger = 'run',
         gitCommitMessageFn,
@@ -98,25 +101,23 @@ async function loadContextsAndStatuses<V extends LumpVariables>(
         refreshRemoteTrackingRefsFn = refreshRemoteTrackingRefs,
     } = params;
 
-    const codeBasePathsResult = await getCodeBasePaths({ cwd: projectRoot, logger });
-
-    if (!codeBasePathsResult.success) {
-        return failure({
-            message: `Failed to get code base paths: ${codeBasePathsResult.data.message}`,
+    let sourced: Awaited<ReturnType<typeof sourceContexts>>;
+    try {
+        sourced = await sourceContexts({
+            contexts,
+            projectRoot,
+            discoveryBranch: discoveryBranch ?? baseBranch,
+            lumpVariables,
+            trigger,
         });
+    } catch (error) {
+        // A failed repo walk is a sourcing failure; an author throw propagates.
+        if (error instanceof CodeBasePathsError) return failure({ message: error.message });
+        throw error;
     }
+    if (!sourced.success) return failure({ message: sourced.data });
+    const contextList: Context[] = sourced.data;
 
-    const codeBasePaths = codeBasePathsResult.data;
-
-    const contextList = await getContextListFn({ codeBasePaths, lumpVariables, trigger });
-
-    const contextListValidationError = validateContextListNames(contextList);
-    if (contextListValidationError) {
-        return failure({
-            message: contextListValidationError,
-        });
-    }
-    
     const allCtxNames = contextList.flatMap(context => [context.name, ...(context.options?.dependsOnContexts ?? [])]);
     const allCtxNamesSet = new Set(allCtxNames);
     const allCtxNamesList = Array.from(allCtxNamesSet);

@@ -4,9 +4,9 @@ import {
     type Context,
     failure,
     type Failure,
-    getCodeBasePaths,
     getToDoContextList,
     type Logger,
+    sourceContexts,
     success,
     type Success,
 } from '@lumpcode/core';
@@ -157,17 +157,22 @@ export async function planLumpFromJsConfig(input: {
         return success(baseOutput);
     }
 
-    const codeBasePathsResult = await getCodeBasePaths({ cwd: projectRoot });
-    if (!codeBasePathsResult.success) {
-        return failure(codeBasePathsResult.data.message);
-    }
-
     const lumpVariables = runLumpInput.lumpVariables ?? {};
-    let contexts = await runLumpInput.getContextListFn({
-        codeBasePaths: codeBasePathsResult.data,
-        lumpVariables,
-        trigger: 'run',
-    });
+    const discoveryBranch = runLumpInput.discoveryBranch ?? baseBranch;
+    let contexts: Context[];
+    try {
+        const sourced = await sourceContexts({
+            contexts: runLumpInput.contexts,
+            projectRoot,
+            discoveryBranch,
+            lumpVariables,
+            trigger: 'run',
+        });
+        if (!sourced.success) return sourced;
+        contexts = sourced.data;
+    } catch (error) {
+        return failure(error instanceof Error ? error.message : String(error));
+    }
     const resolvedContextNames = new Set(contexts.map((c) => c.name));
 
     let todoContexts: typeof contexts | undefined;
@@ -175,7 +180,8 @@ export async function planLumpFromJsConfig(input: {
         const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' as const };
         const refreshRemoteTrackingRefsFn = () => refreshRemoteTrackingRefs({ projectRoot, gitLock });
         const todoResult = await getToDoContextList({
-            getContextListFn: runLumpInput.getContextListFn,
+            contexts: runLumpInput.contexts,
+            discoveryBranch,
             lumpVariables,
             projectRoot,
             baseBranch,

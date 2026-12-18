@@ -120,7 +120,8 @@ async function readLine(input: {
     });
     if (!runInput.success) return { ...base, baseBranch: branch, contexts: [], error: runInput.data };
     const todo = await getToDoContextList({
-        getContextListFn: runInput.data.getContextListFn,
+        contexts: runInput.data.contexts,
+        discoveryBranch: runInput.data.discoveryBranch,
         lumpVariables: runInput.data.lumpVariables ?? {},
         trigger,
         gitCommitMessageFn: runInput.data.gitCommitMessageFn!,

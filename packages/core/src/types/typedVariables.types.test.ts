@@ -66,7 +66,7 @@ describe('core dual-bag <V, RV> (C5–C8)', () => {
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true, model: 'auto' },
       branchFn: () => 'lump/x',
-      getContextListFn: () => [],
+      contexts: () => [],
       workflow: async () => ({ variables: { stepOnly: 2 } }),
     };
     expectTypeOf(input.lumpVariables).toEqualTypeOf<V | undefined>();
@@ -88,7 +88,7 @@ describe('core dual-bag <V, RV> (C5–C8)', () => {
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
       branchFn: () => 'b',
-      getContextListFn: () => [],
+      contexts: () => [],
       workflow: async () => ({ variables: { alsoAnything: true } }),
     };
     expectTypeOf(input).toMatchTypeOf<RunLumpInput>();
@@ -101,7 +101,7 @@ describe('core dual-bag <V, RV> (C5–C8)', () => {
       baseBranch: 'main',
       lumpVariables: { myHookFlag: true },
       branchFn: () => 'b',
-      getContextListFn: () => [],
+      contexts: () => [],
       workflow: async () => ({ variables: { stepOnly: 1, newChat: true } }),
     };
     void ok;
@@ -147,7 +147,7 @@ describe('core lump-only <V> (C9–C12)', () => {
 describe('dynamic-discovery-branch core type guards (G3t/G4t)', () => {
   // Compiled at run time: ContextsInput replaces GetContextListFnInput in the impl stage.
   // contexts: unskip in the impl stage.
-  it.skip('C10, G3t, G5t: ContextsInput carries projectRoot, discoveryBranch, trigger, files() and refines lumpVariables', () => {
+  it('C10, G3t, G5t: ContextsInput carries projectRoot, discoveryBranch, trigger, files() and refines lumpVariables', () => {
     expect(semanticErrors(`import type { CodeBasePath, ContextsFn, ContextsInput, LumpTrigger } from './index';
 type V = { model?: string; myHookFlag: boolean };
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -244,7 +244,7 @@ export const numericKey = input.once(() => 1, 2);
 
   // Compiled at run time: Contexts, CV and JSON context variables land in the impl stage.
   // contexts: unskip in the impl stage.
-  it.skip('Contexts<CV, LV> is a list or a function, WorkflowInput<V, CV> types context.variables, variables are JSON', () => {
+  it('Contexts<CV, LV> is a list or a function, WorkflowInput<V, CV> types context.variables, variables are JSON', () => {
     expect(semanticErrors(`import type { Context, Contexts, JsonObject, WorkflowInput } from './index';
 import type { RunLumpInput } from '../usages/runLump/main';
 type V = { testCommand: string };

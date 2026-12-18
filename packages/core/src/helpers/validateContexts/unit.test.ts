@@ -13,7 +13,7 @@ class Point {
 }
 
 // contexts: unskip in the impl stage.
-describe.skip('validateContexts', () => {
+describe('validateContexts', () => {
     it('returns the list when every context is valid', () => {
         const contexts = [
             { name: 'Context_1', variables: { FILE: 'a.ts' } },

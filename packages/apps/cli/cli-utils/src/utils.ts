@@ -9,3 +9,5 @@ export {
     getLumpCommitPrefixForLump,
 } from '../../src/utils/getGitCommitMessage/main';
 export { readYamlList } from '../../src/utils/readYamlList/main';
+export { matchFiles } from '../../src/utils/matchFiles/main';
+export { fromPathTemplate } from '../../src/utils/fromPathTemplate/main';

@@ -120,13 +120,14 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
     defineGitAddCommitFn<V>(() => ({ success: true as const, data: 'git add' }));
   });
 
-  it('D9: defineConfig without type args stays assignable', () => {
+  it('D9: defineConfig without type args infers lumpVariables', () => {
     const cfg = defineConfig({
       baseBranch: 'main',
       lumpVariables: { anything: 1 },
       workflow: async () => ({ variables: { alsoAnything: true } }),
     });
-    expectTypeOf(cfg).toMatchTypeOf<LumpJsConfig>();
+    // lumpVariables is inferred since contexts (no NoInfer): V is the literal's type, not LumpVariables.
+    expectTypeOf(cfg).toExtend<LumpJsConfig<{ anything: number }>>();
   });
 
   it('D10: erasure guard — return is LumpJsConfig<V, RV> not bare LumpJsConfig', () => {
@@ -156,7 +157,7 @@ describe('dynamic-discovery-branch author discoveryBranch types (G1t/G2t)', () =
 
 // Compiled at run time: contexts, matchFiles, fromPathTemplate and the inference only exist after the impl.
 // contexts: unskip in the impl stage.
-describe.skip('defineConfig infers context variables and lumpVariables (contexts)', () => {
+describe('defineConfig infers context variables and lumpVariables (contexts)', () => {
   it('types context.variables in workflow from a list, matchFiles, fromPathTemplate, or an inline function first', () => {
     expect(semanticErrors(`${probeHeader}
 export const fromList = defineConfig({
