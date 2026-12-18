@@ -4,12 +4,18 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 
-import type { BranchFn, WorkflowFn } from '../../types';
+import type { BranchFn, Context, WorkflowFn } from '../../types';
 import { failure, success } from '../../utils';
 import { runLump } from './main';
 
 const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
 const okWorkflow: WorkflowFn = async () => undefined;
+
+/**
+ * A literal list as `contexts`. getContextListFn feeds the same list until the contexts impl
+ * stage drops it from RunLumpInput; from then on only `contexts` is read.
+ */
+const listed = (list: Context[]) => ({ contexts: list, getContextListFn: async () => list });
 
 function initTestGitRepo(projectRoot: string) {
     execSync(
@@ -35,7 +41,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
-            getContextListFn: async () => [{ name: 'ctx', variables: {} }],
+            ...listed([{ name: 'ctx', variables: {} }]),
             workflow: okWorkflow,
             signal: AbortSignal.abort(),
             gitAddCommitFn: () => success('echo git-add-commit'),
@@ -60,7 +66,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
-            getContextListFn: async () => [{ name: 'ctx', variables: {} }],
+            ...listed([{ name: 'ctx', variables: {} }]),
             workflow: okWorkflow,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
@@ -84,7 +90,7 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
-            getContextListFn: async () => [{ name: 'ctx', variables: {} }],
+            ...listed([{ name: 'ctx', variables: {} }]),
             workflow: okWorkflow,
             gitAddCommitFn: () => failure('lock busy'),
             gitPushFn: () => success('echo git-push'),
@@ -111,10 +117,10 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             branchFn: stubBranchFn,
             contextName: 'later',
             numberOfContextsPerBranch: 1,
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'sooner', variables: {}, options: { priority: 0 } },
                 { name: 'later', variables: {}, options: { priority: 5 } },
-            ],
+            ]),
             workflow: async ({ context }) => {
                 ran.push(context.name);
             },
@@ -139,13 +145,13 @@ describe('runLump failure reason preservation (R1/R2)', () => {
             baseBranch: 'main',
             branchFn: stubBranchFn,
             contextName: 'later',
-            getContextListFn: async () => [
+            ...listed([
                 {
                     name: 'later',
                     variables: {},
                     options: { dependsOnContexts: ['dep'] },
                 },
-            ],
+            ]),
             workflow: async ({ context }) => {
                 ran.push(context.name);
             },
@@ -172,7 +178,7 @@ describe('runLump input', () => {
             projectRoot: tmpdir(),
             baseBranch: 'main',
             branchFn: stubBranchFn,
-            getContextListFn: async () => [{ name: 'ctx', variables: {} }],
+            ...listed([{ name: 'ctx', variables: {} }]),
         } as unknown as Parameters<typeof runLump>[0]);
 
         expect(result.success).toBe(false);
@@ -199,10 +205,10 @@ describe('runLump context trace', () => {
             baseBranch: 'main',
             branchFn: stubBranchFn,
             numberOfContextsPerBranch: 2,
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'ctx-a', variables: {} },
                 { name: 'ctx-b', variables: {} },
-            ],
+            ]),
             workflow: async ({ context }) => ({ variables: { touchedBy: context.name } }),
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
@@ -226,7 +232,7 @@ describe('runLump context trace', () => {
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
-            getContextListFn: async () => [],
+            ...listed([]),
             workflow: okWorkflow,
             gitAddCommitFn: () => success('echo git-add-commit'),
             gitPushFn: () => success('echo git-push'),
@@ -286,10 +292,13 @@ describe('runLump contextNames (reserved contexts)', () => {
             contextNames: input.contextNames,
             ...(input.trigger ? { trigger: input.trigger } : {}),
             ...(input.numberOfContextsPerBranch ? { numberOfContextsPerBranch: input.numberOfContextsPerBranch } : {}),
-            getContextListFn: async ({ trigger }) => {
-                input.triggers?.push(trigger);
-                return input.contexts;
-            },
+            ...(() => {
+                const source = async ({ trigger }: { trigger: 'cron' | 'run' }) => {
+                    input.triggers?.push(trigger);
+                    return input.contexts;
+                };
+                return { contexts: source, getContextListFn: source };
+            })(),
             workflow: async ({ context }) => {
                 ran.push({ name: context.name, variables: context.variables });
             },
@@ -373,11 +382,101 @@ describe('runLump contextNames (reserved contexts)', () => {
         expect(ran.map((r) => r.name)).toEqual(['a', 'b', 'c']);
     });
 
-    it('passes trigger to getContextListFn (default run)', async () => {
+    it('passes trigger to the contexts function (default run)', async () => {
         const triggers: string[] = [];
         const contexts = [{ name: 'a', variables: {} }];
         await reservedRun({ contextNames: ['a'], contexts, triggers }).promise;
         await reservedRun({ contextNames: ['a'], contexts, triggers, trigger: 'cron' }).promise;
         expect(triggers).toEqual(['run', 'cron']);
+    });
+});
+
+// contexts: unskip in the impl stage.
+describe.skip('runLump through contexts', () => {
+    let projectRoot: string;
+
+    beforeEach(async () => {
+        projectRoot = await mkdtemp(join(tmpdir(), 'run-lump-contexts-'));
+        execSync(
+            'git init -b main && git config user.email "test@test.com" && git config user.name "Test" && git commit --allow-empty -m "init"',
+            { cwd: projectRoot, stdio: 'pipe' },
+        );
+    });
+
+    afterEach(async () => {
+        await rm(projectRoot, { recursive: true, force: true });
+    });
+
+    function run(input: { contexts: unknown; workflow?: WorkflowFn; discoveryBranch?: string }) {
+        // Cast: RunLumpInput has no contexts (and needs getContextListFn) until the impl stage.
+        return runLump({
+            projectRoot,
+            baseBranch: 'main',
+            branchFn: stubBranchFn,
+            ...(input.discoveryBranch ? { discoveryBranch: input.discoveryBranch } : {}),
+            contexts: input.contexts,
+            workflow: input.workflow ?? okWorkflow,
+            gitAddCommitFn: () => success('echo git-add-commit'),
+            gitPushFn: () => success('echo git-push'),
+            gitCommitMessageFn: ({ context }: { context: Context }) => `LUMP:${context.name}`,
+            setupWorkspaceFn: async () => ({ command: '', workspacePath: projectRoot }),
+            teardownWorkspaceFn: async () => '',
+            getKeepHistoryFilePathFn: () => undefined,
+            refreshRemoteTrackingRefsFn: async () => success(undefined),
+        } as unknown as Parameters<typeof runLump>[0]);
+    }
+
+    it('gives baseBranch to the function when discoveryBranch is omitted, discoveryBranch when set', async () => {
+        const branches: string[] = [];
+        const contexts = async ({ discoveryBranch }: { discoveryBranch: string }) => {
+            branches.push(discoveryBranch);
+            return [];
+        };
+
+        expect((await run({ contexts })).success).toBe(true);
+        expect((await run({ contexts, discoveryBranch: 'lump/feature/base' })).success).toBe(true);
+
+        expect(branches).toEqual(['main', 'lump/feature/base']);
+    });
+
+    it('hands nested JSON variables to the workflow unchanged', async () => {
+        const variables = {
+            FILE: 'src/a.ts',
+            retries: 2,
+            strict: true,
+            owner: null,
+            tags: ['api', { level: 1 }],
+            meta: { reviewers: ['a', 'b'], limits: { lines: 400 } },
+        };
+        const seen: unknown[] = [];
+
+        const result = await run({
+            contexts: [{ name: 'nested', variables }],
+            workflow: async ({ context }) => {
+                seen.push(context.variables);
+            },
+        });
+
+        expect(result.success).toBe(true);
+        expect(seen).toEqual([variables]);
+    });
+
+    it('fails before the workflow when a variable is not JSON, naming the context', async () => {
+        let ran = false;
+
+        const result = await run({
+            contexts: async () => [
+                { name: 'fine', variables: {} },
+                { name: 'dated', variables: { since: new Date(0) } },
+            ],
+            workflow: async () => {
+                ran = true;
+            },
+        });
+
+        expect(result.success).toBe(false);
+        if (result.success) return;
+        expect(result.data.message).toContain('Context "dated": variables.since is not a JSON value');
+        expect(ran).toBe(false);
     });
 });

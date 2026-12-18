@@ -624,7 +624,7 @@ export default {
                 `export default {
   discoveryBranches: ['main', 'feature/*'],
   getContextListFn: ({ discoveryBranch }) => [
-    { name: \`branch-\${discoveryBranch}\`, variables: {} },
+    { name: \`branch-\${discoveryBranch.replace('/', '-')}\`, variables: {} },
   ],
   command: () => ({ executable: 'test-cli', args: [] }),
   async workflow({ agent }) {
@@ -647,7 +647,91 @@ export default {
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
             expect(result.data.discoveryBranch).toBe('feature/a');
-            expect(result.data.contexts?.map((c) => c.name)).toEqual(['branch-feature/a']);
+            expect(result.data.contexts?.map((c) => c.name)).toEqual(['branch-feature-a']);
+        });
+    });
+
+    // contexts: unskip in the impl stage.
+    describe.skip('contexts field', () => {
+        async function writeConfig(body: string) {
+            await fs.writeFile(
+                path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
+                `export default {\n${body}\n  async workflow() {\n    return { message: 'ok' };\n  },\n};\n`,
+                'utf-8',
+            );
+        }
+
+        function plan(depth: 'contexts' | 'plan') {
+            return planLumpFromJsConfig({
+                lumpName: 'preview-lump',
+                localConfigFolderPath,
+                globalConfigFolderPath,
+                projectRoot,
+                depth,
+            });
+        }
+
+        /** A corrupt index: `git ls-files` (the files() scan) fails, branches and markers still read. */
+        async function breakFileScan() {
+            await fs.writeFile(path.join(projectRoot, '.git', 'index'), 'not an index');
+        }
+
+        it('plans a lump with only contexts and workflow', async () => {
+            await writeConfig(`  contexts: [{ name: 'only', variables: { FILE: 'a.ts' } }],`);
+            const result = await plan('plan');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.contexts).toEqual([{ name: 'only', variables: { FILE: 'a.ts' } }]);
+            expect(result.data.plan?.contextNames).toEqual(['only']);
+        });
+
+        it('plans a contexts function that skips files() with no scan', async () => {
+            await writeConfig(`  contexts: async () => [{ name: 'no-scan', variables: {} }],`);
+            await breakFileScan();
+            const result = await plan('contexts');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.contexts?.map((c) => c.name)).toEqual(['no-scan']);
+        });
+
+        it('fails a contexts function that calls files() when the scan fails', async () => {
+            await writeConfig(`  contexts: async ({ files }) => (await files()).map(() => ({ name: 'x', variables: {} })),`);
+            await breakFileScan();
+            const result = await plan('contexts');
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toContain('Failed to get code base paths');
+        });
+
+        it('shows nested JSON variables in the plan output', async () => {
+            const variables = { FILE: 'a.ts', meta: { owner: null, tags: ['x', 'y'], depth: 2, nested: { ok: true } } };
+            await writeConfig(`  contexts: [{ name: 'nested', variables: ${JSON.stringify(variables)} }],`);
+            const result = await plan('contexts');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.contexts).toEqual([{ name: 'nested', variables }]);
+        });
+
+        it('fails a Date variable, naming the context', async () => {
+            await writeConfig(`  contexts: () => [{ name: 'dated', variables: { when: new Date(0) } }],`);
+            const result = await plan('contexts');
+            expect(result.success).toBe(false);
+            if (result.success) throw new Error('unreachable');
+            expect(result.data).toContain('Context "dated": variables.when is not a JSON value');
+        });
+
+        it('runs the author function once per plan, though the plan sources contexts and todo contexts', async () => {
+            const counter = path.join(projectRoot, 'calls.log');
+            await writeConfig(`  contexts: async () => {
+    const { appendFile } = await import('node:fs/promises');
+    await appendFile(${JSON.stringify(counter)}, 'x');
+    return [{ name: 'counted', variables: {} }];
+  },`);
+            const result = await plan('plan');
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            expect(result.data.todoContextNames).toEqual(['counted']);
+            expect(await fs.readFile(counter, 'utf-8')).toBe('x');
         });
     });
 });

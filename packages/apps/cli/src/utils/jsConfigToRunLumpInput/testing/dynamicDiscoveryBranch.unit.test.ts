@@ -3,15 +3,17 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 
-import { getCodeBasePaths, type Context, type GetContextListFn } from '@lumpcode/core';
+import { getCodeBasePaths, type Context } from '@lumpcode/core';
 
-import type { ContextMatchFn, LumpJsConfig } from '../../../types';
+import type { ContextMatchFn, GetContextListFn, LumpJsConfig } from '../../../types';
 import { initLocalGitRepo } from '../../initLocalGitRepo';
 import {
     assertFailure,
     assertSuccess,
     resolveJsConf,
+    sourcedContexts,
     stubGetContextListFn,
+    type RunLumpInputWithContexts,
 } from './testHelpers';
 
 // Post-impl: jsConfigToRunLumpInput gains optional effectiveDiscoveryBranch (concrete discovery bind).
@@ -149,7 +151,9 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         expect(data.baseBranch).toBe(DISCOVERY);
     });
 
-    it('B6: author getContextListFn invoked once after bind plus one core list fn call', async () => {
+    // contexts: unskip in the impl stage. B6 to B10 read RunLumpInput.contexts through sourceContexts.
+    it.skip('B6: author getContextListFn invoked once after bind, however often the contexts are sourced', async () => {
+        const projectRoot = await makeProjectRoot();
         let authorCalls = 0;
         const authorGetContextListFn = vi.fn(
             ({ discoveryBranch }: { discoveryBranch: string; codeBasePaths: unknown[]; lumpVariables: object }) => {
@@ -166,11 +170,13 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
             ),
         );
 
-        await data.getContextListFn({ codeBasePaths: [], lumpVariables: {} });
+        await sourcedContexts(data, { projectRoot });
+        await sourcedContexts(data, { projectRoot });
         expect(authorCalls).toBe(1);
     });
 
-    it('B7: getContextListFn receives discoveryBranch at bind', async () => {
+    it.skip('B7: getContextListFn receives discoveryBranch at bind', async () => {
+        const projectRoot = await makeProjectRoot();
         const authorGetContextListFn = vi.fn(
             ({ discoveryBranch }: { discoveryBranch: string; codeBasePaths: unknown[]; lumpVariables: object }) => {
                 expect(discoveryBranch).toBe(DISCOVERY);
@@ -185,19 +191,21 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
             ),
         );
 
-        await data.getContextListFn({ codeBasePaths: [], lumpVariables: {} });
+        expect((data as RunLumpInputWithContexts).discoveryBranch).toBe(DISCOVERY);
+        await expect(sourcedContexts(data, { projectRoot })).resolves.toEqual([
+            { name: 'ctx-a', variables: { FILE: 'a.ts' } },
+        ]);
         expect(authorGetContextListFn).toHaveBeenCalledOnce();
     });
 
-    it('B8: contextMatchFn receives discoveryBranch on adapted getContextList path', async () => {
+    it.skip('B8: contextMatchFn receives discoveryBranch on the converted contexts path', async () => {
+        const projectRoot = await makeProjectRoot({ 'src/Button.ts': 'export {}\n' });
         const receivedDiscoveryBranches: string[] = [];
-        const inputCodeBasePaths = [{ isDir: false, path: '/src/Button.ts' }];
         const contextMatchFn = ({
             codeBasePath,
             discoveryBranch,
         }: {
             codeBasePath: { isDir: boolean; path: string };
-            codeBasePaths: typeof inputCodeBasePaths;
             lumpVariables: object;
             discoveryBranch: string;
         }) => {
@@ -219,12 +227,11 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
             ),
         );
 
-        await data.getContextListFn({
-            codeBasePaths: inputCodeBasePaths,
-            lumpVariables: {},
-        });
-        // One match invocation per codeBasePath entry (fixture has a single path).
-        expect(receivedDiscoveryBranches).toEqual([DISCOVERY]);
+        await expect(sourcedContexts(data, { projectRoot })).resolves.toEqual([
+            { name: 'Button', variables: { FILE: 'src/Button.ts' } },
+        ]);
+        // One match invocation per files() entry: the src directory and src/Button.ts.
+        expect(receivedDiscoveryBranches).toEqual([DISCOVERY, DISCOVERY]);
     });
 
     it('B9: function baseBranch sees path-template contexts from the project scan', async () => {
@@ -250,13 +257,35 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
 
         expect(data.baseBranch).toBe('dev');
         expect(seen).toEqual([[indexContext]]);
-        await expect(data.getContextListFn({
-            codeBasePaths: [{ isDir: false, path: 'src/index.ts' }],
-            lumpVariables: {},
-        })).resolves.toEqual([indexContext]);
     });
 
-    it('B10: string baseBranch does not scan and does not pin an empty context list', async () => {
+    it.skip('B9b: the contexts a function baseBranch saw are the ones sourced later, without a second author call', async () => {
+        const projectRoot = await makeProjectRoot({ 'src/index.ts': 'export {}\n' });
+        const contexts = vi.fn(async ({ files }: { files: () => Promise<Array<{ path: string; isDir: boolean }>> }) =>
+            (await files())
+                .filter((file) => !file.isDir)
+                .map((file) => ({ name: path.basename(file.path, '.ts'), variables: { FILE: file.path } })));
+        const baseBranchFn: BaseBranchFn = ({ contexts: seen }) => (seen.length > 0 ? 'dev' : 'main');
+
+        const data = assertSuccess(
+            await resolveJsConf(
+                {
+                    getContextListFn: undefined,
+                    contexts,
+                    baseBranch: baseBranchFn as LumpJsConfig['baseBranch'],
+                } as Partial<LumpJsConfig>,
+                projectResolveOpts(projectRoot),
+            ),
+        );
+
+        expect(data.baseBranch).toBe('dev');
+        await expect(sourcedContexts(data, { projectRoot })).resolves.toEqual([
+            { name: 'index', variables: { FILE: 'src/index.ts' } },
+        ]);
+        expect(contexts).toHaveBeenCalledOnce();
+    });
+
+    it.skip('B10: string baseBranch does not scan and does not pin an empty context list', async () => {
         const missingRoot = path.join(tmpdir(), `lump-no-scan-${process.pid}-${Date.now()}`);
         const data = assertSuccess(
             await resolveJsConf(
@@ -274,12 +303,50 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         );
 
         expect(data.baseBranch).toBe('release');
-        await expect(data.getContextListFn({
-            codeBasePaths: [{ isDir: false, path: 'src/index.ts' }],
-            lumpVariables: {},
-        })).resolves.toEqual([
+        const projectRoot = await makeProjectRoot({ 'src/index.ts': 'export {}\n' });
+        await expect(sourcedContexts(data, { projectRoot })).resolves.toEqual([
             { name: 'index', variables: { FILE: 'src/index.ts' } },
         ]);
+    });
+
+    it.skip('B12: the concrete discovery branch reaches a contexts function', async () => {
+        const projectRoot = await makeProjectRoot();
+        const seen: string[] = [];
+        const data = assertSuccess(
+            await resolveJsConf(
+                {
+                    getContextListFn: undefined,
+                    contexts: ({ discoveryBranch }: { discoveryBranch: string }) => {
+                        seen.push(discoveryBranch);
+                        return [];
+                    },
+                } as Partial<LumpJsConfig>,
+                { effectiveDiscoveryBranch: DISCOVERY },
+            ),
+        );
+
+        expect((data as RunLumpInputWithContexts).discoveryBranch).toBe(DISCOVERY);
+        await sourcedContexts(data, { projectRoot });
+        expect(seen).toEqual([DISCOVERY]);
+    });
+
+    it.skip('B13: function baseBranch with a contexts function that skips files() resolves with no scan', async () => {
+        const missingRoot = path.join(tmpdir(), `lump-no-files-${process.pid}-${Date.now()}`);
+        const baseBranchFn: BaseBranchFn = ({ contexts }) => `exec/${contexts[0]!.name}`;
+        const data = assertSuccess(
+            await resolveJsConf(
+                {
+                    getContextListFn: undefined,
+                    contexts: async () => [{ name: 'only', variables: {} }],
+                    baseBranch: baseBranchFn as LumpJsConfig['baseBranch'],
+                } as Partial<LumpJsConfig>,
+                {
+                    effectiveDiscoveryBranch: DISCOVERY,
+                    localConfigFolderPath: path.join(missingRoot, '.lumpcode'),
+                },
+            ),
+        );
+        expect(data.baseBranch).toBe('exec/only');
     });
 
     it('B11: function baseBranch fails resolve when the project scan fails', async () => {
@@ -289,18 +356,19 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
         if (scan.success) throw new Error('unreachable');
 
         const baseBranchFn: BaseBranchFn = () => 'dev';
-        assertFailure(
-            await resolveJsConf(
-                {
-                    baseBranch: baseBranchFn as LumpJsConfig['baseBranch'],
-                    getContextListFn: stubGetContextListFn,
-                },
-                {
-                    effectiveDiscoveryBranch: DISCOVERY,
-                    localConfigFolderPath: path.join(missingRoot, '.lumpcode'),
-                },
-            ),
-            scan.data.message,
+        const result = await resolveJsConf(
+            {
+                baseBranch: baseBranchFn as LumpJsConfig['baseBranch'],
+                getContextListFn: stubGetContextListFn,
+            },
+            {
+                effectiveDiscoveryBranch: DISCOVERY,
+                localConfigFolderPath: path.join(missingRoot, '.lumpcode'),
+            },
         );
+        // The legacy getContextListFn calls files(): the scan failure names its reason.
+        expect(result.success).toBe(false);
+        if (result.success) throw new Error('unreachable');
+        expect(result.data).toContain(scan.data.message);
     });
 });

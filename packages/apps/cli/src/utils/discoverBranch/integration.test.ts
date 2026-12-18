@@ -96,6 +96,21 @@ describe('discoverBranch', () => {
         ]);
     });
 
+    // contexts: unskip in the impl stage.
+    it.skip('passes the trigger and the slot\'s discovery branch to a contexts function', async () => {
+        await project.writeLump('sourced', lumpConfig(`  contexts: async ({ trigger, discoveryBranch, files }) => {
+    const paths = (await files()).map((file) => file.path);
+    const seen = paths.includes('.lumpcode/lumps/sourced/config.ts') ? 'seen' : 'missing';
+    return [{ name: trigger + '-' + discoveryBranch + '-' + seen, variables: {} }];
+  },`));
+        const result = (await discover([{ lumpName: 'sourced', triggers: ['run', 'cron'] }])) as BranchDiscoveryLines;
+        expect(result.lines.map((line) => [line.trigger, line.discoveryBranch, line.error, line.contexts.map((c) => c.name)])).toEqual([
+            ['run', 'main', undefined, ['run-main-seen']],
+            ['cron', 'main', undefined, ['cron-main-seen']],
+        ]);
+        await expectSlotsFree();
+    });
+
     it('gives no line for a disabled lump or a branch outside its discovery rules', async () => {
         await project.writeLump('off', lumpConfig(`  disabled: true,\n  getContextListFn: () => [{ name: 'a', variables: {} }],`));
         await project.writeLump('elsewhere', lumpConfig(`  discoveryBranch: 'other',\n  getContextListFn: () => [{ name: 'a', variables: {} }],`));

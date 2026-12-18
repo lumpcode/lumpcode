@@ -240,6 +240,35 @@ export default {
             expect(await result.data.workflow({} as never)).toEqual({ message: 'from-module' });
         });
     });
+
+    it('G12 loads a lump that reuses another with one spread of lumpVariables', async () => {
+        await withTsLumpProject(async ({ localConfigFolderPath, lumpDir, lumpName }) => {
+            const baseDir = path.join(localConfigFolderPath, 'lumps', 'base');
+            await fs.mkdir(baseDir, { recursive: true });
+            await writeLumpConfigTs(
+                baseDir,
+                `export default {
+  lumpVariables: { testCommand: 'npm test', other: 'kept' },
+  contexts: [{ name: 'a', variables: { FILE: 'a.ts' } }],
+  workflow: async () => ({ message: 'from-base' }),
+};`,
+            );
+            await writeLumpConfigTs(
+                lumpDir,
+                `import base from '../base/config';
+
+export default { ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } };`,
+            );
+
+            const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+            expect(result.success).toBe(true);
+            if (!result.success) throw new Error('unreachable');
+            const config = result.data as typeof result.data & { contexts?: unknown };
+            expect(config.lumpVariables).toEqual({ testCommand: 'npm run test:unit', other: 'kept' });
+            expect(config.contexts).toEqual([{ name: 'a', variables: { FILE: 'a.ts' } }]);
+            expect(await config.workflow({} as never)).toEqual({ message: 'from-base' });
+        }, { lumpName: 'reuse' });
+    });
 });
 
 describe('discoverLoadableLumpNames with config.ts', () => {

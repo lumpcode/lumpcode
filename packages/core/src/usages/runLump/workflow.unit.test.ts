@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { load as loadYaml } from 'js-yaml';
 
-import type { AgentCommandFn, CommandDescriptor, CommandOutputEvent, ContextResult, WorkflowFn } from '../../types';
+import type { AgentCommandFn, CommandDescriptor, CommandOutputEvent, Context, ContextResult, WorkflowFn } from '../../types';
 import { getContextStatus } from '../../helpers/getContextStatus';
 import { shellSingleQuote } from '../../utils';
 import {
@@ -27,6 +27,9 @@ import {
 } from './defaultInjectedFns';
 import { runLump } from './main';
 
+/** \`contexts\`; getContextListFn feeds the same list until the contexts impl stage drops it. */
+const listed = (list: Context[]) => ({ contexts: list, getContextListFn: async () => list });
+
 function hangCommand(ready: string): CommandDescriptor {
     const script = `
         const fs = require('node:fs');
@@ -46,7 +49,7 @@ describe('runLump workflow', () => {
             projectRoot,
             baseBranch: 'main',
             branchFn: stubBranchFn,
-            getContextListFn: async () => [{ name: 'ctx', variables: {} }],
+            ...listed([{ name: 'ctx', variables: {} }]),
             gitAddCommitFn: stubGitAddCommit,
             gitPushFn: stubGitPush,
             gitCommitMessageFn: stubGitCommitMessage,
@@ -488,10 +491,10 @@ describe('runLump workflow', () => {
         const { seen, input } = captured({
             ...recordingGitFns(events),
             numberOfContextsPerBranch: 2,
-            getContextListFn: async () => [
+            ...listed([
                 { name: 'one', variables: {} },
                 { name: 'two', variables: {} },
-            ],
+            ]),
             workflow: async ({ context }) => ({ message: context.name }),
         });
         const result = await runLump(input);
@@ -518,7 +521,7 @@ describe('runLump workflow', () => {
             return runLump({
                 ...common(),
                 numberOfContextsPerBranch: 3,
-                getContextListFn: async () => three,
+                ...listed(three),
                 branchFn: async ({ contextList }: { contextList: Array<{ name: string }> }) =>
                     `lump/test/${contextList.map((context) => context.name).join('-')}`,
                 gitAddCommitFn: defaultGitAddCommitFn,
@@ -561,11 +564,11 @@ describe('runLump workflow', () => {
 
             const first = await runBatch(workflow, {
                 numberOfContextsPerBranch: 1,
-                getContextListFn: async () => [three[0]],
+                ...listed([three[0]]),
             });
             const second = await runBatch(workflow, {
                 numberOfContextsPerBranch: 1,
-                getContextListFn: async () => [three[1]],
+                ...listed([three[1]]),
             });
 
             expect(first.success).toBe(true);
