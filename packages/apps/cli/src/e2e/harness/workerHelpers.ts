@@ -6,7 +6,8 @@ import * as nodePath from 'node:path';
 import { pollUntil, pollUntilPathExists, workerDirPath, workerLogFilePath, workerQueueDirPath } from '../../utils';
 import { parseRunningFileName } from '../../utils/fileQueue';
 import type { WorkerStatus } from '../../utils/readWorkerStatus';
-import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
+import { listLiveWorkerLockHolders, listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
+import { workerLocksDirPath } from '../../utils/workerPaths';
 import type { LumpExecutionFile } from '../../types/LumpExecution';
 import type { E2eProject } from './createE2eProject';
 import { runE2eCli } from './e2eCli';
@@ -135,7 +136,16 @@ export function pushE2eGroup(input: { project: E2eProject; id?: string; include?
     }
 }
 
-/** Polls until no supervisor and no orchestrator holds its worker process lock. */
+/** Live holders of the discovery worktree slot locks (a branch-discovery child still moving a slot). */
+async function liveDiscoverySlotLockHolders(project: E2eProject) {
+    const { worker } = workerPathsForProject(project);
+    const slotsDir = workerLocksDirPath({ ...worker, name: 'discoveryWorktreeSlots' });
+    const slots = existsSync(slotsDir) ? readdirSync(slotsDir).filter((name) => /^\d+$/.test(name)) : [];
+    const holders = await Promise.all(slots.map((index) => listLiveWorkerLockHolders({ ...worker, name: `discoveryWorktreeSlots/${index}` })));
+    return holders.flat();
+}
+
+/** Polls until no supervisor, orchestrator or discovery worktree slot lock holder is live. */
 export async function waitForWorkerGone(project: E2eProject, timeoutMs = 45_000): Promise<void> {
     const { worker } = workerPathsForProject(project);
     await pollUntil({
@@ -146,6 +156,7 @@ export async function waitForWorkerGone(project: E2eProject, timeoutMs = 45_000)
             const live = [
                 ...(await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' })),
                 ...(await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' })),
+                ...(await liveDiscoverySlotLockHolders(project)),
             ];
             return live.length === 0 ? true : undefined;
         },

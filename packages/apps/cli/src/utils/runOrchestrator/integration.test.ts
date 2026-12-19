@@ -3,6 +3,8 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { failure } from '@lumpcode/core';
+
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
 import { discoverBranch } from '../discoverBranch';
@@ -110,6 +112,37 @@ describe('runOrchestrator', () => {
         controller.abort();
         expect((await done).success).toBe(true);
         expect(await lockHolder()).toBeUndefined();
+    });
+
+    it('signals an in-flight branch discovery child on abort and waits for it before exiting', async () => {
+        await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+        await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
+        let started: () => void = () => undefined;
+        const childStarted = new Promise<void>((resolve) => (started = resolve));
+        let release: () => void = () => undefined;
+        const childReleased = new Promise<void>((resolve) => (release = resolve));
+        let childSignal: AbortSignal | undefined;
+        let childDone = false;
+        const { controller, done } = start({
+            runBranchDiscovery: async (input) => {
+                childSignal = input.signal;
+                started();
+                await childReleased;
+                childDone = true;
+                return failure('stopped');
+            },
+        });
+        await childStarted;
+        controller.abort();
+        await vi.waitFor(() => expect(childSignal?.aborted).toBe(true));
+        const exitedWhileChildRuns = await Promise.race([
+            done.then(() => true),
+            new Promise<false>((resolve) => setTimeout(() => resolve(false), 100)),
+        ]);
+        expect(exitedWhileChildRuns).toBe(false);
+        release();
+        expect((await done).success).toBe(true);
+        expect(childDone).toBe(true);
     });
 
     it.each(['at start', 'in a tick'] as const)('stops within seconds while a git network call hangs %s', async (when) => {
