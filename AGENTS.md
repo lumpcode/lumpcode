@@ -37,7 +37,7 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 | `packages/recipes` | `@lumpcode/recipes`: recipe factories and kit |
 | `packages/apps/dashboard` | Private: read-only worker dashboard served by `lumpcode dashboard` |
 | `packages/apps/website` | Private: lumpcode.com (Nuxt), landing and `/docs` |
-| `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, abstraction pair) |
+| `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, abstraction pair). They import from `lumpcode` only, pinned to a nightly in `.lumpcode/package.json` (not the workspace packages they change); `npm run lumps:install`, bump with `npm run lumps:pin-nightly` |
 
 Build order: core → cli-types → cli-utils → recipes → cli (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci` after bundle or worker changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
 

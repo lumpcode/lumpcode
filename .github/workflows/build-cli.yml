@@ -65,6 +65,10 @@ jobs:
       - name: Install dependencies
         run: npm i
 
+      # This repo's lumps load Lumpcode from the nightly pinned in .lumpcode/package.json.
+      - name: Install .lumpcode dependencies
+        run: npm ci --prefix .lumpcode
+
       - name: Build @lumpcode/core
         run: npm run build -w=@lumpcode/core
 

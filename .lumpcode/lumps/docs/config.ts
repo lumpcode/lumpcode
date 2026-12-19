@@ -1,10 +1,8 @@
 import {
     type LumpVariables,
-} from '@lumpcode/cli-utils';
-import {
     backlog,
     type BaseBacklogItem,
-} from '@lumpcode/recipes';
+} from 'lumpcode';
 
 import { defineLump } from '../../templates/main';
 

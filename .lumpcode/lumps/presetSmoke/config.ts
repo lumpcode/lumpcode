@@ -1,4 +1,4 @@
-import { mustSucceed, requireArtifact } from '@lumpcode/recipes';
+import { mustSucceed, requireArtifact } from 'lumpcode';
 
 import { defineLump } from '../../templates/main';
 

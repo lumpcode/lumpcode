@@ -1,7 +1,9 @@
 import {
     type LumpVariables,
-} from '@lumpcode/cli-utils';
-import { mustSucceed, projectRootFromConfigUrl, retryUntilGreen } from '@lumpcode/recipes';
+    mustSucceed,
+    projectRootFromConfigUrl,
+    retryUntilGreen,
+} from 'lumpcode';
 
 import { shouldRunAutoTriage, utcDateContextName } from '../../helpers/workerQueue';
 import { defineLump } from '../../templates/main';

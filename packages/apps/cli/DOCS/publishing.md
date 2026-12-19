@@ -119,6 +119,17 @@ git push origin "$tag"
 
 The tag is `nightly-<YYYYMMDD>-<HHMMSS>-<shortsha>`: UTC time and the first 7 lowercase hex characters of the tagged commit. All six packages publish at `0.0.0-nightly.<YYYYMMDD>-<HHMMSS>.sha-<shortsha>` (e.g. tag `nightly-20261219-143205-abc1234` gives `0.0.0-nightly.20261219-143205.sha-abc1234`), so versions sort by build time and name their commit; `lumpcode --version` reports it. `scripts/nightly-release.mjs` owns the grammar (`node scripts/nightly-release.mjs <tag> <commit-sha>` prints the version or the error).
 
+### Dogfood a nightly
+
+This repo's own lumps (`.lumpcode/`) import from `lumpcode` only and load it from the nightly pinned in `.lumpcode/package.json`, not from the workspace packages they change: a broken recipe on `dev` does not break the worker that fixes it. Once a nightly has published, move the pin and the worker together:
+
+```bash
+npm run lumps:pin-nightly           # pins .lumpcode/package.json to the current nightly; commit it into dev
+sudo npm i -g lumpcode@nightly      # on the worker, then `lumpcode restart`
+```
+
+When the pin and the worker's CLI differ, the worker logs that the project's `lumpcode` differs from the CLI. `npm run lumps:install` installs the pin (CI, `npm run worktree` and the worker's `refreshCommand` run it).
+
 ### What the workflow checks
 
 `.github/workflows/publish-nightly.yml` runs on `nightly-*` tag pushes only (no schedule, no manual dispatch), one publish at a time. Before building, it fails with no package published when:

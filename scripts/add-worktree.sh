@@ -122,10 +122,13 @@ if [ -f "$path/package.json" ]; then
     cd "$path"
     # `npm run` exports allow-scripts as npm_config_allow_scripts. npm 11
     # treats that like a CLI flag and rejects it for a project install.
-    # Unset it so the user and project .npmrc still apply.
-    unset npm_config_allow_scripts
-    npm i
-  )
+  # Unset it so the user and project .npmrc still apply.
+  unset npm_config_allow_scripts
+  npm i
+  if [ -f .lumpcode/package.json ]; then
+    npm install --prefix .lumpcode
+  fi
+)
 fi
 
 printf '%s\n' "$path"

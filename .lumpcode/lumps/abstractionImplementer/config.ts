@@ -1,4 +1,4 @@
-import { abstractionBacklog } from '@lumpcode/recipes';
+import { abstractionBacklog } from 'lumpcode';
 
 import { defineLump } from '../../templates/main';
 

@@ -1,7 +1,7 @@
 import {
     type LumpVariables,
-} from '@lumpcode/cli-utils';
-import { featureBacklog } from '@lumpcode/recipes';
+    featureBacklog,
+} from 'lumpcode';
 
 import { learningsPrompts } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';

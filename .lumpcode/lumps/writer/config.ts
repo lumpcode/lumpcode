@@ -1,4 +1,4 @@
-import { ephemeralContextListFn } from '@lumpcode/recipes';
+import { ephemeralContextListFn } from 'lumpcode';
 
 import { explanationWorkflow } from '../../helpers/explanationWorkflow';
 import { defineLump } from '../../templates/main';

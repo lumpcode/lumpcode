@@ -1,4 +1,4 @@
-import { abstractionFinder } from '@lumpcode/recipes';
+import { abstractionFinder } from 'lumpcode';
 
 import { defineLump } from '../../templates/main';
 

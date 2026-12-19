@@ -4,15 +4,13 @@ import path from 'node:path';
 import {
     type LumpVariables,
     type WorkflowFn,
-} from '@lumpcode/cli-utils';
-import {
     defaultImplPrompt,
     defaultTestImplPrompt,
     featureBacklog,
     projectRootFromConfigUrl,
     retryUntilGreen,
     type FeatureBacklogPromptInput,
-} from '@lumpcode/recipes';
+} from 'lumpcode';
 
 import { learningsPrompts } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';

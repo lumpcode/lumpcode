@@ -1,4 +1,4 @@
-import type { Context, LumpVariables } from '@lumpcode/cli-utils';
+import type { Context, LumpVariables } from 'lumpcode';
 import {
     defaultDirectImplPrompt,
     defaultImplPrompt,
@@ -7,7 +7,7 @@ import {
     defaultTestPlanPrompt,
     type FeatureBacklogPromptInput,
     type FeatureBacklogPrompts,
-} from '@lumpcode/recipes';
+} from 'lumpcode';
 
 type Stage = keyof FeatureBacklogPrompts;
 
