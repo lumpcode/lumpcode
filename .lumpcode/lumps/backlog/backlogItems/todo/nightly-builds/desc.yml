@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: nightly-builds
-stages: [testImpl, impl]
+stages: [impl]
 priority: 18
 task: >-
   Nightly dev builds of Lumpcode from `dev`: pushing a git tag
