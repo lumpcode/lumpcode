@@ -1,24 +1,24 @@
 ---
 name: explore
-description: Brainstorm and explore a vague idea to make it precise. Use when the user has a rough or fuzzy idea and wants to open it up, generate directions, and sharpen it before committing to a plan.
+description: Explore a fuzzy problem or idea through concrete propositions and discussion until a direction is chosen. Use when the user has a rough idea or an open problem and wants to widen it before deciding, or when specify meets a fuzzy topic.
 ---
 
 # Explore
 
-Help me turn a vague idea into a precise one through open-ended exploration. My idea is fuzzy on purpose. Do not rush to a solution or a plan. First widen, then narrow.
+Help me turn a fuzzy problem or idea into a chosen direction. It is fuzzy on purpose: widen first, then narrow. Do not rush to a plan.
 
 ## How to run it
 
-1. Reflect the idea back in one or two sentences so we share a starting point. Note what is already clear vs. still fuzzy.
-2. Widen: surface several distinct angles, framings, analogies, or directions I may not have considered. Include at least one option I probably haven't thought of.
-3. Probe one thing at a time. Ask a single focused question, wait for my answer, then adapt. Do not dump a list of questions at once.
-4. Narrow: as answers accumulate, reflect back the sharper version of the idea, name the tradeoffs, and point out what's now decided vs. still open.
-5. Repeat until the idea feels precise enough to act on, then summarize it crisply.
+1. **Reflect** the idea in one or two sentences: the problem, what is clear, what is fuzzy. If I gave a solution without a problem, ask for the problem first.
+2. **Ground** in the code, the memory and related existing work, so propositions are built from what exists.
+3. **Propose** two or three distinct directions, each concrete enough to picture: its shape (a small table, a sketch, a short example), what it reuses, what it costs, where it breaks. Include one I probably have not considered. Say which one you recommend and why.
+4. **Discuss**: react to my pushback, combine directions, test each one against a concrete scenario (named actors, steps in order). One focused question per message.
+5. **Narrow**: restate the sharper version, the tradeoffs, and what is decided vs. still open. Repeat 3–5 on the open parts.
+6. **Stop** when a direction is chosen and its remaining questions are decisions, not open space. Summarize it in a few lines. That is where grilling takes over.
 
 ## Ground rules
 
-- Explore before converging. Offer options and provoke thinking rather than picking the "right" answer early.
-- When you have a recommendation, give it and say why, but keep it clearly separable from my direction.
-- If a question can be answered by looking at the codebase or docs, look instead of asking.
-- Keep momentum: short exchanges, concrete examples, no walls of text.
-- Do not write code or a final plan until I say the idea is precise enough.
+- Propositions, not questionnaires: show a candidate answer and let me react.
+- Keep your recommendation separable from my direction.
+- Short exchanges, concrete examples, no walls of text.
+- No code and no final plan until I say the direction is chosen.
