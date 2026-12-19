@@ -73,7 +73,7 @@ describe('readLocalConfig', () => {
                 data: {
                     mode: 'dedicated',
                     primaryBranch: 'main',
-                    command: 'cursor',
+                    command: 'claude-code',
                     maximumNumberOfConcurrentBranches: 2,
                     keepHistory: true,
                     writeTranscripts: false,
@@ -83,7 +83,7 @@ describe('readLocalConfig', () => {
             const result = await readLocalConfig({ localConfigFolderPath: dir });
             expect(result.success).toBe(true);
             if (!result.success) throw new Error('unreachable');
-            expect(result.data.command).toBe('cursor');
+            expect(result.data.command).toBe('claude-code');
             expect(result.data.maximumNumberOfConcurrentBranches).toBe(2);
             expect(result.data.keepHistory).toBe(true);
             expect(result.data.writeTranscripts).toBe(false);

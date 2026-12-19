@@ -23,7 +23,7 @@ import { defineConfig, fromPathTemplate } from 'lumpcode';
 
 export default defineConfig({
   baseBranch: 'main',
-  agent: { command: 'cursor', options: { outputDetail: 'quiet' } },
+  agent: { command: 'claude-code', options: { outputDetail: 'quiet' } },
   contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
   lumpVariables: { strict: true },
   async workflow({ context, agent, shell, lumpVariables }) {
@@ -35,7 +35,7 @@ export default defineConfig({
 });
 ```
 
-`defineConfig` (and the other variable-carrying `define*` helpers) infer the lump variables from `lumpVariables`, the context variables from `contexts`, and the type of `agent.options` from `agent.command`, so the workflow is typed without annotation; explicit `<V, RV, CV>` still works. Preset option types (`CursorPresetOptions`, `CopilotPresetOptions`, `ClaudeCodePresetOptions`, `OpenCodePresetOptions`, `CodexPresetOptions`, …) are closed TypeScript types.
+`defineConfig` (and the other variable-carrying `define*` helpers) infer the lump variables from `lumpVariables`, the context variables from `contexts`, and the type of `agent.options` from `agent.command`, so the workflow is typed without annotation; explicit `<V, RV, CV>` still works. Preset option types (`ClaudeCodePresetOptions`, `GrokPresetOptions`, `CopilotPresetOptions`, `OpenCodePresetOptions`, `CodexPresetOptions`, …) are closed TypeScript types.
 
 ## Build
 

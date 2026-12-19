@@ -408,12 +408,12 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
         it('prints agent: <tag> (model m) after disabled, from project command and the lump model', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
-                data: { projectName: 'plan-cmd-test', command: 'cursor' },
+                data: { projectName: 'plan-cmd-test', command: 'claude-code' },
             });
             await writeLump(`agent: { model: 'm' },`);
 
-            expect(lineAfterDisabled((await plan({})).messages)).toBe('agent: cursor (model m)');
-            expect((await plan({ json: true })).data?.agent).toEqual({ command: 'cursor', model: 'm' });
+            expect(lineAfterDisabled((await plan({})).messages)).toBe('agent: claude-code (model m)');
+            expect((await plan({ json: true })).data?.agent).toEqual({ command: 'claude-code', model: 'm' });
         });
 
         it('prints agent: imported module for a module, and --json gives module: true', async () => {
@@ -438,13 +438,13 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
 
         it('returns the same agent in shared mode, without the discovery child', async () => {
             await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
-            await writeLump(`agent: { command: 'cursor', model: 'm' },`);
+            await writeLump(`agent: { command: 'claude-code', model: 'm' },`);
 
-            expect((await plan({ json: true })).data?.agent).toEqual({ command: 'cursor', model: 'm' });
+            expect((await plan({ json: true })).data?.agent).toEqual({ command: 'claude-code', model: 'm' });
         });
 
         it('fails a lump that still sets command with the removed-fields line', async () => {
-            await writeLump(`command: 'cursor',`);
+            await writeLump(`command: 'claude-code',`);
 
             const result = await makeHandler()({ options: {}, arguments: { lumpName: 'my-lump' } });
             expect(result.success).toBe(false);

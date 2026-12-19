@@ -1,12 +1,12 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: remove-cursor-preset
-stages: [impl]
+stages:
+  - impl
 task: >-
   Cursor became Grok Build and `grok` 2.0.21 was verified manually on
   2026-12-19. Fix the grok preset (async session resume, real streaming-json
   transcript), make the Claude session helper async, remove the cursor preset
   directly in 0.12.0 with a named migration error, make claude-code the coded
-  default, and list grok across setup, docs, the website, the skill and
-  memory. See requirements.md for the contracts and expect.yml for the file
-  scope.
+  default, and list grok across setup, docs, the website, the skill and memory.
+  See requirements.md for the contracts and expect.yml for the file scope.
 priority: 19
+completedAt: '2026-12-19T13:23:44.211Z'

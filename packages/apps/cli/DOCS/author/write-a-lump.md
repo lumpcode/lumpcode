@@ -28,7 +28,7 @@ Import helpers and recipes from `lumpcode`. They come with `npm i -g lumpcode`, 
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent }) {
     await agent.prompt(`Add an explicit return type to every export in @${context.variables.FILE}.`)

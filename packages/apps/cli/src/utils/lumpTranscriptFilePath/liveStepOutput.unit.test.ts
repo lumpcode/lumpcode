@@ -19,7 +19,7 @@ function presenterModule(
     presentOutput: NonNullable<AgentCommandModule['presentOutput']>,
 ): Map<string, AgentCommandModule> {
     return new Map([[
-        'cursor',
+        'claude-code',
         { command: () => null, presentOutput },
     ]]);
 }
@@ -40,11 +40,11 @@ describe('createLiveStepOutput', () => {
             seen.push(input.outputDetail);
             return input.chunk === 'drop' ? '' : `shown ${input.chunk}`;
         }));
-        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'claude', commandName: 'claude-code' };
         onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'drop' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'hello' });
-        expect(lines.join('')).toBe('── ctx · prompt · L (cursor, session …) ──\nshown hello');
+        expect(lines.join('')).toBe('── ctx · prompt · L (claude-code, session …) ──\nshown hello');
         expect(seen).toEqual(['loud', 'loud']);
     });
 
@@ -64,10 +64,10 @@ describe('createLiveStepOutput', () => {
         const { lines, warn, onCommandOutput } = sink(presenterModule(
             (_start) => () => { throw new Error('bad frame'); },
         ));
-        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'claude', commandName: 'claude-code' };
         onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'L' });
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: '{"type":"raw"}\n' });
-        expect(lines.join('')).toBe('── ctx · prompt · L (cursor, session …) ──\n{"type":"raw"}\n');
+        expect(lines.join('')).toBe('── ctx · prompt · L (claude-code, session …) ──\n{"type":"raw"}\n');
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('bad frame'));
     });
 });
@@ -77,8 +77,8 @@ describe('workflow transcript headers', () => {
         const { lines, onCommandOutput } = sink(presenterModule(() => (input) => `shown ${input.chunk}`));
         const base = {
             contextName: 'ctx',
-            executable: 'cursor-agent',
-            commandName: 'cursor',
+            executable: 'claude',
+            commandName: 'claude-code',
         };
         onCommandOutput({
             kind: 'start',
@@ -90,7 +90,7 @@ describe('workflow transcript headers', () => {
         onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'hi' });
         onCommandOutput({ kind: 'end', ...base, succeeded: true, exitCode: 0, timedOut: false });
         expect(lines.join('')).toBe(
-            '── ctx · prompt · Implement it (cursor, session abcdef01…) ──\nshown hi',
+            '── ctx · prompt · Implement it (claude-code, session abcdef01…) ──\nshown hi',
         );
         expect(lines.join('')).not.toContain('✗');
         expect(lines.join('')).not.toContain('myLump');
@@ -101,7 +101,7 @@ describe('workflow transcript headers', () => {
         const base = {
             contextName: 'ctx',
             executable: 'sh',
-            commandName: 'cursor',
+            commandName: 'claude-code',
         };
         onCommandOutput({
             kind: 'start',
@@ -180,7 +180,7 @@ describe('createLiveStepOutput options', () => {
             seen.push(input.outputDetail);
             return input.chunk;
         }));
-        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'claude', commandName: 'claude-code' };
         onCommandOutput({
             kind: 'start',
             ...base,
@@ -202,8 +202,8 @@ describe('createLiveStepOutput options', () => {
         onCommandOutput({
             kind: 'start',
             contextName: 'ctx',
-            executable: 'cursor-agent',
-            commandName: 'cursor',
+            executable: 'claude',
+            commandName: 'claude-code',
             callKind: 'prompt',
             label: 'L',
             options,
@@ -218,7 +218,7 @@ describe('createLiveStepOutput options', () => {
             return input.chunk;
         });
         const { warn, onCommandOutput } = sink(presenterModule(factory));
-        const base = { contextName: 'ctx', executable: 'cursor-agent', commandName: 'cursor' };
+        const base = { contextName: 'ctx', executable: 'claude', commandName: 'claude-code' };
         onCommandOutput({
             kind: 'start',
             ...base,
@@ -230,5 +230,21 @@ describe('createLiveStepOutput options', () => {
         expect(factory).toHaveBeenCalledOnce();
         expect(warn).toHaveBeenCalledWith(expect.stringMatching(/outputDetail[\s\S]*verbose/));
         expect(seen).toEqual(['loud']);
+    });
+    it('starts the next marker on its own line when a call stops mid-line', () => {
+        // Grok streams text as token chunks and closes the line only at its `end` event, which a
+        // timeout or a signal never lets it send.
+        const { lines, onCommandOutput } = sink(presenterModule(() => (input) => input.chunk));
+        const base = { contextName: 'ctx', executable: 'grok', commandName: 'claude-code' };
+        onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'A' });
+        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'Half a sent' });
+        onCommandOutput({ kind: 'end', ...base, succeeded: false, exitCode: null, timedOut: true });
+        onCommandOutput({ kind: 'start', ...base, callKind: 'prompt', label: 'B' });
+        onCommandOutput({ kind: 'chunk', ...base, stream: 'stdout', chunk: 'Done' });
+        onCommandOutput({ kind: 'log', message: 'note' } as never);
+        expect(lines.join('')).toBe(
+            '── ctx · prompt · A (claude-code, session …) ──\nHalf a sent\n✗ timed out\n'
+            + '── ctx · prompt · B (claude-code, session …) ──\nDone\n· log: note\n',
+        );
     });
 });

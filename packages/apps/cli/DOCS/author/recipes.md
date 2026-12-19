@@ -60,7 +60,7 @@ Workflow helpers are async functions you call from a [workflow](workflows.md#the
 import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ TICKET: 'tickets/{NAME}.md' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -89,7 +89,7 @@ import { featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
 })
 ```

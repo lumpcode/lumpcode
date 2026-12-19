@@ -26,7 +26,7 @@ const llmsSummary =
 
 const llmsFacts = [
   `Install with \`${cliInstall}\`, then run \`lumpcode setup\` in a git repo. Requires Node.js 22+, a git remote you can push to, and a CLI agent on PATH.`,
-  'Works with Cursor, Claude Code, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
+  'Works with Claude Code, Grok Build, Copilot CLI, Codex, OpenCode, or a small custom command module for any other agent.',
   'Try one item on your laptop with `lumpcode run` (it never pushes from there). Then commit a group (`.lumpcode/groups/<id>.json`: which lumps, on which cron; `setup` writes a `global` one) and leave a worker running with `lumpcode start` on a dedicated clone, ideally an always-on machine. Watch it with `lumpcode worker-status`.',
   'A lump is `contexts` plus a `workflow`: `contexts` lists the units of work (a list, or a function such as `fromPathTemplate` from `lumpcode`), and `async workflow({ context, agent, shell })` runs once per context; its return value decides whether that context is pushed. Helpers such as `retryUntilGreen` come from `lumpcode`. `prompt`, `steps`, JSON lump configs and the old lump fields (the context sources `contexts` replaces, a top-level `command` now in `agent`, the setup and teardown hooks) were removed in 0.12.0; see [Migrate to 0.12](https://www.lumpcode.com/docs/reference/migrate-0-12.md#the-lean-lump-config).',
   'A context is one unit of work (a file, a group of files, a ticket). One context per branch by default; several can share a branch.',

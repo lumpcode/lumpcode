@@ -71,4 +71,4 @@ Continual learning appends new preferences here. `update-memory` moves durable o
 
 Continual learning appends new facts here. `update-memory` moves durable ones into `.agents/memory/` and removes them from this list.
 
-- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). The `grok` preset ships but is unlisted (decided 2026-12-04): it is not tested against a real Grok Build account yet, so docs, `setup`, and scaffolds use `cursor`, which is not deprecated. Do not mention `grok` in docs or the website until the backlog item `remove-cursor-preset` (grok verified first) lands.
+- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). `grok` 2.0.21 was verified (signed in, headless, no approval prompts) and the `grok` preset is listed in docs, `setup` and the website (item `remove-cursor-preset`). The `cursor` preset was removed in 0.12.0 with no deprecation window: `command: 'cursor'` fails at load naming `grok` and `migrate-0-12`, unless a project or global `commands/cursor.*` module exists. The coded default agent (scaffolds, `lump-create`, install prompt, generic docs examples) is `claude-code`.

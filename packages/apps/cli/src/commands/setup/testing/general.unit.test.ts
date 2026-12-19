@@ -172,7 +172,7 @@ describe('setup command', () => {
             await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
             await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
             await fs.writeFile(path.join(projectRoot, 'src', 'index.ts'), 'export {};\n');
-            await writeFakeBin(binDir, 'cursor-agent');
+            await writeFakeBin(binDir, 'grok');
             process.env.PATH = isolatedPath(binDir);
 
             planSpy = vi.spyOn(planLumpFromJsConfigModule, 'planLumpFromJsConfig').mockResolvedValue(
@@ -228,7 +228,7 @@ describe('setup command', () => {
             if (!result.success) throw new Error('unreachable');
 
             const source = await readStub();
-            expect(source).toContain('agent: { command: "cursor" },');
+            expect(source).toContain('agent: { command: "grok" },');
             expect(source).toContain('async workflow({ context, agent })');
             expect(source).not.toMatch(/\bprompt:|\bbaseBranch\b/);
             expect(await fs.access(stubPath('config.json')).then(() => true, () => false)).toBe(false);
@@ -290,13 +290,13 @@ describe('setup command', () => {
                         if (!/command|tag|agent/i.test(message)) return defaultValue ?? '';
                         tagAsks += 1;
                         if (tagAsks > 1) throw new Error('shipped preset tag was rejected');
-                        return 'cursor';
+                        return 'grok';
                     },
                 }),
             );
             expect(result.success).toBe(true);
             expect(tagAsks).toBe(1);
-            expect(await readStub()).toContain('agent: { command: "cursor" },');
+            expect(await readStub()).toContain('agent: { command: "grok" },');
         });
 
         it('selects among several PATH presets instead of silently taking the first', async () => {
@@ -313,7 +313,7 @@ describe('setup command', () => {
                 }),
             );
             expect(result.success).toBe(true);
-            expect(selects.some((s) => s.values.includes('cursor') && s.values.includes('copilot'))).toBe(true);
+            expect(selects.some((s) => s.values.includes('grok') && s.values.includes('copilot'))).toBe(true);
             expect(await readStub()).toContain('agent: { command: "copilot" },');
         });
 

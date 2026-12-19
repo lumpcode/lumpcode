@@ -40,15 +40,6 @@ export type CopilotPresetOptions = {
     outputDetail?: OutputDetail;
 };
 
-export type CursorAgentPermissions = {
-    cursorConfigDir?: string;
-};
-
-export type CursorPresetOptions = {
-    permissions?: CursorAgentPermissions;
-    outputDetail?: OutputDetail;
-};
-
 /** Grok Build (`grok`) flags the preset passes through. */
 export type GrokAgentPermissions = {
     /** `--sandbox <profile>`. */
@@ -79,7 +70,6 @@ export type PresetOptionsByTag = {
     'claude-code': ClaudeCodePresetOptions;
     codex: CodexPresetOptions;
     copilot: CopilotPresetOptions;
-    cursor: CursorPresetOptions;
     grok: GrokPresetOptions;
     opencode: OpenCodePresetOptions;
 };

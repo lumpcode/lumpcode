@@ -33,7 +33,7 @@ export const command = (async ({
             'stream-json',
             '--verbose',
             // The first prompt of a session creates it; the next ones resume it.
-            claudeCodeSessionExists(sessionId) ? '--resume' : '--session-id',
+            (await claudeCodeSessionExists(sessionId)) ? '--resume' : '--session-id',
             sessionId,
             ...permissionArgs,
             ...presetExtraArgs,

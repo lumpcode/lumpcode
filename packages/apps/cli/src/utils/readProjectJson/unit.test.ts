@@ -39,7 +39,7 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
         await writeProject({
             projectName: 'demo',
             primaryBranch: 'dev',
-            command: 'cursor',
+            command: 'claude-code',
             maximumNumberOfConcurrentBranches: 2,
             keepHistory: true,
             writeTranscripts: false,
@@ -50,7 +50,7 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
         expect(result.data).toMatchObject({
             projectName: 'demo',
             primaryBranch: 'dev',
-            command: 'cursor',
+            command: 'claude-code',
             maximumNumberOfConcurrentBranches: 2,
             keepHistory: true,
             writeTranscripts: false,
@@ -146,11 +146,11 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
     });
 
     it('P11: tag command accepted without existence check', async () => {
-        await writeProject({ projectName: 'x', command: 'cursor' });
+        await writeProject({ projectName: 'x', command: 'claude-code' });
         const result = await readProjectJson({ localConfigFolderPath: dir });
         expect(result.success).toBe(true);
         if (!result.success) throw new Error('unreachable');
-        expect(result.data.command).toBe('cursor');
+        expect(result.data.command).toBe('claude-code');
     });
 
     it('P12: keepHistory / writeTranscripts / cap type errors', async () => {

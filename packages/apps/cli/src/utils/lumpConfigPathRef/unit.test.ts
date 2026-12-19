@@ -24,7 +24,7 @@ describe('lumpConfigPathRef', () => {
         });
 
         it('returns false for command tags', () => {
-            expect(isCommandFileRef('cursor')).toBe(false);
+            expect(isCommandFileRef('claude-code')).toBe(false);
             expect(isCommandFileRef('my-agent')).toBe(false);
         });
     });

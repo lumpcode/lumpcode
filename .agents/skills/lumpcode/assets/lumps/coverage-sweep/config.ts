@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { defineConfig, matchFiles, retryUntilGreen } from 'lumpcode';
 
 export default defineConfig({
-    agent: { command: 'cursor' },
+    agent: { command: 'claude-code' },
     maximumNumberOfConcurrentBranches: 5,
     contexts: matchFiles(({ isDir, path }) => {
         if (isDir) return null;

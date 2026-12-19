@@ -10,7 +10,7 @@ One context, a prompt that edits nothing. Use it to check the agent, your git re
 import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: [{ name: 'README', variables: { FILE: 'README.md' } }],
   async workflow({ context, agent }) {
     await agent.prompt(`Reply with one line: smoke OK for @${context.variables.FILE}. Do not edit any file.`)
@@ -31,7 +31,7 @@ Run your checks after the agent, and give it the output when they fail. `retryUn
 import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -64,7 +64,7 @@ import { defineConfig, fromPathTemplate } from 'lumpcode'
 const MAX_FIXES = 4
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -92,7 +92,7 @@ A cheap first prompt decides; the expensive one runs only when needed.
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ PKG: 'packages/{NAME}/package.json' }),
   async workflow({ context, agent }) {
     const PKG = context.variables.PKG

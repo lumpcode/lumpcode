@@ -1,7 +1,7 @@
 import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode';
 
 export default defineConfig({
-    agent: { command: 'cursor' },
+    agent: { command: 'claude-code' },
     contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
     async workflow({ context, agent, shell }) {
         const session = await agent.session();

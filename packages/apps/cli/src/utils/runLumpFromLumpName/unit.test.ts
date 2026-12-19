@@ -136,7 +136,7 @@ describe('runLumpFromLumpName', () => {
                 filePath: path.join(localConfigFolderPath, 'project.json'),
                 data: {
                     projectName: 'run-from-name-test',
-                    command: 'cursor',
+                    command: 'claude-code',
                 },
             });
             await writeMinimalLump(projectRoot, 'my-lump', {
@@ -167,7 +167,7 @@ describe('runLumpFromLumpName', () => {
                 expect(applySpy).toHaveBeenCalled();
                 expect(phase2Spy).toHaveBeenCalled();
                 const phase2Arg = phase2Spy.mock.calls[0]?.[0];
-                expect((phase2Arg?.jsConfig as { agent?: { command?: unknown } } | undefined)?.agent?.command).toBe('cursor');
+                expect((phase2Arg?.jsConfig as { agent?: { command?: unknown } } | undefined)?.agent?.command).toBe('claude-code');
             } finally {
                 applySpy.mockRestore();
                 phase2Spy.mockRestore();

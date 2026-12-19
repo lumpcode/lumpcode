@@ -5,7 +5,7 @@ const MAX_FIXES = 3;
 // Implement, verify, then branch on the result: fix and verify again, ask a
 // second agent to review, or hold the branch back. Plain loops and ifs.
 export default defineConfig({
-    agent: { command: 'cursor' },
+    agent: { command: 'claude-code' },
     contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
     async workflow({ context, agent, shell, log }) {
         const file = String(context.variables.FILE);

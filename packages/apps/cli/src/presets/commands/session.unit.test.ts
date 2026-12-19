@@ -3,25 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import * as claudeCode from './claude-code.js';
 import * as codex from './codex.js';
 import * as copilot from './copilot.js';
-import * as cursor from './cursor.js';
 import * as grok from './grok.js';
 import * as opencode from './opencode.js';
 import { rejectCommandLifecycleExports } from '../../utils/rejectCommandLifecycleExports';
-
-vi.mock('node:child_process', async () => {
-    const actual = await vi.importActual<typeof import('node:child_process')>('node:child_process');
-    return {
-        ...actual,
-        exec: (
-            command: string,
-            callback: (error: null, result: { stdout: string; stderr: string }) => void,
-        ) => {
-            const stdout = command === 'cursor-agent create-chat' ? 'cursor-chat\n' : '';
-            callback(null, { stdout, stderr: '' });
-            return { stdin: { end() { /* cursor create-chat mock */ } } };
-        },
-    };
-});
 
 vi.mock('./utils/createCodexSession.js', () => ({
     createCodexSession: async () => 'codex-chat',
@@ -41,31 +25,6 @@ type Settings = { model?: string; extraArgs?: string[]; options?: Record<string,
 const full = { model: 'm1', extraArgs: ['--extra'] };
 
 const presets = [
-    {
-        name: 'cursor',
-        mod: cursor,
-        executable: 'cursor-agent',
-        createdId: 'cursor-chat',
-        args(id: string) {
-            return [
-                '-p', prompt, '--output-format', 'stream-json', '--force', '--trust',
-                '--workspace', workspacePath, '--sandbox', 'enabled', '--model', 'auto',
-                '--resume', id,
-            ];
-        },
-        permissions: { cursorConfigDir: 'cursor-config' },
-        full(id: string) {
-            return {
-                executable: 'cursor-agent',
-                env: { CURSOR_CONFIG_DIR: '/project/cursor-config' },
-                args: [
-                    '-p', prompt, '--output-format', 'stream-json', '--force', '--trust',
-                    '--workspace', workspacePath, '--sandbox', 'enabled', '--model', 'm1',
-                    '--resume', id, '--extra',
-                ],
-            };
-        },
-    },
     {
         name: 'grok',
         mod: grok,

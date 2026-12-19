@@ -9,7 +9,7 @@
   "$schema": "https://lumpcode.com/schemas/projectConfig.schema.json",
   "projectName": "my-monorepo",
   "primaryBranch": "dev",
-  "command": "cursor",
+  "command": "claude-code",
   "maximumNumberOfConcurrentBranches": 2
 }
 ```

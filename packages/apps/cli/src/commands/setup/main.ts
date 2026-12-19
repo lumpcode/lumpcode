@@ -101,7 +101,7 @@ const COMMIT_ALLOWLIST = [
     '.lumpcode/groups/',
 ] as const;
 const AGENT_PRESETS = [
-    { bin: 'cursor-agent', tag: 'cursor', label: 'Cursor CLI' },
+    { bin: 'grok', tag: 'grok', label: 'Grok Build' },
     { bin: 'copilot', tag: 'copilot', label: 'GitHub Copilot' },
     { bin: 'claude', tag: 'claude-code', label: 'Claude Code' },
     { bin: 'opencode', tag: 'opencode', label: 'OpenCode' },

@@ -23,7 +23,7 @@ Success includes a skipped run (`disabled`, or nothing to do). On a worker clone
 
 ### `lumpcode lump-plan <lumpName>`
 
-Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump without `workflow` or `contexts`, or with a field 0.12.0 removed, fails ([Migrate to 0.12](migrate-0-12.md#the-lean-lump-config)). It prints any config warning, and the resolved agent after the local and project layers (`agent: cursor (model …)`; `--json`: `agent`). It also prints one `authoring:` line per Lumpcode package the lump imports, and warns when a project copy's version differs from the CLI's (`--json`: `authoringPackages`). See [Packages](packages.md).
+Validate and preview. Does **not** reset git, run the agent, call the workflow, commit, or push. A lump without `workflow` or `contexts`, or with a field 0.12.0 removed, fails ([Migrate to 0.12](migrate-0-12.md#the-lean-lump-config)). It prints any config warning, and the resolved agent after the local and project layers (`agent: claude-code (model …)`; `--json`: `agent`). It also prints one `authoring:` line per Lumpcode package the lump imports, and warns when a project copy's version differs from the CLI's (`--json`: `authoringPackages`). See [Packages](packages.md).
 
 | Option | Role |
 | --- | --- |
@@ -62,7 +62,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, the `global` group in `group
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.ts` (default) or `config.js` with `--config js`: a `contexts` function plus a one-prompt [`workflow`](../author/workflows.md), with `agent: { command: 'cursor' }` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
+Scaffolds `config.ts` (default) or `config.js` with `--config js`: a `contexts` function plus a one-prompt [`workflow`](../author/workflows.md), with `agent: { command: 'claude-code' }` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
 
 ## Worker
 
