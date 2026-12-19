@@ -28,6 +28,8 @@ export type BranchDiscoveryRunner = (input: {
     globalConfigFolderPath: string;
     logger: Logger;
     discovery: BranchDiscoveryInput;
+    /** Aborted on orchestrator stop: stops the slot move and lets the child exit. */
+    signal?: AbortSignal;
 }) => Promise<Success<BranchDiscoveryResult> | Failure<string>>;
 
 type ChildOutcome = Success<BranchDiscoveryResult> | Failure<string>;
@@ -203,6 +205,7 @@ async function discoverBranches(
                 globalConfigFolderPath: ctx.globalConfigFolderPath,
                 logger: logger.child ? logger.child(`[${branch}]`) : logger,
                 discovery: { branch, lumps: [...lumps].sort().map((lumpName) => ({ lumpName, triggers: ['cron'] })), maxDiscoveryWorktrees: poolSize },
+                ...(ctx.signal ? { signal: ctx.signal } : {}),
             }).catch((error: unknown) => ({ success: false as const, data: String(error) })),
         };
         void child.promise.then((outcome) => {
@@ -550,7 +553,7 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
 export type PlannerLoop = {
     /** Asks for a batch (the due queue's watch, an executor's end, the tick). */
     wake(): void;
-    /** Stops after the current batch; resolves when the loop ended. */
+    /** Aborts the loop and in-flight branch discovery, and resolves once they ended. */
     stop(): Promise<void>;
 };
 
@@ -594,6 +597,13 @@ export function runPlannerLoop(ctx: PlannerContext & { onBatch?: (result: PlanBa
             controller.abort();
             for (const stopWatching of unwatch) stopWatching();
             await loop;
+            // The abort above signals the children too: wait for them to exit before the
+            // orchestrator releases its lock, so no slot move outlives a stop.
+            await Promise.allSettled(
+                [...ctx.state.children.values()]
+                    .filter((child) => child.outcome === undefined)
+                    .map((child) => child.promise),
+            );
         },
     };
 }
