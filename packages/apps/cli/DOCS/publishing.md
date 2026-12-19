@@ -62,6 +62,8 @@ node scripts/publish-npm.mjs --dry-run   # build + pack only
 node scripts/publish-npm.mjs             # build + publish (latest); skips packages whose version is already on npm
 ```
 
+For the nightly channel (`--tag`, `--version`), see [Nightly builds (dev)](#nightly-builds-dev).
+
 ## Publish (`latest` tag)
 
 `npm publish` without `--tag` sets the `latest` dist-tag. Plain `npm i lumpcode` and `npm i @lumpcode/cli` resolve to it.
@@ -86,6 +88,64 @@ npm i -D lumpcode   # optional: pins the version for one project
 ```
 
 `npm update -g lumpcode` picks up new `latest` releases after you bump the version and publish again.
+
+## Nightly builds (dev)
+
+An opt-in prerelease channel built from `dev`. Plain `npm i -g lumpcode` keeps resolving to `latest`; a nightly never moves it.
+
+```bash
+npm i -g lumpcode@nightly   # latest nightly build of dev
+npm i -g lumpcode           # unchanged: stable latest
+```
+
+### Tag a nightly
+
+Push a tag on a `dev` commit. Compute it once so the timestamp cannot differ between the two commands:
+
+```bash
+git checkout dev && git pull
+tag="nightly-$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short=7 HEAD)"
+git tag "$tag"
+git push origin "$tag"
+```
+
+The tag is `nightly-<YYYYMMDD>-<HHMMSS>-<shortsha>`: UTC time and the first 7 lowercase hex characters of the tagged commit. All six packages publish at `0.0.0-nightly.<YYYYMMDD>-<HHMMSS>.sha-<shortsha>` (e.g. tag `nightly-20261219-143205-abc1234` gives `0.0.0-nightly.20261219-143205.sha-abc1234`), so versions sort by build time and name their commit; `lumpcode --version` reports it. `scripts/nightly-release.mjs` owns the grammar (`node scripts/nightly-release.mjs <tag> <commit-sha>` prints the version or the error).
+
+### What the workflow checks
+
+`.github/workflows/publish-nightly.yml` runs on `nightly-*` tag pushes only (no schedule, no manual dispatch), one publish at a time. Before building, it fails with no package published when:
+
+- the tag does not match the grammar or its date and time are impossible;
+- the tag's short SHA is not the tagged commit's;
+- the tagged commit is not an ancestor of `origin/dev`;
+- the tagged commit has no completed `ci` check run with conclusion `success`.
+
+It then stamps the six packages and their exact internal dependencies to the nightly version in the CI working copy, builds them, and publishes in dependency order with `--tag nightly`. Nothing is committed back to `dev`.
+
+### Security setup (once)
+
+Publishing uses npm OIDC trusted publishing. There is no `NPM_TOKEN` secret, and the job's permissions are `contents: read`, `checks: read`, `id-token: write`. Before the first tag, an owner sets up:
+
+- on npmjs.com, a GitHub Actions trusted publisher on each of the six packages: repository `lumpcode/lumpcode`, workflow `publish-nightly.yml`, environment `nightly`;
+- a GitHub environment `nightly` whose deployment rule allows only tags matching `nightly-*`, with no secrets;
+- a tag ruleset restricting creation and deletion of `nightly-*` tags to maintainers;
+- the `dev` ruleset still requiring the `ci` check (rename it in the workflow if the check is renamed).
+
+The full checklist, including token cleanup and verification, is `manualRequirements.md` in the `nightly-builds` backlog item (`.lumpcode/lumps/backlog/backlogItems/completed/nightly-builds/`). Without the trusted publishers, the workflow fails at `npm publish`.
+
+### Reruns and accumulation
+
+Re-running the workflow for a tag is resumable: packages already on npm at that version are skipped and the missing ones publish. Nightly versions accumulate on npm and are never unpublished, pruned or deprecated.
+
+Every publish moves `nightly` to the version it publishes. Runs wait for each other, but GitHub keeps only one waiting run: a third tag pushed while one run publishes and another waits cancels the waiting one. Do not re-run a tag once a newer nightly has published: the packages it publishes would move `nightly` back to the older build. Push a new tag instead.
+
+### Script flags
+
+`scripts/publish-npm.mjs` takes `--tag <dist-tag>` (default `latest`) and `--version <semver>`. `--version` stamps the selected packages and their internal dependencies between selected packages for that run only; every `package.json` is restored on exit, Ctrl-C included (a `kill -9` leaves the stamp: `git checkout -- '*package.json'`). A prerelease version on `latest` (including the default) exits before building. Check a nightly locally:
+
+```bash
+node scripts/publish-npm.mjs --dry-run --tag nightly --version 0.0.0-nightly.20261219-143205.sha-abc1234
+```
 
 ## Remove a stale `beta` dist-tag
 

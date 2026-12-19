@@ -1,0 +1,99 @@
+name: Publish nightly
+
+# Nightly builds from `dev`: a maintainer pushes `nightly-<YYYYMMDD>-<HHMMSS>-<shortsha>`
+# (grammar owned by scripts/nightly-release.mjs) and all six packages publish under the
+# `nightly` dist-tag with npm OIDC trusted publishing. `latest` is never touched.
+# Operator setup: packages/apps/cli/DOCS/publishing.md ("Nightly builds (dev)").
+on:
+  push:
+    tags: ['nightly-*']
+
+permissions:
+  contents: read
+  checks: read
+  id-token: write
+
+# Two tag pushes never race the dist-tag.
+concurrency:
+  group: nightly-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: nightly
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Validate tag and derive version
+        id: nightly
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")
+          if [ "$(git rev-parse HEAD)" != "$commit" ]; then
+            echo "::error::Checked-out HEAD is not the tagged commit $commit"
+            exit 1
+          fi
+          version=$(node scripts/nightly-release.mjs "$GITHUB_REF_NAME" "$commit")
+          echo "Nightly version: $version (commit $commit)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Require the tagged commit on dev
+        shell: bash
+        env:
+          COMMIT: ${{ steps.nightly.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/dev:refs/remotes/origin/dev
+          if ! git merge-base --is-ancestor "$COMMIT" origin/dev; then
+            echo "::error::Commit $COMMIT is not on origin/dev; nightly builds publish dev commits only."
+            exit 1
+          fi
+
+      - name: Require a green ci check on the tagged commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.nightly.outputs.commit }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${COMMIT}/check-runs?check_name=ci&per_page=100" \
+            --jq '[.check_runs[] | select(.name == "ci") | "\(.status)/\(.conclusion)"] | join(" ")')
+          echo "ci check runs for $COMMIT: ${runs:-none}"
+          if ! grep -qw "completed/success" <<< "$runs"; then
+            echo "::error::Commit $COMMIT has no completed ci check run with conclusion success."
+            exit 1
+          fi
+
+      - name: Upgrade npm for trusted publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g npm@^11.5.1
+          npm_version=$(npm --version)
+          echo "npm $npm_version"
+          node -e '
+            const [maj, min, pat] = process.argv[1].split(".").map(Number);
+            const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+            if (!ok) { console.error("npm >= 11.5.1 is required for trusted publishing"); process.exit(1); }
+          ' "$npm_version"
+
+      - name: Install dependencies
+        run: npm i
+
+      - name: Build and publish (nightly dist-tag)
+        env:
+          ENV: prod
+        run: node scripts/publish-npm.mjs --tag nightly --version "${{ steps.nightly.outputs.version }}"

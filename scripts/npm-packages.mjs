@@ -1,7 +1,10 @@
 /**
- * Canonical publishable package list and CLI selection helpers
- * for set-npm-versions.mjs / publish-npm.mjs.
+ * Canonical publishable package list, CLI selection helpers and version
+ * rewrite rules for set-npm-versions.mjs / publish-npm.mjs.
  */
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 export const PUBLISHABLE_PACKAGES = [
   {
@@ -190,4 +193,70 @@ export function packagesNeededForBuild(selectedPackages) {
   }
 
   return PUBLISHABLE_PACKAGES.filter((pkg) => needed.has(pkg.workspace));
+}
+
+const INTERNAL_DEP_NAMES = new Set(
+  PUBLISHABLE_PACKAGES.map((pkg) => pkg.workspace)
+);
+
+// semver.org 2.0.0 (no leading zeros in numeric identifiers).
+const SEMVER_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+
+export function isValidSemver(version) {
+  return typeof version === "string" && SEMVER_PATTERN.test(version);
+}
+
+/** True when the version has a prerelease part (`1.2.3-…`). */
+export function isPrereleaseVersion(version) {
+  const match = SEMVER_PATTERN.exec(version);
+  return Boolean(match && match[4] !== undefined);
+}
+
+/**
+ * Write each selected package's version from `versionByWorkspace`, and rewrite
+ * internal dependencies on other selected packages to that exact version
+ * (never `^`: `lumpcode` must always pull the CLI and library of its own release).
+ * Returns one entry per package with its original file text so callers can restore it.
+ */
+export function rewritePackageVersions({ repoRoot, packages, versionByWorkspace }) {
+  const selectedWorkspaces = new Set(packages.map((pkg) => pkg.workspace));
+  const results = [];
+
+  for (const pkg of packages) {
+    const targetVersion = versionByWorkspace.get(pkg.workspace);
+    const absolutePath = resolve(repoRoot, pkg.packageJson);
+    const originalText = readFileSync(absolutePath, "utf8");
+    const data = JSON.parse(originalText);
+    const before = JSON.stringify(data);
+    const previousVersion = data.version;
+    data.version = targetVersion;
+
+    if (data.dependencies) {
+      for (const depName of Object.keys(data.dependencies)) {
+        if (!INTERNAL_DEP_NAMES.has(depName) || !selectedWorkspaces.has(depName)) {
+          continue;
+        }
+        const depVersion = versionByWorkspace.get(depName);
+        if (depVersion !== undefined) {
+          data.dependencies[depName] = depVersion;
+        }
+      }
+    }
+
+    const changed = JSON.stringify(data) !== before;
+    if (changed) {
+      writeFileSync(absolutePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    }
+    results.push({
+      name: data.name,
+      absolutePath,
+      originalText,
+      previousVersion,
+      targetVersion,
+      changed,
+    });
+  }
+
+  return results;
 }

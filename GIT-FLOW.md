@@ -11,6 +11,11 @@ How we integrate work on `dev` and ship releases on `main`.
 | `ver/X.Y.Z` | Optional stabilization branch before a release. Bugfixes only. |
 | `main` | Production releases only. Tagged with `vX.Y.Z`. |
 
+| Tag | On | Effect |
+|-----|----|--------|
+| `vX.Y.Z` | `main` | Stable release (GitHub Release; npm `latest` via `scripts/publish-npm.mjs`). |
+| `nightly-<YYYYMMDD>-<HHMMSS>-<shortsha>` | `dev` | Publishes all packages as `0.0.0-nightly.…` under the npm `nightly` dist-tag. Never moves `main` or `latest`. |
+
 ## Day to day
 
 Rebase feature branches onto `dev` as needed:
@@ -69,6 +74,19 @@ Pushing `v*` triggers the GitHub release workflow (binaries). Publish npm separa
 Open a PR: `main` → `dev` (or merge via a sync branch if `dev` is protected).
 
 Merge with **Create a merge commit**. This keeps `dev` aligned with what shipped.
+
+## Nightly builds from `dev`
+
+Maintainers can publish any green `dev` commit as an installable prerelease (`npm i -g lumpcode@nightly`):
+
+```bash
+git checkout dev && git pull
+tag="nightly-$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short=7 HEAD)"
+git tag "$tag"
+git push origin "$tag"
+```
+
+The `Publish nightly` workflow refuses a tag that is not on `dev`, whose SHA does not match, or whose commit has no green `ci` check. Versions are stamped in CI only; nothing is committed. Setup and rules: [`packages/apps/cli/DOCS/publishing.md`](packages/apps/cli/DOCS/publishing.md#nightly-builds-dev).
 
 ## Rules
 

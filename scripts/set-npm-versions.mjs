@@ -15,25 +15,17 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   packageSelectionHelp,
+  rewritePackageVersions,
   takePackageSelection,
 } from "./npm-packages.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
-
-const INTERNAL_DEP_NAMES = new Set([
-  "@lumpcode/core",
-  "@lumpcode/cli-types",
-  "@lumpcode/cli-utils",
-  "@lumpcode/recipes",
-  "@lumpcode/cli",
-  "lumpcode",
-]);
 
 function readPackageJson(relativePath) {
   const absolutePath = resolve(repoRoot, relativePath);
@@ -41,10 +33,6 @@ function readPackageJson(relativePath) {
     absolutePath,
     data: JSON.parse(readFileSync(absolutePath, "utf8")),
   };
-}
-
-function writePackageJson(absolutePath, data) {
-  writeFileSync(absolutePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
 
 function parseSemver(version) {
@@ -135,49 +123,27 @@ function targetVersionForPackage(pkg, action) {
 }
 
 function updatePackages(selectedPackages, action) {
-  const selectedWorkspaces = new Set(
-    selectedPackages.map((pkg) => pkg.workspace)
-  );
   const versionByWorkspace = new Map();
-
   for (const pkg of selectedPackages) {
     versionByWorkspace.set(pkg.workspace, targetVersionForPackage(pkg, action));
   }
 
+  const results = rewritePackageVersions({
+    repoRoot,
+    packages: selectedPackages,
+    versionByWorkspace,
+  });
+
   let changed = 0;
-  for (const pkg of selectedPackages) {
-    const targetVersion = versionByWorkspace.get(pkg.workspace);
-    const { absolutePath, data } = readPackageJson(pkg.packageJson);
-    const before = JSON.stringify(data);
-    const previousVersion = data.version;
-    data.version = targetVersion;
-
-    if (data.dependencies) {
-      for (const depName of Object.keys(data.dependencies)) {
-        if (!INTERNAL_DEP_NAMES.has(depName)) {
-          continue;
-        }
-        if (!selectedWorkspaces.has(depName)) {
-          continue;
-        }
-        const depVersion = versionByWorkspace.get(depName);
-        if (depVersion !== undefined) {
-          // Exact, never `^`: `lumpcode` must always pull the CLI and library of its own release.
-          data.dependencies[depName] = depVersion;
-        }
-      }
-    }
-
-    if (JSON.stringify(data) === before) {
-      console.log(`Unchanged ${data.name} @ ${targetVersion}`);
+  for (const { name, previousVersion, targetVersion, changed: didChange } of results) {
+    if (!didChange) {
+      console.log(`Unchanged ${name} @ ${targetVersion}`);
       continue;
     }
-
-    writePackageJson(absolutePath, data);
     if (previousVersion === targetVersion) {
-      console.log(`Updated ${data.name} dependencies @ ${targetVersion}`);
+      console.log(`Updated ${name} dependencies @ ${targetVersion}`);
     } else {
-      console.log(`Updated ${data.name}: ${previousVersion} → ${targetVersion}`);
+      console.log(`Updated ${name}: ${previousVersion} → ${targetVersion}`);
     }
     changed += 1;
   }
