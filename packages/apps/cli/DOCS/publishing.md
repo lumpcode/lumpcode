@@ -121,7 +121,7 @@ The tag is `nightly-<YYYYMMDD>-<HHMMSS>-<shortsha>`: UTC time and the first 7 lo
 
 ### Dogfood a nightly
 
-This repo's own lumps (`.lumpcode/`) import from `lumpcode` only and load it from the nightly pinned in `.lumpcode/package.json`, not from the workspace packages they change: a broken recipe on `dev` does not break the worker that fixes it. Once a nightly has published, move the pin and the worker together:
+This repo dogfoods every nightly in two places that move together: its worker always runs the global `lumpcode@nightly`, and its own lumps (`.lumpcode/`) import from `lumpcode` only and load it from the nightly pinned in `.lumpcode/package.json`, not from the workspace packages they change: a broken recipe on `dev` does not break the worker that fixes it. Once a nightly has published, move the pin and the worker together:
 
 ```bash
 npm run lumps:pin-nightly           # pins .lumpcode/package.json to the current nightly; commit it into dev
