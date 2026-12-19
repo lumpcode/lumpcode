@@ -86,7 +86,7 @@ git tag "$tag"
 git push origin "$tag"
 ```
 
-The `Publish nightly` workflow refuses a tag that is not on `dev`, whose SHA does not match, or whose commit has no green `ci` check. Versions are stamped in CI only; nothing is committed. Setup and rules: [`packages/apps/cli/DOCS/publishing.md`](packages/apps/cli/DOCS/publishing.md#nightly-builds-dev).
+The `Publish nightly` workflow refuses a tag that is not on `dev`, whose SHA does not match, or whose commit has no green `ci` check. Versions are stamped in CI only; nothing is committed. Then move this repo's worker and `.lumpcode` pin to it ([Dogfood a nightly](packages/apps/cli/DOCS/publishing.md#dogfood-a-nightly)). Setup and rules: [`packages/apps/cli/DOCS/publishing.md`](packages/apps/cli/DOCS/publishing.md#nightly-builds-dev).
 
 ## Rules
 
