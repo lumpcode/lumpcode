@@ -115,6 +115,7 @@ describe('this repo on a worker (project.json and groups)', () => {
         const project = readJson('.lumpcode/project.json');
         expect(project.envFiles).toEqual(['.env', '.env.*', '**/.env']);
         expect(project.refreshCommand).toMatch(/^npm install && /);
+        expect(project.refreshCommand).toContain('npm install --prefix .lumpcode');
         expect(project.refreshCommand).toContain('npm run build');
         expect(project.refreshCommand).not.toContain('npm ci');
     });
