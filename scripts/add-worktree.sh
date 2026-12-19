@@ -125,6 +125,7 @@ if [ -f "$path/package.json" ]; then
     # Unset it so the user and project .npmrc still apply.
     unset npm_config_allow_scripts
     npm i
+    npm install --prefix .lumpcode
   )
 fi
 

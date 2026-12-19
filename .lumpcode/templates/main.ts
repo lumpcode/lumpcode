@@ -4,8 +4,8 @@ import {
   type LumpVariables,
   type JsonObject,
   type LumpAgentCommand,
-} from '@lumpcode/cli-utils'
-import { openPrPostTeardown } from '@lumpcode/recipes'
+  openPrPostTeardown,
+} from 'lumpcode'
 
 const COMMAND = 'claude-code'
 const MODEL = 'claude-opus-5-5'

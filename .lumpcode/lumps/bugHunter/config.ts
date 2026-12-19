@@ -1,7 +1,8 @@
 import {
     type LumpVariables,
-} from '@lumpcode/cli-utils';
-import { mustSucceed, projectRootFromConfigUrl } from '@lumpcode/recipes';
+    mustSucceed,
+    projectRootFromConfigUrl,
+} from 'lumpcode';
 
 import { shouldRunBugHunter, utcDateContextName } from '../../helpers/workerQueue';
 import { defineLump } from '../../templates/main';

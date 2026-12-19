@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { defineConfig, readYamlList } from '@lumpcode/cli-utils';
-import { projectRootFromConfigUrl } from '@lumpcode/recipes';
+import { defineConfig, readYamlList, projectRootFromConfigUrl } from 'lumpcode';
 
 import {
     BACKLOG_LANES,

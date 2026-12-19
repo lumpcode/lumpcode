@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { LumpVariables, JsonObject, WorkflowFn } from '@lumpcode/core';
-import { mustSucceed, requireArtifact, retryUntilGreen } from '@lumpcode/recipes';
+import type { LumpVariables, JsonObject, WorkflowFn } from 'lumpcode';
+import { mustSucceed, requireArtifact, retryUntilGreen } from 'lumpcode';
 
 export function explanationWorkflow<
     V extends LumpVariables = LumpVariables,

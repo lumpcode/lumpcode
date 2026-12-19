@@ -1,5 +1,5 @@
 {
     "projectName": "lumpcode",
     "envFiles": [".env", ".env.*", "**/.env"],
-    "refreshCommand": "npm install && npm run build && npm cache verify"
+    "refreshCommand": "npm install && npm install --prefix .lumpcode && npm run build && npm cache verify"
 }

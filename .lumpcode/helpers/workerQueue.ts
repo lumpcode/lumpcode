@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { readYamlList } from '@lumpcode/cli-utils';
+import { readYamlList } from 'lumpcode';
 
 import { itemNeedsAutoTriageRequirements } from './manualReqTodo.mjs';
 
