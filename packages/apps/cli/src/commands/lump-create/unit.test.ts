@@ -76,7 +76,8 @@ describe('lump-create command', () => {
         const result = await makeHandler()({ options: {}, arguments: { lumpName: 'add-tests' } });
         expect(result.success).toBe(true);
         const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
-        expect(raw).toContain(`agent: { command: "${DEFAULT_STUB_COMMAND}" }`);
+        expect(DEFAULT_STUB_COMMAND).toBe('claude-code');
+        expect(raw).toContain('agent: { command: "claude-code" }');
         expect(raw).not.toMatch(/^\s*command:/m);
     });
 

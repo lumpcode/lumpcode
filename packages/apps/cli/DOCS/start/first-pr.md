@@ -7,7 +7,7 @@ Install the CLI, run `lumpcode setup`, and rehearse one lump on the branch you a
 - Node.js 22+
 - A git repo with an `origin` you can push to, and a primary branch that exists there (usually `main`)
 - Git `user.name` and `user.email` set (setup commits the Lumpcode files)
-- A CLI agent on `PATH`, already logged in: `cursor-agent`, `copilot`, `claude`, `codex`, or `opencode`
+- A CLI agent on `PATH`, already logged in: `grok`, `copilot`, `claude`, `codex`, or `opencode`
 
 `lumpcode run` calls that agent, so it costs what your agent costs.
 
@@ -50,7 +50,7 @@ Point the lump at files that exist in this repo. Replace the config setup wrote 
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({
     COMPONENT: 'src/components/{NAME}/index.tsx',
     TEST: 'src/components/{NAME}/index.test.tsx',

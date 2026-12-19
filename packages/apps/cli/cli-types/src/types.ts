@@ -15,8 +15,6 @@ export type {
   CodexPresetOptions,
   CopilotAgentPermissions,
   CopilotPresetOptions,
-  CursorAgentPermissions,
-  CursorPresetOptions,
   GrokAgentPermissions,
   GrokPresetOptions,
   OpenCodeAgentPermissions,

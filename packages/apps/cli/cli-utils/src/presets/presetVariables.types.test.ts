@@ -1,5 +1,5 @@
 /**
- * Closed preset contracts (P1–P12 cursor/copilot; T1–T9 claude-code/opencode/codex): per-call options.
+ * Closed preset contracts (P1–P12 copilot/grok; T1–T9 claude-code/opencode/codex): per-call options.
  * Since agent-config the lump sets them in agent.options (LumpAgentConfig.types.test.ts), not in lumpVariables.
  * Source files live under cli-utils/src/presets/ (barrel-exported from package root).
  */
@@ -13,8 +13,7 @@ import type {
   CodexPresetOptions,
   CopilotAgentPermissions,
   CopilotPresetOptions,
-  CursorAgentPermissions,
-  CursorPresetOptions,
+  GrokAgentPermissions,
   GrokPresetOptions,
   OpenCodeAgentPermissions,
   OpenCodePresetOptions,
@@ -22,7 +21,7 @@ import type {
 } from '@lumpcode/cli-utils';
 import type { JsonObject } from '@lumpcode/core';
 
-const validCursorPermissions = { cursorConfigDir: '.cursor' } as const;
+const validGrokPermissions = { sandbox: 'strict', allowedTools: ['Read'] } as const;
 
 const validClaudeCodePermissions = {
   permissionMode: 'acceptEdits',
@@ -34,9 +33,9 @@ const validClaudeCodePermissions = {
 
 describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
   it('P1: preset type names resolve from package root', () => {
-    expectTypeOf<CursorAgentPermissions>().not.toBeNever();
+    expectTypeOf<GrokAgentPermissions>().not.toBeNever();
     expectTypeOf<CopilotAgentPermissions>().not.toBeNever();
-    expectTypeOf<CursorPresetOptions>().not.toBeNever();
+    expectTypeOf<GrokPresetOptions>().not.toBeNever();
     expectTypeOf<CopilotPresetOptions>().not.toBeNever();
   });
 
@@ -44,9 +43,11 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
     expectTypeOf<OutputDetail>().toEqualTypeOf<'loud' | 'quiet'>();
   });
 
-  it('P3: CursorAgentPermissions / CopilotAgentPermissions exact fields', () => {
-    expectTypeOf<CursorAgentPermissions>().toEqualTypeOf<{
-      cursorConfigDir?: string;
+  it('P3: GrokAgentPermissions / CopilotAgentPermissions exact fields', () => {
+    expectTypeOf<GrokAgentPermissions>().toEqualTypeOf<{
+      sandbox?: string;
+      allowedTools?: readonly string[];
+      disallowedTools?: readonly string[];
     }>();
     expectTypeOf<CopilotAgentPermissions>().toEqualTypeOf<{
       writablePaths?: readonly string[];
@@ -55,36 +56,36 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
   });
 
   it('P5: options are the preset permissions and outputDetail', () => {
-    expectTypeOf<CursorPresetOptions>().toEqualTypeOf<{
-      permissions?: CursorAgentPermissions;
+    expectTypeOf<GrokPresetOptions>().toEqualTypeOf<{
+      permissions?: GrokAgentPermissions;
       outputDetail?: OutputDetail;
     }>();
     expectTypeOf<CopilotPresetOptions>().toEqualTypeOf<{
       permissions?: CopilotAgentPermissions;
       outputDetail?: OutputDetail;
     }>();
-    const cursorOk: CursorPresetOptions = {
-      permissions: validCursorPermissions,
+    const grokOk: GrokPresetOptions = {
+      permissions: validGrokPermissions,
       outputDetail: 'quiet',
     };
-    void cursorOk;
+    void grokOk;
   });
 
   it('P7: closed keys reject excess on options', () => {
     // Fresh literals — excess property checking does not apply to widened variables.
-    // @ts-expect-error — closed CursorPresetOptions: model is no option
-    const badCursorOptions: CursorPresetOptions = { model: 'auto' };
+    // @ts-expect-error — closed GrokPresetOptions: model is no option
+    const badGrokOptions: GrokPresetOptions = { model: 'auto' };
     // @ts-expect-error — closed CopilotPresetOptions
     const badCopilotOptions: CopilotPresetOptions = { unknownPresetOption: 1 };
-    void badCursorOptions;
+    void badGrokOptions;
     void badCopilotOptions;
   });
 
   it('P8: wrong value types rejected', () => {
     // @ts-expect-error — outputDetail is loud | quiet
-    const badDetail: CursorPresetOptions = { outputDetail: 'verbose' };
+    const badDetail: GrokPresetOptions = { outputDetail: 'verbose' };
     // @ts-expect-error — permissions are the preset's own
-    const badPermissions: CopilotPresetOptions = { permissions: { cursorConfigDir: '.cursor' } };
+    const badPermissions: CopilotPresetOptions = { permissions: { sandbox: 'strict' } };
     void badDetail;
     void badPermissions;
   });
@@ -181,7 +182,6 @@ describe('preset options are JSON (AgentCommandModule<Options extends JsonObject
     expectTypeOf<ClaudeCodePresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<CodexPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<CopilotPresetOptions>().toMatchTypeOf<JsonObject>();
-    expectTypeOf<CursorPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<GrokPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<OpenCodePresetOptions>().toMatchTypeOf<JsonObject>();
   });
@@ -225,7 +225,6 @@ describe('preset option types move to cli-types (agent-config)', () => {
       'ClaudeCodeAgentPermissions', 'ClaudeCodePresetOptions',
       'CodexAgentPermissions', 'CodexPresetOptions',
       'CopilotAgentPermissions', 'CopilotPresetOptions',
-      'CursorAgentPermissions', 'CursorPresetOptions',
       'GrokAgentPermissions', 'GrokPresetOptions',
       'OpenCodeAgentPermissions', 'OpenCodePresetOptions',
       'PresetOptionsByTag',
@@ -240,7 +239,8 @@ describe('preset option types move to cli-types (agent-config)', () => {
         `export const utils_${name}: Equal<Utils.${name}, Types.${name}> = true;`,
       ]),
       `export const claude: Equal<Types.PresetOptionsByTag['claude-code'], Types.ClaudeCodePresetOptions> = true;`,
-      `export const cursor: Equal<Types.PresetOptionsByTag['cursor'], Types.CursorPresetOptions> = true;`,
+      `export const grok: Equal<Types.PresetOptionsByTag['grok'], Types.GrokPresetOptions> = true;`,
+      `export const noCursor: Equal<'cursor' extends keyof Types.PresetOptionsByTag ? true : false, false> = true;`,
       '',
     ].join('\n');
     expect(semanticErrors(source)).toEqual([]);

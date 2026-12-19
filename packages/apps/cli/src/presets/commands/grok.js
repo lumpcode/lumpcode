@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveGrokArgs } from './utils/resolveGrokArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
-import { presentGrokEvent } from './utils/presentGrokLine.js';
+import { createGrokEventPresenter } from './utils/presentGrokLine.js';
+import { grokSessionExists } from './utils/grokSessionExists.js';
 
 /** Grok Build (`grok`), the successor of the Cursor CLI. Lumpcode picks the session id. */
 export const createSession = async () => randomUUID();
@@ -35,7 +36,8 @@ export const command = (async ({
             '--always-approve',
             '--cwd',
             workspacePath,
-            '--session-id',
+            // The first prompt of a session creates it; the next ones resume it.
+            (await grokSessionExists(sessionId)) ? '--resume' : '--session-id',
             sessionId,
             ...resolveGrokArgs({ agentPermissions, model }),
             ...presetExtraArgs,
@@ -43,4 +45,4 @@ export const command = (async ({
     };
 });
 
-export const presentOutput = () => createNdjsonPresenter(presentGrokEvent);
+export const presentOutput = () => createNdjsonPresenter(createGrokEventPresenter());

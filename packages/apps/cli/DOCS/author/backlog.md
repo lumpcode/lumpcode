@@ -8,7 +8,7 @@ This page is the generic `backlog` recipe. You scaffold a lump, drop a `desc.yml
 
 `npx skills add lumpcode/skills` is optional. It helps the agent **in your editor** write and update lumps. It is not the agent that runs inside the lump.
 
-You need the [CLI](../start/first-pr.md), a git `origin`, a CLI agent on `PATH` (`cursor-agent` or `copilot`), and `.lumpcode/` from `lumpcode project-setup`. Git `user.name` and `user.email` must be set so commits succeed.
+You need the [CLI](../start/first-pr.md), a git `origin`, a CLI agent on `PATH` (`claude`, `grok` or `copilot`), and `.lumpcode/` from `lumpcode project-setup`. Git `user.name` and `user.email` must be set so commits succeed.
 
 The `backlog` recipe comes with `npm i -g lumpcode`, so this repo needs no `package.json` and no `npm install`.
 
@@ -29,7 +29,7 @@ import { backlog } from 'lumpcode'
 
 export default backlog({
   configUrl: import.meta.url,
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   stages: {
     implement: {
       completion: 'moveToDone',

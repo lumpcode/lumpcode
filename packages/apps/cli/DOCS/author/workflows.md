@@ -8,7 +8,7 @@ A workflow is one async function that does the work for a context: it prompts yo
 import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -46,7 +46,7 @@ Prompts are plain strings. Read the context's variables from `context.variables`
 
 ## Talk to the agent
 
-`agent.prompt(text)` sends a prompt to the lump's `agent.command` (a preset tag such as `cursor`, or a [custom command](agents.md)), with its options typed from that command. Every call to `agent.prompt` goes to the same session, so the agent keeps the conversation.
+`agent.prompt(text)` sends a prompt to the lump's `agent.command` (a preset tag such as `claude-code` or `grok`, or a [custom command](agents.md)), with its options typed from that command. Every call to `agent.prompt` goes to the same session, so the agent keeps the conversation.
 
 `agent.session()` opens a new session, and `session.prompt(text)` continues it. Pass a command to use another agent, and options to change the model or the agent's own options for that session:
 

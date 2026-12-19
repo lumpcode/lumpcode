@@ -44,12 +44,12 @@ lumpcode transcript --execution <id>            # one LumpExecution (a unique pr
 Each prompt and command of a [workflow](../author/workflows.md) gets its own labeled block. Lines from `log` start with `· log:`, a red command ends with `✗ exit <code>` (or `✗ timed out`), and each context ends with the workflow's result:
 
 ```text transcript
-── UserCard · prompt · Port @src/components/UserCard/index.tsx to Vue 3 (cursor, session 3f9c2a1b…) ──
+── UserCard · prompt · Port @src/components/UserCard/index.tsx to Vue 3 (claude-code, session 3f9c2a1b…) ──
 …agent output…
 ── UserCard · shell · retry: npm test ──
 …test output…
 ✗ exit 1
-── UserCard · prompt · retry fix 1/3 (cursor, session 3f9c2a1b…) ──
+── UserCard · prompt · retry fix 1/3 (claude-code, session 3f9c2a1b…) ──
 …
 ── UserCard · shell · retry: npm test ──
 …

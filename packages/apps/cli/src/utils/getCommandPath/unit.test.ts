@@ -1,13 +1,11 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import type { Logger } from '@lumpcode/core';
+import { describe, expect, it } from 'vitest';
 
 import { CLI_VERSION } from '../cliVersion';
 import { resolveInstalledPresetsDir } from '../ensurePresetCommandsInstalled';
-import { getCommandPath, resetPresetDeprecationWarnings } from './main';
+import { getCommandPath, removedPresetMessage } from './main';
 
 function installedPresetsDir(globalConfigFolderPath: string): string {
     return resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION });
@@ -39,45 +37,45 @@ describe('getCommandPath', () => {
     it('prefers project-local over global override and preset', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
             await fs.writeFile(
-                path.join(localConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(localConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "local" });',
             );
             await fs.writeFile(
-                path.join(globalConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(globalConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "global" });',
             );
             await fs.copyFile(
-                path.join(bundlePresetsDir, 'cursor.js'),
-                path.join(presetsDir, 'cursor.js'),
+                path.join(bundlePresetsDir, 'grok.js'),
+                path.join(presetsDir, 'grok.js'),
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
-            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'cursor.js'));
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'grok.js'));
         });
     });
 
     it('prefers global override over preset when project-local is missing', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
             await fs.writeFile(
-                path.join(globalConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(globalConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "global" });',
             );
             await fs.copyFile(
-                path.join(bundlePresetsDir, 'cursor.js'),
-                path.join(presetsDir, 'cursor.js'),
+                path.join(bundlePresetsDir, 'grok.js'),
+                path.join(presetsDir, 'grok.js'),
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
-            expect(resolved).toBe(path.join(globalConfigFolderPath, 'commands', 'cursor.js'));
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(path.join(globalConfigFolderPath, 'commands', 'grok.js'));
         });
     });
 
     it('falls back to the CLI_VERSION preset when project-local and global override are missing', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
-            const presetPath = path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'cursor.js');
-            await fs.copyFile(path.join(bundlePresetsDir, 'cursor.js'), presetPath);
+            const presetPath = path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'grok.js');
+            await fs.copyFile(path.join(bundlePresetsDir, 'grok.js'), presetPath);
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
             expect(resolved).toBe(presetPath);
         });
     });
@@ -94,13 +92,13 @@ describe('getCommandPath', () => {
     it('ignores a 0.11 preset at the root of commands/presets/', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             await fs.copyFile(
-                path.join(bundlePresetsDir, 'cursor.js'),
-                path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js'),
+                path.join(bundlePresetsDir, 'grok.js'),
+                path.join(globalConfigFolderPath, 'commands', 'presets', 'grok.js'),
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
             expect(resolved).toBe(
-                path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'cursor.js'),
+                path.join(resolveInstalledPresetsDir({ globalConfigFolderPath, version: CLI_VERSION }), 'grok.js'),
             );
         });
     });
@@ -108,112 +106,93 @@ describe('getCommandPath', () => {
     it('C1 prefers local .ts over local .js', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             await fs.writeFile(
-                path.join(localConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(localConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "local-js" });',
             );
             await fs.writeFile(
-                path.join(localConfigFolderPath, 'commands', 'cursor.ts'),
+                path.join(localConfigFolderPath, 'commands', 'grok.ts'),
                 'export const command = () => ({ executable: "local-ts" });',
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
-            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'cursor.ts'));
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'grok.ts'));
         });
     });
 
     it('C2 prefers local .js when no local .ts exists', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             await fs.writeFile(
-                path.join(localConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(localConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "local-js" });',
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
-            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'cursor.js'));
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'grok.js'));
         });
     });
 
     it('C3 prefers global .ts over global .js when local is missing', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             await fs.writeFile(
-                path.join(globalConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(globalConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "global-js" });',
             );
             await fs.writeFile(
-                path.join(globalConfigFolderPath, 'commands', 'cursor.ts'),
+                path.join(globalConfigFolderPath, 'commands', 'grok.ts'),
                 'export const command = () => ({ executable: "global-ts" });',
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
-            expect(resolved).toBe(path.join(globalConfigFolderPath, 'commands', 'cursor.ts'));
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(path.join(globalConfigFolderPath, 'commands', 'grok.ts'));
         });
     });
 
     it('C5 prefers local .js over global .ts', async () => {
         await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
             await fs.writeFile(
-                path.join(localConfigFolderPath, 'commands', 'cursor.js'),
+                path.join(localConfigFolderPath, 'commands', 'grok.js'),
                 'export const command = () => ({ executable: "local-js" });',
             );
             await fs.writeFile(
-                path.join(globalConfigFolderPath, 'commands', 'cursor.ts'),
+                path.join(globalConfigFolderPath, 'commands', 'grok.ts'),
                 'export const command = () => ({ executable: "global-ts" });',
             );
 
-            const resolved = await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath });
-            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'cursor.js'));
+            const resolved = await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath });
+            expect(resolved).toBe(path.join(localConfigFolderPath, 'commands', 'grok.js'));
         });
     });
 
-    describe('deprecated presets', () => {
-        beforeEach(() => resetPresetDeprecationWarnings());
+    describe('removed presets', () => {
+        it('names grok and the migration page for the removed cursor preset', () => {
+            expect(removedPresetMessage('cursor')).toBe(
+                "The cursor preset was removed in 0.12.0: use command: 'grok' instead. See https://www.lumpcode.com/docs/reference/migrate-0-12",
+            );
+        });
 
-        function spyLogger(): Logger & { warn: ReturnType<typeof vi.fn> } {
-            return { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logger & {
-                warn: ReturnType<typeof vi.fn>;
-            };
-        }
+        it('has no message for shipped presets, unknown tags or object keys', () => {
+            for (const tag of ['grok', 'claude-code', 'copilot', 'opencode', 'codex', 'unknown-agent', 'toString', '__proto__']) {
+                expect(removedPresetMessage(tag)).toBeUndefined();
+            }
+        });
 
-        it('does not warn for the bundled cursor preset', async () => {
+        it('still resolves a project or global command named cursor', async () => {
+            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
+                const globalCursor = path.join(globalConfigFolderPath, 'commands', 'cursor.ts');
+                await fs.writeFile(globalCursor, 'export const command = () => ({ executable: "global" });');
+                expect(await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath })).toBe(globalCursor);
+
+                const localCursor = path.join(localConfigFolderPath, 'commands', 'cursor.js');
+                await fs.writeFile(localCursor, 'export const command = () => ({ executable: "local" });');
+                expect(await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath })).toBe(localCursor);
+            });
+        });
+
+        it('returns the missing preset candidate for cursor when no custom command exists', async () => {
             await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
-                await fs.copyFile(
-                    path.join(bundlePresetsDir, 'cursor.js'),
+                expect(await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath })).toBe(
                     path.join(presetsDir, 'cursor.js'),
                 );
-                const logger = spyLogger();
-
-                await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
-                await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
-
-                expect(logger.warn).not.toHaveBeenCalled();
-            });
-        });
-
-        it('does not warn for a project command named cursor', async () => {
-            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath }) => {
-                await fs.writeFile(
-                    path.join(localConfigFolderPath, 'commands', 'cursor.js'),
-                    'export const command = () => ({ executable: "local" });',
-                );
-                const logger = spyLogger();
-
-                await getCommandPath('cursor', { localConfigFolderPath, globalConfigFolderPath, logger });
-
-                expect(logger.warn).not.toHaveBeenCalled();
-            });
-        });
-
-        it('does not warn for the grok preset', async () => {
-            await withTempDirs(async ({ localConfigFolderPath, globalConfigFolderPath, presetsDir }) => {
-                await fs.copyFile(
-                    path.join(bundlePresetsDir, 'grok.js'),
-                    path.join(presetsDir, 'grok.js'),
-                );
-                const logger = spyLogger();
-
-                await getCommandPath('grok', { localConfigFolderPath, globalConfigFolderPath, logger });
-
-                expect(logger.warn).not.toHaveBeenCalled();
             });
         });
     });

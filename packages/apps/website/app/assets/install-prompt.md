@@ -13,7 +13,7 @@ Work at the repository root. Stop with a clear message if any of these fail. Do 
 - The current directory is the git repository root. `git rev-parse --show-toplevel` must be this directory. If it is not a git repository, or you are in a subdirectory, stop.
 - `origin` exists. `git remote get-url origin` must print a URL. If there is no `origin`, stop.
 - Node.js is 22 or newer. `node -p "Number(process.versions.node.split('.')[0])"` must be at least 22. If `node` is missing or older, stop and print the version you found.
-- A supported agent CLI is on `PATH`, or the user can name the command module they use. Look for `cursor-agent`, `copilot`, `claude`, `opencode`, and `codex` (`command -v` each). If none are on `PATH` and the user cannot name one, stop.
+- A supported agent CLI is on `PATH`, or the user can name the command module they use. Look for `claude`, `grok`, `copilot`, `opencode`, and `codex` (`command -v` each). If none are on `PATH` and the user cannot name one, stop.
 - The user can push a new branch to `origin`. Ask them. Also run `git ls-remote --heads origin`. If they cannot push a branch, or the remote is unreachable, stop. Push access to the primary branch is not needed.
 
 ## Step 1: CLI
@@ -49,7 +49,7 @@ Infer the facts below and report them. Do not ask the user for something you can
 - Primary branch from `origin`. Prefer `git symbolic-ref refs/remotes/origin/HEAD`. If that ref is missing, use `git remote show origin` and read the HEAD branch. This is the only branch name you assume after this step.
 - Package manager from the lockfile. `package-lock.json` → npm. `pnpm-lock.yaml` → pnpm. `yarn.lock` → yarn. `bun.lock` or `bun.lockb` → bun. If more than one lockfile exists, stop and ask which package manager to use. If `package.json` exists and there is no lockfile, use npm. If there is no `package.json`, there is no install command.
 - Whether the repo is TypeScript: a `tsconfig.json` or any `.ts` source. Otherwise treat it as JavaScript.
-- Supported agent CLIs on `PATH`: `cursor-agent`, `copilot`, `claude`, `opencode`, `codex`.
+- Supported agent CLIs on `PATH`: `claude`, `grok`, `copilot`, `opencode`, `codex`.
 - Whether `origin` is GitHub (the URL host is `github.com`) and whether `gh auth status` succeeds. Do not install `gh` if it is missing. A missing `gh` or a failed auth means GitHub pull requests are off.
 - Whether `.lumpcode/` already exists, and the lump names under `.lumpcode/lumps/` if it does.
 - The branch checked out now (`git branch --show-current`). You return to it in step 10.
@@ -74,8 +74,8 @@ If the repo needs a build before its code can be imported, append it (`npm insta
 
 Ask one at a time. Put the recommended answer first. Wait for the answer before the next question. These are the only questions before the final confirmation in step 6.
 
-1. **Agent tag.** Map the binary to the shipped tag: `cursor-agent` → `cursor`, `copilot` → `copilot`, `claude` → `claude-code`, `opencode` → `opencode`, `codex` → `codex`. If the running agent maps to one of those tags and it is the only match installed, use it and say so. Ask only when several are installed or none maps. If none maps, ask for the custom command module they use. If they cannot name one, stop.
-2. **Model.** Ask for the model string. Suggest `auto` for `cursor` and `copilot`. For `claude-code`, `opencode`, or `codex`, suggest the default they already configured, and accept a blank answer. A blank answer means `auto` for `cursor` and `copilot`, and no model for the others.
+1. **Agent tag.** Map the binary to the shipped tag: `claude` → `claude-code`, `grok` → `grok`, `copilot` → `copilot`, `opencode` → `opencode`, `codex` → `codex`. If the running agent maps to one of those tags and it is the only match installed, use it and say so. Ask only when several are installed or none maps. If none maps, ask for the custom command module they use. If they cannot name one, stop.
+2. **Model.** Ask for the model string. Suggest `auto` for `copilot`. For `claude-code`, `grok`, `opencode`, or `codex`, suggest the default they already configured, and accept a blank answer. A blank answer means `auto` for `copilot`, and no model for the others.
 3. **GitHub PRs.** Ask only when `origin` is GitHub and `gh auth status` succeeds. Otherwise explain why this question is skipped and continue with pull requests off. Do not install `gh`.
 4. **Worker path.** Recommend `../<repo-directory-name>-worker`, using the repository directory's name. It must be outside this repository. Stop if that folder already exists. Never delete it and never reuse it.
 5. **Real first lump.** Present 2 or 3 concrete, safe jobs you found in this repo. Each one has a name, a one-paragraph description, 1 to 3 contexts, and why it is low risk. The user picks one or describes their own. Do not propose a destructive migration, secrets, or work that needs credentials the user has not given you.
@@ -122,7 +122,7 @@ import {
   type LumpVariables,
 } from 'lumpcode'
 
-const COMMAND = 'cursor'
+const COMMAND = 'claude-code'
 const MODEL: string | undefined = undefined
 const OPEN_PR = true
 const TEMPLATE_AGENT = { command: COMMAND, model: MODEL }

@@ -425,7 +425,7 @@ export default {
                 filePath: path.join(localConfigFolderPath, 'project.json'),
                 data: {
                     projectName: 'preview-project',
-                    command: 'cursor',
+                    command: 'claude-code',
                 },
             });
             await fs.writeFile(
@@ -451,10 +451,10 @@ export default {
                 expect(result.success).toBe(true);
                 expect(applySpy).toHaveBeenCalled();
                 const call = applySpy.mock.calls[0]?.[0];
-                expect(call?.resolved.command).toBe('cursor');
+                expect(call?.resolved.command).toBe('claude-code');
                 const overlaid = applyLumpConfigDefaults(call!) as { agent?: { command?: unknown } };
-                expect(overlaid.agent?.command).toBe('cursor');
-                expect(result.success && result.data.agent).toEqual({ command: 'cursor' });
+                expect(overlaid.agent?.command).toBe('claude-code');
+                expect(result.success && result.data.agent).toEqual({ command: 'claude-code' });
             } finally {
                 applySpy.mockRestore();
             }
@@ -766,23 +766,23 @@ export default {
         }
 
         it('copies the lump\'s agent { command, model }', async () => {
-            await writeLump(`agent: { command: 'cursor', model: 'm' },`);
-            expect(await planAgent()).toEqual({ command: 'cursor', model: 'm' });
+            await writeLump(`agent: { command: 'claude-code', model: 'm' },`);
+            expect(await planAgent()).toEqual({ command: 'claude-code', model: 'm' });
         });
 
         it('takes the command from project.json and the model from the lump', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
-                data: { projectName: 'preview-project', command: 'cursor' },
+                data: { projectName: 'preview-project', command: 'claude-code' },
             });
             await writeLump(`agent: { model: 'm' },`);
-            expect(await planAgent()).toEqual({ command: 'cursor', model: 'm' });
+            expect(await planAgent()).toEqual({ command: 'claude-code', model: 'm' });
         });
 
         it('takes local.json over project.json', async () => {
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'project.json'),
-                data: { projectName: 'preview-project', command: 'cursor' },
+                data: { projectName: 'preview-project', command: 'claude-code' },
             });
             await writeJsonFile({
                 filePath: path.join(localConfigFolderPath, 'local.json'),
@@ -809,15 +809,15 @@ export default {
 
         it('copies options and extraArgs as JSON', async () => {
             await writeLump(`agent: {
-    command: 'cursor',
+    command: 'grok',
     extraArgs: ['--effort', 'high'],
-    options: { permissions: { cursorConfigDir: '.lumpcode/cursor' }, outputDetail: 'quiet' },
+    options: { permissions: { sandbox: 'strict', allowedTools: ['Read'] }, outputDetail: 'quiet' },
   },`);
             const agent = await planAgent();
             expect(agent).toEqual({
-                command: 'cursor',
+                command: 'grok',
                 extraArgs: ['--effort', 'high'],
-                options: { permissions: { cursorConfigDir: '.lumpcode/cursor' }, outputDetail: 'quiet' },
+                options: { permissions: { sandbox: 'strict', allowedTools: ['Read'] }, outputDetail: 'quiet' },
             });
             expect(JSON.parse(JSON.stringify(agent))).toEqual(agent);
         });

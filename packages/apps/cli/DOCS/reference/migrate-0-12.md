@@ -14,6 +14,7 @@ Look through .lumpcode/ (lumps, templates, commands, daemons) and project.json, 
 4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Move what the workflow alone needs into once() at the start of the workflow.
 5. Every lump and template field removed by "The lean lump config": convert each one as its subsection says (contexts, agent, workflow code, createSession, once, imports, push: false), and write contexts before workflow.
 6. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
+7. A lump, template, project.json or local.json whose command is 'cursor': switch it to 'grok' ("The cursor preset becomes grok"), unless .lumpcode/commands/cursor.ts or .js exists. Replace options.permissions.cursorConfigDir with Grok's sandbox, allowedTools and disallowedTools, and name the old config folder in your summary.
 
 Then run `lumpcode lump-plan <lumpName>` for every lump and fix what fails to load.
 
@@ -34,7 +35,7 @@ A lump without a `workflow` is invalid too and fails with `workflow is required.
 import { defineConfig } from 'lumpcode'
 
 export default defineConfig({
-  command: 'cursor',
+  command: 'claude-code',
   contextListJson: { COMPONENT: 'src/components/{NAME}/index.tsx' },
   steps: [
     'Read @{COMPONENT} and write a short plan to {NAME}-plan.md. No source changes.',
@@ -47,7 +48,7 @@ export default defineConfig({
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ COMPONENT: 'src/components/{NAME}/index.tsx' }),
   async workflow({ context, agent }) {
     const { COMPONENT } = context.variables
@@ -110,7 +111,7 @@ Move the fields into `defineConfig` and write the `prompt` or `steps` as a workf
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ COMPONENT: 'src/components/{NAME}/index.tsx' }),
   async workflow({ context, agent }) {
     await agent.prompt(`Port @${context.variables.COMPONENT} to Vue 3.`)
@@ -169,6 +170,30 @@ await session.prompt('Plan the change.', { options: { permissions: { permissionM
 
 `options` layers per top-level key: a call that sets only `outputDetail` keeps the session's `permissions`. The lump level is `agent.options` ([`agent`](#command-and-the-agent-keys-of-lumpvariables-become-agent)). `agent.prompt()` is typed from `agent.command`; for a session with another tag, write `agent.session<ClaudeCodePresetOptions>('claude-code', …)`. See [Talk to the agent](../author/workflows.md#talk-to-the-agent).
 
+## The cursor preset becomes `grok`
+
+The Cursor CLI became Grok Build, and 0.12.0 removes the `cursor` preset; use the `grok` preset, which runs the `grok` binary. A lump whose `agent.command` is still `'cursor'` fails at load:
+
+```text
+The cursor preset was removed in 0.12.0: use command: 'grok' instead. See https://www.lumpcode.com/docs/reference/migrate-0-12
+```
+
+```ts config.ts (0.11)
+agent: { command: 'cursor', options: { permissions: { cursorConfigDir: '/home/worker/.cursor-unattended' } } },
+```
+
+```ts config.ts (0.12)
+agent: {
+  command: 'grok',
+  options: { permissions: { disallowedTools: ['Bash(git commit:*)', 'Bash(git push:*)'] } },
+},
+```
+
+- The same applies to `command` in `project.json` and `local.json`.
+- A command module of your own named `cursor` (`.lumpcode/commands/cursor.ts` or `~/.lumpcode/commands/cursor.js`) keeps loading under that name.
+- `cursorConfigDir` is gone, with no Grok equivalent. Set Grok's rules with `options.permissions` (`sandbox`, `allowedTools`, `disallowedTools`, see [Agents](../author/agents.md#model-and-permissions)) or in `~/.grok/config.toml`.
+- `grok` sends no `--model` unless you set `model`.
+
 ## `StepVariables` type arguments are removed
 
 `StepVariables` is gone from every type. The second type argument of `defineConfig`, `WorkflowFn`, `WorkflowResult`, `ContextResult`, `HistoryEntry`, `RunLumpInput` and the recipes now types the workflow result's `variables`, and must be a JSON object:
@@ -176,7 +201,7 @@ await session.prompt('Plan the change.', { options: { permissions: { permissionM
 | 0.11 | 0.12 |
 | --- | --- |
 | `defineConfig<V, SV>` | `defineConfig<V, RV>`, `RV extends JsonObject`: the type of the returned `variables` |
-| `CursorPresetStepVariables` (any `*PresetStepVariables`) | `CursorPresetOptions` on the session: `agent.session<CursorPresetOptions>(…)` |
+| `ClaudeCodePresetStepVariables` (any `*PresetStepVariables`) | `ClaudeCodePresetOptions` on the session: `agent.session<ClaudeCodePresetOptions>(…)` |
 | `PresetSessionStepVariables` (`newChat`, `chatIdIndex`) | Removed. `agent.session()` opens a chat, `agent.session({ sessionId })` returns to one |
 
 Most configs passed only `V`; they need no change. Drop a second argument that was a `*PresetStepVariables`.
@@ -189,7 +214,7 @@ Most configs passed only `V`; they need no change. Drop a second argument that w
 ## Events, history and transcripts
 
 - `stepIndex` is gone from command output events, `keepHistory` entries, the command module's input and `PresentOutputFn`. `stepVariables` on a prompt entry and on the `start` event is replaced by the call's resolved `model`, `extraArgs` and `options`, each only when set. A history entry always has `kind` (`prompt`, `shell` or `workflow`) and a `label`. History files written by 0.11 keep their entries.
-- Transcript headers drop the call number: `── UserCard · prompt · <label> (cursor, session 3f9c2a1b…) ──`.
+- Transcript headers drop the call number: `── UserCard · prompt · <label> (claude-code, session 3f9c2a1b…) ──`.
 
 ## `@lumpcode/core`
 

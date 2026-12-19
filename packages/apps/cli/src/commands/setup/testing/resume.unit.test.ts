@@ -22,7 +22,7 @@ const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const KEEP_PROJECT = { projectName: 'keep-this-name', primaryBranch: 'main' };
 const KEEP_STUB = `export default {
   contexts: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   workflow: async ({ context, agent }) => {
     await agent.prompt('do not rewrite @' + context.variables.FILE);
   },
@@ -63,7 +63,7 @@ describe('setup resume and dedicated worker', () => {
         await fs.writeFile(path.join(projectRoot, 'src', 'index.ts'), 'export {};\n');
         const binDir = path.join(projectRoot, '.setup-bins');
         await fs.mkdir(binDir, { recursive: true });
-        const bin = process.platform === 'win32' ? 'cursor-agent.cmd' : 'cursor-agent';
+        const bin = process.platform === 'win32' ? 'grok.cmd' : 'grok';
         await fs.writeFile(
             path.join(binDir, bin),
             process.platform === 'win32' ? '@echo off\r\nexit /b 0\r\n' : '#!/bin/sh\nexit 0\n',

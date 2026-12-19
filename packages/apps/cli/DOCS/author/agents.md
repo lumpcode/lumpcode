@@ -6,7 +6,7 @@ Lumpcode runs the CLI agent you already have. The lump's `agent` field sets it: 
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
   async workflow({ context, agent }) {
     await agent.prompt(`Tighten the types in @${context.variables.FILE}.`)
@@ -21,12 +21,12 @@ A preset loads the first time a workflow uses it, so a second agent needs nothin
 
 `agent.command` is not a shell line. It is one of:
 
-1. **Tag**: `"cursor"`, `"copilot"`, `"claude-code"`, `"opencode"`, `"codex"`, or your module name.
+1. **Tag**: `"claude-code"`, `"grok"`, `"copilot"`, `"opencode"`, `"codex"`, or your module name.
 2. **Imported module**: an `AgentCommandModule` you import in `config.ts` (`import * as myAgent from './agents/my-agent.ts'`). A file path string fails to load.
 
 `agent.session()` takes a tag, a module, or a module's `command` function alone. A command returns `{ executable, args, env? }` to run, or `null` / `undefined` / nothing to skip (no process).
 
-When the lump leaves `agent.command` out, the `command` of [local](../config/local.md) then [project](../config/project.md) config fills it in. `lumpcode lump-plan` prints the resolved agent (`agent: cursor (model …)`, and `agent` in `--json`).
+When the lump leaves `agent.command` out, the `command` of [local](../config/local.md) then [project](../config/project.md) config fills it in. `lumpcode lump-plan` prints the resolved agent (`agent: claude-code (model …)`, and `agent` in `--json`).
 
 Agent flags belong in `executable` + `args`. Resolve order for a tag: project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the shipped presets of the running CLI in `~/.lumpcode/commands/presets/<cliVersion>/` ([`reset-presets`](../reference/commands.md#lumpcode-reset-presets)).
 
@@ -34,15 +34,17 @@ Agent flags belong in `executable` + `args`. Resolve order for a tag: project `.
 
 | Config value | Binary on `PATH` | Default model flag |
 | --- | --- | --- |
-| `cursor` | `cursor-agent` | `auto` |
-| `copilot` | `copilot` | `auto` |
 | `claude-code` | `claude` | omitted when unset |
+| `grok` | `grok` | omitted when unset |
+| `copilot` | `copilot` | `auto` |
 | `opencode` | `opencode` | omitted when unset |
 | `codex` | `codex` | omitted when unset |
 
 Claude Code and ChatGPT Codex reject `auto`. Leave `model` unset for those two unless you have a real model id.
 
-Presets run headless. Copilot and Claude Code deny agent `git commit` / `git push`. Cursor, OpenCode, and Codex do not always; deny git write in those agents. Lumpcode owns marker commits.
+Presets run headless. Copilot and Claude Code deny agent `git commit` / `git push`. Grok Build (which runs with `--always-approve`), OpenCode, and Codex do not always; deny git write in those agents. Lumpcode owns marker commits.
+
+The `cursor` preset was removed in 0.12.0; use `grok` ([Migrate to 0.12](../reference/migrate-0-12.md#the-cursor-preset-becomes-grok)).
 
 ## `model` and permissions
 
@@ -68,11 +70,11 @@ export default defineConfig({
 })
 ```
 
-`agent.options`, and the options of `agent.prompt()` and `agent.session()` without a command, are typed from `agent.command` without annotation: `claude-code` gives `ClaudeCodePresetOptions`, an imported module its own `Options`. They stay untyped (`JsonObject`) when the lump sets no `agent.command` (even if local or project config fills it in), in a recipe's workflow, and under a template whose command is a `string` variable rather than a `const`. A session opened with another tag is untyped too; pass the preset's type to check it: `agent.session<CodexPresetOptions>('codex')`. Closed types from `lumpcode`: `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, `CursorPresetOptions`, …), `<Preset>AgentPermissions` for `permissions`, and `AgentOptionsOf<C>`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
+`agent.options`, and the options of `agent.prompt()` and `agent.session()` without a command, are typed from `agent.command` without annotation: `claude-code` gives `ClaudeCodePresetOptions`, an imported module its own `Options`. They stay untyped (`JsonObject`) when the lump sets no `agent.command` (even if local or project config fills it in), in a recipe's workflow, and under a template whose command is a `string` variable rather than a `const`. A session opened with another tag is untyped too; pass the preset's type to check it: `agent.session<CodexPresetOptions>('codex')`. Closed types from `lumpcode`: `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, `GrokPresetOptions`, …), `<Preset>AgentPermissions` for `permissions`, and `AgentOptionsOf<C>`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
 
 | Preset | `options.permissions` |
 | --- | --- |
-| `cursor` | `cursorConfigDir` → `CURSOR_CONFIG_DIR` |
+| `grok` | `sandbox` (`--sandbox <profile>`), `allowedTools`, `disallowedTools` (one flag per entry) |
 | `copilot` | `writablePaths`, `denyShell` (preset already denies `git commit` / `git push`) |
 | `claude-code` | `permissionMode` (default `acceptEdits`), `allowedTools`, `disallowedTools`, `addDirs`, `bare` |
 | `opencode` | `auto` (default on), `agent` |
@@ -86,21 +88,21 @@ Effort goes through `extraArgs`, or the model id when the agent encodes it there
 agent: { command: 'codex', extraArgs: ['-c', 'model_reasoning_effort=high'] },
 ```
 
-Unattended Cursor: a dedicated `cli-config.json` that denies `git commit` / `git push`, pointed at with `options.permissions.cursorConfigDir`:
-
-```json cli-config.json
-{
-  "version": 1,
-  "permissions": {
-    "allow": ["Write(**)", "Read(**)", "Shell(*)"],
-    "deny": ["Shell(git:commit*)", "Shell(git:push*)"]
-  }
-}
-```
+Unattended Grok Build: deny `git commit` / `git push` with `options.permissions.disallowedTools`, and list what the agent may use with `allowedTools` when you want a closed set:
 
 ```ts config.ts
-agent: { command: 'cursor', options: { permissions: { cursorConfigDir: '/home/worker/.cursor-unattended' } } },
+agent: {
+  command: 'grok',
+  options: {
+    permissions: {
+      allowedTools: ['Read', 'Edit', 'Bash'],
+      disallowedTools: ['Bash(git commit:*)', 'Bash(git push:*)'],
+    },
+  },
+},
 ```
+
+Rules that apply to every Grok run on the machine go in `~/.grok/config.toml`.
 
 ## Custom command module
 
