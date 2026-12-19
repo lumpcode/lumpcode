@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: nightly-builds
+stages: [testImpl, impl]
+priority: 18
+task: >-
+  Nightly dev builds of Lumpcode from `dev`: pushing a git tag
+  `nightly-<YYYYMMDD>-<HHMMSS>-<shortsha>` (UTC time + 7-char commit SHA)
+  triggers `.github/workflows/publish-nightly.yml`, which validates the tag
+  (format, SHA matches the tagged commit, commit is an ancestor of
+  `origin/dev`, its `ci` check is green), stamps all six packages at
+  `0.0.0-nightly.<YYYYMMDD>-<HHMMSS>.sha-<shortsha>` in the CI working copy
+  only, builds and publishes them in dependency order under the `nightly`
+  dist-tag via npm OIDC trusted publishing (no NPM_TOKEN), never `latest`.
+  Installed only with `npm i -g lumpcode@nightly`; re-running a tag skips
+  versions already on npm; versions accumulate (no pruning).
+  `scripts/publish-npm.mjs` gains `--tag` and `--version` with a prerelease
+  `latest` guard; one canonical tag parser owns tag/version derivation. Docs
+  in `DOCS/publishing.md`. The manual security setup (six npm trusted
+  publishers, `nightly` GitHub environment restricted to `nightly-*` tags,
+  tag ruleset, token cleanup, verification) is listed in
+  `manualRequirements.md`. Full contract: `requirements.md`.
