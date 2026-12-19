@@ -7,7 +7,7 @@ description: Turn a problem, a fuzzy feature idea, a partial spec, or an existin
 
 Take my input, from very fuzzy to already written, small or big, to a clear result: which items exist, how deep each one is specified, and in most cases a spec of the main problem that is ready to implement.
 
-This skill is the method only. Where items live and what their files look like comes from the **`spec-format`** skill: load it before grounding, and use its answers wherever this skill says *destination*, *item*, *group*, *dependency*, or *depth*.
+This skill is the method only. Where items live and what their files look like comes from the **`spec-format`** skill: load it before grounding, and use its answers wherever this skill says *destination*, *item*, *group*, *dependency*, *depth*, or *run path*.
 
 ## 1. Intake
 
@@ -42,6 +42,7 @@ Agree with me, one decision at a time:
 1. **Split**: one item, or a group with children and dependencies (`write-tickets` has the slicing rules).
 2. **Destination** of each item, from the ones `spec-format` lists.
 3. **Depth** of each item, from the levels `spec-format` lists. Mixes are normal: a group specified in full whose children are only captured, or one item with a memo and a diagram.
+4. **Run path** of each item: which stages it goes through once filed, coherent with its depth. Propose it with a one-line reason; do not assume the full default.
 
 The main problem should end specified unless I choose otherwise. Anything left open must be written down at a depth that allows open questions, never dropped.
 
@@ -51,7 +52,7 @@ Write only what we agreed. Follow `spec-format` for paths and file shapes, `writ
 
 ## 6. Close
 
-End with a map: each item, its path, its depth, what it depends on, what is still open and where that is written. Then name the next step.
+End with a map: each item, its path, its depth, its run path, what it depends on, what is still open and where that is written. Then name the next step.
 
 ## Ground rules
 

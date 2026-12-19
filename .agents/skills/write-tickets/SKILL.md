@@ -32,9 +32,9 @@ Give each ticket its **blocking edges**: the tickets that must finish before it 
 
 ## 4. Quiz me
 
-Present the breakdown as a numbered list. For each ticket: **title**, **blocked by**, **what it delivers** end to end, and **depth** (one of the `spec-format` depths; a spec when the ticket has a public surface, non-trivial failure modes, a cross-cutting owner, or more than one reasonable approach).
+Present the breakdown as a numbered list. For each ticket: **title**, **blocked by**, **what it delivers** end to end, **depth** (one of the `spec-format` depths; a spec when the ticket has a public surface, non-trivial failure modes, a cross-cutting owner, or more than one reasonable approach), and **run path** (its stages, coherent with the depth; test stages only where they pay off).
 
-Ask whether the granularity is right, whether each blocking edge truly gates, and what to merge or split. Iterate until I approve.
+Ask whether the granularity is right, whether each blocking edge truly gates, whether each run path is right, and what to merge or split. Iterate until I approve.
 
 ## 5. Write
 

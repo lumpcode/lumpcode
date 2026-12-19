@@ -72,7 +72,25 @@ manual: false       # true skips the item (not inherited)
 | **Specified** | + `requirements.md` (fully decided, no open questions) | Omit, or `[testImpl, impl]`: the gate passes because the file exists. `[impl]` goes straight to implementation, no test stage |
 | **Explained** | + any agreed extra: `pattern.md`, `types.md`, `*.excalidraw`, `*.html` | As for the depth beside it |
 
-`stages` values: `req`, `manualReq`, `testPlan`, `testImpl`, `impl`, `directImpl`. Never write the deprecated `workflow` field or a boolean `manualReq`.
+## Run path (`stages`)
+
+`stages` is how an item will run. It is chosen per item, not left to the default `[manualReq, testImpl, impl]`.
+
+| Stage | Does |
+| --- | --- |
+| `req` | An agent writes `requirements.md` |
+| `manualReq` | Gate, no agent: waits for a human `requirements.md` (wins over `req`) |
+| `testPlan` | An agent writes `testPlan.md` |
+| `testImpl` | An agent writes the tests first, skipped (`it.skip`), for review |
+| `impl` | An agent implements; waits for `requirements.md` unless `req` is listed |
+| `directImpl` | An agent implements without `requirements.md` (wins over `impl`) |
+
+- **Keep it coherent with the depth**: no `req` when the spec is written; `manualReq` only while a human still has to write it; `directImpl` only when the task needs no spec.
+- **Test stages are optional**: `testImpl` (and `testPlan` for a wide test effort) only when tests first pay off: a public contract, precise failure modes, a risky change. Docs, renames, small fixes and config usually run `[impl]` or `[directImpl]`.
+- **Groups**: a ticket with no `stages` inherits its umbrella's. Set `stages` on the ticket when it differs.
+- **Confirm with the user**: propose each item's `stages` with one line of reason, and write them only once the user agrees.
+
+Never write the deprecated `workflow` field or a boolean `manualReq`.
 
 ## requirements.md shape
 
