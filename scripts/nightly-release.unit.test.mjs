@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseNightlyTag } from './nightly-release.mjs';
+import { formatNightlyTag, parseNightlyTag } from './nightly-release.mjs';
 
 const helper = join(dirname(fileURLToPath(import.meta.url)), 'nightly-release.mjs');
 const COMMIT = 'abc1234def5678901234567890abcdef12345678';
@@ -75,6 +75,29 @@ describe('parseNightlyTag', () => {
     it('rejects a missing or non-hex commit SHA', () => {
         expect(parseNightlyTag('nightly-20261219-143205-abc1234', undefined).ok).toBe(false);
         expect(parseNightlyTag('nightly-20261219-143205-abc1234', 'not-a-sha').ok).toBe(false);
+    });
+});
+
+describe('formatNightlyTag', () => {
+    it('formats a UTC timestamp and short SHA into the canonical tag and version', () => {
+        expect(formatNightlyTag({ now: new Date('2026-12-19T14:32:05.987Z'), commitSha: COMMIT })).toEqual({
+            ok: true,
+            tag: 'nightly-20261219-143205-abc1234',
+            version: '0.0.0-nightly.20261219-143205.sha-abc1234',
+        });
+    });
+
+    it('lowercases the commit SHA in the tag', () => {
+        expect(formatNightlyTag({ now: new Date('2026-12-19T14:32:05Z'), commitSha: COMMIT.toUpperCase() })).toMatchObject({
+            ok: true,
+            tag: 'nightly-20261219-143205-abc1234',
+        });
+    });
+
+    it('rejects an invalid date or commit SHA', () => {
+        expect(formatNightlyTag({ now: new Date('not a date'), commitSha: COMMIT }).ok).toBe(false);
+        expect(formatNightlyTag({ now: new Date('2026-12-19T14:32:05Z'), commitSha: 'not-a-sha' }).ok).toBe(false);
+        expect(formatNightlyTag({ now: new Date('2026-12-19T14:32:05Z'), commitSha: undefined }).ok).toBe(false);
     });
 });
 

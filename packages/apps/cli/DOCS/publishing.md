@@ -100,7 +100,15 @@ npm i -g lumpcode           # unchanged: stable latest
 
 ### Tag a nightly
 
-Push a tag on a `dev` commit. Compute it once so the timestamp cannot differ between the two commands:
+From a checkout on branch `dev` whose `ci` check is green, run:
+
+```bash
+npm run nightly
+```
+
+The helper fetches `origin/dev`, requires the current branch to be `dev` at exactly `origin/dev`, checks that HEAD has a completed `ci` check run with conclusion `success`, then creates and pushes the tag. It prints the tag, npm version and Actions URL.
+
+To do it by hand instead (the workflow still validates the tag before publishing):
 
 ```bash
 git checkout dev && git pull

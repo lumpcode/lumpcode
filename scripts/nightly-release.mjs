@@ -43,6 +43,32 @@ function isRealUtcDateTime({ year, month, day, hour, minute, second }) {
 }
 
 /**
+ * Build the canonical nightly tag for a UTC build time and commit SHA.
+ * @param {{ now?: Date, commitSha: string }} input
+ * @returns {{ ok: true, tag: string, version: string } | { ok: false, error: string }}
+ */
+export function formatNightlyTag({ now = new Date(), commitSha } = {}) {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    return failure("Invalid nightly time: expected a valid Date.");
+  }
+  if (typeof commitSha !== "string" || !COMMIT_SHA_PATTERN.test(commitSha.toLowerCase())) {
+    return failure(
+      `Invalid commit SHA "${commitSha ?? ""}" for a nightly tag: expected the hex SHA of the tagged commit.`
+    );
+  }
+  const iso = now.toISOString();
+  const date = iso.slice(0, 10).replaceAll("-", "");
+  const time = iso.slice(11, 19).replaceAll(":", "");
+  const shortSha = commitSha.toLowerCase().slice(0, 7);
+  const tag = `nightly-${date}-${time}-${shortSha}`;
+  const parsed = parseNightlyTag(tag, commitSha);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return { ok: true, tag, version: parsed.version };
+}
+
+/**
  * Validate a nightly tag against the tagged commit and derive its npm version.
  * @param {string} tag
  * @param {string} commitSha full (or at least 7-char) SHA of the tagged commit
