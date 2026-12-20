@@ -1,7 +1,7 @@
 desc: "session-list and session-delete on the current project's registry."
 files:
   packages/apps/cli/src/commands/session-list/main.ts:
-    desc: "New command: --lump, --context, --json. Columns LUMP, CONTEXT, NAME ('—' when anonymous), COMMAND, LIFESPAN, OWNER (live or dead), LAST USE, IDLE. --json: the records plus ownerLive and idleDays. Empty: 'No sessions.' or []."
+    desc: "New command: --lump, --context, --json. Columns LUMP, CONTEXT, NAME ('—' when anonymous), COMMAND, SESSION ID (full), LIFESPAN, OWNER (live or dead), LAST USE, IDLE. --json: the records plus ownerLive and idleDays. Empty: 'No sessions.' or []."
     "-": 0
     "+": 90
   packages/apps/cli/src/commands/session-list/index.ts:

@@ -52,8 +52,8 @@ The registry is a foundation, not a followup feature: cleanup alone is worth it 
 | 14 | **A failed deletion never keeps a record.** Records leave the registry first; a module that cannot be loaded, has no `deleteSession`, or throws gives one warning naming lump, context, name, command, `sessionId` and "agent data left". No retry. |
 | 15 | **`session.delete()`** deletes the session now (record and data), whatever its lifespan. A later call with that name creates a new one. |
 | 16 | **What a preset gives**: `createSession` (exists); `sessionExists({ sessionId, workspacePath })` (absent: never resumed); `deleteSession({ sessionId, workspacePath })` (absent: data left, logged). Storage locations come from the agent's own env vars (`CLAUDE_CONFIG_DIR`, `GROK_HOME`…), never from prompt options. Built-in presets: `claude-code`, `codex`, `copilot`, `opencode`, `grok`, `antigravity`. Known storage: `../../keep/global-agent-sessions/memo.md`, table "Preset \| Session id \| Name support \| Delete" (written before `cursor` became `grok` and `antigravity` came). |
-| 17 | **A raw `sessionId`** (`agent.session({ sessionId })`) is not recorded and never deleted: Lumpcode did not create it. It excludes `name`, `lifespan`, `maxIdleDays` and `fresh`. |
-| 18 | **Commands**: `session-list [--lump] [--context] [--json]` prints lump, context, name (`—` when anonymous), command, lifespan, owner (`live` / `dead`), last use and idle days; `session-delete --lump <lump> [--context <c>] [--name <n>]` deletes every match (record and data), prints what it deleted, and does nothing without a match. Both read the current project. |
+| 17 | **No `sessionId` input.** The `agent.session({ sessionId })` option (0.12) is removed: every session comes from the preset's `createSession` (or the UUID fallback) and is recorded. A call that still passes it fails with `sessionId was removed: name the session instead (agent.session({ name })).`. The id stays readable as `session.sessionId`, in the registry, and in `session-list`, so an operator can resume or fork a session by hand in the agent (`cd <cwd> && claude --resume <id>`). The command-ownership map of `createCliAgent` goes with it. |
+| 18 | **Commands**: `session-list [--lump] [--context] [--json]` prints lump, context, name (`—` when anonymous), command, session id (full), lifespan, owner (`live` / `dead`), last use and idle days (`--json` adds `cwd` and every record field); `session-delete --lump <lump> [--context <c>] [--name <n>]` deletes every match (record and data), prints what it deleted, and does nothing without a match. Both read the current project. |
 
 ## Proposed behavior and UX
 
@@ -77,13 +77,13 @@ const writer = await agent.session({ name: 'writer', lifespan: 'context', fresh:
 
 ```text
 $ lumpcode session-list --lump backlog
-LUMP     CONTEXT   NAME     COMMAND      LIFESPAN     OWNER  LAST USE          IDLE
-backlog  add-auth  default  claude-code  ephemeral    live   2026-12-20 08:41  0d
-backlog  add-auth  writer   claude-code  context 14d  dead   2026-12-19 10:02  1d
+LUMP     CONTEXT   NAME     COMMAND      SESSION ID                            LIFESPAN     OWNER  LAST USE          IDLE
+backlog  add-auth  default  claude-code  9b1e0d2a-7c4f-4a8e-b3d2-1f6e5c4b3a29  ephemeral    live   2026-12-20 08:41  0d
+backlog  add-auth  writer   claude-code  3f2a9c1e-5b7d-4e21-9a0c-8d1f2e3b4c5d  context 14d  dead   2026-12-19 10:02  1d
 
 $ lumpcode session-delete --lump backlog --context add-auth --name writer
 Deleted 1 session:
-backlog / add-auth / writer (claude-code 3f2a9c1e-…)
+backlog / add-auth / writer (claude-code 3f2a9c1e-5b7d-4e21-9a0c-8d1f2e3b4c5d)
 ```
 
 ## Technical approach
@@ -98,7 +98,7 @@ Integration with real fixtures in `os.tmpdir()`: a fake `~/.lumpcode`, a real re
 
 ## Docs updates
 
-`author/workflows.md` (sessions: names, lifespans, `fresh`, what ends a session), `author/agents.md` (`sessionExists`, `deleteSession` for custom command modules; the resume table per preset), `reference/commands.md` (`session-list`, `session-delete`), `start/worker.md` (where sessions live, how they are cleaned up). `.agents/memory`: ontology `lump.md` and `worker.md`, domain `commands-and-presets.md` and `worker.md`. Done by the `docs` ticket; the others keep docs out.
+`author/workflows.md` (sessions: names, lifespans, `fresh`, what ends a session, resuming or forking a session by hand), `reference/migrate-0-12.md` (its two `sessionId` lines get a note: removed in the next release, use `name`), `author/agents.md` (`sessionExists`, `deleteSession` for custom command modules; the resume table per preset), `reference/commands.md` (`session-list`, `session-delete`), `start/worker.md` (where sessions live, how they are cleaned up). `.agents/memory`: ontology `lump.md` and `worker.md`, domain `commands-and-presets.md` and `worker.md`. Done by the `docs` ticket; the others keep docs out.
 
 ## Acceptance criteria
 
@@ -108,6 +108,7 @@ Integration with real fixtures in `os.tmpdir()`: a fake `~/.lumpcode`, a real re
 - A handle whose record was swept records itself again on its next prompt; a handle whose name was taken by a newer session fails on its next prompt.
 - The sweep deletes ephemeral sessions of a killed process, `'context'` sessions idle past `maxIdleDays`, and `'context'` sessions of a `finished` context; the tick and `run` never wait for an agent CLI and load no user code.
 - `session.delete()` and `session-delete` delete the session, record and data; a failed deletion removes the record and logs once.
+- `agent.session({ sessionId })` fails with the removal message; `session-list` shows each session's full id.
 - Each built-in preset's resume after its worktree is recreated at the same path is verified and written in the docs.
 - The coordinator pattern (`pattern.md`) type-checks against the shipped types.
 

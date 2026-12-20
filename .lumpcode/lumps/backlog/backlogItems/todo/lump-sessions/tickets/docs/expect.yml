@@ -1,13 +1,17 @@
 desc: "Sessions in the operator and author docs and in .agents/memory. One canonical section per topic, linked from the others; no worker internals."
 files:
   packages/apps/cli/DOCS/author/workflows.md:
-    desc: "A Sessions section: anonymous sessions (writer and reviewer, unchanged), names, agent.prompt() as 'default', lifespans, maxIdleDays, fresh, resumed, same workspace path, what ends a session, session.delete(). The raw sessionId paragraph becomes an advanced note."
+    desc: "A Sessions section: anonymous sessions (writer and reviewer, unchanged), names, agent.prompt() as 'default', lifespans, maxIdleDays, fresh, resumed, same workspace path, what ends a session, session.delete(). The raw sessionId paragraph is replaced by names, plus a 'Resume or fork a session by hand' note (session-list, cwd, claude --resume)."
     "-": 4
     "+": 70
   packages/apps/cli/DOCS/author/agents.md:
     desc: "sessionExists and deleteSession for custom command modules; the resume table per built-in preset (from preset-sessions' resume-results.md); link to the workflows Sessions section."
     "-": 0
     "+": 35
+  packages/apps/cli/DOCS/reference/migrate-0-12.md:
+    desc: "The two sessionId lines get a note: removed in the next release, name the session instead."
+    "-": 2
+    "+": 2
   packages/apps/cli/DOCS/reference/commands.md:
     desc: "session-list and session-delete entries, matching the real options and output."
     "-": 0

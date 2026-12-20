@@ -15,8 +15,8 @@ An operator cannot see which sessions a worker holds, nor delete one a lump no l
 ## Goals
 
 1. **`lumpcode session-list [--lump <lump>] [--context <context>] [--json]`** on the current project (`projectName` from `project.json`, like `worker-log`):
-   - Table columns: `LUMP`, `CONTEXT`, `NAME` (`—` when anonymous), `COMMAND`, `LIFESPAN` (`ephemeral` or `context <maxIdleDays>d`), `OWNER` (`live` / `dead`), `LAST USE` (local time, `YYYY-MM-DD HH:mm`), `IDLE` (whole days). Sorted by lump, context, name.
-   - `--json`: an array of `SessionRecord` plus `ownerLive: boolean` and `idleDays: number`.
+   - Table columns: `LUMP`, `CONTEXT`, `NAME` (`—` when anonymous), `COMMAND`, `SESSION ID` (full), `LIFESPAN` (`ephemeral` or `context <maxIdleDays>d`), `OWNER` (`live` / `dead`), `LAST USE` (local time, `YYYY-MM-DD HH:mm`), `IDLE` (whole days). Sorted by lump, context, name.
+   - `--json`: an array of `SessionRecord` (with `cwd`) plus `ownerLive: boolean` and `idleDays: number`. The id and `cwd` are what an operator needs to resume or fork a session by hand in the agent.
    - No match: `No sessions.` (table) or `[]` (JSON).
 2. **`lumpcode session-delete --lump <lump> [--context <context>] [--name <name>]`**: takes every record matching all the given filters, then deletes their data inline with `deleteSessionData` and `loadSessionCommandModule` (the same rules as the deletion child), and prints `Deleted <n> session(s):` and one line per session (`<lump> / <context> / <name or anonymous> (<command> <sessionId>)`), or `No session matches.`; exit 0 either way. Missing `--lump`: Commander's required-option error, exit 1. A session held by a live process is deleted anyway (the operator asked); that process records it again on its next prompt (D6), with the agent's conversation started over.
 3. **Structure**: `commands/session-list/` and `commands/session-delete/` with the usual `Input` / `Output` / `Injections` exports, registered in `commands/index.ts` and `main.ts` with `projectRoot`, `localConfigFolderPath`, `globalConfigFolderPath`. Shared logic stays in utils (no import of another command's `main`).

@@ -32,8 +32,8 @@ Sessions live in a map inside `createCliAgent` for one workflow and are never de
    - **`session.delete()`**: take the record, delete its data, forget the name in this scope. A second `delete()` is a no-op.
    - **Scope end** (`onScopeEnd`): take this scope's ephemeral records (by `sessionId`) and delete their data with the modules already loaded. `'context'` sessions are left.
    - Deleting data here uses `deleteSessionData` semantics (D14): the record leaves first; no `deleteSession`, or a throw, gives one warning. Until `session-sweep` lands the util, a private helper with the same signature is fine; `session-sweep` moves it.
-   - **Raw `sessionId`**: not recorded, never deleted; the command-ownership check stays.
-   - **Invalid mixes** from untyped code (`lifespan`, `maxIdleDays` or `fresh` without `name`; `name` with `sessionId`; an empty `name`; `maxIdleDays` not a positive number, or with `'ephemeral'`): the call fails with one message naming the rule.
+   - **No `sessionId` input** (D17): a call passing `sessionId` fails with `sessionId was removed: name the session instead (agent.session({ name })).`. The command-ownership map (`sessionOwners`, `claim`) is removed. `SessionOptions.sessionId` leaves the core type.
+   - **Invalid mixes** from untyped code (`lifespan`, `maxIdleDays` or `fresh` without `name`; an empty `name`; `maxIdleDays` not a positive number, or with `'ephemeral'`): the call fails with one message naming the rule.
 7. **`claude-code`** exports `sessionExists` (the existing `claudeCodeSessionExists`) and `deleteSession` (new `deleteClaudeCodeSession`: removes `<config dir>/projects/<folder>/<id>.jsonl` and a sibling `<id>/` folder in every project folder; nothing found is not an error).
 8. **Fakes updated**: every test that builds an `AgentSession` by hand (core, CLI, `@lumpcode/recipes` `featureBacklog/main.integration.test.ts`) gains `name`, `lifespan`, `resumed`, `delete`; `npm run check-types` passes.
 
@@ -53,4 +53,5 @@ Integration with real files in `os.tmpdir()` (fake global folder, `CLAUDE_CONFIG
 - A handle whose record was taken by a sweep records itself again on its next prompt; a handle whose name now holds another `sessionId` fails.
 - `session.delete()` removes the record and calls `deleteSession`; a module without `deleteSession` logs one warning.
 - A registry with `version: 2` is never written; an unparsable one is renamed `.broken`.
+- `agent.session({ sessionId })` fails with the removal message; no test or fake still passes it.
 - `npm run check-types` passes, including the coordinator pattern's calls in a type test.

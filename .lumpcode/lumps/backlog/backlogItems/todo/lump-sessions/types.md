@@ -18,7 +18,6 @@ interface NamedSessionOptions<Options extends JsonObject> extends PromptOptions<
     maxIdleDays?: number;
     /** Delete any existing session with this name first (D4). */
     fresh?: boolean;
-    sessionId?: never;
 }
 
 /** A new ephemeral session on every call (D2). */
@@ -27,8 +26,6 @@ interface AnonymousSessionOptions<Options extends JsonObject> extends PromptOpti
     lifespan?: never;
     maxIdleDays?: never;
     fresh?: never;
-    /** The agent's real session id: not recorded, never deleted (D17). Omitted: a new session. */
-    sessionId?: SessionId;
 }
 
 export type SessionOptions<Options extends JsonObject = JsonObject> =
@@ -38,6 +35,7 @@ export type SessionOptions<Options extends JsonObject = JsonObject> =
 export interface AgentSession<Options extends JsonObject = JsonObject> {
     /** Preset tag, or the command function's commandName. */
     readonly command: string;
+    /** The agent's own id, from createSession (D17): readable, never an input. */
     readonly sessionId: SessionId;
     /** undefined: anonymous. */
     readonly name: string | undefined;

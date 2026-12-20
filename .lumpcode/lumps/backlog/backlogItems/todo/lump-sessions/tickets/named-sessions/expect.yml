@@ -2,7 +2,7 @@ desc: "Named sessions end to end on claude-code: core types and onScopeEnd, the 
 files:
   # --- core ---------------------------------------------------------------------------
   packages/core/src/types/Agent.ts:
-    desc: "SessionLifespan; SessionOptions becomes the union of NamedSessionOptions and AnonymousSessionOptions; AgentSession gains name, lifespan, resumed, delete(); CreateAgentInput gains onScopeEnd. Shapes as in the umbrella types.md."
+    desc: "SessionLifespan; SessionOptions loses sessionId and becomes the union of NamedSessionOptions and AnonymousSessionOptions; AgentSession gains name, lifespan, resumed, delete(); CreateAgentInput gains onScopeEnd. Shapes as in the umbrella types.md."
     "-": 3
     "+": 50
     symbols:
@@ -81,13 +81,13 @@ files:
     symbols:
       jsConfigToRunLumpInput: update
   packages/apps/cli/src/utils/createCliAgent/main.ts:
-    desc: "preparedFrom copies the new exports. Anonymous and named sessions recorded; per-name promise; get or create with lifespan, maxIdleDays, fresh; resume conditions (same cwd, same command, sessionExists); newest wins before each prompt (update, re-record, or fail when replaced); delete(); onScopeEnd deletes this scope's ephemeral records; invalid mixes rejected; raw sessionId not recorded."
+    desc: "preparedFrom copies the new exports. Anonymous and named sessions recorded; per-name promise; get or create with lifespan, maxIdleDays, fresh; resume conditions (same cwd, same command, sessionExists); newest wins before each prompt (update, re-record, or fail when replaced); delete(); onScopeEnd deletes this scope's ephemeral records; invalid mixes rejected; a sessionId input fails with the removal message; the sessionOwners map and claim() are removed."
     "-": 25
     "+": 220
     symbols:
       createCliAgent: update
   packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
-    desc: "New cases with a fake command module that records sessionExists and deleteSession and a fake global folder: naming rules, concurrent first calls, resume in the same path, replace in another path or when sessionExists is false, fresh, another command or lifespan fails, maxIdleDays update, delete() then prompt fails, re-record after the record was taken, replaced handle fails, scope end deletes only ephemeral records, raw sessionId not recorded, invalid mixes rejected, a non-writable registry still runs prompts."
+    desc: "New cases with a fake command module that records sessionExists and deleteSession and a fake global folder: naming rules, concurrent first calls, resume in the same path, replace in another path or when sessionExists is false, fresh, another command or lifespan fails, maxIdleDays update, delete() then prompt fails, re-record after the record was taken, replaced handle fails, scope end deletes only ephemeral records, a sessionId input fails, invalid mixes rejected (the two existing sessionId tests are rewritten with names), a non-writable registry still runs prompts."
     "-": 0
     "+": 280
   # --- claude-code ----------------------------------------------------------------------
@@ -109,7 +109,7 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/cli-utils/src/agentPromptOptions.types.test.ts:
-    desc: "New type cases: lifespan, maxIdleDays and fresh need name; name with sessionId is an error; AgentSession has name, lifespan, resumed, delete; the coordinator pattern's calls type-check."
+    desc: "New type cases: lifespan, maxIdleDays and fresh need name; sessionId is no longer an option; AgentSession has name, lifespan, resumed, delete; the coordinator pattern's calls type-check."
     "-": 0
     "+": 35
   packages/recipes/src/recipes/featureBacklog/main.integration.test.ts:
