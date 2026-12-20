@@ -107,9 +107,11 @@ const presets = [
             'stream-json',
             '--conversation',
             chatId,
-            '--dangerously-skip-permissions',
+            '--mode',
+            'accept-edits',
+            '--sandbox',
             '--settings',
-            '{"permissions":{"deny":["command(git commit)","command(git push)"]}}',
+            '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["command(git commit)","command(git push)"]}}',
         ],
     },
 ] as const;
