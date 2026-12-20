@@ -81,13 +81,13 @@ files:
     symbols:
       jsConfigToRunLumpInput: update
   packages/apps/cli/src/utils/createCliAgent/main.ts:
-    desc: "preparedFrom copies the new exports. Anonymous and named sessions recorded; per-name promise; get or create with lifespan, maxIdleDays, fresh; resume conditions (same cwd, same command, sessionExists); newest wins before each prompt (update, re-record, or fail when replaced); delete(); onScopeEnd deletes this scope's ephemeral records; invalid mixes rejected; a sessionId input fails with the removal message; the sessionOwners map and claim() are removed."
+    desc: "preparedFrom copies the new exports. Anonymous and named sessions recorded; per-name promise; get or create with lifespan, maxIdleDays, fresh; resume conditions (same cwd, same command, sessionExists); newest wins before each prompt (update, re-record, or fail when replaced); delete(); onScopeEnd deletes this scope's ephemeral records; invalid mixes rejected; sessionId no longer read; the sessionOwners map and claim() are removed."
     "-": 25
     "+": 220
     symbols:
       createCliAgent: update
   packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
-    desc: "New cases with a fake command module that records sessionExists and deleteSession and a fake global folder: naming rules, concurrent first calls, resume in the same path, replace in another path or when sessionExists is false, fresh, another command or lifespan fails, maxIdleDays update, delete() then prompt fails, re-record after the record was taken, replaced handle fails, scope end deletes only ephemeral records, a sessionId input fails, invalid mixes rejected (the two existing sessionId tests are rewritten with names), a non-writable registry still runs prompts."
+    desc: "New cases with a fake command module that records sessionExists and deleteSession and a fake global folder: naming rules, concurrent first calls, resume in the same path, replace in another path or when sessionExists is false, fresh, another command or lifespan fails, maxIdleDays update, delete() then prompt fails, re-record after the record was taken, replaced handle fails, scope end deletes only ephemeral records, invalid mixes rejected (the two existing sessionId tests are rewritten with names), a non-writable registry still runs prompts."
     "-": 0
     "+": 280
   # --- claude-code ----------------------------------------------------------------------

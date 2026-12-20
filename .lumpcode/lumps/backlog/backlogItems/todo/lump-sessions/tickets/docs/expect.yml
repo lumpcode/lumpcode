@@ -9,7 +9,7 @@ files:
     "-": 0
     "+": 35
   packages/apps/cli/DOCS/reference/migrate-0-12.md:
-    desc: "The two sessionId lines get a note: removed in the next release, name the session instead."
+    desc: "The two sessionId lines point to agent.session({ name })."
     "-": 2
     "+": 2
   packages/apps/cli/DOCS/reference/commands.md:
