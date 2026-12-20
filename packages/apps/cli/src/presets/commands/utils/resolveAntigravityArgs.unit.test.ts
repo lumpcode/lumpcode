@@ -2,26 +2,43 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveAntigravityArgs } from './resolveAntigravityArgs.js';
 
-const DEFAULT_SETTINGS = JSON.stringify({
+const DEFAULT_SANDBOX_SETTINGS = JSON.stringify({
+    toolPermission: 'proceed-in-sandbox',
+    permissions: {
+        deny: ['command(git commit)', 'command(git push)'],
+    },
+});
+
+const DEFAULT_UNSANDBOXED_SETTINGS = JSON.stringify({
     permissions: {
         deny: ['command(git commit)', 'command(git push)'],
     },
 });
 
 describe('resolveAntigravityArgs', () => {
-    it('defaults to --dangerously-skip-permissions and denies git commit/push via --settings when unset', () => {
+    it('defaults to --mode accept-edits --sandbox with proceed-in-sandbox and git deny rules', () => {
         expect(resolveAntigravityArgs({ agentPermissions: {} })).toEqual([
-            '--dangerously-skip-permissions',
-            '--settings', DEFAULT_SETTINGS,
+            '--mode', 'accept-edits',
+            '--sandbox',
+            '--settings', DEFAULT_SANDBOX_SETTINGS,
         ]);
     });
 
-    it('omits --dangerously-skip-permissions when explicitly set to false', () => {
+    it('passes --dangerously-skip-permissions without forcing --mode or --sandbox when opted in', () => {
         expect(resolveAntigravityArgs({
-            agentPermissions: { dangerouslySkipPermissions: false, mode: 'auto' },
+            agentPermissions: { dangerouslySkipPermissions: true },
+        })).toEqual([
+            '--dangerously-skip-permissions',
+            '--settings', DEFAULT_UNSANDBOXED_SETTINGS,
+        ]);
+    });
+
+    it('omits --sandbox and proceed-in-sandbox when sandbox is false', () => {
+        expect(resolveAntigravityArgs({
+            agentPermissions: { sandbox: false, mode: 'auto' },
         })).toEqual([
             '--mode', 'auto',
-            '--settings', DEFAULT_SETTINGS,
+            '--settings', DEFAULT_UNSANDBOXED_SETTINGS,
         ]);
     });
 

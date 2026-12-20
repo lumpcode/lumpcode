@@ -80,7 +80,7 @@ export default defineConfig({
 | `claude-code` | `permissionMode` (default `acceptEdits`), `allowedTools`, `disallowedTools`, `addDirs`, `bare` |
 | `opencode` | `auto` (default on), `agent` |
 | `codex` | `sandbox` (default `workspace-write`), `addDirs`; `dangerouslyBypassApprovalsAndSandbox` only when `true` |
-| `antigravity` | `dangerouslySkipPermissions` (default `true`), `mode`, `sandbox`, `allow`, `deny` (preset already denies `command(git commit)` / `command(git push)` via `--settings`), `ask`, `addDirs`, `agent`, `disableSlashCommands` |
+| `antigravity` | `mode` (default `accept-edits`), `sandbox` (default `true`, with `toolPermission: "proceed-in-sandbox"`), `dangerouslySkipPermissions` (only when `true`), `allow`, `deny` (preset already denies `command(git commit)` / `command(git push)` via `--settings`), `ask`, `addDirs`, `agent`, `disableSlashCommands` |
 
 `extraArgs` is a string list passed to the harness as is. A session or call list replaces the lump list, and `[]` clears it. Each preset appends the list after its own arguments. Codex places the list before `resume`, where the strings are `codex exec` options.
 

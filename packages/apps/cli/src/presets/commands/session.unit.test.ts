@@ -145,18 +145,18 @@ const presets = [
         args(id: string) {
             return [
                 '-p', prompt, '--output-format', 'stream-json', '--conversation', id,
-                '--dangerously-skip-permissions',
-                '--settings', '{"permissions":{"deny":["command(git commit)","command(git push)"]}}',
+                '--mode', 'accept-edits', '--sandbox',
+                '--settings', '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["command(git commit)","command(git push)"]}}',
             ];
         },
-        permissions: { mode: 'plan', sandbox: true, dangerouslySkipPermissions: false, deny: ['write_file(.env)'] },
+        permissions: { mode: 'plan', deny: ['write_file(.env)'] },
         full(id: string) {
             return {
                 executable: 'agy',
                 args: [
                     '-p', prompt, '--output-format', 'stream-json', '--conversation', id,
                     '--mode', 'plan', '--model', 'm1', '--sandbox',
-                    '--settings', '{"permissions":{"deny":["command(git commit)","command(git push)","write_file(.env)"]}}',
+                    '--settings', '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["command(git commit)","command(git push)","write_file(.env)"]}}',
                     '--extra',
                 ],
             };
