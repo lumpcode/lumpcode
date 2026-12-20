@@ -30,4 +30,4 @@ Git flow, CI, E2E, npm publishing, worker VM scripts, and breaking changes.
 
 - A change breaks something only if a real release shipped it: a `vX.Y.Z` version on npm. Nightlies (`lumpcode@nightly`) and unreleased `dev` do not count.
 - If no real release has shipped the API, option or behavior being changed, change or remove it directly, with no mitigation: no deprecation warning, no removal message, no compatibility adapter, no migration note. A migration guide for an unreleased version describes the final API directly.
-- If a real release has shipped it, mitigate as the release plan says (example: 0.11.0 deprecated steps with a warning, 0.12.x fails the load with a message naming the replacement). Check `git tag -l 'v*'` or the npm registry when unsure.
+- If a real release has shipped it, mitigate as the release plan says (example: 0.11.0 deprecated steps with a warning, 0.12.x fails the load with a message naming the replacement). When unsure, check the npm registry (`npm view lumpcode versions`, `npm view @lumpcode/cli versions`); local tags can lag behind.
