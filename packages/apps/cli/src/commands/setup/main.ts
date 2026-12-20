@@ -106,6 +106,7 @@ const AGENT_PRESETS = [
     { bin: 'claude', tag: 'claude-code', label: 'Claude Code' },
     { bin: 'opencode', tag: 'opencode', label: 'OpenCode' },
     { bin: 'codex', tag: 'codex', label: 'Codex' },
+    { bin: 'agy', tag: 'antigravity', label: 'Antigravity' },
 ] as const;
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections = {}) => async (input) => {

@@ -1,6 +1,8 @@
 export * from '@lumpcode/cli-types';
 export * from './utils';
 export type {
+  AntigravityAgentPermissions,
+  AntigravityPresetOptions,
   ClaudeCodeAgentPermissions,
   ClaudeCodePresetOptions,
   CodexAgentPermissions,

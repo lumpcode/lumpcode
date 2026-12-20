@@ -7,7 +7,7 @@ Install the CLI, run `lumpcode setup`, and rehearse one lump on the branch you a
 - Node.js 22+
 - A git repo with an `origin` you can push to, and a primary branch that exists there (usually `main`)
 - Git `user.name` and `user.email` set (setup commits the Lumpcode files)
-- A CLI agent on `PATH`, already logged in: `grok`, `copilot`, `claude`, `codex`, or `opencode`
+- A CLI agent on `PATH`, already logged in: `grok`, `copilot`, `claude`, `codex`, `opencode`, or `agy`
 
 `lumpcode run` calls that agent, so it costs what your agent costs.
 
@@ -62,7 +62,7 @@ export default defineConfig({
 })
 ```
 
-Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. In `agent`, use `'copilot'`, `'claude-code'`, `'codex'`, or `'opencode'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
+Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. In `agent`, use `'grok'`, `'copilot'`, `'codex'`, `'opencode'`, or `'antigravity'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
 
 Not sure yet? Keep the stub setup wrote. It is already a `workflow`: one context per file with the suffix you confirmed (`.ts` by default), and one prompt asking the agent to improve that file. A run handles one file, which is a cheap first run.
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import * as antigravity from './antigravity.js';
 import * as claudeCode from './claude-code.js';
 import * as codex from './codex.js';
 import * as copilot from './copilot.js';
@@ -7,6 +8,9 @@ import * as grok from './grok.js';
 import * as opencode from './opencode.js';
 import { rejectCommandLifecycleExports } from '../../utils/rejectCommandLifecycleExports';
 
+vi.mock('./utils/createAntigravitySession.js', () => ({
+    createAntigravitySession: async () => 'antigravity-chat',
+}));
 vi.mock('./utils/createCodexSession.js', () => ({
     createCodexSession: async () => 'codex-chat',
 }));
@@ -129,6 +133,31 @@ const presets = [
                 args: [
                     'exec', '--json', '--sandbox', 'read-only', '--model', 'm1', '--extra',
                     'resume', id, prompt,
+                ],
+            };
+        },
+    },
+    {
+        name: 'antigravity',
+        mod: antigravity,
+        executable: 'agy',
+        createdId: 'antigravity-chat',
+        args(id: string) {
+            return [
+                '-p', prompt, '--output-format', 'stream-json', '--conversation', id,
+                '--dangerously-skip-permissions',
+                '--settings', '{"permissions":{"deny":["command(git commit)","command(git push)"]}}',
+            ];
+        },
+        permissions: { mode: 'plan', sandbox: true, dangerouslySkipPermissions: false, deny: ['write_file(.env)'] },
+        full(id: string) {
+            return {
+                executable: 'agy',
+                args: [
+                    '-p', prompt, '--output-format', 'stream-json', '--conversation', id,
+                    '--mode', 'plan', '--model', 'm1', '--sandbox',
+                    '--settings', '{"permissions":{"deny":["command(git commit)","command(git push)","write_file(.env)"]}}',
+                    '--extra',
                 ],
             };
         },

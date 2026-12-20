@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { command as antigravity } from './antigravity.js';
 import { command as claudeCode } from './claude-code.js';
 import { command as codex } from './codex.js';
 import { command as copilot } from './copilot.js';
@@ -93,6 +94,22 @@ const presets = [
             'resume',
             chatId,
             prompt,
+        ],
+    },
+    {
+        name: 'antigravity',
+        command: antigravity,
+        executable: 'agy',
+        args: [
+            '-p',
+            prompt,
+            '--output-format',
+            'stream-json',
+            '--conversation',
+            chatId,
+            '--dangerously-skip-permissions',
+            '--settings',
+            '{"permissions":{"deny":["command(git commit)","command(git push)"]}}',
         ],
     },
 ] as const;

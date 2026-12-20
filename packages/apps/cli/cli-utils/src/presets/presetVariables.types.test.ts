@@ -7,6 +7,8 @@ import * as path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it, expectTypeOf } from 'vitest';
 import type {
+  AntigravityAgentPermissions,
+  AntigravityPresetOptions,
   ClaudeCodeAgentPermissions,
   ClaudeCodePresetOptions,
   CodexAgentPermissions,
@@ -179,11 +181,35 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
 
 describe('preset options are JSON (AgentCommandModule<Options extends JsonObject>)', () => {
   it('every *PresetOptions is a JsonObject', () => {
+    expectTypeOf<AntigravityPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<ClaudeCodePresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<CodexPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<CopilotPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<GrokPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<OpenCodePresetOptions>().toMatchTypeOf<JsonObject>();
+  });
+  it('antigravity preset options and permissions are closed', () => {
+    expectTypeOf<AntigravityAgentPermissions>().toEqualTypeOf<{
+      mode?: 'accept-edits' | 'auto' | 'plan';
+      sandbox?: boolean;
+      dangerouslySkipPermissions?: boolean;
+      allow?: readonly string[];
+      deny?: readonly string[];
+      ask?: readonly string[];
+      addDirs?: readonly string[];
+      agent?: string;
+      disableSlashCommands?: boolean;
+    }>();
+    expectTypeOf<AntigravityPresetOptions>().toEqualTypeOf<{
+      permissions?: AntigravityAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    // @ts-expect-error — closed AntigravityPresetOptions
+    const badAntigravityOptions: AntigravityPresetOptions = { model: 'gemini-4-neon-high' };
+    // @ts-expect-error — mode is a closed union
+    const badAntigravityMode: AntigravityAgentPermissions = { mode: 'yolo' };
+    void badAntigravityOptions;
+    void badAntigravityMode;
   });
 });
 
@@ -222,6 +248,7 @@ function semanticErrors(source: string): string[] {
 describe('preset option types move to cli-types (agent-config)', () => {
   it('the lumpcode root, cli-utils and cli-types export the same preset option types and tag map', () => {
     const names = [
+      'AntigravityAgentPermissions', 'AntigravityPresetOptions',
       'ClaudeCodeAgentPermissions', 'ClaudeCodePresetOptions',
       'CodexAgentPermissions', 'CodexPresetOptions',
       'CopilotAgentPermissions', 'CopilotPresetOptions',
@@ -238,6 +265,7 @@ describe('preset option types move to cli-types (agent-config)', () => {
         `export const root_${name}: Equal<Root.${name}, Types.${name}> = true;`,
         `export const utils_${name}: Equal<Utils.${name}, Types.${name}> = true;`,
       ]),
+      `export const antigravity: Equal<Types.PresetOptionsByTag['antigravity'], Types.AntigravityPresetOptions> = true;`,
       `export const claude: Equal<Types.PresetOptionsByTag['claude-code'], Types.ClaudeCodePresetOptions> = true;`,
       `export const grok: Equal<Types.PresetOptionsByTag['grok'], Types.GrokPresetOptions> = true;`,
       `export const noCursor: Equal<'cursor' extends keyof Types.PresetOptionsByTag ? true : false, false> = true;`,

@@ -1,5 +1,23 @@
 import type { OutputDetail } from './OutputDetail';
 
+/** Antigravity CLI (`agy`) flags and session permission rules the preset passes through. */
+export type AntigravityAgentPermissions = {
+    mode?: 'accept-edits' | 'auto' | 'plan';
+    sandbox?: boolean;
+    dangerouslySkipPermissions?: boolean;
+    allow?: readonly string[];
+    deny?: readonly string[];
+    ask?: readonly string[];
+    addDirs?: readonly string[];
+    agent?: string;
+    disableSlashCommands?: boolean;
+};
+
+export type AntigravityPresetOptions = {
+    permissions?: AntigravityAgentPermissions;
+    outputDetail?: OutputDetail;
+};
+
 export type ClaudeCodeAgentPermissions = {
     permissionMode?:
         | 'default'
@@ -67,6 +85,7 @@ export type OpenCodePresetOptions = {
 
 /** Built-in preset tag → the `options` its command reads. */
 export type PresetOptionsByTag = {
+    antigravity: AntigravityPresetOptions;
     'claude-code': ClaudeCodePresetOptions;
     codex: CodexPresetOptions;
     copilot: CopilotPresetOptions;
