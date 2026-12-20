@@ -24,12 +24,14 @@ describe('resolveAntigravityArgs', () => {
         ]);
     });
 
-    it('passes --dangerously-skip-permissions without forcing --mode or --sandbox when opted in', () => {
+    it('appends --dangerously-skip-permissions independently when opted in', () => {
         expect(resolveAntigravityArgs({
             agentPermissions: { dangerouslySkipPermissions: true },
         })).toEqual([
+            '--mode', 'accept-edits',
+            '--sandbox',
             '--dangerously-skip-permissions',
-            '--settings', DEFAULT_UNSANDBOXED_SETTINGS,
+            '--settings', DEFAULT_SANDBOX_SETTINGS,
         ]);
     });
 
@@ -66,6 +68,7 @@ describe('resolveAntigravityArgs', () => {
             '--add-dir', '/extra',
             '--add-dir', '/docs',
             '--settings', JSON.stringify({
+                toolPermission: 'proceed-in-sandbox',
                 permissions: {
                     allow: ['command(npm test)'],
                     deny: ['command(git commit)', 'command(git push)', 'write_file(.env)'],

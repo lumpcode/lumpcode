@@ -7,18 +7,11 @@ function stringList(value) {
 
 /** Antigravity CLI (`agy`) flags from `model` and `agentPermissions`. */
 export function resolveAntigravityArgs({ agentPermissions = {}, model } = {}) {
-    const args = [];
-    const skipPermissions = agentPermissions.dangerouslySkipPermissions === true;
-    const useSandbox = skipPermissions
-        ? agentPermissions.sandbox === true
-        : agentPermissions.sandbox !== false;
     const mode = typeof agentPermissions.mode === 'string' && agentPermissions.mode.length > 0
         ? agentPermissions.mode
-        : (skipPermissions ? undefined : 'accept-edits');
-
-    if (mode !== undefined) {
-        args.push('--mode', mode);
-    }
+        : 'accept-edits';
+    const useSandbox = agentPermissions.sandbox !== false;
+    const args = ['--mode', mode];
 
     if (typeof model === 'string' && model.length > 0) {
         args.push('--model', model);
@@ -28,7 +21,7 @@ export function resolveAntigravityArgs({ agentPermissions = {}, model } = {}) {
         args.push('--sandbox');
     }
 
-    if (skipPermissions) {
+    if (agentPermissions.dangerouslySkipPermissions === true) {
         args.push('--dangerously-skip-permissions');
     }
 
@@ -53,7 +46,7 @@ export function resolveAntigravityArgs({ agentPermissions = {}, model } = {}) {
         ...(ask.length > 0 ? { ask } : {}),
     };
     const settings = {
-        ...(!skipPermissions && useSandbox ? { toolPermission: 'proceed-in-sandbox' } : {}),
+        ...(useSandbox ? { toolPermission: 'proceed-in-sandbox' } : {}),
         permissions,
     };
     args.push('--settings', JSON.stringify(settings));
