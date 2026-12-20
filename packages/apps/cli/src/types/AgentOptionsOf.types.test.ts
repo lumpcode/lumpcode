@@ -40,7 +40,7 @@ function semanticErrors(source: string): string[] {
 }
 
 const header = `import type {
-  AgentCommandFn, AgentCommandModule, AgentOptionsOf, ClaudeCodePresetOptions, CodexPresetOptions,
+  AgentCommandFn, AgentCommandModule, AgentOptionsOf, AntigravityPresetOptions, ClaudeCodePresetOptions, CodexPresetOptions,
   CopilotPresetOptions, GrokPresetOptions, JsonObject, LumpAgentCommand,
   LumpAgentConfig, OpenCodePresetOptions,
 } from 'lumpcode';
@@ -52,6 +52,7 @@ type Tier = { tier: 'a' | 'b' };
 describe('AgentOptionsOf (agent-prompt-options)', () => {
   it('a built-in tag gives its preset options, a module or namespace its O, anything else JsonObject', () => {
     expect(semanticErrors(`${header}
+export const antigravity: Equal<AgentOptionsOf<'antigravity'>, AntigravityPresetOptions> = true;
 export const claude: Equal<AgentOptionsOf<'claude-code'>, ClaudeCodePresetOptions> = true;
 export const codex: Equal<AgentOptionsOf<'codex'>, CodexPresetOptions> = true;
 export const copilot: Equal<AgentOptionsOf<'copilot'>, CopilotPresetOptions> = true;

@@ -21,7 +21,7 @@ A preset loads the first time a workflow uses it, so a second agent needs nothin
 
 `agent.command` is not a shell line. It is one of:
 
-1. **Tag**: `"claude-code"`, `"grok"`, `"copilot"`, `"opencode"`, `"codex"`, or your module name.
+1. **Tag**: `"claude-code"`, `"grok"`, `"copilot"`, `"opencode"`, `"codex"`, `"antigravity"`, or your module name.
 2. **Imported module**: an `AgentCommandModule` you import in `config.ts` (`import * as myAgent from './agents/my-agent.ts'`). A file path string fails to load.
 
 `agent.session()` takes a tag, a module, or a module's `command` function alone. A command returns `{ executable, args, env? }` to run, or `null` / `undefined` / nothing to skip (no process).
@@ -39,10 +39,11 @@ Agent flags belong in `executable` + `args`. Resolve order for a tag: project `.
 | `copilot` | `copilot` | `auto` |
 | `opencode` | `opencode` | omitted when unset |
 | `codex` | `codex` | omitted when unset |
+| `antigravity` | `agy` | omitted when unset |
 
-Claude Code and ChatGPT Codex reject `auto`. Leave `model` unset for those two unless you have a real model id.
+Claude Code, ChatGPT Codex, and Antigravity reject `auto`. Leave `model` unset for those unless you have a real model id.
 
-Presets run headless. Copilot and Claude Code deny agent `git commit` / `git push`. Grok Build (which runs with `--always-approve`), OpenCode, and Codex do not always; deny git write in those agents. Lumpcode owns marker commits.
+Presets run headless. Copilot, Claude Code, and Antigravity deny agent `git commit` / `git push`. Grok Build (which runs with `--always-approve`), OpenCode, and Codex do not always; deny git write in those agents. Lumpcode owns marker commits.
 
 The `cursor` preset was removed in 0.12.0; use `grok` ([Migrate to 0.12](../reference/migrate-0-12.md#the-cursor-preset-becomes-grok)).
 
@@ -79,6 +80,7 @@ export default defineConfig({
 | `claude-code` | `permissionMode` (default `acceptEdits`), `allowedTools`, `disallowedTools`, `addDirs`, `bare` |
 | `opencode` | `auto` (default on), `agent` |
 | `codex` | `sandbox` (default `workspace-write`), `addDirs`; `dangerouslyBypassApprovalsAndSandbox` only when `true` |
+| `antigravity` | `dangerouslySkipPermissions` (default `true`), `mode`, `sandbox`, `allow`, `deny` (preset already denies `command(git commit)` / `command(git push)` via `--settings`), `ask`, `addDirs`, `agent`, `disableSlashCommands` |
 
 `extraArgs` is a string list passed to the harness as is. A session or call list replaces the lump list, and `[]` clears it. Each preset appends the list after its own arguments. Codex places the list before `resume`, where the strings are `codex exec` options.
 

@@ -71,6 +71,15 @@ export const grok = defineConfig({
   contexts: [],
   workflow,
 });
+export const antigravity = defineConfig({
+  agent: {
+    command: 'antigravity',
+    model: 'gemini-4-neon-high',
+    options: { permissions: { mode: 'plan', sandbox: true, deny: ['write_file(.env)'] }, outputDetail: 'quiet' },
+  },
+  contexts: [],
+  workflow,
+});
 export const noOptions = defineConfig({ agent: { command: 'copilot' }, contexts: [], workflow });
 export const noAgent = defineConfig({ contexts: [], workflow });
 `)).toEqual([]);
@@ -102,6 +111,11 @@ export const noAgent = defineConfig({ contexts: [], workflow });
   contexts: [],
   workflow,
 });`, /cursorConfigDir/);
+    expectTypeError(`export const c = defineConfig({
+  agent: { command: 'antigravity', options: { permissions: { mode: 'bogus' } } },
+  contexts: [],
+  workflow,
+});`, /bogus/);
   }, 60_000);
 
   it('an imported module types options as Partial<O>', () => {

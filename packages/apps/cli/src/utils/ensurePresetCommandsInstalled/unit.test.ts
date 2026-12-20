@@ -170,6 +170,7 @@ describe('installPresetCommands', () => {
 
     it('lists claude-code, opencode, and codex bundled preset command names (I1)', async () => {
         const names = await listBundledPresetCommandNames(bundlePresetsDir);
+        expect(names).toContain('antigravity.js');
         expect(names).toContain('claude-code.js');
         expect(names).toContain('opencode.js');
         expect(names).toContain('codex.js');

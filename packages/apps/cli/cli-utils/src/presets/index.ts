@@ -1,4 +1,6 @@
 export type {
+  AntigravityAgentPermissions,
+  AntigravityPresetOptions,
   ClaudeCodeAgentPermissions,
   ClaudeCodePresetOptions,
   CodexAgentPermissions,

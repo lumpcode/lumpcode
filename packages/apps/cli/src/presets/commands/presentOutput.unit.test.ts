@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OutputDetail } from '../../types/OutputDetail';
 import type { PresentOutputFnFactory } from '../../types/PresentOutputFn';
 
+import { presentOutput as presentAntigravity } from './antigravity.js';
 import { presentOutput as presentClaude } from './claude-code.js';
 import { presentOutput as presentCodex } from './codex.js';
 import { presentOutput as presentCopilot } from './copilot.js';
@@ -151,5 +152,23 @@ describe('preset presentOutput', () => {
     it('grok: each command call gets a fresh presenter', () => {
         expect(feed(presentGrok, ['{"type":"text","data":"Open"}\n'], 'loud')).toBe('Open');
         expect(feed(presentGrok, ['{"type":"end"}\n'], 'loud')).toBe('');
+    });
+
+    it('antigravity: streams text_delta, shows active tools once in loud mode, drops init/result/done tools', () => {
+        const chunks = [
+            '{"event":"init","conversation_id":"cid-1","init":{"cwd":"/project"}}\n',
+            '{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"src/Button.tsx"}}}}\n',
+            '{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"src/Button.tsx"},"output":"ok"}}}\n',
+            '{"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"npm test"}}}}\n',
+            '{"event":"step_update","step_update":{"step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"Updated "}}\n',
+            '{"event":"step_update","step_update":{"step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"the button.\\n"}}\n',
+            '{"event":"result","result":{"conversation_id":"cid-1","status":"SUCCESS","response":"Updated the button.\\n"}}\n',
+        ];
+        const loud = feed(presentAntigravity, chunks, 'loud');
+        const quiet = feed(presentAntigravity, chunks, 'quiet');
+        expect(loud).toBe('tool read_file src/Button.tsx\ntool run_command npm test\nUpdated the button.\n');
+        expect(quiet).toBe('Updated the button.\n');
+        expect(loud).not.toContain('{"event"');
+        expect(quiet).not.toContain('{"event"');
     });
 });
