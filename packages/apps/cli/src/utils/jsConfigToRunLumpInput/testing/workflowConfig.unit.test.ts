@@ -141,4 +141,47 @@ describe('workflow lump config', () => {
         expect(data.timeoutMillis).toBe(90_000);
         expect(data.steps).toBeUndefined();
     });
+
+    describe('removed cursor preset', () => {
+        const CURSOR_REMOVED =
+            "The cursor preset was removed in 0.12.0: use command: 'grok' instead. See https://www.lumpcode.com/docs/reference/migrate-0-12";
+
+        function resolveAgent(
+            command: string,
+            dirs: { localConfigFolderPath: string; globalConfigFolderPath: string; projectRoot: string },
+        ) {
+            return resolveWorkflow(
+                { agent: { command }, workflow: async () => ({}) },
+                { ...dirs, executionWorkspacePath: dirs.projectRoot },
+            );
+        }
+
+        it('fails agent.command cursor at load, naming grok and the migration page', async () => {
+            await withTsLumpProject(async (dirs) => {
+                assertFailure(await resolveAgent('cursor', dirs), CURSOR_REMOVED);
+            });
+        });
+
+        it('loads a project command named cursor', async () => {
+            await withTsLumpProject(async (dirs) => {
+                await fs.mkdir(path.join(dirs.localConfigFolderPath, 'commands'), { recursive: true });
+                await fs.writeFile(
+                    path.join(dirs.localConfigFolderPath, 'commands', 'cursor.js'),
+                    'export const command = () => ({ executable: "my-cursor", args: [] });\n',
+                    'utf-8',
+                );
+                const data = assertSuccess(await resolveAgent('cursor', dirs));
+                expect(data.workflow).toEqual(expect.any(Function));
+            });
+        });
+
+        it('keeps the generic failure for an unknown tag', async () => {
+            await withTsLumpProject(async (dirs) => {
+                const result = await resolveAgent('unknown-agent', dirs);
+                expect(result.success).toBe(false);
+                expect(result.data).toMatch(/^Failed to load command module 'unknown-agent'/);
+                expect(result.data).not.toContain('grok');
+            });
+        });
+    });
 });

@@ -37,8 +37,13 @@ export function createLiveStepOutput({
     let presenter: PresentOutputFn | undefined;
     let outputDetail: OutputDetail = 'loud';
 
+    // A call can stop mid-line (Grok streams token chunks and closes the line at its `end`
+    // event, which a timeout or a signal never lets it send): markers start on their own line.
+    let lineOpen = false;
+
     const safeWrite = (text: string) => {
         if (!text) return;
+        lineOpen = !text.endsWith('\n');
         try {
             write(text);
         } catch (error: unknown) {
@@ -47,19 +52,21 @@ export function createLiveStepOutput({
         }
     };
 
+    const writeMarker = (text: string) => safeWrite(lineOpen ? `\n${text}` : text);
+
     const onCommandOutput = (event: CommandOutputEvent) => {
         if (event.kind === 'log') {
-            safeWrite(`· log: ${event.message}\n`);
+            writeMarker(`· log: ${event.message}\n`);
             return;
         }
 
         if (event.kind === 'workflowEnd') {
-            safeWrite(formatWorkflowEnd(event));
+            writeMarker(formatWorkflowEnd(event));
             return;
         }
 
         if (event.kind === 'start') {
-            safeWrite(formatWorkflowCallHeader(event));
+            writeMarker(formatWorkflowCallHeader(event));
             presenter = undefined;
             if (event.callKind === 'shell') return;
             const commandName = event.commandName;
@@ -84,7 +91,7 @@ export function createLiveStepOutput({
 
         if (event.kind === 'end') {
             if (event.succeeded === false) {
-                safeWrite(event.timedOut ? '✗ timed out\n' : `✗ exit ${event.exitCode}\n`);
+                writeMarker(event.timedOut ? '✗ timed out\n' : `✗ exit ${event.exitCode}\n`);
             }
             presenter = undefined;
             return;

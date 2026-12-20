@@ -51,7 +51,7 @@ import fs from 'node:fs'
 import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: matchFiles(({ isDir, path }) => {
     if (isDir || !/\.(ts|tsx|js|jsx)$/.test(path)) return undefined
     if (!/from ['"]lodash/.test(fs.readFileSync(path, 'utf8'))) return undefined
@@ -153,7 +153,7 @@ import fs from 'node:fs'
 import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: matchFiles(({ isDir, path }) => {
     if (isDir || !path.startsWith('src/') || !path.endsWith('.ts')) return undefined
     if (path.endsWith('.test.ts') || path.endsWith('.d.ts')) return undefined

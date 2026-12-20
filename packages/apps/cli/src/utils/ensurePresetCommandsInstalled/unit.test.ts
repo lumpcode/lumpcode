@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentCommandFn, CommandDescriptor, ContextsFn, CreateAgentInput, RunLumpInput } from '@lumpcode/core';
 
@@ -17,6 +17,7 @@ import {
 
 const bundlePresetsDir = path.resolve(__dirname, '../../presets/commands');
 const jsConfigFixturesDir = path.resolve(__dirname, '../jsConfigToRunLumpInput/__fixtures__');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const DEFAULT_TEST_LOCAL_CONFIG = path.join('/tmp', 'project', '.lumpcode');
 const DEFAULT_TEST_GLOBAL_CONFIG = path.join('/tmp', 'project', '.lumpcode-global-fixture');
@@ -92,22 +93,6 @@ async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
     return { call, descriptor };
 }
 
-/** Puts a fake `cursor-agent` on PATH whose `create-chat` prints `test-chat-id`. */
-async function withFakeCursorAgent(run: () => Promise<void>) {
-    const binDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-fake-cursor-agent-'));
-    const previousPath = process.env.PATH;
-    try {
-        const bin = path.join(binDir, 'cursor-agent');
-        await fs.writeFile(bin, '#!/bin/sh\necho test-chat-id\n', 'utf-8');
-        await fs.chmod(bin, 0o755);
-        process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ''}`;
-        await run();
-    } finally {
-        process.env.PATH = previousPath;
-        await fs.rm(binDir, { recursive: true, force: true });
-    }
-}
-
 function assertSuccess<T>(result: { success: true; data: T } | { success: false; data: string }): T {
     expect(result.success).toBe(true);
     if (!result.success) throw new Error('unreachable');
@@ -141,7 +126,7 @@ async function expectFolderEqualsBundle(presetsDir: string) {
     }
 }
 
-const CUSTOM_CURSOR = 'export const command = () => ({ executable: "custom" });';
+const CUSTOM_GROK = 'export const command = () => ({ executable: "custom" });';
 
 describe('resolveInstalledPresetsDir', () => {
     it('returns <global>/commands/presets/<version>', () => {
@@ -185,10 +170,11 @@ describe('installPresetCommands', () => {
 
     it('lists claude-code, opencode, and codex bundled preset command names (I1)', async () => {
         const names = await listBundledPresetCommandNames(bundlePresetsDir);
+        expect(names).toContain('antigravity.js');
         expect(names).toContain('claude-code.js');
         expect(names).toContain('opencode.js');
         expect(names).toContain('codex.js');
-        expect(names).toContain('cursor.js');
+        expect(names).toContain('grok.js');
         expect(names).toContain('copilot.js');
     });
 
@@ -207,7 +193,7 @@ describe('installPresetCommands', () => {
         try {
             const destDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             await fs.mkdir(destDir, { recursive: true });
-            await fs.writeFile(path.join(destDir, 'cursor.js'), CUSTOM_CURSOR);
+            await fs.writeFile(path.join(destDir, 'grok.js'), CUSTOM_GROK);
 
             const result = await installPresetCommands({
                 bundlePresetsDir,
@@ -216,8 +202,8 @@ describe('installPresetCommands', () => {
             });
             expect(result.installed).toBe(true);
 
-            const cursorContents = await fs.readFile(path.join(destDir, 'cursor.js'), 'utf-8');
-            expect(cursorContents).toContain('custom');
+            const grokContents = await fs.readFile(path.join(destDir, 'grok.js'), 'utf-8');
+            expect(grokContents).toContain('custom');
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
@@ -228,7 +214,7 @@ describe('installPresetCommands', () => {
         try {
             const destDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             await fs.mkdir(destDir, { recursive: true });
-            await fs.writeFile(path.join(destDir, 'cursor.js'), CUSTOM_CURSOR);
+            await fs.writeFile(path.join(destDir, 'grok.js'), CUSTOM_GROK);
 
             const result = await installPresetCommands({
                 bundlePresetsDir,
@@ -238,9 +224,9 @@ describe('installPresetCommands', () => {
             });
             expect(result.installed).toBe(true);
 
-            const cursorContents = await fs.readFile(path.join(destDir, 'cursor.js'), 'utf-8');
-            const source = await fs.readFile(path.join(bundlePresetsDir, 'cursor.js'), 'utf-8');
-            expect(cursorContents).toBe(source);
+            const grokContents = await fs.readFile(path.join(destDir, 'grok.js'), 'utf-8');
+            const source = await fs.readFile(path.join(bundlePresetsDir, 'grok.js'), 'utf-8');
+            expect(grokContents).toBe(source);
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
@@ -296,17 +282,17 @@ describe('ensurePresetCommandsInstalled', () => {
         const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lumpcode-presets-'));
         try {
             const oldDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.11.0' });
-            const rootCursor = path.join(globalConfigFolderPath, 'commands', 'presets', 'cursor.js');
+            const rootGrok = path.join(globalConfigFolderPath, 'commands', 'presets', 'grok.js');
             await fs.mkdir(oldDir, { recursive: true });
-            await fs.writeFile(path.join(oldDir, 'cursor.js'), CUSTOM_CURSOR);
-            await fs.writeFile(rootCursor, CUSTOM_CURSOR);
+            await fs.writeFile(path.join(oldDir, 'grok.js'), CUSTOM_GROK);
+            await fs.writeFile(rootGrok, CUSTOM_GROK);
 
             const result = await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' });
             expect(result.success).toBe(true);
 
             await expectFolderEqualsBundle(resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' }));
-            expect(await fs.readFile(path.join(oldDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
-            expect(await fs.readFile(rootCursor, 'utf-8')).toBe(CUSTOM_CURSOR);
+            expect(await fs.readFile(path.join(oldDir, 'grok.js'), 'utf-8')).toBe(CUSTOM_GROK);
+            expect(await fs.readFile(rootGrok, 'utf-8')).toBe(CUSTOM_GROK);
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
@@ -317,14 +303,14 @@ describe('ensurePresetCommandsInstalled', () => {
         try {
             const presetsDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             expect((await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' })).success).toBe(true);
-            await fs.writeFile(path.join(presetsDir, 'cursor.js'), CUSTOM_CURSOR);
+            await fs.writeFile(path.join(presetsDir, 'grok.js'), CUSTOM_GROK);
             await fs.rm(path.join(presetsDir, 'codex.js'));
 
             expect((await ensurePresetCommandsInstalled({ globalConfigFolderPath, bundlePresetsDir, version: '0.12.0' })).success).toBe(true);
 
             expect(await fs.readFile(path.join(presetsDir, 'codex.js'), 'utf-8'))
                 .toBe(await fs.readFile(path.join(bundlePresetsDir, 'codex.js'), 'utf-8'));
-            expect(await fs.readFile(path.join(presetsDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
+            expect(await fs.readFile(path.join(presetsDir, 'grok.js'), 'utf-8')).toBe(CUSTOM_GROK);
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
@@ -337,7 +323,7 @@ describe('ensurePresetCommandsInstalled', () => {
             const newDir = resolveInstalledPresetsDir({ globalConfigFolderPath, version: '0.12.0' });
             for (const dir of [oldDir, newDir]) {
                 await fs.mkdir(dir, { recursive: true });
-                await fs.writeFile(path.join(dir, 'cursor.js'), CUSTOM_CURSOR);
+                await fs.writeFile(path.join(dir, 'grok.js'), CUSTOM_GROK);
             }
 
             const result = await ensurePresetCommandsInstalled({
@@ -349,7 +335,7 @@ describe('ensurePresetCommandsInstalled', () => {
             expect(result.success).toBe(true);
 
             await expectFolderEqualsBundle(newDir);
-            expect(await fs.readFile(path.join(oldDir, 'cursor.js'), 'utf-8')).toBe(CUSTOM_CURSOR);
+            expect(await fs.readFile(path.join(oldDir, 'grok.js'), 'utf-8')).toBe(CUSTOM_GROK);
         } finally {
             await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
         }
@@ -382,77 +368,31 @@ describe('ensurePresetCommandsInstalled', () => {
 
 describe('installed preset command resolution', () => {
     it('should fall back to a shipped preset when local and global overrides are missing', async () => {
-        await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
-            const data = assertSuccess(await resolveJsConf(
-                { agent: { command: 'cursor' } } as Partial<LumpJsConfig>,
-                {
-                    localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
-                    globalConfigFolderPath,
-                },
-            ));
-            const { call, descriptor } = await promptThroughAgent(data, 'hello');
-            expect(call.commandName).toBe('cursor');
-            expect(call.commandFn.commandName).toBe('cursor');
-            expect(call.sessionId).toBe('test-chat-id');
-            expect(descriptor).toEqual({
-                executable: 'cursor-agent',
-                args: [
-                    '-p',
-                    'hello',
-                    '--output-format',
-                    'stream-json',
-                    '--force',
-                    '--trust',
-                    '--workspace',
-                    '/tmp',
-                    '--sandbox',
-                    'enabled',
-                    '--model',
-                    'auto',
-                    '--resume',
-                    'test-chat-id',
-                ],
-            });
-        }));
-    });
-
-    it('should set CURSOR_CONFIG_DIR when cursorConfigDir is in agent.options.permissions', async () => {
-        await withInstalledPresets((globalConfigFolderPath) => withFakeCursorAgent(async () => {
-            const data = assertSuccess(await resolveJsConf(
-                {
-                    agent: {
-                        command: 'cursor',
-                        options: { permissions: { cursorConfigDir: '.lumpcode/cursor' } },
+        vi.stubEnv('GROK_HOME', path.join(os.tmpdir(), 'lumpcode-no-grok-home'));
+        try {
+            await withInstalledPresets(async (globalConfigFolderPath) => {
+                const data = assertSuccess(await resolveJsConf(
+                    { agent: { command: 'grok' } } as Partial<LumpJsConfig>,
+                    {
+                        localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
+                        globalConfigFolderPath,
                     },
-                } as Partial<LumpJsConfig>,
-                {
-                    localConfigFolderPath: path.join(jsConfigFixturesDir, 'nonexistent-local'),
-                    globalConfigFolderPath,
-                },
-            ));
-            const { call, descriptor } = await promptThroughAgent(data, 'hello');
-            expect(call.sessionId).toBe('test-chat-id');
-            expect(descriptor).toEqual({
-                executable: 'cursor-agent',
-                env: { CURSOR_CONFIG_DIR: path.join('/tmp', '.lumpcode/cursor') },
-                args: [
-                    '-p',
-                    'hello',
-                    '--output-format',
-                    'stream-json',
-                    '--force',
-                    '--trust',
-                    '--workspace',
-                    '/tmp',
-                    '--sandbox',
-                    'enabled',
-                    '--model',
-                    'auto',
-                    '--resume',
-                    'test-chat-id',
-                ],
+                ));
+                const { call, descriptor } = await promptThroughAgent(data, 'hello');
+                expect(call.commandName).toBe('grok');
+                expect(call.commandFn.commandName).toBe('grok');
+                expect(call.sessionId).toMatch(UUID);
+                expect(descriptor).toEqual({
+                    executable: 'grok',
+                    args: [
+                        '--no-auto-update', '-p', 'hello', '--output-format', 'streaming-json',
+                        '--always-approve', '--cwd', '/tmp', '--session-id', call.sessionId,
+                    ],
+                });
             });
-        }));
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 
     it('should resolve the copilot preset with the session from createSession', async () => {

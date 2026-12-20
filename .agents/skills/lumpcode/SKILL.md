@@ -25,7 +25,7 @@ This skill does not run a lump unless the user asks. A validated config is ready
 | **Context** | One unit of work in a lump (a file, a component, a ticket: whatever the lump defines). Has a `name` and `variables`. |
 | **Workflow** | The lump's `workflow`: one async function that does one context's work (prompts the agent, runs commands, decides what happens to the branch). |
 | **Marker commit** | Each finished context commits `LUMP: <lumpName> - <contextName>`; Lumpcode reads this from `origin` to know what's done (**resumable**). |
-| **Agent** | The lump's `agent`: the coding agent the workflow prompts (`command`: a preset tag such as `"cursor"`, `"claude-code"`, `"copilot"`, or an imported module), with `model`, `extraArgs` and `options`. |
+| **Agent** | The lump's `agent`: the coding agent the workflow prompts (`command`: a preset tag such as `"claude-code"`, `"grok"`, `"copilot"`, or an imported module), with `model`, `extraArgs` and `options`. |
 
 ## Docs map
 
@@ -99,7 +99,7 @@ Before writing config, get these from the user (ask only what you can't infer):
 1. **Lump name**: camelCase, e.g. `reactToVue`, `addTests`.
 2. **The repeated task**: what should the agent do on each unit of work?
 3. **What defines a unit of work**: a file? a folder or component? a fixed list of tickets? a scan with skip logic? This picks the context source (Step 4).
-4. **Which agent**: `agent.command`. Presets (`cursor`, `claude-code`, `copilot`, `opencode`, `codex`) need their CLI on `PATH`.
+4. **Which agent**: `agent.command`. Presets (`claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`) need their CLI on `PATH`.
 5. **How to prove the result**: one command (`npm test`, `npm run build`, …) or a file the context must produce. This shapes the workflow (Step 5).
 6. **Ordering / dependencies** (optional): must some units finish before others?
 
@@ -167,7 +167,7 @@ A runnable lump needs **exactly one** prompt definition: a `workflow`. It is one
 import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()
@@ -237,7 +237,7 @@ import {
   type LumpVariables,
 } from 'lumpcode'
 
-const COMMAND = 'cursor'
+const COMMAND = 'claude-code'
 const MODEL: string | undefined = undefined
 const OPEN_PR = true
 const TEMPLATE_AGENT = { command: COMMAND, model: MODEL }

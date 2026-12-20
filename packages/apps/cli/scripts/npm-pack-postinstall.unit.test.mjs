@@ -123,7 +123,7 @@ describe('npm pack postinstall', () => {
         expect(result.status, [result.stdout, result.stderr].join('\n')).toBe(0);
 
         const { version } = JSON.parse(fs.readFileSync(path.join(extractedPkgRoot, 'package.json'), 'utf8'));
-        const presetPath = path.join(homeDir, '.lumpcode', 'commands', 'presets', version, 'cursor.js');
+        const presetPath = path.join(homeDir, '.lumpcode', 'commands', 'presets', version, 'grok.js');
         expect(fs.existsSync(presetPath), presetPath).toBe(true);
     });
 });

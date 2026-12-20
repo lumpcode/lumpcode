@@ -12,7 +12,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         projectName: 'demo',
         mode: 'shared',
         primaryBranch: 'main',
-        command: 'cursor',
+        command: 'claude-code',
         maximumNumberOfConcurrentBranches: 2,
         keepHistory: true,
         writeTranscripts: true,
@@ -29,7 +29,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
 
     it('D1: all undefined on lump filled from resolved, the command as agent.command', () => {
         const result = apply({});
-        expect(result.agent).toEqual({ command: 'cursor' });
+        expect(result.agent).toEqual({ command: 'claude-code' });
         expect('command' in result).toBe(false);
         expect(result.maximumNumberOfConcurrentBranches).toBe(2);
         expect(result.keepHistory).toBe(true);
@@ -48,7 +48,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
             agent: { model: 'm', extraArgs: ['--x'], options: { permissions: { mode: 'plan' } } },
         });
         expect(result.agent).toEqual({
-            command: 'cursor',
+            command: 'claude-code',
             model: 'm',
             extraArgs: ['--x'],
             options: { permissions: { mode: 'plan' } },
@@ -93,7 +93,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
 
     it('D6: explicit undefined agent.command inherits', () => {
         const result = apply({ agent: { command: undefined, model: 'm' } });
-        expect(result.agent).toEqual({ command: 'cursor', model: 'm' });
+        expect(result.agent).toEqual({ command: 'claude-code', model: 'm' });
     });
 
     it('D7: uses resolved value (local already won over project); no re-read', () => {
@@ -112,7 +112,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
         } as LumpJsConfig);
         expect(result.baseBranch).toBe('feature/x');
         expect(result.numberOfContextsPerBranch).toBe(3);
-        expect(result.agent?.command).toBe('cursor');
+        expect(result.agent?.command).toBe('claude-code');
     });
 
     it('D9: no project verbose backdoor when resolved omits verbose', () => {
@@ -120,7 +120,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
             projectName: 'demo',
             mode: 'shared',
             primaryBranch: 'main',
-            command: 'cursor',
+            command: 'claude-code',
         };
         const result = apply({}, resolved);
         expect(result.verbose).toBeUndefined();

@@ -12,7 +12,7 @@ const MODEL = 'claude-opus-5-5'
 const EFFORT = 'medium'
 const OPEN_PR = true
 // The claude-code preset defaults to `acceptEdits`, which denies every shell command: the agent
-// could not build or test what it wrote. On the worker it runs any command, like Cursor's `--force`;
+// could not build or test what it wrote. On the worker it runs any command, like Grok Build's `--always-approve`;
 // the preset still denies `git commit` and `git push`, which stay with Lumpcode.
 const TEMPLATE_AGENT = {
   command: COMMAND,

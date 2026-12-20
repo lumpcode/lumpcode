@@ -40,8 +40,8 @@ function semanticErrors(source: string): string[] {
 }
 
 const header = `import type {
-  AgentCommandFn, AgentCommandModule, AgentOptionsOf, ClaudeCodePresetOptions, CodexPresetOptions,
-  CopilotPresetOptions, CursorPresetOptions, GrokPresetOptions, JsonObject, LumpAgentCommand,
+  AgentCommandFn, AgentCommandModule, AgentOptionsOf, AntigravityPresetOptions, ClaudeCodePresetOptions, CodexPresetOptions,
+  CopilotPresetOptions, GrokPresetOptions, JsonObject, LumpAgentCommand,
   LumpAgentConfig, OpenCodePresetOptions,
 } from 'lumpcode';
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -52,10 +52,10 @@ type Tier = { tier: 'a' | 'b' };
 describe('AgentOptionsOf (agent-prompt-options)', () => {
   it('a built-in tag gives its preset options, a module or namespace its O, anything else JsonObject', () => {
     expect(semanticErrors(`${header}
+export const antigravity: Equal<AgentOptionsOf<'antigravity'>, AntigravityPresetOptions> = true;
 export const claude: Equal<AgentOptionsOf<'claude-code'>, ClaudeCodePresetOptions> = true;
 export const codex: Equal<AgentOptionsOf<'codex'>, CodexPresetOptions> = true;
 export const copilot: Equal<AgentOptionsOf<'copilot'>, CopilotPresetOptions> = true;
-export const cursor: Equal<AgentOptionsOf<'cursor'>, CursorPresetOptions> = true;
 export const grok: Equal<AgentOptionsOf<'grok'>, GrokPresetOptions> = true;
 export const opencode: Equal<AgentOptionsOf<'opencode'>, OpenCodePresetOptions> = true;
 export const module: Equal<AgentOptionsOf<AgentCommandModule<Tier>>, Tier> = true;

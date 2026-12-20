@@ -20,7 +20,7 @@ import { featureBacklog, openPrPostTeardown } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   primaryDiscoveryBranch: 'main',
   implValidateCommand: 'npm run build && npm test',
   postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
@@ -45,7 +45,7 @@ From a `workflow`, `retryUntilGreen({ session, shell, check })` runs the check, 
 import { defineConfig, fromPathTemplate, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate({ FILE: 'src/utils/{NAME}.ts' }),
   async workflow({ context, agent, shell }) {
     const session = await agent.session()

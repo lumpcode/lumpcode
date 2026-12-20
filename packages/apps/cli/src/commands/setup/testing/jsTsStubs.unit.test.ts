@@ -141,7 +141,7 @@ describe('setup command — js/ts stubs', () => {
         const binDir = path.join(projectRoot, '.setup-bins');
         initBareRemoteAndCheckout({ projectRoot, remoteDir });
         await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
-        await writeFakeBin(binDir, 'cursor-agent');
+        await writeFakeBin(binDir, 'grok');
         process.env.PATH = isolatedPath(binDir);
 
         vi.spyOn(planLumpFromJsConfigModule, 'planLumpFromJsConfig').mockResolvedValue(planOk(projectRoot));
@@ -245,7 +245,7 @@ describe('setup command — js/ts stubs', () => {
         },
     );
 
-    it.each(['js', 'ts'] as const)('writes agent: { command: "cursor" } into the %s stub', async (format) => {
+    it.each(['js', 'ts'] as const)('writes agent: { command: "grok" } into the %s stub', async (format) => {
         await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
         await fs.writeFile(path.join(projectRoot, 'src', 'foo.js'), 'export const n = 1;\n');
         await fs.writeFile(path.join(projectRoot, 'src', 'foo.ts'), 'export const n = 1;\n');
@@ -253,11 +253,11 @@ describe('setup command — js/ts stubs', () => {
         expect(result.success).toBe(true);
 
         const source = await fs.readFile(lumpConfigPath(`config.${format}`), 'utf-8');
-        expect(source).toContain('agent: { command: "cursor" }');
+        expect(source).toContain('agent: { command: "grok" }');
         expect(source).not.toMatch(/^\s*command:/m);
         if (format === 'js') {
             const loaded = (await import(pathToFileURL(lumpConfigPath('config.js')).href)).default as GeneratedJsStub;
-            expect(loaded.agent?.command).toBe('cursor');
+            expect(loaded.agent?.command).toBe('grok');
         }
     });
 
@@ -442,7 +442,7 @@ describe('setup contextsStubSource', () => {
     });
 
     it('the ts stub typechecks against lumpcode and writes contexts before workflow', () => {
-        const source = contextsStubSource({ format: 'ts', suffix: '.ts', commandTag: 'cursor' });
+        const source = contextsStubSource({ format: 'ts', suffix: '.ts', commandTag: 'grok' });
         expect(source).toMatch(/async contexts\(\{ files \}\)/);
         expect(source.indexOf('contexts(')).toBeLessThan(source.indexOf('async workflow('));
         expect(source).toContain("import type { LumpJsConfig } from 'lumpcode';");
@@ -454,7 +454,7 @@ describe('setup contextsStubSource', () => {
         await fs.mkdir(lumpDir, { recursive: true });
         await fs.writeFile(
             path.join(lumpDir, `config.${format}`),
-            contextsStubSource({ format, suffix: '.ts', commandTag: 'cursor' }),
+            contextsStubSource({ format, suffix: '.ts', commandTag: 'grok' }),
         );
         const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-setup-contexts-plan-'));
         try {

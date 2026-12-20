@@ -66,8 +66,17 @@ export const claude = defineConfig({
   contexts: [],
   workflow,
 });
-export const cursor = defineConfig({
-  agent: { command: 'cursor', options: { permissions: { cursorConfigDir: '.lumpcode/cursor' } } },
+export const grok = defineConfig({
+  agent: { command: 'grok', options: { permissions: { sandbox: 'strict', disallowedTools: ['Bash(git push:*)'] } } },
+  contexts: [],
+  workflow,
+});
+export const antigravity = defineConfig({
+  agent: {
+    command: 'antigravity',
+    model: 'gemini-4-neon-high',
+    options: { permissions: { mode: 'plan', sandbox: true, deny: ['write_file(.env)'] }, outputDetail: 'quiet' },
+  },
   contexts: [],
   workflow,
 });
@@ -88,15 +97,25 @@ export const noAgent = defineConfig({ contexts: [], workflow });
   workflow,
 });`, /unknownPresetOption/);
     expectTypeError(`export const c = defineConfig({
-  agent: { command: 'cursor', options: { permissions: { cursorConfigDir: 1 } } },
+  agent: { command: 'grok', options: { permissions: { sandbox: 1 } } },
   contexts: [],
   workflow,
 });`, /number/);
+    expectTypeError(`export const c = defineConfig({
+  agent: { command: 'grok', options: { permissions: { cursorConfigDir: '.cursor' } } },
+  contexts: [],
+  workflow,
+});`, /cursorConfigDir/);
     expectTypeError(`export const c = defineConfig({
   agent: { command: 'copilot', options: { permissions: { cursorConfigDir: '.cursor' } } },
   contexts: [],
   workflow,
 });`, /cursorConfigDir/);
+    expectTypeError(`export const c = defineConfig({
+  agent: { command: 'antigravity', options: { permissions: { mode: 'bogus' } } },
+  contexts: [],
+  workflow,
+});`, /bogus/);
   }, 60_000);
 
   it('an imported module types options as Partial<O>', () => {
@@ -128,8 +147,8 @@ export const json: Equal<Options, Partial<JsonObject>> = true;
     expectTypeError(`export const c = defineConfig({ command: 'claude-code', contexts: [], workflow });`, /command/);
     expectTypeError(`export const c: LumpJsConfig = { command: 'claude-code', contexts: [], workflow };`, /command/);
     expectTypeError(`export const c = defineConfig({ agent: { command: () => null }, contexts: [], workflow });`, /command|=>/);
-    expectTypeError(`export const c = defineConfig({ agent: { command: 'cursor', model: 1 }, contexts: [], workflow });`, /number/);
-    expectTypeError(`export const c = defineConfig({ agent: { command: 'cursor', extraArgs: '--x' }, contexts: [], workflow });`, /string\[\]/);
+    expectTypeError(`export const c = defineConfig({ agent: { command: 'grok', model: 1 }, contexts: [], workflow });`, /number/);
+    expectTypeError(`export const c = defineConfig({ agent: { command: 'grok', extraArgs: '--x' }, contexts: [], workflow });`, /string\[\]/);
   }, 60_000);
 
   it('exports LumpAgentConfig from cli-types and the lumpcode root, the same type', () => {

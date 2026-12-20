@@ -137,7 +137,7 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
 
     it('M7: local wins shared lump-default command', async () => {
         await writePair(
-            { projectName: 'demo', primaryBranch: 'main', command: 'cursor' },
+            { projectName: 'demo', primaryBranch: 'main', command: 'claude-code' },
             { mode: 'shared', command: 'copilot' },
         );
         const result = await readProjectLocalConfig({ localConfigFolderPath: dir });

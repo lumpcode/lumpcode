@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { command as antigravity } from './antigravity.js';
 import { command as claudeCode } from './claude-code.js';
 import { command as codex } from './codex.js';
 import { command as copilot } from './copilot.js';
-import { command as cursor } from './cursor.js';
 import { command as grok } from './grok.js';
 import { command as opencode } from './opencode.js';
 
@@ -12,27 +12,6 @@ const chatId = 'chat-1';
 const workspacePath = '/workspace';
 
 const presets = [
-    {
-        name: 'cursor',
-        command: cursor,
-        executable: 'cursor-agent',
-        args: [
-            '-p',
-            prompt,
-            '--output-format',
-            'stream-json',
-            '--force',
-            '--trust',
-            '--workspace',
-            workspacePath,
-            '--sandbox',
-            'enabled',
-            '--model',
-            'auto',
-            '--resume',
-            chatId,
-        ],
-    },
     {
         name: 'grok',
         command: grok,
@@ -115,6 +94,24 @@ const presets = [
             'resume',
             chatId,
             prompt,
+        ],
+    },
+    {
+        name: 'antigravity',
+        command: antigravity,
+        executable: 'agy',
+        args: [
+            '-p',
+            prompt,
+            '--output-format',
+            'stream-json',
+            '--conversation',
+            chatId,
+            '--mode',
+            'accept-edits',
+            '--sandbox',
+            '--settings',
+            '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["command(git commit)","command(git push)"]}}',
         ],
     },
 ] as const;

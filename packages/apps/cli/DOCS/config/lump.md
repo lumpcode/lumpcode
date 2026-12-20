@@ -55,13 +55,13 @@ contexts: tickets,
 
 **`agent.command`**, one of:
 
-- **Tag**: `cursor`, `copilot`, `claude-code`, `opencode`, `codex`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the [shipped presets](../reference/commands.md#lumpcode-reset-presets).
+- **Tag**: `claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the [shipped presets](../reference/commands.md#lumpcode-reset-presets).
 - **Imported module**: an `AgentCommandModule` you import in `config.ts` (`import * as myAgent from './agents/my-agent.ts'`). No registry lookup.
 
 Not a file path and not a shell snippet. [Agents](../author/agents.md), [Types](types.md).
 
 ```ts config.ts
-agent: { command: 'cursor', model: 'gpt-5' },
+agent: { command: 'claude-code', model: 'gpt-5' },
 
 agent: { command: myAgent },
 ```
@@ -95,7 +95,7 @@ export default defineConfig({
   async workflow({ context, agent }) {
     await agent.prompt(`Improve types in @${context.variables.FILE}.`)
   },
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   discoveryBranches: ['dev', 'feature/*'],
   numberOfContextsPerBranch: 1,
   maximumNumberOfConcurrentBranches: 3,
@@ -140,7 +140,7 @@ On a worker clone, each LumpExecution writes the live feed to `.lumpcode/lumps/<
 ```yaml history/foo.yaml
 - kind: prompt
   label: Add an explicit return type…
-  command: cursor
+  command: claude-code
   prompt: Add an explicit return type…
   commandSucceeded: true
   commandResult: …

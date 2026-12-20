@@ -24,7 +24,7 @@ const todoCount = (lane: string) =>
   fs.readdirSync(`.lumpcode/lumps/${lane}/backlogItems/todo`, { withFileTypes: true }).filter((e) => e.isDirectory()).length
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   disabled: () => LANES.every((lane) => todoCount(lane) >= MAX_TODO_PER_LANE),
   async contexts() {
     const ideas = await readYamlList<{ name: string; blocked?: string }>('IDEAS.yaml')
@@ -99,7 +99,7 @@ A downstream lump can wait for a specific context of another lump to be **merged
 import { defineConfig, fromPathTemplate } from 'lumpcode'
 
 export default defineConfig({
-  agent: { command: 'cursor' },
+  agent: { command: 'claude-code' },
   contexts: fromPathTemplate(
     { ROUTE: 'src/routes/{NAME}.ts' },
     { options: ({ name }) => ({ dependsOnContexts: [`apiV2Migration/${name}`] }) },

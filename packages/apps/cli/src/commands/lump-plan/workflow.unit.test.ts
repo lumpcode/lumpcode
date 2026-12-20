@@ -96,7 +96,7 @@ describe('lump-plan workflow', () => {
     for (const [source, entry] of [
         [`steps: ['do it']`, "steps (write the lump's work as workflow)"],
         [`prompt: { promptFn: () => 'hello' }`, 'prompt (call agent.prompt() inside workflow)'],
-        [`registerCommands: ['cursor']`, 'registerCommands (delete it: presets and command modules load on first use)'],
+        [`registerCommands: ['claude-code']`, 'registerCommands (delete it: presets and command modules load on first use)'],
         ['skipCommitAndPush: true', 'skipCommitAndPush (return { push: false } from the workflow; mode: "shared" to try a lump)'],
     ] as const) {
         it(`fails in text and --json on ${source.split(':')[0]}, with no plan`, async () => {

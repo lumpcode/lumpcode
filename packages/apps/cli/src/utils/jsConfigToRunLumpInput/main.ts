@@ -14,10 +14,10 @@ import type {
     WorkflowFn,
     LumpTrigger,
 } from "@lumpcode/core";
-import { execAsync, success, failure, sourceContexts } from "@lumpcode/core";
+import { execAsync, success, failure, pathExists, sourceContexts } from "@lumpcode/core";
 import { noopLogger } from '../noopLogger';
 import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
-import { getCommandPath } from "../getCommandPath";
+import { getCommandPath, removedPresetMessage } from "../getCommandPath";
 import { rejectCommandLifecycleExports } from "../rejectCommandLifecycleExports";
 
 import type {
@@ -225,7 +225,6 @@ export async function jsConfigToRunLumpInput({
     const configPaths: CommandConfigPaths = {
         localConfigFolderPath,
         globalConfigFolderPath,
-        logger,
     };
 
     // Load the agent.command tag now, so a wrong tag fails at load (lump-plan, an executor)
@@ -442,6 +441,9 @@ async function loadCommandModule({
     commandModules: Map<string, AgentCommandModule>;
     importPath: string;
 }): Promise<Success<void> | Failure<string>> {
+    // A removed preset tag names its replacement, unless a custom command module still answers to it.
+    const removed = removedPresetMessage(cacheKey);
+    if (removed !== undefined && !(await pathExists(importPath))) return failure(removed);
     const mod = await resolveImportable<AgentCommandModule>(importPath, null);
     if (!mod.success) return failure(`Failed to load command module '${cacheKey}': ${mod.data}`);
     const modData = mod.data;

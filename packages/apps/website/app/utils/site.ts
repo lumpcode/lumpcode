@@ -171,7 +171,7 @@ export const needsTitle = 'What it needs, what it touches.'
 export const needs = [
   {
     title: 'Your agent CLI',
-    body: 'The one you already use: Claude Code, Cursor, Codex, Copilot CLI, OpenCode, or a small module for anything else.',
+    body: 'The one you already use: Claude Code, Grok Build, Codex, Copilot CLI, OpenCode, or a small module for anything else.',
   },
   {
     title: 'Your repo as context',
@@ -185,7 +185,7 @@ export const needs = [
 
 export const touches = [
   'On a worker: a dedicated clone of your repo, and only its lump/… branches. On your laptop, `lumpcode run` works in your current clone and never pushes.',
-  'Runs your agent CLI unattended, in the item\'s checkout, with its preset\'s defaults: Claude Code accepts edits, Codex stays in its workspace sandbox, Cursor approves its tools in its own sandbox, Copilot and OpenCode approve theirs. Lumpcode does the commit and push.',
+  'Runs your agent CLI unattended, in the item\'s checkout, with its preset\'s defaults: Claude Code accepts edits, Codex stays in its workspace sandbox, Grok Build runs with --always-approve, Copilot and OpenCode approve theirs. Lumpcode does the commit and push.',
   'Everything is configurable: make permissions as strict as you need per lump, session, or prompt, or plug in your own agent command, sandboxed however you like. For an extra wall, give the worker its own machine, VM, or container.',
   'Never pushes to your primary branch, never merges.',
   'One item at a time per worker, by default.',
@@ -287,7 +287,7 @@ export const workerBranches = [
 export const workerBranchesFooter = 'Overnight, from three different lumps.'
 
 export const agents = [
-  'Cursor',
+  'Grok Build',
   'Copilot CLI',
   'Claude Code',
   'Codex',

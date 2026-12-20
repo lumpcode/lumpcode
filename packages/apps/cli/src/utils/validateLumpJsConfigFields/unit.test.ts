@@ -373,7 +373,7 @@ describe('validateLumpJsConfigFields', () => {
             });
 
             it('fails a top-level command, a tag or a module, with the removed-fields line', () => {
-                for (const command of ['claude', 'cursor', mod]) {
+                for (const command of ['claude', 'grok', mod]) {
                     const result = validate({ workflow, contexts, command });
                     expect(result).toEqual({ success: false, data: removedFieldsMessage(removed('command')) });
                     if (result.success) throw new Error('unreachable');

@@ -9,14 +9,14 @@ export type { Mode } from '../../src/types/Mode';
 export type { OutputDetail } from '../../src/types/OutputDetail';
 export type { LumpAgentCommand, LumpAgentConfig, LumpAgentOptions } from '../../src/types/LumpAgentConfig';
 export type {
+  AntigravityAgentPermissions,
+  AntigravityPresetOptions,
   ClaudeCodeAgentPermissions,
   ClaudeCodePresetOptions,
   CodexAgentPermissions,
   CodexPresetOptions,
   CopilotAgentPermissions,
   CopilotPresetOptions,
-  CursorAgentPermissions,
-  CursorPresetOptions,
   GrokAgentPermissions,
   GrokPresetOptions,
   OpenCodeAgentPermissions,

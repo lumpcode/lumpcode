@@ -75,7 +75,7 @@ async function lumpDirHasAnyConfigFile(lumpDir: string): Promise<boolean> {
 }
 
 /** Agent tag written as `agent.command` into a new TS/JS stub when the project sets no default `command`. */
-export const DEFAULT_STUB_COMMAND = 'cursor';
+export const DEFAULT_STUB_COMMAND = 'claude-code';
 
 /**
  * Workflow stub. `agent.command` is left out when the
