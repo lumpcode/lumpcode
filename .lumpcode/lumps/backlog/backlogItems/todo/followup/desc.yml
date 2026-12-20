@@ -16,7 +16,7 @@ task: >-
   the suffix "- LUMP followup: <lump> - <context>", push({ to })), once(fn,
   key) persisted per followup, close and onClose handlers. The run's
   workspace is handed over to the followup; sessions come from lump-sessions
-  and live by keep: true. The contract is requirements.md (grilled
+  and live by lifespan: 'context'. The contract is requirements.md (grilled
   2026-12-05/07, amended 2026-12-18; the first idea is memo-2026-11-28.md);
   tickets under tickets/. Keep the pattern in
   keep/coordinator-lump/pattern.md possible.

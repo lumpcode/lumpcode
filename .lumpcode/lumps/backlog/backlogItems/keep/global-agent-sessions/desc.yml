@@ -3,8 +3,8 @@ name: global-agent-sessions
 stages: [manualReq, testImpl, impl]
 manual: true
 task: >-
-  Global named agent sessions and session commands on top of the lump
-  session registry (lump-sessions): a global session gets a friendly name or
+  Global named agent sessions (lifespan: 'global', reserved by
+  lump-sessions) and session commands on top of the lump session registry: a global session gets a friendly name or
   a generated id, is created or retrieved with one command and deleted by
   name or id; commands list sessions, show the agent's real session id, and
   reopen a session interactively (session-list and session-delete on lump

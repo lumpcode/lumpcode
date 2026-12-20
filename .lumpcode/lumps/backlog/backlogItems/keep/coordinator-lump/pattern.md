@@ -27,8 +27,8 @@ So the run only sets up, and the long-lived work moves to the run's followup: a 
 | Discovery | The lump is discovered on `dev` and `feature/*` (the group's watched branches). One discovery line per branch. |
 | `contexts` | On a `feature/<umbrella>` line: `[<umbrella>]` **only when that umbrella is not registered yet**, else `[]`. On `dev`: `['globalCoordinator']` under the same rule. Registered means: an entry in the coordinator's own JSON file, and (to heal after a crash that was not relaunched) a followup alive for `(lump, context)` in `followup-list --json` through the kit helper. |
 | Work branch | One context per run, so the branch suffix is the context name: `lump/<coordinator>/<umbrella>`, and the worktree `.lumpcode/worktrees/lump/<coordinator>/<umbrella>/`, the same path for as long as the umbrella lives. Never pushed. |
-| `workflow` | Setup, once per umbrella: creates the agent sessions with `keep: true` (30 days without a prompt; pass `keep: { maxIdleDays }` when an umbrella can stay quiet longer), writes the umbrella's entry in the JSON file (while the run still holds the context's reservation, so two ticks cannot both set up), returns `push: false`. |
-| `followup` | Gets `branch: undefined` (nothing pushed) and the handed-over worktree. Resumes the sessions with `resume: true`, lists the lump branches and PRs of its umbrella, runs the author's prompts and rules on a listener or an interval, pushes through `git.push({ to })`. When the feature branch is merged, calls `close()`. Its `onClose` handler removes the umbrella's entry from the JSON file. |
+| `workflow` | Setup, once per umbrella: creates the agent sessions with `lifespan: 'context'` (30 days without a prompt; pass a larger `maxIdleDays` when an umbrella can stay quiet longer), writes the umbrella's entry in the JSON file (while the run still holds the context's reservation, so two ticks cannot both set up), returns `push: false`. |
+| `followup` | Gets `branch: undefined` (nothing pushed) and the handed-over worktree. Picks the sessions up by name, lists the lump branches and PRs of its umbrella, runs the author's prompts and rules on a listener or an interval, pushes through `git.push({ to })`. When the feature branch is merged, calls `close()`. Its `onClose` handler removes the umbrella's entry from the JSON file. |
 | Restart | Closing a coordinator (`close()` or `followup-close <id>`) frees its sessions and worktree and removes its entry: on the next tick `contexts` returns the umbrella again and the setup runs again. |
 
 The JSON file sits at a path shared by the whole worker (for example under the project root, gitignored), never at a path relative to a worktree: `contexts` runs in a discovery slot and `workflow` in the execution worktree, so each sees its own copy of the lump folder.
@@ -41,7 +41,7 @@ export default defineLump({
     return [{ name: umbrella }];
   },
   async workflow({ context, agent }) {
-    const coordinator = await agent.session({ name: 'coordinator', keep: true });
+    const coordinator = await agent.session({ name: 'coordinator', lifespan: 'context', maxIdleDays: 365 });
     await coordinator.prompt(setupPrompt(context.name));
     await register(context.name);
     return { push: false };
@@ -49,7 +49,7 @@ export default defineLump({
   async followup({ contexts, git, close, onClose }) {
     const [{ context, agent }] = contexts;
     onClose(() => unregister(context.name));
-    const coordinator = await agent.session({ name: 'coordinator', resume: true });
+    const coordinator = await agent.session({ name: 'coordinator' });
     setInterval(async () => {
       if (await featureMerged(context.name)) return close();
       const prs = await listLumpBranches({ base: `feature/${context.name}` }); // kit, git provider preset
@@ -67,7 +67,7 @@ The names `isRegistered`, `listLumpBranches`, `featureMerged` and the prompts ar
 
 | Brick | Where |
 | --- | --- |
-| A session kept across runs and resumed by the followup | `lump-sessions` decisions 1, 5, 8a (`keep`, `resume`) |
+| A session kept across runs and resumed by the followup | `lump-sessions` decisions 1, 3, 5, 11 (`lifespan: 'context'`, get or create by name) |
 | Kept sessions freed when the coordinator closes | `lump-sessions` 8a, `followup` 6 |
 | A followup for a run that pushed nothing, alive until closed | `followup` 1, 2, 7 |
 | The worktree handed over even without a push, at a stable path | `followup` 15, `lump-sessions` 7 |

@@ -3,7 +3,7 @@ name: docs
 task: >-
   A "Follow up on a run" author guide (followup, pushed and not pushed
   runs, listeners, lock, git, once, close and onClose, followup-list and
-  followup-close, sessions with keep and resume, what survives a restart and
+  followup-close, sessions with lifespan: 'context', what survives a restart and
   what must be safe to run again), the coordinator lump as an example of
   what the bricks allow (keep/coordinator-lump/pattern.md; where it lives
   in the docs is decided here), the config reference entry, the worker

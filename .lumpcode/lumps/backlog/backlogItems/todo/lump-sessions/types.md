@@ -5,26 +5,29 @@ The shared interfaces of the `lump-sessions` group. Decisions are in `requiremen
 ## Core: `packages/core/src/types/Agent.ts`
 
 ```ts
-/** Kept beyond the workflow (D10). `true`: 30 days idle. */
-export type SessionKeep = true | { maxIdleDays: number };
+/** D1. 'global' is reserved for keep/global-agent-sessions. */
+export type SessionLifespan = 'ephemeral' | 'context';
 
-/** Named sessions: reuse, keep, resume (D1). */
+/** Get or create by name (D3). */
 interface NamedSessionOptions<Options extends JsonObject> extends PromptOptions<Options> {
     /** Unique per (lump, context). 'default' is the agent.prompt() session. */
     name: string;
-    /** Default: not kept (deleted when the workflow settles, D8). */
-    keep?: SessionKeep;
-    /** Default false. The kept session for this name if it can be resumed, else a new one (D5). */
-    resume?: boolean;
+    /** Used when the session is created. Default 'ephemeral'. Another value than an existing session's fails. */
+    lifespan?: SessionLifespan;
+    /** 'context' only. Default 30. On a resumed session, replaces the recorded value. */
+    maxIdleDays?: number;
+    /** Delete any existing session with this name first (D4). */
+    fresh?: boolean;
     sessionId?: never;
 }
 
-/** Anonymous: a new session on every call, deleted when the workflow settles. */
+/** A new ephemeral session on every call (D2). */
 interface AnonymousSessionOptions<Options extends JsonObject> extends PromptOptions<Options> {
     name?: undefined;
-    keep?: never;
-    resume?: never;
-    /** The agent's real session id: not recorded, never deleted (D16). Omitted: a new session. */
+    lifespan?: never;
+    maxIdleDays?: never;
+    fresh?: never;
+    /** The agent's real session id: not recorded, never deleted (D17). Omitted: a new session. */
     sessionId?: SessionId;
 }
 
@@ -38,49 +41,49 @@ export interface AgentSession<Options extends JsonObject = JsonObject> {
     readonly sessionId: SessionId;
     /** undefined: anonymous. */
     readonly name: string | undefined;
-    /** true: an existing kept session was resumed. false: created by this call. */
+    readonly lifespan: SessionLifespan;
+    /** true: a session recorded by an earlier scope was picked up (D3, D5). */
     readonly resumed: boolean;
+    /** Fails when the name now belongs to a newer session, or after delete() (D6). */
     prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
-    /** Deletes the session now: record and agent data, kept or not (D14). */
+    /** Deletes the session now: record and agent data (D15). */
     delete(): Promise<void>;
 }
 
 export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
     // ...existing fields: context, lumpVariables, projectRoot, workspacePath, runAgentCall
-    lumpName: string;
-    /** The context's work branch. */
-    branchName: string;
-    /** Where `finished` is read for this context. */
-    baseBranch: string;
     /**
-     * Registers a callback core runs once after the workflow settles (return, throw, abort,
-     * timeout), before commit and push. Errors are logged, never fail the context (D8).
+     * Registers a callback run once when the agent's scope ends. Core ends a workflow's scope
+     * after the workflow settles (return, throw, abort, timeout), before commit and push;
+     * followup defines its own scopes. Errors are logged, never fail the context (D10).
      */
-    onWorkflowEnd(callback: () => Promise<void>): void;
+    onScopeEnd(callback: () => Promise<void>): void;
 }
 ```
 
-`Agent.session` overloads keep their command forms; only `SessionOptions` changes. `keep` and `resume` without `name`, or `name` with `sessionId`, are type errors, and the CLI also rejects them at runtime (plain JavaScript lumps).
+`Agent.session` overloads keep their command forms; only `SessionOptions` changes. The invalid mixes above are type errors, and `createCliAgent` also rejects them at runtime (an untyped value), as it rejects an empty `name` and a `maxIdleDays` that is not a positive number or is given with `'ephemeral'`.
 
 ## CLI: command module exports, `packages/apps/cli/src/types/AgentCommandModule.ts`
 
 ```ts
 export type SessionRefInput = {
     sessionId: SessionId;
-    /** The workspace the session was created in (agents store sessions per cwd, D7). */
+    /** The workspace the session was created in (agents store sessions per cwd). */
     workspacePath: string;
 };
 
 export interface AgentCommandModule<Options extends JsonObject = JsonObject> {
     command: AgentCommandFn<Options>;
     createSession?: (input: { lumpVariables: LumpVariables; model?: string; workspacePath: string }) => Promise<SessionId>;
-    /** True when the session can be resumed. Absent: never resumed (resumed: false). */
+    /** True only when the session can be resumed. Absent: never resumed (D16). */
     sessionExists?: (input: SessionRefInput) => Promise<boolean>;
-    /** Deletes the agent's own data for the session. Absent: the data stays, a warning is logged (D13). */
+    /** Deletes the agent's own data for the session; an unknown id resolves. Absent: data left, logged (D14). */
     deleteSession?: (input: SessionRefInput) => Promise<void>;
     presentOutput?: PresentOutputFnFactory<Options>;
 }
 ```
+
+The module loader (`loadCommandModule` in `jsConfigToRunLumpInput`, `preparedFrom` in `createCliAgent`) copies `sessionExists` and `deleteSession` with the other exports.
 
 ## CLI: the registry, `packages/apps/cli/src/utils/sessionRegistry/`
 
@@ -88,67 +91,90 @@ File: `~/.lumpcode/workers/<project>/sessions.json` (`sessionRegistryPath` in `u
 
 ```ts
 export type SessionRecord = {
-    /** Random, stable: the record's own key (anonymous sessions have no name). */
-    id: string;
+    /** The agent's session id: the record's key. */
+    sessionId: SessionId;
     lump: string;
     context: string;
     /** undefined: anonymous. */
     name?: string;
-    /** Preset tag or command name; resolved through the same loader as createCliAgent. */
+    /** Preset tag or command name. An inline function or module records its commandName. */
     command: string;
-    sessionId: SessionId;
-    /** The workspace path the session was created in. */
+    /** true when the command was a tag (a preset or a .lumpcode/commands module), so a later process can load it (D13). */
+    loadable: boolean;
+    /** The workspace path the session was created in (D5). */
     cwd: string;
-    branch: string;
+    /** Where `finished` is read for the context (D12). */
     baseBranch: string;
-    /** undefined: not kept. */
-    keep?: { maxIdleDays: number };
-    /** The process that runs the workflow (liveness: `isOwnerProcessLive`). */
+    lifespan: SessionLifespan;
+    /** 'context' only. */
+    maxIdleDays?: number;
+    /** The process running the session's scope (liveness: `isOwnerProcessLive`, D9). */
     owner: { pid: number; startId: string };
-    createdAt: string;   // ISO
-    lastUsedAt: string;  // ISO, written when a prompt starts and when it ends (D11)
+    /** ISO. Written when a prompt starts. */
+    lastUsedAt: string;
 };
 
 export type SessionRegistryFile = { version: 1; sessions: SessionRecord[] };
 
 export type SessionRegistry = {
+    /** false when the file has a newer version (D8): nothing is written. */
+    readonly writable: boolean;
     list(filter?: { lump?: string; context?: string; name?: string }): Promise<SessionRecord[]>;
-    /** Adds the record; removes and returns an older one with the same (lump, context, name) (D4). */
+    /** Adds the record; removes and returns any record with the same (lump, context, name) (D3). */
     put(record: SessionRecord): Promise<SessionRecord | undefined>;
-    touch(id: string, at: Date): Promise<void>;
+    /** Updates fields of the record with this sessionId; false when there is none. */
+    update(sessionId: SessionId, patch: Partial<Pick<SessionRecord, 'owner' | 'lastUsedAt' | 'maxIdleDays'>>): Promise<boolean>;
     /** Removes the matching records under the lock and returns them; the caller deletes the data. */
     take(predicate: (record: SessionRecord) => boolean): Promise<SessionRecord[]>;
 };
 
-export function openSessionRegistry(input: { globalConfigFolderPath: string; projectName: string }): SessionRegistry;
+export function openSessionRegistry(input: { globalConfigFolderPath: string; projectName: string; logger: Logger }): SessionRegistry;
+```
 
-/**
- * The one deletion path (createCliAgent, workflow end, sweep, session-delete): calls the
- * command module's deleteSession for each record taken; a missing export or a failure logs
- * one warning and moves on (D13).
- */
+## CLI: deletion, `packages/apps/cli/src/utils/deleteSessionData/`
+
+```ts
+/** D13: where a record's command module is loaded from outside its scope. */
+export function loadSessionCommandModule(input: {
+    record: SessionRecord;
+    projectRoot: string;
+    globalConfigFolderPath: string;
+    projectName: string;
+    logger: Logger;
+}): Promise<AgentCommandModule | undefined>;
+
+/** D14: calls deleteSession per record; never throws. */
 export function deleteSessionData(input: {
     records: SessionRecord[];
-    loadCommandModule: (command: string) => Promise<AgentCommandModule | undefined>;
+    loadCommandModule: (record: SessionRecord) => Promise<AgentCommandModule | undefined>;
     logger: Logger;
 }): Promise<{ deleted: SessionRecord[]; leftData: SessionRecord[] }>;
+
+/** Starts the deletion child without waiting (internal entry `session-deletion`, input: the records). */
+export function spawnSessionDeletion(input: {
+    records: SessionRecord[];
+    projectRoot: string;
+    globalConfigFolderPath: string;
+    projectName: string;
+}): void;
 ```
+
+`createCliAgent` (scope end, replace, `delete()`) calls `deleteSessionData` with the modules it already loaded.
 
 ## CLI: the sweep, `packages/apps/cli/src/utils/sweepSessions/`
 
 ```ts
 export type SweepReason = 'ownerDead' | 'idle' | 'contextFinished';
 
+/** D12: takes the records, spawns the deletion child, returns. Never throws, never loads user code. */
 export function sweepSessions(input: {
     projectRoot: string;
     globalConfigFolderPath: string;
     projectName: string;
     logger: Logger;
     now?: Date;
-}): Promise<{ deleted: Array<{ record: SessionRecord; reason: SweepReason }> }>;
+}): Promise<{ taken: Array<{ record: SessionRecord; reason: SweepReason }> }>;
 ```
-
-Rules (D9, D10, D12): not kept and owner dead → `ownerDead`; kept and `now - lastUsedAt > maxIdleDays` → `idle`; kept and `getContextStatus({ lumpName: lump, contextName: context, baseBranch })` is `finished` → `contextFinished`. Called by `runOrchestratorTick` and by the `run` command before planning.
 
 ## CLI: commands
 

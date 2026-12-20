@@ -1,7 +1,7 @@
 desc: "session-list and session-delete on the current project's registry."
 files:
   packages/apps/cli/src/commands/session-list/main.ts:
-    desc: "New command: --lump, --context, --json. Table: LUMP, CONTEXT, NAME ('—' when anonymous), COMMAND, KEPT ('no' or '<n>d'), OWNER (live or dead), LAST USE, IDLE (days). --json: the records plus ownerLive and idleDays. Empty registry: one line saying no sessions."
+    desc: "New command: --lump, --context, --json. Columns LUMP, CONTEXT, NAME ('—' when anonymous), COMMAND, LIFESPAN, OWNER (live or dead), LAST USE, IDLE. --json: the records plus ownerLive and idleDays. Empty: 'No sessions.' or []."
     "-": 0
     "+": 90
   packages/apps/cli/src/commands/session-list/index.ts:
@@ -9,11 +9,11 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/commands/session-list/unit.test.ts:
-    desc: "New: filters, table and JSON output, anonymous name, live and dead owner, empty registry."
+    desc: "New: filters, table and JSON output, anonymous name, both lifespans, live and dead owner, empty registry."
     "-": 0
     "+": 90
   packages/apps/cli/src/commands/session-delete/main.ts:
-    desc: "New command: --lump required, --context, --name; takes every match and deletes its data through deleteSessionData; prints 'Deleted <n> session(s): ...' or 'No session matches.'; exit 0 either way."
+    desc: "New command: --lump required, --context, --name; takes every match, deletes its data inline with deleteSessionData and loadSessionCommandModule; prints 'Deleted <n> session(s):' and one line each, or 'No session matches.'; exit 0 either way."
     "-": 0
     "+": 70
   packages/apps/cli/src/commands/session-delete/index.ts:

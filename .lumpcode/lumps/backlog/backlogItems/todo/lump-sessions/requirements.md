@@ -5,54 +5,55 @@
 | **Backlog** | `backlog` · priority **28** · type **feature** (group) |
 | **Status** | Pending implementation, tickets under `tickets/` |
 | **Order** | `remove-steps` → `agent-command-module` → `orchestration-rearch` → `lean-api` (all done, 0.12.0) → **`lump-sessions`** → `followup` |
-| **Decided** | 2026-12-05/07, grilled with `followup`. Amended 2026-12-18 (`keep` and `resume`, explicit deletion). Re-verified and regrilled 2026-12-19/20 after `lean-api` landed: optional names, owner pid, idle expiry, sweep, session commands, split into tickets. The first idea: `../../keep/global-agent-sessions/memo.md` (where they differ, this file wins) |
-| **Pattern to keep possible** | `../../keep/coordinator-lump/pattern.md`: a lump whose kept sessions live from its workflow into a long-lived followup. Every ticket must keep it buildable |
-| **Packages** | `@lumpcode/core` (session options and fields, `CreateAgentInput`, the workflow-end hook), `@lumpcode/cli` (registry, `createCliAgent`, presets, sweep, `session-list` / `session-delete`), `cli-types` / `cli-utils` (re-exported types). `@lumpcode/recipes` unchanged |
+| **Decided** | 2026-12-05/07, grilled with `followup`; amended 2026-12-18. Re-verified after `lean-api` and regrilled 2026-12-19/20, then reviewed: `lifespan` replaces `keep` and `resume`, get-or-create by name, newest wins, same directory to resume, owner pid, idle expiry, a sweep that runs no user code, session commands. The first idea: `../../keep/global-agent-sessions/memo.md` (where they differ, this file wins) |
+| **Pattern to keep possible** | `../../keep/coordinator-lump/pattern.md`: a lump whose context sessions live from its workflow into a long-lived followup. Every ticket must keep it buildable |
+| **Packages** | `@lumpcode/core` (session options and fields, `onScopeEnd`), `@lumpcode/cli` (registry, `createCliAgent`, presets, sweep, deletion child, `session-list` / `session-delete`), `cli-types` / `cli-utils` (re-exported types), `@lumpcode/recipes` (tests that build a fake `AgentSession` only) |
 
-This file is the **canonical contract** for the tickets. Types: `types.md` in this folder. A ticket's own `requirements.md` says which part it delivers and how; it does not restate these decisions.
+This file is the **canonical contract** for the tickets. Types: `types.md` in this folder. A ticket's own `requirements.md` scopes it; on a conflict, this file wins.
 
 ## Problem statement and motivation
 
-Nothing deletes an agent session. `lean-api` removed the command modules' `teardown` export (it was empty in every preset), and `createSession` alone creates sessions: every session a context run opens stays on the worker forever and fills its disk (the registry memo measured 3.3 GB of Cursor chats on one machine).
+Nothing deletes an agent session. `lean-api` removed the command modules' `teardown` export (it was empty in every preset), and `createSession` alone creates sessions: every session a context run opens stays on the worker forever and fills its disk (the registry memo measured 3.3 GB of agent chats on one machine).
 
-And a session lives only as long as its context run: nothing can find it again. `followup` cannot resume the session that wrote the code, and a lump cannot keep one conversation across runs (the coordinator lump pattern).
+And a session lives only as long as its workflow: nothing can find it again. `followup` cannot pick up the session that wrote the code, and a lump cannot keep one conversation across runs (the coordinator lump pattern).
 
-The registry is a foundation, not a followup feature: cleanup alone is worth it for every lump. `followup` is its first user for resuming.
+The registry is a foundation, not a followup feature: cleanup alone is worth it for every lump. `followup` is its first user for picking sessions up.
 
 ## Goals
 
-- Every session Lumpcode creates is recorded and deleted (record and the agent's data) when its life ends, even when the process running it dies.
-- A session can be named, kept beyond its workflow, and resumed by name in a later run of the same context or in its followup.
-- Kept sessions cannot pile up: replaced by name, expired when idle, deleted when their context is `finished`, and deletable by hand.
+- Every session Lumpcode creates is recorded and deleted (record and the agent's data) when its life ends, even when the process running it was killed.
+- A session can be named and given the lifespan of its context, so a later workflow of that context, or its followup, picks it up by name.
+- Context sessions cannot pile up: deleted when their context is `finished`, when idle too long, when replaced, or by hand.
+- Cleanup never runs user code in the long-lived worker processes, nor slows the tick.
 
 ## Non-goals
 
-- Global sessions shared between contexts or lumps, `session show` / `session resume`, opening an agent interactively on a session: `keep/global-agent-sessions`.
-- Keeping a session after its context is `finished`.
+- Global sessions that outlive their context (`lifespan: 'global'` later, `keep/global-agent-sessions`), `session show` / `session resume`, opening an agent interactively on a session.
+- When a followup's ephemeral sessions end: `followup` decides its own scopes (D10).
 - Serializing two prompts on one session (the author's concern, as today).
-- Changing `followup`: it consumes this contract (`agent` bound to each context, `resume: true`).
 
 ## Key decisions
 
 | # | Decision |
 | --- | --- |
-| 1 | **The name is optional.** `agent.session()` without `name` opens a new anonymous session on every call, as today (two calls, two sessions: the writer and reviewer pattern of the docs and of this repo's backlog lump). `agent.session({ name })` opens or reuses a named session. `agent.prompt()` uses the session named `'default'`, so `agent.session({ name: 'default' })` reaches the same conversation. `keep` and `resume` require a `name` (enforced by the types). |
-| 2 | **A named session is unique by `(project, lump, context, name)`.** The project is the registry file; the lump and the context are implicit: the `agent` object is bound to its context. |
-| 3 | **Worker-local registry**, one file per project: `~/.lumpcode/workers/<project>/sessions.json`, written under its own lock (`locks/sessions/`, wait mode). The lock is a leaf: nothing else is acquired while it is held, and it is never held while an agent's data is deleted. One record per session, named or anonymous (`SessionRecord` in `types.md`). It records resources to free, not status: git still decides every status. |
-| 4 | **Without `resume`, the first call with a name in a workflow creates a new session.** An older record for that key (kept or not) is deleted, record and agent data, and replaced. Later calls with that name in the same workflow reuse it. A context run again after `clean` never resumes a stale session. |
-| 5 | **Resume** (`resume: true`): returns the kept session for the key when there is one and the preset says it can be resumed, else creates a new one; `resumed: boolean` says which. Only a kept session can be resumed. A resumed session stays kept; a `keep` object on the call replaces its `maxIdleDays`. A session created by `resume: true` takes the call's `keep` (default: not kept). |
-| 6 | **A session keeps its command.** A resumed session uses the recorded command; asking for another command explicitly fails, naming both. |
-| 7 | **Resume needs the same path.** Agents store sessions per working directory. A branch workspace path depends only on the branch (`.lumpcode/worktrees/<branch>/`), so a workspace removed and recreated at the same path finds its sessions again. A preset that cannot resume gives `resumed: false`; not a blocker. Each preset's result is verified and written in the docs. |
-| 8 | **Default lifetime: the workflow.** When a context's workflow settles (returns, throws, aborts, times out), its sessions that are not kept are deleted, before the commit and push. A deletion failure is logged and never fails the context. |
-| 9 | **Owner pid.** Each record stores the process that runs its workflow (`owner: { pid, startId }`, the liveness rule of `domain/locks.md`). A session that is not kept and whose owner is dead belongs to a killed workflow (`stop`, crash, restart): the sweep deletes it. This holds for the worker and for `lumpcode run` alike. |
-| 10 | **Keep** (`keep: true` or `keep: { maxIdleDays }`): the session survives its workflow. `true` means 30 days. A kept session is deleted at the first of: idle (no prompt) for `maxIdleDays`; its context seen `finished`; replaced by name (decision 4); `session.delete()`; `session-delete`; the followup bound to its context closing (`followup` decision 6, when followup ships). |
-| 11 | **Last use.** `lastUsedAt` is written when a prompt starts and when it ends. An active coordinator never expires; an abandoned one goes after `maxIdleDays`. |
-| 12 | **Sweep**: once per orchestrator tick and at the start of each `lumpcode run`, for the project. No throttle: one locked read of a small file. It deletes (record and data) every session that is not kept with a dead owner, every kept session idle longer than its `maxIdleDays`, and every kept session whose context is `finished` (status read from the local remote-tracking refs, no fetch: the tick and `run` refreshed them). Records leave the file under the lock; the agents' data is deleted after the lock is released. |
-| 13 | **A failed deletion removes the record anyway** and logs one warning naming the session, the preset and the agent data left. A preset without `deleteSession` behaves the same: its files stay, the log says so. No retry loop. |
-| 14 | **`session.delete()`** deletes the session now, record and data, kept or not. A later call with that name creates a new one. |
-| 15 | **What a preset gives** (command module exports, `types.md`): `createSession` (exists); `sessionExists({ sessionId, workspacePath })` to check a session can be resumed (absent: never resumed, `resumed: false`); `deleteSession({ sessionId, workspacePath })` (absent: data left, logged). Keeping needs nothing from a preset. Built-in presets: `claude-code`, `cursor`, `codex`, `copilot`, `opencode`, `grok` (unlisted, no docs mention). Known storage: `../../keep/global-agent-sessions/memo.md`, table "Preset \| Session id \| Name support \| Delete". |
-| 16 | **A raw `sessionId`** (`agent.session({ sessionId })`) is not recorded and never deleted: Lumpcode did not create it. It cannot take `name`, `keep` or `resume`. |
-| 17 | **Commands**: `session-list [--lump] [--context] [--json]` prints lump, context, name (`—` when anonymous), command, kept, owner live, last use and idle days; `session-delete --lump <lump> [--context <c>] [--name <n>]` deletes every match (record and data), prints what it deleted, and does nothing without a match. Both read the current project. |
+| 1 | **Three lifespans, two here.** `'ephemeral'` (default): the session ends with the agent's scope (a workflow; a followup defines its own). `'context'`: the session is shared by every workflow of its context and by its followup, until the context ends (D11). `'global'` is reserved for `keep/global-agent-sessions`. |
+| 2 | **`agent.session()` without `name`** opens a new anonymous ephemeral session on every call, as today (the writer and reviewer pattern of the docs and of this repo's backlog lump). `agent.prompt()` uses the session named `'default'`. |
+| 3 | **`agent.session({ name })` gets or creates.** A named session is unique by `(project, lump, context, name)`; the `agent` object is bound to its context. The call looks the name up: an open session of this scope is returned as is; a `'context'` session recorded by an earlier scope is resumed when it can be (D5), `resumed: true`; otherwise a session is created with the call's `lifespan`, `resumed: false`, and any record it replaces is deleted (record and data). `lifespan` only matters at creation: repeating the session's own lifespan is allowed, another one fails. `maxIdleDays` passed on a resumed session replaces the recorded value. |
+| 4 | **`fresh: true`** deletes any existing session with that name (record and data) before creating one. |
+| 5 | **Resume conditions.** A recorded `'context'` session is resumed only when: its `cwd` is the current workspace path (agents store sessions per directory; a multi-context branch has a new worktree path each run); the call's explicit command, if any, is the recorded one (else the call fails, naming both); and the command module's `sessionExists` resolves true. A different `cwd` or `sessionExists` false (or absent): the record is replaced (D3) and one log line says why. |
+| 6 | **The newest session wins a name.** Before each prompt, a handle reads its record: same `sessionId`, run; no record (expired, deleted by a sweep or by hand), record it again (same name, lifespan, `maxIdleDays`; `lastUsedAt` now) and run; another `sessionId` under its name, fail with `Session "<name>" of <context> was replaced by a newer one.`. After the handle's own `delete()`, `prompt()` fails. |
+| 7 | **Registry.** One file per project, `~/.lumpcode/workers/<project>/sessions.json`, under its own lock (`locks/sessions/`, wait mode). The lock is a leaf: nothing else is taken while it is held, and agent data is never deleted while it is held. One record per session, named or anonymous, keyed by `sessionId` (`SessionRecord` in `types.md`). It records resources to free, not status: git still decides every status. |
+| 8 | **Registry robustness.** Written atomically (temp file, rename); unknown fields are kept on rewrite. An unparsable file is renamed to `sessions.json.broken` (replacing an older one), logged once, and read as empty. A `version` higher than this CLI knows: the registry is read-only for this process (no record written, no sweep, one warning); sessions still work, unrecorded. |
+| 9 | **Owner.** Each record stores the process that runs its scope (`owner: { pid, startId }`, the liveness rule of `domain/locks.md`), updated when a session is resumed. |
+| 10 | **Ephemeral end.** When a scope ends, its ephemeral sessions are deleted (record and data), in that process, with the modules it already loaded. Core ends a workflow's scope after the workflow settles (return, throw, abort, timeout), before commit and push, through `CreateAgentInput.onScopeEnd`; a failure is logged and never fails the context. A killed process never ends its scope: the sweep catches its sessions (D12). |
+| 11 | **Context end.** A `'context'` session is deleted (record and data) at the first of: its context seen `finished`; no prompt for `maxIdleDays` (default 30; a large value for an author who accepts the risk of losing it never); replaced (D3, D4, D5); `session.delete()`; `session-delete`; the followup bound to its context closing (when `followup` ships). Expiry applies even while a process holds the session: its next prompt records it again (D6). |
+| 12 | **Sweep**, once per orchestrator tick (after the ref refresh) and at the start of each `lumpcode run` (both modes). Under the registry lock it takes every record that is ephemeral with a dead owner, `'context'` and idle past its `maxIdleDays`, or `'context'` with its context `finished`. The status is a local `git log` on the remote-tracking refs as they are (no fetch; a stale ref only delays a deletion), read before the lock; a failed read skips that group. The sweep runs no user code, never waits for agent CLIs, never throws: it hands the taken records to the deletion child (D13) and returns. |
+| 13 | **Deletion child.** A short-lived process (an internal entry, like branch discovery), started without waiting, that deletes the agents' data of the records it is given. It loads each record's command module: a built-in preset from the installed presets; a global command from `~/.lumpcode/commands/`; a project command from a discovery worktree slot moved to the latest `origin/<primaryBranch>` (slot lock, as branch discovery; shared mode: the current checkout); an inline function or module cannot be loaded. `session-delete` uses the same loader and deletion function, inline. |
+| 14 | **A failed deletion never keeps a record.** Records leave the registry first; a module that cannot be loaded, has no `deleteSession`, or throws gives one warning naming lump, context, name, command, `sessionId` and "agent data left". No retry. |
+| 15 | **`session.delete()`** deletes the session now (record and data), whatever its lifespan. A later call with that name creates a new one. |
+| 16 | **What a preset gives**: `createSession` (exists); `sessionExists({ sessionId, workspacePath })` (absent: never resumed); `deleteSession({ sessionId, workspacePath })` (absent: data left, logged). Storage locations come from the agent's own env vars (`CLAUDE_CONFIG_DIR`, `GROK_HOME`…), never from prompt options. Built-in presets: `claude-code`, `codex`, `copilot`, `opencode`, `grok`, `antigravity`. Known storage: `../../keep/global-agent-sessions/memo.md`, table "Preset \| Session id \| Name support \| Delete" (written before `cursor` became `grok` and `antigravity` came). |
+| 17 | **A raw `sessionId`** (`agent.session({ sessionId })`) is not recorded and never deleted: Lumpcode did not create it. It excludes `name`, `lifespan`, `maxIdleDays` and `fresh`. |
+| 18 | **Commands**: `session-list [--lump] [--context] [--json]` prints lump, context, name (`—` when anonymous), command, lifespan, owner (`live` / `dead`), last use and idle days; `session-delete --lump <lump> [--context <c>] [--name <n>]` deletes every match (record and data), prints what it deleted, and does nothing without a match. Both read the current project. |
 
 ## Proposed behavior and UX
 
@@ -60,64 +61,64 @@ The registry is a foundation, not a followup feature: cleanup alone is worth it 
 export default defineLump({
   contexts: ['add-auth'],
   async workflow({ agent }) {
-    const writer = await agent.session({ name: 'writer', keep: { maxIdleDays: 14 } });
-    await writer.prompt('Implement the item.');
-    const reviewer = await agent.session(); // anonymous: deleted when the workflow ends
+    const writer = await agent.session({ name: 'writer', lifespan: 'context', maxIdleDays: 14 });
+    await writer.prompt(writer.resumed ? 'Address the review comments.' : 'Implement the item.');
+    const reviewer = await agent.session(); // anonymous, ephemeral
     await reviewer.prompt('Review the change.');
     return { message: 'done' };
   },
 });
 
-// Next run of 'add-auth' (or its followup):
-const writer = await agent.session({ name: 'writer', resume: true });
-writer.resumed; // true on claude-code when kept and still on disk
+// The next run of 'add-auth', or its followup:
+const writer = await agent.session({ name: 'writer' }); // resumed: true when still there
+// Start over on purpose:
+const writer = await agent.session({ name: 'writer', lifespan: 'context', fresh: true });
 ```
 
 ```text
 $ lumpcode session-list --lump backlog
-LUMP     CONTEXT   NAME     COMMAND      KEPT  OWNER  LAST USE          IDLE
-backlog  add-auth  writer   claude-code  14d   dead   2026-12-19 10:02  1d
-backlog  add-auth  default  claude-code  no    live   2026-12-20 08:41  0d
+LUMP     CONTEXT   NAME     COMMAND      LIFESPAN     OWNER  LAST USE          IDLE
+backlog  add-auth  default  claude-code  ephemeral    live   2026-12-20 08:41  0d
+backlog  add-auth  writer   claude-code  context 14d  dead   2026-12-19 10:02  1d
 
 $ lumpcode session-delete --lump backlog --context add-auth --name writer
-Deleted 1 session: backlog / add-auth / writer (claude-code 3f2a…).
+Deleted 1 session:
+backlog / add-auth / writer (claude-code 3f2a9c1e-…)
 ```
 
 ## Technical approach
 
-- **Core**: `SessionOptions` gains `name`, `keep`, `resume`; `AgentSession` gains `name`, `resumed`, `delete()`. `CreateAgentInput` gains `lumpName`, `branchName`, `baseBranch` and `onWorkflowEnd(callback)`: `runContextList` calls the registered callbacks once after the workflow settles, before commit and push, logging and swallowing their errors. Core's own default agent (no host `createAgent`) keeps sessions in memory and gives `resumed: false`.
-- **CLI**: `createCliAgent` receives the registry (project, global folder) and records each session it creates; wraps `prompt` to write `lastUsedAt`; registers `onWorkflowEnd` to delete its non-kept sessions. The registry is one util (`sessionRegistry`) used by `createCliAgent`, the sweep and the commands. Deleting a session (record, then `deleteSession`, then the warning on failure) is one function the four callers share.
-- **Presets** are shipped files kept current by `lean-api`'s preset version sync: the new exports reach installed presets through it.
-- **Sweep**: one util (`sweepSessions`) called by `runOrchestratorTick` and by the run command before planning.
+- **Core**: `SessionOptions` becomes a named or anonymous union; `AgentSession` gains `name`, `resumed`, `delete()`; `CreateAgentInput` gains `onScopeEnd(callback)`, which `runContextList` runs in a `finally` of `runWorkflow`, before commit and push. Core's own default agent (no host `createAgent`) applies D2 to D4 in memory and always gives `resumed: false`.
+- **CLI**: `createCliAgent` gets the registry, `lumpName` and the resolved base branch from `jsConfigToRunLumpInput` (it has both). The command loader keeps `sessionExists` and `deleteSession` when it copies a module. One util owns the registry (`sessionRegistry`), one the deletion (`deleteSessionData`, with the loader of D13), one the sweep (`sweepSessions`).
+- **Presets** are shipped files kept current by the preset version sync: the new exports reach installed presets through it.
 
 ## Testing strategy
 
-Integration with real fixtures in `os.tmpdir()`: a fake `~/.lumpcode`, a real repo with a bare remote for the `finished` check, a fake preset module that records `deleteSession` and `sessionExists` calls. Real presets only where CI has the agent (`claude-code` resume and delete through `CLAUDE_CONFIG_DIR`). Owner liveness with a spawned child process that is killed. No test reads the user's real `~/.claude` or `~/.lumpcode`.
+Integration with real fixtures in `os.tmpdir()`: a fake `~/.lumpcode`, a real repo with a bare remote for `finished`, a fake command module that records `sessionExists` / `deleteSession` calls, spawned child processes for owner liveness and concurrent registry writes. Real presets only where CI has the agent (`claude-code` through `CLAUDE_CONFIG_DIR`). No test reads the user's real `~/.claude`, `~/.grok` or `~/.lumpcode`.
 
 ## Docs updates
 
-`author/workflows.md` (sessions: names, keep, resume, lifetime), `author/agents.md` (preset exports `sessionExists`, `deleteSession` for custom command modules; resume table per preset), `reference/commands.md` (`session-list`, `session-delete`), `start/worker.md` (where sessions live, the sweep). `.agents/memory`: ontology `lump.md` and `worker.md`, domain `commands-and-presets.md` and `worker.md`. Done by the `docs` ticket; the others keep docs out.
+`author/workflows.md` (sessions: names, lifespans, `fresh`, what ends a session), `author/agents.md` (`sessionExists`, `deleteSession` for custom command modules; the resume table per preset), `reference/commands.md` (`session-list`, `session-delete`), `start/worker.md` (where sessions live, how they are cleaned up). `.agents/memory`: ontology `lump.md` and `worker.md`, domain `commands-and-presets.md` and `worker.md`. Done by the `docs` ticket; the others keep docs out.
 
 ## Acceptance criteria
 
-- Two `agent.session({ name: 'impl' })` calls in one workflow give the same session; two `agent.session()` calls give two; `agent.prompt()` and `agent.session({ name: 'default' })` share one.
-- After a workflow settles (return, throw, abort), its sessions that are not kept are gone from the registry and from the agent's storage for each preset with `deleteSession`.
-- A killed executor's sessions that are not kept are deleted by the next sweep; a live `lumpcode run`'s are not.
-- `keep: true` in a run, then `resume: true` with the same name in the next run of the same context: the same session, `resumed: true` on `claude-code`. Without `keep`, `resumed: false`. Resuming with another explicit command fails.
-- A context run again with the same name and no `resume` gets a new session; the old kept one is deleted.
-- A kept session idle longer than its `maxIdleDays`, or whose context is `finished`, is deleted by the sweep. A failed deletion removes the record and logs once.
-- `session.delete()` and `session-delete` delete the session, record and data.
-- Each built-in preset's resume after a worktree is recreated at the same path is verified and written in the docs.
-- The coordinator pattern (`pattern.md`) still type-checks against the shipped types.
+- Two `agent.session({ name: 'impl' })` calls in a scope give one session; two `agent.session()` calls give two; `agent.prompt()` and `agent.session({ name: 'default' })` share one.
+- A `'context'` session created in one run is resumed by name in the next run of its context in the same workspace path (`resumed: true` on `claude-code`); in another path, or after `fresh: true`, a new one replaces it.
+- After a workflow settles (return, throw, abort), its ephemeral sessions are gone from the registry and from the agent's storage.
+- A handle whose record was swept records itself again on its next prompt; a handle whose name was taken by a newer session fails on its next prompt.
+- The sweep deletes ephemeral sessions of a killed process, `'context'` sessions idle past `maxIdleDays`, and `'context'` sessions of a `finished` context; the tick and `run` never wait for an agent CLI and load no user code.
+- `session.delete()` and `session-delete` delete the session, record and data; a failed deletion removes the record and logs once.
+- Each built-in preset's resume after its worktree is recreated at the same path is verified and written in the docs.
+- The coordinator pattern (`pattern.md`) type-checks against the shipped types.
 
 ## Tickets
 
 | Order | Ticket | Delivers | Depth |
 | --- | --- | --- | --- |
-| 1 | `named-sessions` | Core types and the workflow-end hook, the registry, `createCliAgent` (names, keep, resume, replace, `delete()`, `lastUsedAt`, owner), deletion at workflow end; end to end with `claude-code` | Specified (+ `expect.yml`) |
+| 1 | `named-sessions` | Core types and `onScopeEnd`, the registry, `createCliAgent` (get or create, lifespans, `fresh`, resume conditions, newest wins, `delete()`, owner, `lastUsedAt`), ephemeral end; the loader keeps the new exports; end to end with `claude-code` | Specified (+ `expect.yml`) |
 | 2 | `preset-sessions` | `sessionExists` and `deleteSession` in every other built-in preset; resume after a recreated worktree verified per preset | Specified (+ `expect.yml`) |
-| 3 | `session-sweep` | Dead owners, idle expiry, `finished` contexts; every tick and at each run start | Specified (+ `expect.yml`) |
+| 3 | `session-sweep` | `deleteSessionData` and its loader, the deletion child, `sweepSessions` in the tick and at `run` start | Specified (+ `expect.yml`) |
 | 4 | `session-commands` | `session-list`, `session-delete` | Specified (+ `expect.yml`) |
 | 5 | `docs` | Author, reference and worker docs, memory | Specified (+ `expect.yml`) |
 
-Tickets 2, 3 and 4 depend on 1 and can run side by side; `docs` depends on 2, 3 and 4. Each ticket is specified (`requirements.md` and `expect.yml` in its folder) and runs `[impl]`, inherited from this item.
+Ticket 1 first; tickets 2 and 3 after it, side by side; ticket 4 after 3 (it uses the deletion function); `docs` last. Each ticket is specified (`requirements.md` and `expect.yml` in its folder) and runs `[impl]`, inherited from this item.

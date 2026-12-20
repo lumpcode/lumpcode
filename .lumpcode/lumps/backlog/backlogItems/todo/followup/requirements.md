@@ -4,11 +4,11 @@
 | --- | --- |
 | **Backlog** | `followup` · priority **32** · umbrella |
 | **Order** | `remove-steps` → `agent-command-module` → `orchestration-rearch` → `lean-api` → `lump-sessions` → **`followup`**. Followup's host, its relaunch by the supervisor and its workspace hand-over build on that re-architecture (decided 2026-12-12) |
-| **Decided** | 2026-12-05/07, grilled. Amended 2026-12-18 (one followup per run, pushed or not; `close` / `onClose`; shared `git` input; sessions by `keep`; `followup-list` / `followup-close`), discussed with the coordinator lump pattern. The first idea and its open questions: `memo-2026-11-28.md` (superseded by this file) |
+| **Decided** | 2026-12-05/07, grilled. Amended 2026-12-18 (one followup per run, pushed or not; `close` / `onClose`; shared `git` input; sessions by `lifespan: 'context'` (renamed from `keep` by `lump-sessions`, 2026-12-20); `followup-list` / `followup-close`), discussed with the coordinator lump pattern. The first idea and its open questions: `memo-2026-11-28.md` (superseded by this file) |
 | **Pattern to keep possible** | `../../keep/coordinator-lump/pattern.md`: a lump that pushes nothing and lives in its followup. Each ticket refined from this file must keep it buildable |
 | **Packages** | `@lumpcode/core` (followup types), `@lumpcode/cli` (followup registry and host, supervisor, workspace and session hand-over), `cli-types` / `cli-utils` (types), `@lumpcode/recipes` (kit `openPr`, PR comment listener), this repo's template |
 
-This file is the **canonical contract** for the tickets under `tickets/`. It builds on the `lean-api` contract (`../lean-api/requirements.md`) and on the lump-session contract of `../lump-sessions/requirements.md` (named sessions, registry, resume, deletion), which it does not restate.
+This file is the **canonical contract** for the tickets under `tickets/`. It builds on the `lean-api` contract (`../lean-api/requirements.md`) and on the lump-session contract of `../lump-sessions/requirements.md` (named sessions, lifespans, registry, deletion), which it does not restate.
 
 ## Problem statement and motivation
 
@@ -20,7 +20,7 @@ A context's work does not end at `git push`. Review comments, a failed CI, a cha
 export default defineConfig({
   contexts,
   async workflow({ context, agent }) {
-    const impl = await agent.session({ name: 'impl', keep: true });
+    const impl = await agent.session({ name: 'impl', lifespan: 'context' });
     await impl.prompt(`Implement ${context.name}`);
   },
   async followup({ branch, contexts, lock, git, once, close, onClose }) {
@@ -31,7 +31,7 @@ export default defineConfig({
       await lock(async () => {
         const target = await contexts.ofCommit(comment.commitSha);
         if (target === undefined) return;
-        const impl = await target.agent.session({ name: 'impl', resume: true });
+        const impl = await target.agent.session({ name: 'impl' });
         await impl.prompt(`Address: ${comment.body}`);
         await git.commit({ message: `Address review ${comment.id}`, context: target });
         await git.push();
@@ -59,7 +59,7 @@ export default defineConfig({
 - Moving a followup to another worker. Followups, their workspaces and their sessions stay on the worker that pushed the branch.
 - Windows (no process groups). A followup on Windows is not started, with a warning.
 - A status store. The followup registry is a job record; git decides when a branch is closed.
-- The session registry itself (names, `keep`, `resume`, deletion): `lump-sessions`. This umbrella only closes followups, which ends their contexts' kept sessions (`lump-sessions` decision 8a).
+- The session registry itself (names, lifespans, deletion): `lump-sessions`. This umbrella only closes followups, which ends their contexts' context sessions (`lump-sessions` decision 11), and defines the followup's own session scopes (`lump-sessions` decision 10).
 
 ## Key decisions
 
@@ -70,15 +70,15 @@ export default defineConfig({
 | 3 | **Registered on the worker** (a record under `~/.lumpcode/`: id, lump, the pushed branch if any, contexts with their JSON results and `pushed`, `once` values, host pid). **The project supervisor relaunches dead hosts** (as it keeps the worker's long-lived processes alive, `orchestration-rearch` decision 1a); any `lumpcode` command may too. Leftover processes and locks of a dead host are killed and freed like those of any dead worker process. |
 | 4 | **`followup` returns `Promise<void>`**, no cleanup function. When the host dies, the OS frees in-process resources and Lumpcode kills the host's process group; external registrations (webhooks) must survive a restart anyway. `followup` may therefore be called several times for one run and must be safe to call again. |
 | 5 | **`followup` is always called**, even when the relaunch finds the pushed branch already merged or deleted; Lumpcode then closes it right after. |
-| 6 | **`onClose(handler)`** (was `onBranchClosed`) is registered inside `followup`, as any listener. Handlers get `{ reason: 'merged' \| 'branchDeleted' \| 'closed' }` and run in registration order, after `followup` has resolved, **at least once** (a host that dies during a handler is relaunched and fires again). Then: delete the kept sessions of the run's contexts (`lump-sessions` decision 8a), run the workspace teardown hook and remove the workspace, remove the record, kill the process group. |
+| 6 | **`onClose(handler)`** (was `onBranchClosed`) is registered inside `followup`, as any listener. Handlers get `{ reason: 'merged' \| 'branchDeleted' \| 'closed' }` and run in registration order, after `followup` has resolved, **at least once** (a host that dies during a handler is relaunched and fires again). Then: delete the context sessions of the run's contexts (`lump-sessions` decision 11), run the workspace teardown hook and remove the workspace, remove the record, kill the process group. |
 | 7 | **When a followup closes.** With at least one pushed context, the pushed branch decides: every pushed context is `finished` (existing status logic: `reason: 'merged'`), or the branch is gone from the remote without that (`'branchDeleted'`). Contexts not pushed play no part. With no pushed context there is no branch and no status to watch: the followup lives until it is closed (decision 18, `'closed'`), which also ends a pushed followup early. `branch.closed` tells a listener not to start work; `git.commit` and `git.push` to the run's branch refuse once it is closed. |
 | 8 | **`once(fn, key = 'default')`**, persisted per followup in the record. The first successful call with a key stores `fn`'s value (JSON only) and later calls, in this process or after a relaunch, return it without running `fn`. A throw stores nothing. A different callback (different source text) on a key already seen in the same process logs a warning naming the key. Same signature as the workflow `once` (in-process, per run). |
 | 9 | **`lock(fn)`**: an exclusive section on the followup's workspace, reentrant (calls made inside do not wait on it; `AsyncLocalStorage`). Outside `lock`, `prompt`, `shell` and `git` run directly. |
 | 10 | **`git` is the shared git input** (ticket `git-input`), the same object as the workflow's: `git.fetch(refs?)`, `git.commit({ message, context? })` and `git.push({ to?, force? })` are the only git mutations. Each call holds the git lock only while it runs (never across an agent turn); `add -A`, no empty commit (`{ committed: false }`), push without force unless `force: true`. `to` may name any branch: in `followup` it defaults to the run's pushed branch and is required when the run pushed nothing; in `workflow` it is required and refuses the run's own work branch (Lumpcode pushes it, with the markers). Reads (`git log`, `git diff`) and a local merge or rebase stay free in `shell`. Raw git mutations of refs shared with the worker (fetch, push) through `shell` are unsupported: the presets already keep remote git away from the agent, and a custom command that does not is its author's concern. |
 | 11 | **A commit for a context ends its first line with `- LUMP followup: <lump> - <context>`** (`Address review 123 - LUMP followup: backlog - add-user-endpoint`). It never contains `LUMP: `, so status and the open-branch count ignore it; a test locks that. It is read anywhere in the message, like the marker, so it survives rebase and squash as the marker does. |
 | 12 | **`contexts.ofCommit(sha)`** (async): the context whose `LUMP:` marker the commit carries, else the one its `LUMP followup:` suffix names, else `undefined` (a branch-level or human commit; the author decides). An unknown sha fetches the branch first, with `orchestration-rearch`'s `refreshRemoteTrackingRefs` for that branch (5e, 5f: outside the git lock). After a rebase, comments may point to shas that are gone: `undefined`. |
-| 13 | **Sessions come from `lump-sessions`.** In the followup, `contexts[i].agent.session({ name, resume: true })` resumes the session the workflow kept (`keep: true`) for `(lump, context, name)`, or creates one (`resumed: boolean`). Resume works because the handed-over workspace keeps the same path (registry decision 7). |
-| 14 | **Sessions live by `keep`, not by followup.** A followup no longer keeps sessions on its own: a workflow that wants its followup to resume a session creates it with `keep: true` (the registry's default deletes the others when each workflow ends). Kept sessions end when their context is seen `finished` or when the followup bound to it closes (decision 6). |
+| 13 | **Sessions come from `lump-sessions`.** In the followup, `contexts[i].agent.session({ name })` picks up the session the workflow created with `lifespan: 'context'` for `(lump, context, name)`, or creates one (`resumed: boolean`). It works because the handed-over workspace keeps the same path (`lump-sessions` decision 5). The followup defines when its ephemeral sessions end by ending its agents' scopes (`onScopeEnd`, `lump-sessions` decision 10): to decide in `followup-api` (each listener call, or the close). |
+| 14 | **Sessions live by `lifespan`, not by followup.** A followup no longer keeps sessions on its own: a workflow that wants its followup to pick up a session creates it with `lifespan: 'context'` (ephemeral sessions are deleted when each workflow ends). Context sessions end when their context is seen `finished`, when idle past `maxIdleDays`, or when the followup bound to it closes (decision 6). |
 | 15 | **The workspace is handed over.** With a `followup`, the run does not remove its workspace, pushed or not: the host takes it, already prepared. It lives until the followup closes. A host that finds it missing (reboot, crash) recreates it at the same path; preparing it again is the author's code, written so it checks what is already done. Without a `followup`, the workspace is removed at the end of the run, as today. |
 | 16 | **The workspace teardown hook runs once per workspace, right before its removal**: at the end of the run without a `followup`, at followup close with one. It no longer runs between push and followup. |
 | 17 | **Opening a PR**: with a `followup`, in the followup through `once` and an idempotent kit `openPr` (checks for an open PR first); without one, in the teardown hook as today (`openPrPostTeardown`). The template picks one by whether the lump has a `followup`. |

@@ -1,9 +1,33 @@
-desc: "sweepSessions: dead owners, idle kept sessions, kept sessions of finished contexts; called by every orchestrator tick and at the start of lumpcode run."
+desc: "deleteSessionData and its loader, the session-deletion child, sweepSessions in the tick and at run start."
 files:
-  packages/apps/cli/src/utils/sweepSessions/main.ts:
-    desc: "New: SweepReason, sweepSessions({ projectRoot, globalConfigFolderPath, projectName, logger, now? }). Under the registry lock: take non-kept records whose owner is not live (isOwnerProcessLive), kept records idle past maxIdleDays, kept records whose context is finished (getContextStatuses grouped by lump and baseBranch, local refs only); then deleteSessionData outside the lock. Logs one line per deleted session with its reason. Never throws: a failure is logged and the tick or run goes on."
+  packages/apps/cli/src/utils/deleteSessionData/main.ts:
+    desc: "New: deleteSessionData (never throws, one warning per record left), loadSessionCommandModule (installed presets, global commands, project commands from a discovery slot on the latest origin/<primaryBranch>, current checkout in shared mode), spawnSessionDeletion (detached, no wait)."
     "-": 0
-    "+": 90
+    "+": 140
+    symbols:
+      deleteSessionData: create
+      loadSessionCommandModule: create
+      spawnSessionDeletion: create
+  packages/apps/cli/src/utils/deleteSessionData/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/deleteSessionData/integration.test.ts:
+    desc: "New: deleteSessionData with fake modules (calls deleteSession, warns on a missing export and on a throw, never throws); loadSessionCommandModule for a preset, a global command, and a project command whose primary-branch version differs from another branch's (the primary one is loaded); an inline (loadable: false) record gives undefined; the session-deletion entry end to end."
+    "-": 0
+    "+": 170
+  packages/apps/cli/src/utils/internalEntry/main.ts:
+    desc: "New entry 'session-deletion' and its input type: runs deleteSessionData with loadSessionCommandModule and exits."
+    "-": 1
+    "+": 25
+  packages/apps/cli/src/utils/createCliAgent/main.ts:
+    desc: "Use deleteSessionData in place of the private helper from named-sessions, if one was added."
+    "-": 15
+    "+": 3
+  packages/apps/cli/src/utils/sweepSessions/main.ts:
+    desc: "New: SweepReason, sweepSessions. Liveness and statuses before the lock, take under the lock, one log line per record, spawnSessionDeletion, never throws, no command module loaded."
+    "-": 0
+    "+": 100
     symbols:
       SweepReason: create
       sweepSessions: create
@@ -12,13 +36,13 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/sweepSessions/integration.test.ts:
-    desc: "New, fake ~/.lumpcode and a real repo with a bare remote in os.tmpdir(): a non-kept record of a killed child process is deleted, one of a live process is not; a kept record idle 31 days with maxIdleDays 30 is deleted, 29 days is not; a kept record whose LUMP marker is on origin/<baseBranch> is deleted, one only on its branch is not; a failing deleteSession removes the record and warns once; an empty or missing registry is a no-op."
+    desc: "New, fake global folder and a real repo with a bare remote in os.tmpdir(), spawnSessionDeletion injected: dead and live owners; idle 31 and 29 days with maxIdleDays 30; finished and branchPushed contexts; a failed status read deletes nothing in its group; a non-writable registry is not swept; an empty or missing registry is a no-op."
     "-": 0
-    "+": 170
+    "+": 180
   packages/apps/cli/src/utils/index.ts:
-    desc: "Export sweepSessions."
+    desc: "Export deleteSessionData and sweepSessions."
     "-": 0
-    "+": 1
+    "+": 2
   packages/apps/cli/src/utils/orchestratorTick/main.ts:
     desc: "Call sweepSessions once per tick, after the ref refresh."
     "-": 0
@@ -26,10 +50,10 @@ files:
     symbols:
       runOrchestratorTick: update
   packages/apps/cli/src/commands/run/main.ts:
-    desc: "Call sweepSessions before planning (injectable for tests)."
+    desc: "Call sweepSessions before planning, in the dedicated and the shared path (Injections.sweepSessions)."
     "-": 0
-    "+": 8
+    "+": 12
   packages/apps/cli/src/commands/run/unit.test.ts:
-    desc: "New case: run calls the sweep once before planning."
+    desc: "New cases: run calls the sweep once before planning, in both modes; a throwing sweep does not stop the run."
     "-": 0
-    "+": 20
+    "+": 35

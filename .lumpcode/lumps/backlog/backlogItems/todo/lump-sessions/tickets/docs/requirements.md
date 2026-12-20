@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `docs` · priority **30** · ticket 5 of `lump-sessions` |
+| **Backlog** | `docs` · priority **31** · ticket 5 of `lump-sessions` |
 | **Status** | Pending implementation |
 | **Depends on** | `preset-sessions`, `session-sweep`, `session-commands` |
 | **Packages** | `packages/apps/cli/DOCS/`, `.agents/memory/`; no code |
@@ -10,20 +10,21 @@
 
 ## Problem statement and motivation
 
-The docs say `agent.session()` opens a new session and show resuming by raw `sessionId`. After the group, sessions have names, can be kept and resumed, are cleaned up, and have two commands.
+The docs say `agent.session()` opens a new session and show coming back to one by raw `sessionId`. After the group, sessions have names and lifespans, are picked up by name across runs, are cleaned up, and have two commands.
 
 ## Goals
 
 1. **`author/workflows.md`: one canonical "Sessions" section**, linked from the others:
    - Anonymous sessions: the writer and reviewer example stays, each call a new session.
-   - Names: `agent.session({ name })` reuses within a workflow; `agent.prompt()` is the `'default'` session.
-   - Keep and resume: `keep: true` (30 days without a prompt) or `keep: { maxIdleDays }`; `resume: true` and `resumed`; a resumed session keeps its command; resuming needs the same workspace path, link to the preset table in `agents.md`.
-   - Lifetime, in operator words: a session that is not kept ends with its workflow (or is cleaned up soon after if the process was killed); a kept one ends when idle too long, when its context is finished, when the same name is opened again without `resume`, or when deleted (`session.delete()`, `session-delete`).
+   - Names: `agent.session({ name })` gets or creates; `agent.prompt()` is the `'default'` session.
+   - Lifespans: `'ephemeral'` (default, ends with the workflow) and `'context'` (shared by every run of the context and its followup); `maxIdleDays` (default 30, a large value to accept never losing it); `lifespan` only applies when the session is created; `fresh: true` to start over; `resumed`.
+   - Picking a context session up needs the same workspace path: lumps with one context per branch always get it, multi-context lumps get a new session each run. Link to the preset table in `agents.md`.
+   - What ends a session, in operator words: an ephemeral one ends with its workflow (or is cleaned up soon after if the process was killed); a context one ends when its context is finished, after `maxIdleDays` without a prompt, when replaced, or when deleted (`session.delete()`, `session-delete`). A session cleaned up while a workflow still holds it starts over on its next prompt; a name taken by a newer session makes the older handle fail.
    - The raw `sessionId` paragraph becomes a short advanced note (not recorded, never deleted).
-2. **`author/agents.md`**: `sessionExists` and `deleteSession` for custom command modules (signatures, what happens without them), and the resume table per built-in preset copied from `../preset-sessions/resume-results.md`, `grok` left out (AGENTS.md: no grok mention until `remove-cursor-preset`).
+2. **`author/agents.md`**: `sessionExists` and `deleteSession` for custom command modules (signatures, what happens without them, project commands are cleaned up with their version on the primary branch), and the resume table per built-in preset copied from `../preset-sessions/resume-results.md`.
 3. **`reference/commands.md`**: `session-list` and `session-delete` entries matching the real options and output (run them to check).
-4. **`start/worker.md`**: sessions stay on the worker that created them and are cleaned up on their own; link to the Sessions section. No supervisor, orchestrator or executor names.
-5. **`.agents/memory`**: `ontology/lump.md` (sessions in one line, pointer to the completed `lump-sessions/requirements.md`), `domain/commands-and-presets.md` (the two preset exports), `domain/worker.md` (registry file and lock, the sweep in the tick and at `run` start).
+4. **`start/worker.md`**: sessions stay on the machine that created them and are cleaned up on their own; link to the Sessions section. No supervisor, orchestrator or executor names.
+5. **`.agents/memory`**: `ontology/lump.md` (sessions in one line, pointer to the completed `lump-sessions/requirements.md`), `domain/commands-and-presets.md` (the two preset exports, the loader of D13), `domain/worker.md` (registry file and lock, the sweep in the tick and at `run` start, the `session-deletion` child).
 
 ## Non-goals
 
@@ -33,4 +34,4 @@ Followup docs (the `followup` group), the website beyond what renders `DOCS/`.
 
 - Every option and output shown matches the CLI.
 - One canonical Sessions section; other pages link to it rather than re-explain.
-- No mention of `grok`, `login`, `logout` or worker processes.
+- No mention of `login`, `logout` or worker processes.
