@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: session-sweep
+task: >-
+  sweepSessions, run once per orchestrator tick and at the start of each
+  lumpcode run: deletes, record and agent data, every session that is not
+  kept whose owner process is dead, every kept session idle longer than its
+  maxIdleDays, and every kept session whose context is finished (local
+  remote-tracking refs, no fetch). A failed deletion removes the record and
+  logs one warning. Contract: .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/requirements.md decisions 9 to 13,
+  .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/types.md; files: expect.yml in this folder.
+priority: 29
+dependsOn:
+  - named-sessions

@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: named-sessions
+task: >-
+  Named, kept and resumable sessions end to end on claude-code: the core
+  types and onWorkflowEnd hook, the session registry with its lock and owner
+  pid, createCliAgent recording every session it creates (anonymous or
+  named), reusing and replacing by name, keep, resume with sessionExists,
+  lastUsedAt, session.delete(), and deletion of the sessions that are not
+  kept when the workflow settles. claude-code gains sessionExists and
+  deleteSession. Contract: .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/requirements.md decisions 1 to 11 and 13 to
+  16, .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/types.md; files: expect.yml in this folder.
+priority: 28

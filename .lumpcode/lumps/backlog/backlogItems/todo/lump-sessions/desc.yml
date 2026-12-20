@@ -1,23 +1,20 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: lump-sessions
-stages: [manualReq, testImpl, impl]
+stages: [req, impl]
 manual: true
 task: >-
-  Named agent sessions: agent.session({ name, keep?, resume? }) with
-  'default' when omitted, recorded in a worker-local registry under
-  ~/.lumpcode/ keyed by (lump, context, name) with branch, command, real
-  session id and cwd. Without resume, the first call with a name in a run
-  creates a new session and replaces any older record; later calls reuse it.
-  resume: true returns the kept session or a new one, with resumed: boolean;
-  a resumed session keeps its command and another command fails. Sessions
-  are deleted when a context's workflow ends unless kept (keep: true); a kept
-  session is deleted when its context is seen finished, when the followup
-  bound to it closes, or by session.delete(). Add a deleteSession export and
-  a reliable can-resume check to the built-in presets. Check and write down,
-  for each built-in preset, whether a session resumes from a workspace
-  removed and recreated at the same path. Global named sessions and session
-  commands are parked in keep/global-agent-sessions. See requirements.md;
-  keep the pattern in keep/coordinator-lump/pattern.md possible.
+  Every agent session Lumpcode creates is recorded in a per-project registry
+  (~/.lumpcode/workers/<project>/sessions.json) and deleted, record and
+  agent data, when its life ends. agent.session() stays anonymous and new on
+  every call; agent.session({ name, keep?, resume? }) reuses, keeps
+  (keep: true | { maxIdleDays }, default 30) and resumes a session by name
+  per (lump, context). Sessions that are not kept die with their workflow or,
+  if its process was killed, at the next sweep (owner pid); kept sessions die
+  when idle too long, when their context is finished, when replaced by name,
+  or by session.delete() and session-delete. Presets gain sessionExists and
+  deleteSession. The contract is requirements.md and types.md (regrilled
+  2026-12-19/20); tickets under tickets/ run [req, impl]. Keep the pattern
+  in keep/coordinator-lump/pattern.md possible.
 priority: 28
 dependsOn:
   - lean-api

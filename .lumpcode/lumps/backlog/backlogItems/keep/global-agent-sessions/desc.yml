@@ -7,7 +7,8 @@ task: >-
   session registry (lump-sessions): a global session gets a friendly name or
   a generated id, is created or retrieved with one command and deleted by
   name or id; commands list sessions, show the agent's real session id, and
-  reopen a session interactively. Dashboard chat with a session comes later.
+  reopen a session interactively (session-list and session-delete on lump
+  sessions ship with lump-sessions). Dashboard chat with a session comes later.
   Needs a grilled requirements.md first; see memo.md ideas 1, 2, 4 and 5
   (its lump-session part is superseded by
   todo/lump-sessions/requirements.md).

@@ -1,0 +1,115 @@
+desc: "Named, kept and resumable sessions end to end on claude-code: core types and the onWorkflowEnd hook, the per-project session registry, createCliAgent recording, reusing, replacing, keeping, resuming and deleting sessions, deletion of non-kept sessions when the workflow settles. Tests are listed with the files they cover."
+files:
+  # --- core ---------------------------------------------------------------------------
+  packages/core/src/types/Agent.ts:
+    desc: "SessionKeep; SessionOptions becomes the union of NamedSessionOptions (name required, keep?, resume?, no sessionId) and AnonymousSessionOptions (no keep or resume, sessionId?); AgentSession gains name, resumed, delete(); CreateAgentInput gains lumpName, branchName, baseBranch, onWorkflowEnd. Shapes as in the umbrella types.md."
+    "-": 3
+    "+": 45
+    symbols:
+      SessionKeep: create
+      SessionOptions: update
+      AgentSession: update
+      CreateAgentInput: update
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "Pass lumpName, branchName, baseBranch and an onWorkflowEnd registrar to createAgent; expose runWorkflowEnd() on the runtime, which runs the registered callbacks once in order, logging and swallowing errors. The default agent (no host createAgent) reuses named sessions in memory, gives resumed: false, and its delete() only forgets the session."
+    "-": 6
+    "+": 45
+    symbols:
+      CreateWorkflowRuntimeInput: update
+      WorkflowRuntime: update
+      createWorkflowRuntime: update
+  packages/core/src/helpers/runContextList/main.ts:
+    desc: "Give createWorkflowRuntime the context's branch name and baseBranch; await runtime.runWorkflowEnd() after the workflow settles (return, throw, abort, timeout), before commit and push."
+    "-": 2
+    "+": 14
+    symbols:
+      runContextList: update
+  packages/core/src/helpers/runContextList/testing/workflowEnd.unit.test.ts:
+    desc: "New: onWorkflowEnd callbacks run once after a returning, a throwing, an aborted and a timed-out workflow, before gitAddCommitFn; a throwing callback is logged and the context still commits; createAgent receives lumpName, branchName and baseBranch."
+    "-": 0
+    "+": 110
+  packages/core/src/helpers/createWorkflowRuntime/unit.test.ts:
+    desc: "New cases for the default agent: same name, same session; two anonymous calls, two sessions; resumed is false."
+    "-": 0
+    "+": 35
+  # --- CLI: registry ------------------------------------------------------------------
+  packages/apps/cli/src/utils/workerPaths/main.ts:
+    desc: "sessionRegistryPath: ~/.lumpcode/workers/<project>/sessions.json."
+    "-": 0
+    "+": 5
+    symbols:
+      sessionRegistryPath: create
+  packages/apps/cli/src/utils/workerLocks/main.ts:
+    desc: "acquireSessionRegistryLock (locks/sessions/, wait mode). A leaf lock: the doc comment says nothing else is taken while it is held."
+    "-": 0
+    "+": 10
+    symbols:
+      acquireSessionRegistryLock: create
+  packages/apps/cli/src/utils/sessionRegistry/main.ts:
+    desc: "New: SessionRecord, SessionRegistryFile (version 1), openSessionRegistry({ globalConfigFolderPath, projectName }) with list, put (replaces and returns an older record of the same lump, context and name), touch, take; every read-modify-write under the lock, written through writeJsonFile (temp file then rename). A missing or unreadable file reads as empty (an unreadable one is logged and kept aside as sessions.json.broken). deleteSessionData: the one deletion path, calls the command module's deleteSession per record outside the lock; a missing export or a failure logs one warning naming lump, context, name, command and sessionId."
+    "-": 0
+    "+": 170
+    symbols:
+      SessionRecord: create
+      SessionRegistryFile: create
+      SessionRegistry: create
+      openSessionRegistry: create
+      deleteSessionData: create
+  packages/apps/cli/src/utils/sessionRegistry/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/sessionRegistry/unit.test.ts:
+    desc: "New, real files in os.tmpdir(): put then list; put with the same key returns the old record; take removes and returns matches; touch updates lastUsedAt; two processes putting concurrently lose no record (spawned children); a broken file reads as empty and is kept aside; deleteSessionData calls deleteSession, warns once on a missing export and on a throw."
+    "-": 0
+    "+": 150
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export sessionRegistry."
+    "-": 0
+    "+": 1
+  # --- CLI: agent ---------------------------------------------------------------------
+  packages/apps/cli/src/types/AgentCommandModule.ts:
+    desc: "SessionRefInput; optional sessionExists and deleteSession exports."
+    "-": 0
+    "+": 12
+    symbols:
+      SessionRefInput: create
+      AgentCommandModule: update
+  packages/apps/cli/src/utils/createCliAgent/main.ts:
+    desc: "factoryInput gains the registry (globalConfigFolderPath, projectName) and a logger. Per workflow: anonymous sessions are new on every call and recorded without a name; the first named call without resume creates and puts (the replaced record's data is deleted); later calls with the name reuse it; resume: true looks up the kept record, checks the command (another explicit command fails, naming both) and sessionExists, else creates; keep sets the record's keep ({ maxIdleDays: 30 } for true); agent.prompt() is the 'default' named session; prompt() touches lastUsedAt before and after the call; session.delete() takes the record and deletes its data; onWorkflowEnd takes this workflow's non-kept records and deletes their data. Raw sessionId: not recorded. keep or resume without name, or name with sessionId: a runtime error."
+    "-": 20
+    "+": 160
+    symbols:
+      createCliAgent: update
+  packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
+    desc: "New cases with a fake command module that records sessionExists and deleteSession: the naming rules, replace by name, resume with and without a kept record, resume with another command fails, keep with a number and with true, delete(), workflow end deletes only the non-kept, raw sessionId not recorded, invalid option mixes rejected, lastUsedAt moves on each prompt."
+    "-": 0
+    "+": 220
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "Pass globalConfigFolderPath, projectName and the logger to createCliAgent."
+    "-": 1
+    "+": 6
+    symbols:
+      jsConfigToRunLumpInput: update
+  # --- claude-code ----------------------------------------------------------------------
+  packages/apps/cli/src/presets/commands/claude-code.js:
+    desc: "Export sessionExists (claudeCodeSessionExists) and deleteSession (deleteClaudeCodeSession)."
+    "-": 0
+    "+": 4
+  packages/apps/cli/src/presets/commands/utils/deleteClaudeCodeSession.js:
+    desc: "New: removes <config dir>/projects/<any folder>/<sessionId>.jsonl and its sibling <sessionId>/ folder if present (CLAUDE_CONFIG_DIR or ~/.claude), like claudeCodeSessionExists finds it; no file is not an error."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/presets/commands/session.unit.test.ts:
+    desc: "New cases with CLAUDE_CONFIG_DIR in os.tmpdir(): sessionExists true for a written jsonl, false after deleteSession; deleteSession on an unknown id resolves."
+    "-": 0
+    "+": 40
+  # --- published types ------------------------------------------------------------------
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Re-export SessionKeep."
+    "-": 0
+    "+": 1
+  packages/apps/cli/cli-utils/src/agentPromptOptions.types.test.ts:
+    desc: "New type cases: keep and resume need name; name with sessionId is an error; AgentSession has name and resumed; the coordinator pattern's calls (keep: true, resume: true) type-check."
+    "-": 0
+    "+": 30

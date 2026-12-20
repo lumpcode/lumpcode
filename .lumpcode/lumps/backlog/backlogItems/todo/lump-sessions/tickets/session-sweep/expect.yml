@@ -1,0 +1,35 @@
+desc: "sweepSessions: dead owners, idle kept sessions, kept sessions of finished contexts; called by every orchestrator tick and at the start of lumpcode run."
+files:
+  packages/apps/cli/src/utils/sweepSessions/main.ts:
+    desc: "New: SweepReason, sweepSessions({ projectRoot, globalConfigFolderPath, projectName, logger, now? }). Under the registry lock: take non-kept records whose owner is not live (isOwnerProcessLive), kept records idle past maxIdleDays, kept records whose context is finished (getContextStatuses grouped by lump and baseBranch, local refs only); then deleteSessionData outside the lock. Logs one line per deleted session with its reason. Never throws: a failure is logged and the tick or run goes on."
+    "-": 0
+    "+": 90
+    symbols:
+      SweepReason: create
+      sweepSessions: create
+  packages/apps/cli/src/utils/sweepSessions/index.ts:
+    desc: "Barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/sweepSessions/integration.test.ts:
+    desc: "New, fake ~/.lumpcode and a real repo with a bare remote in os.tmpdir(): a non-kept record of a killed child process is deleted, one of a live process is not; a kept record idle 31 days with maxIdleDays 30 is deleted, 29 days is not; a kept record whose LUMP marker is on origin/<baseBranch> is deleted, one only on its branch is not; a failing deleteSession removes the record and warns once; an empty or missing registry is a no-op."
+    "-": 0
+    "+": 170
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export sweepSessions."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/orchestratorTick/main.ts:
+    desc: "Call sweepSessions once per tick, after the ref refresh."
+    "-": 0
+    "+": 8
+    symbols:
+      runOrchestratorTick: update
+  packages/apps/cli/src/commands/run/main.ts:
+    desc: "Call sweepSessions before planning (injectable for tests)."
+    "-": 0
+    "+": 8
+  packages/apps/cli/src/commands/run/unit.test.ts:
+    desc: "New case: run calls the sweep once before planning."
+    "-": 0
+    "+": 20

@@ -1,0 +1,46 @@
+desc: "sessionExists and deleteSession for cursor, codex, copilot, opencode and grok, each from the agent real storage or CLI; the resume-after-recreated-worktree result per preset written to resume-results.md in this folder."
+files:
+  packages/apps/cli/src/presets/commands/cursor.js:
+    desc: "sessionExists: the chat folder exists under the Cursor config dir (resolveCursorConfigDir) for this workspace's hash; deleteSession removes it."
+    "-": 0
+    "+": 6
+  packages/apps/cli/src/presets/commands/codex.js:
+    desc: "sessionExists from Codex's own session files (or 'codex resume' listing if that is the only reliable way); deleteSession runs 'codex delete <id>'."
+    "-": 0
+    "+": 6
+  packages/apps/cli/src/presets/commands/copilot.js:
+    desc: "sessionExists: the folder under ~/.copilot/session-state/ exists; deleteSession removes it."
+    "-": 0
+    "+": 6
+  packages/apps/cli/src/presets/commands/opencode.js:
+    desc: "sessionExists from 'opencode session list' (or its storage); deleteSession runs 'opencode session delete <id>'."
+    "-": 0
+    "+": 6
+  packages/apps/cli/src/presets/commands/grok.js:
+    desc: "sessionExists and deleteSession if Grok Build offers a reliable way; otherwise neither export and a comment saying why (resumed: false, data left and logged)."
+    "-": 0
+    "+": 6
+  packages/apps/cli/src/presets/commands/utils/cursorSession.js:
+    desc: "New: cursorSessionExists and deleteCursorSession on the chat folder; no folder is not an error."
+    "-": 0
+    "+": 35
+  packages/apps/cli/src/presets/commands/utils/copilotSession.js:
+    desc: "New: copilotSessionExists and deleteCopilotSession."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/presets/commands/utils/codexSession.js:
+    desc: "New: codexSessionExists and deleteCodexSession (execFileIgnoreStdin, short timeout; an unknown id resolves)."
+    "-": 0
+    "+": 35
+  packages/apps/cli/src/presets/commands/utils/openCodeSession.js:
+    desc: "New: openCodeSessionExists and deleteOpenCodeSession."
+    "-": 0
+    "+": 35
+  packages/apps/cli/src/presets/commands/session.unit.test.ts:
+    desc: "New cases per preset with file-based storage in os.tmpdir() (cursor, copilot) and a fake executable on PATH for CLI-based ones (codex, opencode): exists, delete, exists false after delete, unknown id resolves."
+    "-": 0
+    "+": 120
+  .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/tickets/preset-sessions/resume-results.md:
+    desc: "New: a table, preset | sessionExists | deleteSession | resumes after the worktree is recreated at the same path (verified how). The docs ticket copies it."
+    "-": 0
+    "+": 15

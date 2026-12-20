@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: session-commands
+task: >-
+  Two operator commands on the current project's session registry:
+  session-list [--lump] [--context] [--json] and session-delete --lump
+  [--context] [--name], which deletes every match, record and agent data,
+  through the shared deletion path. Contract: .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/requirements.md decision
+  17, .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/types.md; files: expect.yml in this folder.
+priority: 29
+dependsOn:
+  - named-sessions
