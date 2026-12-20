@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: lump-sessions
-stages: [req, impl]
+stages: [impl]
 manual: true
 task: >-
   Every agent session Lumpcode creates is recorded in a per-project registry
@@ -13,7 +13,7 @@ task: >-
   when idle too long, when their context is finished, when replaced by name,
   or by session.delete() and session-delete. Presets gain sessionExists and
   deleteSession. The contract is requirements.md and types.md (regrilled
-  2026-12-19/20); tickets under tickets/ run [req, impl]. Keep the pattern
+  2026-12-19/20); tickets under tickets/ are specified and run [impl]. Keep the pattern
   in keep/coordinator-lump/pattern.md possible.
 priority: 28
 dependsOn:

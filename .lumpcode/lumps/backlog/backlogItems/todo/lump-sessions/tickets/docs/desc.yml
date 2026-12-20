@@ -8,7 +8,8 @@ task: >-
   grok mention) in author/agents.md, session-list and session-delete in
   reference/commands.md, where sessions live and the sweep in
   start/worker.md, and .agents/memory. Contract: .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/requirements.md
-  "Docs updates"; files: expect.yml in this folder.
+  "Docs updates"; files: requirements.md and
+  expect.yml in this folder.
 priority: 30
 dependsOn:
   - preset-sessions

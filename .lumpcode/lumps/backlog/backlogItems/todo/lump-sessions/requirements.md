@@ -114,10 +114,10 @@ Integration with real fixtures in `os.tmpdir()`: a fake `~/.lumpcode`, a real re
 
 | Order | Ticket | Delivers | Depth |
 | --- | --- | --- | --- |
-| 1 | `named-sessions` | Core types and the workflow-end hook, the registry, `createCliAgent` (names, keep, resume, replace, `delete()`, `lastUsedAt`, owner), deletion at workflow end; end to end with `claude-code` | Captured (+ `expect.yml`) |
-| 2 | `preset-sessions` | `sessionExists` and `deleteSession` in every other built-in preset; resume after a recreated worktree verified per preset | Captured (+ `expect.yml`) |
-| 3 | `session-sweep` | Dead owners, idle expiry, `finished` contexts; every tick and at each run start | Captured (+ `expect.yml`) |
-| 4 | `session-commands` | `session-list`, `session-delete` | Captured (+ `expect.yml`) |
-| 5 | `docs` | Author, reference and worker docs, memory | Captured (+ `expect.yml`) |
+| 1 | `named-sessions` | Core types and the workflow-end hook, the registry, `createCliAgent` (names, keep, resume, replace, `delete()`, `lastUsedAt`, owner), deletion at workflow end; end to end with `claude-code` | Specified (+ `expect.yml`) |
+| 2 | `preset-sessions` | `sessionExists` and `deleteSession` in every other built-in preset; resume after a recreated worktree verified per preset | Specified (+ `expect.yml`) |
+| 3 | `session-sweep` | Dead owners, idle expiry, `finished` contexts; every tick and at each run start | Specified (+ `expect.yml`) |
+| 4 | `session-commands` | `session-list`, `session-delete` | Specified (+ `expect.yml`) |
+| 5 | `docs` | Author, reference and worker docs, memory | Specified (+ `expect.yml`) |
 
-Tickets 2, 3 and 4 depend on 1 and can run side by side; `docs` depends on 2, 3 and 4. Each ticket runs `[req, impl]`: an agent writes its `requirements.md` from this file, `types.md` and its `expect.yml`, then implements.
+Tickets 2, 3 and 4 depend on 1 and can run side by side; `docs` depends on 2, 3 and 4. Each ticket is specified (`requirements.md` and `expect.yml` in its folder) and runs `[impl]`, inherited from this item.
