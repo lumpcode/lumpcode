@@ -13,7 +13,7 @@ files:
     "-": 0
     "+": 3
   packages/apps/cli/src/presets/commands/grok.js:
-    desc: "Export sessionExists (grokSessionExists) and deleteSession (deleteGrokSession)."
+    desc: "Export sessionExists as ({ sessionId }) => grokSessionExists(sessionId) and deleteSession (deleteGrokSession)."
     "-": 0
     "+": 3
   packages/apps/cli/src/presets/commands/antigravity.js:
@@ -41,7 +41,7 @@ files:
     "-": 0
     "+": 35
   packages/apps/cli/src/presets/commands/session.unit.test.ts:
-    desc: "New cases per preset with file-based storage in os.tmpdir() and a fake executable first on PATH for CLI-based ones: exists, delete, exists false after delete, unknown id resolves, a failing CLI throws."
+    desc: "New cases per preset, calling the exports of the imported preset module with { sessionId, workspacePath }, with file-based storage in os.tmpdir() and a fake executable first on PATH for CLI-based ones: exists, delete, exists false after delete, unknown id resolves, a failing CLI throws."
     "-": 0
     "+": 150
   .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/tickets/preset-sessions/resume-results.md:

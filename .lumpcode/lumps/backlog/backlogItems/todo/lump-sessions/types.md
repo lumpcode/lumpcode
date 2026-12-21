@@ -35,14 +35,14 @@ export type SessionOptions<Options extends JsonObject = JsonObject> =
 export interface AgentSession<Options extends JsonObject = JsonObject> {
     /** Preset tag, or the command function's commandName. */
     readonly command: string;
-    /** The agent's own id, from createSession (D17): readable, never an input. */
+    /** The agent's own id, from createSession (D17): readable, never an input. A getter: a context handle whose session was deleted continues in a new one (D6). */
     readonly sessionId: SessionId;
     /** undefined: anonymous. */
     readonly name: string | undefined;
     readonly lifespan: SessionLifespan;
     /** true: a session recorded by an earlier scope was picked up (D3, D5). */
     readonly resumed: boolean;
-    /** Fails when the name now belongs to a newer session, or after delete() (D6). */
+    /** Throws when the context name now belongs to a newer session, or after delete() (D6). */
     prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
     /** Deletes the session now: record and agent data (D15). */
     delete(): Promise<void>;
@@ -103,12 +103,14 @@ export type SessionRecord = {
     cwd: string;
     /** Where `finished` is read for the context (D12). */
     baseBranch: string;
+    /** The branch the run loaded the lump and its project commands from (D13). */
+    discoveryBranch: string;
     lifespan: SessionLifespan;
     /** 'context' only. */
     maxIdleDays?: number;
     /** The process running the session's scope (liveness: `isOwnerProcessLive`, D9). */
     owner: { pid: number; startId: string };
-    /** ISO. Written when a prompt starts. */
+    /** ISO. 'context': written when a prompt starts. 'ephemeral': written once at creation. */
     lastUsedAt: string;
 };
 
@@ -117,8 +119,8 @@ export type SessionRegistryFile = { version: 1; sessions: SessionRecord[] };
 export type SessionRegistry = {
     /** false when the file has a newer version (D8): nothing is written. */
     readonly writable: boolean;
-    list(filter?: { lump?: string; context?: string; name?: string }): Promise<SessionRecord[]>;
-    /** Adds the record; removes and returns any record with the same (lump, context, name) (D3). */
+    list(filter?: { lump?: string; context?: string; name?: string; lifespan?: SessionLifespan }): Promise<SessionRecord[]>;
+    /** Adds the record. A 'context' record removes and returns any 'context' record with the same (lump, context, name) (D3); an ephemeral one replaces nothing. */
     put(record: SessionRecord): Promise<SessionRecord | undefined>;
     /** Updates fields of the record with this sessionId; false when there is none. */
     update(sessionId: SessionId, patch: Partial<Pick<SessionRecord, 'owner' | 'lastUsedAt' | 'maxIdleDays'>>): Promise<boolean>;
@@ -130,6 +132,8 @@ export function openSessionRegistry(input: { globalConfigFolderPath: string; pro
 ```
 
 ## CLI: deletion, `packages/apps/cli/src/utils/deleteSessionData/`
+
+`deleteSessionData` is built by `named-sessions`; `loadSessionCommandModule` and `spawnSessionDeletion` by `session-sweep`.
 
 ```ts
 /** D13: where a record's command module is loaded from outside its scope. */

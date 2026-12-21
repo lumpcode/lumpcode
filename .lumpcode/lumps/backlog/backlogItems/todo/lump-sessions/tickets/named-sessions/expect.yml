@@ -62,10 +62,24 @@ files:
     desc: "New, real files in os.tmpdir(): put then list; put with the same key returns the old record; update returns false without a record; take removes and returns matches; two processes putting concurrently lose no record (spawned children); a broken file is renamed and reads as empty; version 2 is never written and keeps its content; unknown fields survive a rewrite."
     "-": 0
     "+": 170
-  packages/apps/cli/src/utils/index.ts:
-    desc: "Export sessionRegistry."
+  packages/apps/cli/src/utils/deleteSessionData/main.ts:
+    desc: "New: deleteSessionData({ records, loadCommandModule, logger }): calls deleteSession per record, one warning per record whose data is left, never throws. session-sweep adds loadSessionCommandModule and spawnSessionDeletion here."
+    "-": 0
+    "+": 45
+    symbols:
+      deleteSessionData: create
+  packages/apps/cli/src/utils/deleteSessionData/index.ts:
+    desc: "Barrel."
     "-": 0
     "+": 1
+  packages/apps/cli/src/utils/deleteSessionData/unit.test.ts:
+    desc: "New: calls deleteSession with sessionId and cwd; warns once on a missing module, a missing export and a throw; never throws."
+    "-": 0
+    "+": 60
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export sessionRegistry and deleteSessionData."
+    "-": 0
+    "+": 2
   # --- CLI: agent ---------------------------------------------------------------------
   packages/apps/cli/src/types/AgentCommandModule.ts:
     desc: "SessionRefInput; optional sessionExists and deleteSession exports."
@@ -75,24 +89,24 @@ files:
       SessionRefInput: create
       AgentCommandModule: update
   packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
-    desc: "loadCommandModule copies sessionExists and deleteSession; pass globalConfigFolderPath, projectName, lumpName, the resolved baseBranch and the logger to createCliAgent."
+    desc: "loadCommandModule copies sessionExists and deleteSession; pass globalConfigFolderPath, projectName, lumpName, the resolved baseBranch, the discovery branch and the logger to createCliAgent."
     "-": 1
     "+": 10
     symbols:
       jsConfigToRunLumpInput: update
   packages/apps/cli/src/utils/createCliAgent/main.ts:
-    desc: "preparedFrom copies the new exports. Anonymous and named sessions recorded; per-name promise; get or create with lifespan, maxIdleDays, fresh; resume conditions (same cwd, same command, sessionExists); newest wins before each prompt (update, re-record, or fail when replaced); delete(); onScopeEnd deletes this scope's ephemeral records; invalid mixes rejected; sessionId no longer read; the sessionOwners map and claim() are removed."
+    desc: "preparedFrom copies the new exports. Anonymous and named sessions recorded; per-name promise; resolution in this scope's memory, then 'context' records only, then create; lifespan, maxIdleDays, fresh; resume conditions (same cwd, same resolved command, sessionExists); before each context prompt, update lastUsedAt, continue in a new session from createSession when the record is gone, throw when replaced; ephemeral records written once; delete(); onScopeEnd deletes this scope's ephemeral records; invalid mixes rejected; sessionId no longer read; the sessionOwners map and claim() are removed."
     "-": 25
     "+": 220
     symbols:
       createCliAgent: update
   packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
-    desc: "New cases with a fake command module that records sessionExists and deleteSession and a fake global folder: naming rules, concurrent first calls, resume in the same path, replace in another path or when sessionExists is false, fresh, another command or lifespan fails, maxIdleDays update, delete() then prompt fails, re-record after the record was taken, replaced handle fails, scope end deletes only ephemeral records, invalid mixes rejected (the two existing sessionId tests are rewritten with names), a non-writable registry still runs prompts."
+    desc: "New cases with a fake command module that records sessionExists and deleteSession and a fake global folder: naming rules, concurrent first calls, two instances (scopes) of one context with ephemeral 'default' sessions that do not replace each other, resume in the same path, replace in another path, with another default command or when sessionExists is false, fresh, another command or lifespan fails, maxIdleDays update, delete() then prompt fails, a new session (new id) after the record was taken, replaced handle throws, scope end deletes only ephemeral records, invalid mixes rejected (the two existing sessionId tests are rewritten with names), a non-writable registry still runs prompts."
     "-": 0
     "+": 280
   # --- claude-code ----------------------------------------------------------------------
   packages/apps/cli/src/presets/commands/claude-code.js:
-    desc: "Export sessionExists (claudeCodeSessionExists) and deleteSession (deleteClaudeCodeSession)."
+    desc: "Export sessionExists as ({ sessionId }) => claudeCodeSessionExists(sessionId) and deleteSession (deleteClaudeCodeSession)."
     "-": 0
     "+": 4
   packages/apps/cli/src/presets/commands/utils/deleteClaudeCodeSession.js:
@@ -100,7 +114,7 @@ files:
     "-": 0
     "+": 30
   packages/apps/cli/src/presets/commands/session.unit.test.ts:
-    desc: "New cases with CLAUDE_CONFIG_DIR in os.tmpdir(): sessionExists true for a written jsonl, false after deleteSession; deleteSession on an unknown id resolves."
+    desc: "New cases with CLAUDE_CONFIG_DIR in os.tmpdir(), calling the exports of the imported preset module with { sessionId, workspacePath }: sessionExists true for a written jsonl, false after deleteSession; deleteSession on an unknown id resolves."
     "-": 0
     "+": 40
   # --- published types and fakes --------------------------------------------------------

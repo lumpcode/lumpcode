@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: session-sweep
 task: >-
-  Cleanup outside a session's own process: deleteSessionData and the loader
-  that finds a record's command module (installed presets, global commands,
-  project commands from the primary branch), the session-deletion child
+  Cleanup outside a session's own process: the loader that finds a
+  record's command module (installed presets, global commands, project
+  commands from the record's discovery branch), the session-deletion child
   process, and sweepSessions, run once per orchestrator tick and at the
   start of each lumpcode run, which takes the records of ephemeral sessions
   whose owner is dead, context sessions idle past maxIdleDays and context

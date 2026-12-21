@@ -2,7 +2,7 @@
 name: named-sessions
 task: >-
   Named sessions end to end on claude-code: the core types and onScopeEnd,
-  the session registry, and createCliAgent recording every session it
+  the session registry, deleteSessionData, and createCliAgent recording every session it
   creates, getting or creating by name with a lifespan (ephemeral or
   context), fresh, the resume conditions, newest wins, delete(), owner and
   lastUsedAt, and deleting ephemeral sessions when the workflow settles.

@@ -18,7 +18,7 @@ After `named-sessions`, only `claude-code` can say a session exists and delete i
    - `codex`: `deleteSession` with `codex delete <id>`; `sessionExists` from its session files, or its CLI if that is the only reliable way.
    - `copilot`: the folder under `~/.copilot/session-state/` (or its config-dir env var).
    - `opencode`: `opencode session delete <id>`; existence from `opencode session list` or its storage.
-   - `grok`: `sessionExists` is the existing `grokSessionExists`; `deleteSession` removes `<home>/agent-host/sessions/<id>` and `<home>/sessions/<any folder>/<id>` (home: `GROK_HOME` or `~/.grok`), like the check finds them.
+   - `grok`: `sessionExists` wraps the existing helper, `({ sessionId }) => grokSessionExists(sessionId)` (it takes a positional id); `deleteSession` removes `<home>/agent-host/sessions/<id>` and `<home>/sessions/<any folder>/<id>` (home: `GROK_HOME` or `~/.grok`), like the check finds them.
    - `antigravity` (`agy`): both, from its conversation storage or CLI. If `agy` has no reliable way for one of them, leave that export out and say why in a comment (`resumed: false`, or data left and logged).
 2. **Shared rules** for `sessionExists` and `deleteSession`: storage locations come from the agent's own env vars, never from prompt options; the agent CLI calls they make (never prompts, which keep the workflow timeout) use `execFileIgnoreStdin` with a 30-second timeout; an unknown id resolves (`deleteSession`) or gives `false` (`sessionExists`); any other failure throws (the caller logs it, D14). `sessionExists` must be reliable: a session that does not exist never gives `true`.
 3. **Preset files stay shipped files** (`// PRESET COMMAND : DO NOT MODIFY THIS FILE`): the new exports reach installed presets through the preset version sync; helpers go in `presets/commands/utils/`.
@@ -30,7 +30,7 @@ Changing how presets create sessions or run prompts; `claude-code` (done).
 
 ## Testing strategy
 
-Per preset: file-based storage in `os.tmpdir()` through the agent's env var or an injected home; CLI-based ones with a fake executable first on `PATH` that records its arguments. Cases: exists, delete, exists false after delete, unknown id, a failing CLI throws.
+Per preset: file-based storage in `os.tmpdir()` through the agent's env var or an injected home; CLI-based ones with a fake executable first on `PATH` that records its arguments. Cases: exists, delete, exists false after delete, unknown id, a failing CLI throws. Call the exports of the imported preset module with `{ sessionId, workspacePath }`, as the loader does, not the helpers directly.
 
 ## Acceptance criteria
 
