@@ -31,7 +31,7 @@ Append one line per action to `watcher-notes.md` (time, PR, what, why), so the u
 
 ## Review
 
-Find the ticket from the head branch (`lump/<lump>/<umbrella>-<ticket>` or `..._testImpl`) and read its `requirements.md` and `expect.yml` (in `todo/` or, once moved by the PR, `completed/`), then the PR's `learnings.md`: its Gap, Review and Adjustments sections say what the agent did not do, found or changed.
+Find the ticket from the head branch (`lump/<lump>/<umbrella>-<ticket>` or `..._testImpl`) and read its `requirements.md` and `expect.yml` (in `todo/` or, once moved by the PR, `completed/`), then the PR's `learnings.md`: its Gap, Review and Adjustments sections say what the agent did not do, found or changed. An acceptance criterion it could not run (an agent CLI not signed in, for example) is not met: tell the user before the feature goes to `dev`. Check a bug it claims against the code before you repeat it.
 
 - **testImpl stage** (branch ends `_testImpl`): only tests, fixtures, test helpers and stubs that throw "not implemented" change. New cases are skipped until impl. CI skips tests on these PRs, so the agent's own verification in `learnings.md` (build, `check-types`, suites) is the only check: read it.
 - **impl stage**: the diff does what `requirements.md` asks, with one owner per concern; no skipped test is left; run the acceptance criteria that are greps (`git grep` on `origin/<head branch>`) yourself.

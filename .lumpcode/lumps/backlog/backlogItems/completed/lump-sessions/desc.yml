@@ -21,3 +21,4 @@ priority: 28
 dependsOn:
   - lean-api
 completedAt: '2026-12-21T07:40:34.293Z'
+learntFrom: true
