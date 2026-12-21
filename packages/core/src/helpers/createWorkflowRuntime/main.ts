@@ -17,6 +17,7 @@ import type {
     Once,
     PromptOptions,
     SessionId,
+    SessionLifespan,
     SessionOptions,
     Shell,
     ShellOptions,
@@ -73,6 +74,8 @@ export type WorkflowRuntime = {
     signal: AbortSignal;
     log: (message: string) => void;
     once: Once;
+    /** Runs the `onScopeEnd` callbacks once, in registration order; a throw is logged, never rethrown. */
+    endScope: () => Promise<void>;
 };
 
 type LiveCall = {
@@ -169,8 +172,9 @@ export function createWorkflowRuntime<
 
     const liveCalls = new Set<LiveCall>();
     const promptsInFlight = new Set<string>();
-    const sessionOwners = new Map<SessionId, string>();
-    let defaultPromptSession: AgentSession | undefined;
+    const namedSessions = new Map<string, AgentSession>();
+    const scopeEndCallbacks: Array<() => Promise<void>> = [];
+    let scopeEnded = false;
 
     function emit(event: CommandOutputEvent): void {
         onCommandOutput?.(event);
@@ -547,16 +551,30 @@ export function createWorkflowRuntime<
         };
     }
 
-    function makeSession(
-        commandFn: AgentCommandFn,
-        commandName: string,
-        sessionId: SessionId,
-        sessionOptions: PromptOptions,
-    ): AgentSession {
-        return {
+    function makeSession(input: {
+        commandFn: AgentCommandFn;
+        commandName: string;
+        sessionId: SessionId;
+        sessionOptions: PromptOptions;
+        name: string | undefined;
+        lifespan: SessionLifespan;
+    }): AgentSession {
+        const { commandFn, commandName, sessionId, sessionOptions, name, lifespan } = input;
+        let deleted = false;
+        const session: AgentSession = {
             command: commandName,
             sessionId,
+            name,
+            lifespan,
+            resumed: false,
+            async delete() {
+                deleted = true;
+                if (name !== undefined && namedSessions.get(name) === session) namedSessions.delete(name);
+            },
             prompt(text, callOptions) {
+                if (deleted) {
+                    return Promise.reject(new Error(`Session "${name ?? sessionId}" was deleted.`));
+                }
                 return runAgentCall({
                     commandFn,
                     commandName,
@@ -568,6 +586,7 @@ export function createWorkflowRuntime<
                 });
             },
         };
+        return session;
     }
 
     async function openSession(
@@ -580,24 +599,34 @@ export function createWorkflowRuntime<
             ? commandFn.commandName
             : 'command';
 
-        let sessionId = options.sessionId;
-        if (sessionId === undefined) {
-            sessionId = randomUUID();
-        } else {
-            const owner = sessionOwners.get(sessionId);
-            if (owner !== undefined && owner !== commandName) {
-                throw new Error(`Session ${sessionId} belongs to command ${owner}, not ${commandName}.`);
+        const { name, lifespan, fresh } = options;
+        if (name !== undefined) {
+            const open = namedSessions.get(name);
+            if (open !== undefined && fresh !== true) {
+                if (lifespan !== undefined && lifespan !== open.lifespan) {
+                    throw new Error(`Session "${name}" is ${open.lifespan}; it cannot be opened as '${lifespan}'.`);
+                }
+                if (command !== undefined && open.command !== commandName) {
+                    throw new Error(`Session "${name}" runs ${open.command}; it cannot be opened with ${commandName}.`);
+                }
+                return open;
             }
         }
-        sessionOwners.set(sessionId, commandName);
-        return makeSession(commandFn, commandName, sessionId, promptOptionsOnly(options));
+        const session = makeSession({
+            commandFn,
+            commandName,
+            sessionId: randomUUID(),
+            sessionOptions: promptOptionsOnly(options),
+            name,
+            lifespan: lifespan ?? 'ephemeral',
+        });
+        if (name !== undefined) namedSessions.set(name, session);
+        return session;
     }
 
     async function prompt(text: string, options?: PromptOptions): Promise<AgentResult> {
-        if (defaultPromptSession === undefined) {
-            defaultPromptSession = await openSession();
-        }
-        return defaultPromptSession.prompt(text, options);
+        const session = await openSession({ name: 'default' });
+        return session.prompt(text, options);
     }
 
     const defaultAgent: Agent = {
@@ -612,13 +641,29 @@ export function createWorkflowRuntime<
             projectRoot,
             workspacePath,
             runAgentCall,
+            onScopeEnd: (callback) => {
+                scopeEndCallbacks.push(callback);
+            },
         })
         : defaultAgent;
+
+    async function endScope(): Promise<void> {
+        if (scopeEnded) return;
+        scopeEnded = true;
+        for (const callback of scopeEndCallbacks.splice(0)) {
+            try {
+                await callback();
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                logger?.warn(`Ending the agent scope of context ${context.name} failed: ${message}`);
+            }
+        }
+    }
 
     function log(message: string): void {
         logger?.info(message);
         emit({ kind: 'log', contextName: context.name, message });
     }
 
-    return { agent, shell, signal, log, once };
+    return { agent, shell, signal, log, once, endScope };
 }

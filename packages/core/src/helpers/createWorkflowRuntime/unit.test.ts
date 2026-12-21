@@ -375,27 +375,61 @@ describe('createWorkflowRuntime', () => {
         );
     });
 
-    it('keeps a session on the command that created it', async () => {
-        const alpha = makeCommand('alpha');
-        const beta = makeCommand('beta');
-        const runtime = createWorkflowRuntime(runtimeInput());
-        const session = await runtime.agent.session(alpha);
-        const again = await runtime.agent.session(alpha, { sessionId: session.sessionId });
-        expect(again.sessionId).toBe(session.sessionId);
+    it('gives the same session for one name and a new one for each anonymous call', async () => {
+        const seen: SeenCall[] = [];
+        const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('named', seen) }));
 
-        await expect(runtime.agent.session(beta, { sessionId: session.sessionId })).rejects.toThrow(
-            `Session ${session.sessionId} belongs to command alpha, not beta.`,
+        const first = await runtime.agent.session({ name: 'impl' });
+        const second = await runtime.agent.session({ name: 'impl', lifespan: 'ephemeral' });
+        const anonymousA = await runtime.agent.session();
+        const anonymousB = await runtime.agent.session();
+        const byDefaultName = await runtime.agent.session({ name: 'default' });
+        await runtime.agent.prompt('default prompt');
+
+        expect(second).toBe(first);
+        expect(first).toMatchObject({ name: 'impl', lifespan: 'ephemeral', resumed: false });
+        expect(anonymousA.sessionId).not.toBe(anonymousB.sessionId);
+        expect(anonymousA).toMatchObject({ name: undefined, lifespan: 'ephemeral', resumed: false });
+        expect(seen[0]?.sessionId).toBe(byDefaultName.sessionId);
+        await expect(runtime.agent.session({ name: 'impl', lifespan: 'context' })).rejects.toThrow(
+            "Session \"impl\" is ephemeral; it cannot be opened as 'context'.",
         );
     });
 
-    it('passes an unknown session id through', async () => {
-        const seen: SeenCall[] = [];
-        const commandFn = makeCommand('echo-agent', seen);
-        const runtime = createWorkflowRuntime(runtimeInput());
-        const session = await runtime.agent.session(commandFn, { sessionId: 'from-earlier-run' });
-        expect(session.sessionId).toBe('from-earlier-run');
-        await session.prompt('resume');
-        expect(seen[0]?.sessionId).toBe('from-earlier-run');
+    it('starts a new session with fresh, and after delete(); resumed stays false', async () => {
+        const runtime = createWorkflowRuntime(runtimeInput({ command: makeCommand('named') }));
+
+        const first = await runtime.agent.session({ name: 'writer', lifespan: 'context' });
+        const fresh = await runtime.agent.session({ name: 'writer', lifespan: 'context', fresh: true });
+        expect(fresh.sessionId).not.toBe(first.sessionId);
+        expect(fresh).toMatchObject({ lifespan: 'context', resumed: false });
+        expect(await runtime.agent.session({ name: 'writer' })).toBe(fresh);
+
+        await fresh.delete();
+        await expect(fresh.prompt('after delete')).rejects.toThrow('Session "writer" was deleted.');
+        const next = await runtime.agent.session({ name: 'writer' });
+        expect(next.sessionId).not.toBe(fresh.sessionId);
+        expect(next).toMatchObject({ lifespan: 'ephemeral', resumed: false });
+    });
+
+    it('runs the onScopeEnd callbacks of a host agent once, in order, logging a throw', async () => {
+        const order: string[] = [];
+        const warn = vi.fn();
+        const runtime = createWorkflowRuntime(runtimeInput({
+            logger: { info: () => {}, warn, error: () => {}, verbose: () => {} } as unknown as Logger,
+            createAgent: (agentInput: CreateAgentInput) => {
+                agentInput.onScopeEnd(async () => { order.push('first'); throw new Error('boom'); });
+                agentInput.onScopeEnd(async () => { order.push('second'); });
+                return { session: async () => { throw new Error('unused'); }, prompt: async () => { throw new Error('unused'); } } as never;
+            },
+        }));
+
+        await runtime.endScope();
+        await runtime.endScope();
+
+        expect(order).toEqual(['first', 'second']);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0]?.[0])).toContain('boom');
     });
 
     it('rejects a second prompt on a session that is already running', async () => {
@@ -629,16 +663,16 @@ describe('createWorkflowRuntime agent command input', () => {
         const module = { command: makeCommand('module-agent', seen), presentOutput: () => () => undefined };
         const runtime = createWorkflowRuntime(runtimeInput({ command: module }));
 
-        const byArg = await runtime.agent.session(module, { sessionId: 'given' });
+        const byArg = await runtime.agent.session(module, { label: 'given' });
         const byOption = await runtime.agent.session({ command: module });
         await byArg.prompt('by-arg');
         await byOption.prompt('by-option');
         await runtime.agent.prompt('by-default');
 
-        expect(byArg).toMatchObject({ command: 'module-agent', sessionId: 'given' });
+        expect(byArg.command).toBe('module-agent');
         expect(byOption.command).toBe('module-agent');
         expect(seen.map((call) => call.sessionId)).toEqual([
-            'given',
+            byArg.sessionId,
             byOption.sessionId,
             expect.stringMatching(UUID),
         ]);

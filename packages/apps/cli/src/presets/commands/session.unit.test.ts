@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import * as antigravity from './antigravity.js';
@@ -247,5 +251,30 @@ describe('preset command modules', () => {
             data: undefined,
         });
         expect(preset.mod).toMatchObject({ command: expect.any(Function), createSession: expect.any(Function) });
+    });
+});
+
+describe('claude-code session exports', () => {
+    it('finds a written session, deletes it with its folder, and resolves for an unknown id', async () => {
+        const configDir = await mkdtemp(join(tmpdir(), 'claude-config-'));
+        vi.stubEnv('CLAUDE_CONFIG_DIR', configDir);
+        try {
+            const sessionId = '5b6a2f0e-2222-4c2d-9e3f-000000000001';
+            const projectDir = join(configDir, 'projects', '-workspace');
+            await mkdir(join(projectDir, sessionId), { recursive: true });
+            await writeFile(join(projectDir, `${sessionId}.jsonl`), '{}\n');
+            await writeFile(join(projectDir, 'other.jsonl'), '{}\n');
+            const ref = { sessionId, workspacePath };
+
+            expect(await claudeCode.sessionExists(ref)).toBe(true);
+            await claudeCode.deleteSession(ref);
+            expect(await claudeCode.sessionExists(ref)).toBe(false);
+            expect(await readdir(projectDir)).toEqual(['other.jsonl']);
+
+            await expect(claudeCode.deleteSession({ sessionId: 'unknown-id', workspacePath })).resolves.toBeUndefined();
+        } finally {
+            vi.unstubAllEnvs();
+            await rm(configDir, { recursive: true, force: true });
+        }
     });
 });

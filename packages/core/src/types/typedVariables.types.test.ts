@@ -301,7 +301,7 @@ export const input3: Pick<RunLumpInput<V, JsonObject, CV>, 'contexts' | 'discove
       expectTypeOf(shell({ executable: 'echo', args: ['ok'] })).toEqualTypeOf<Promise<ShellResult>>();
       expectTypeOf(agent.session()).toEqualTypeOf<Promise<AgentSession>>();
       expectTypeOf(agent.session(command, { model: 'auto' })).toEqualTypeOf<Promise<AgentSession>>();
-      expectTypeOf(agent.session({ command, sessionId: 's' })).toEqualTypeOf<Promise<AgentSession>>();
+      expectTypeOf(agent.session({ command, name: 's' })).toEqualTypeOf<Promise<AgentSession>>();
       expectTypeOf(agent.prompt('hi')).toEqualTypeOf<Promise<AgentResult>>();
     };
     void checkCalls;

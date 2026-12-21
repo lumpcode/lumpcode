@@ -46,3 +46,8 @@ export function groupCronStatePath(input: WorkerDirInput & { groupId: string }):
 export function orchestratorStatusPath(input: WorkerDirInput): string {
     return path.join(workerDirPath(input), 'status', 'orchestrator.json');
 }
+
+/** `~/.lumpcode/workers/<project>/sessions.json`: the agent sessions Lumpcode created (`SessionRegistryFile`). */
+export function sessionRegistryPath(input: WorkerDirInput): string {
+    return path.join(workerDirPath(input), 'sessions.json');
+}

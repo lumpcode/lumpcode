@@ -26,10 +26,32 @@ export interface PromptOptions<Options extends JsonObject = JsonObject> {
     label?: string;
 }
 
-export interface SessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
-    /** The agent's real session id. Omitted: a new session. */
-    sessionId?: SessionId;
+/** How long a session lives. 'global' is reserved for a later version. */
+export type SessionLifespan = 'ephemeral' | 'context';
+
+/** Get or create a session by name. */
+export interface NamedSessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
+    /** Unique per (lump, context). 'default' is the agent.prompt() session. */
+    name: string;
+    /** Used when the session is created. Default 'ephemeral'. Another value than an existing session's fails. */
+    lifespan?: SessionLifespan;
+    /** 'context' only. Default 30. On a resumed session, replaces the recorded value. */
+    maxIdleDays?: number;
+    /** Delete any existing session with this name first. */
+    fresh?: boolean;
 }
+
+/** A new ephemeral session on every call. */
+export interface AnonymousSessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
+    name?: undefined;
+    lifespan?: never;
+    maxIdleDays?: never;
+    fresh?: never;
+}
+
+export type SessionOptions<Options extends JsonObject = JsonObject> =
+    | NamedSessionOptions<Options>
+    | AnonymousSessionOptions<Options>;
 
 export interface AgentResult {
     output: string;
@@ -41,9 +63,20 @@ export interface AgentResult {
 export interface AgentSession<Options extends JsonObject = JsonObject> {
     /** Preset tag, or the command function's commandName. */
     readonly command: string;
+    /** The agent's own id, from createSession: readable, never an input. A getter: a context handle whose session was deleted continues in a new one. */
     readonly sessionId: SessionId;
-    /** Settings layer: (host lump level →) session → this call. */
+    /** undefined: anonymous. */
+    readonly name: string | undefined;
+    readonly lifespan: SessionLifespan;
+    /** true: a session recorded by an earlier scope was picked up. */
+    readonly resumed: boolean;
+    /**
+     * Settings layer: (host lump level →) session → this call.
+     * Throws when the context name now belongs to a newer session, or after delete().
+     */
     prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
+    /** Deletes the session now: record and agent data. */
+    delete(): Promise<void>;
 }
 
 /** `Options` types the default command only (`prompt`, `session()` without a command); explicit commands keep their own rule. */
@@ -90,4 +123,10 @@ export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
         timeoutMillis?: number;
         label?: string;
     }): Promise<AgentResult>;
+    /**
+     * Registers a callback run once when the agent's scope ends. Core ends a workflow's scope
+     * after the workflow settles (return, throw, abort, timeout), before commit and push;
+     * followup defines its own scopes. Errors are logged, never fail the context.
+     */
+    onScopeEnd(callback: () => Promise<void>): void;
 }

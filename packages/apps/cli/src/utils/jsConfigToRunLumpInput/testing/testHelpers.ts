@@ -118,6 +118,7 @@ export async function agentCommandOf(input: RunLumpInput): Promise<AgentCommandF
         lumpVariables: {},
         projectRoot: '/tmp',
         workspacePath: '/tmp',
+        onScopeEnd: () => {},
         runAgentCall: async ({ commandFn }) => {
             loaded = commandFn;
             return {} as AgentResult;

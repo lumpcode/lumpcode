@@ -10,6 +10,7 @@ import { jsConfigToRunLumpInput } from '../main';
 import { lumpHistoryFilePath } from '../../lumpHistoryFilePath';
 import { noopLogger } from '../../noopLogger';
 import { MIGRATE_0_12_DOCS_URL } from '../../validateLumpJsConfigFields';
+import { openSessionRegistry } from '../../sessionRegistry';
 import * as validateModule from '../../validateLumpJsConfigFields';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,6 +35,25 @@ function commandModuleSource(input: {
         `export const command = async ({ prompt, sessionId }) => {`,
         `    appendFileSync(${JSON.stringify(input.argvFile)}, JSON.stringify({ command: name, prompt, sessionId }) + '\\n');`,
         `    return { executable: process.execPath, args: ['-e', ${printExpr}] };`,
+        `};`,
+        '',
+    ].join('\n');
+}
+
+/** A project command whose sessionExists answers from `existsFile` and whose deleteSession logs to `deletedFile`. */
+function sessionModuleSource(input: { existsFile: string; deletedFile: string }): string {
+    return [
+        `import { appendFileSync, existsSync, readFileSync } from 'node:fs';`,
+        `import { randomUUID } from 'node:crypto';`,
+        `export const createSession = async () => 'keeper-' + randomUUID();`,
+        `export const command = async ({ sessionId }) => {`,
+        `    appendFileSync(${JSON.stringify(input.existsFile)}, sessionId + '\\n');`,
+        `    return { executable: process.execPath, args: ['-e', ''] };`,
+        `};`,
+        `export const sessionExists = async ({ sessionId }) =>`,
+        `    existsSync(${JSON.stringify(input.existsFile)}) && readFileSync(${JSON.stringify(input.existsFile)}, 'utf8').includes(sessionId);`,
+        `export const deleteSession = async ({ sessionId, workspacePath }) => {`,
+        `    appendFileSync(${JSON.stringify(input.deletedFile)}, JSON.stringify({ sessionId, workspacePath }) + '\\n');`,
         `};`,
         '',
     ].join('\n');
@@ -252,6 +272,59 @@ describe('workflow agent sessions', () => {
                     options: { permissions: { mode: 'call' }, tier: 'session' },
                 },
             ]);
+        } finally {
+            await removeTempTestDirs(dirs);
+        }
+    });
+
+    it('deletes the ephemeral sessions at workflow end and resumes a context session in the next run', async () => {
+        const dirs = await createTempTestDirs({ prefix: 'lump-agent-named-', remote: false });
+        const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
+        try {
+            initLocalGitRepo({ cwd: projectRoot });
+            await writeFile(path.join(localConfigFolderPath, 'project.json'), JSON.stringify({ projectName: 'named-sessions' }));
+            const existsFile = path.join(projectRoot, 'exists.txt');
+            const deletedFile = path.join(projectRoot, 'deleted.jsonl');
+            const commandsDir = path.join(localConfigFolderPath, 'commands');
+            await mkdir(commandsDir, { recursive: true });
+            await writeFile(path.join(commandsDir, 'keeper.js'), sessionModuleSource({ existsFile, deletedFile }));
+
+            const seen: Array<{ writer: string; resumed: boolean; reviewer: string }> = [];
+            const config = {
+                agent: { command: 'keeper' },
+                contexts: [{ name: 'ctx', variables: {} }],
+                workflow: async ({ agent }: { agent: Agent }) => {
+                    const writer = await agent.session({ name: 'writer', lifespan: 'context' });
+                    await writer.prompt('write');
+                    const reviewer = await agent.session();
+                    await reviewer.prompt('review');
+                    seen.push({ writer: writer.sessionId, resumed: writer.resumed, reviewer: reviewer.sessionId });
+                },
+            } as LumpJsConfig;
+
+            for (let run = 0; run < 2; run++) {
+                const result = await runConfig({ config, lumpName: 'named', dirs });
+                expect(result.success, result.success ? '' : result.data.message).toBe(true);
+            }
+
+            expect(seen[1]).toMatchObject({ writer: seen[0]!.writer, resumed: true });
+            expect(seen[0]!.resumed).toBe(false);
+            expect(await readArgvFile(deletedFile)).toEqual([
+                { sessionId: seen[0]!.reviewer, workspacePath: projectRoot },
+                { sessionId: seen[1]!.reviewer, workspacePath: projectRoot },
+            ]);
+            const registry = openSessionRegistry({ globalConfigFolderPath: globalConfigFolderPath!, projectName: 'named-sessions', logger: noopLogger });
+            expect(await registry.list()).toEqual([expect.objectContaining({
+                sessionId: seen[0]!.writer,
+                lump: 'named',
+                context: 'ctx',
+                name: 'writer',
+                command: 'keeper',
+                loadable: true,
+                cwd: projectRoot,
+                lifespan: 'context',
+                maxIdleDays: 30,
+            })]);
         } finally {
             await removeTempTestDirs(dirs);
         }

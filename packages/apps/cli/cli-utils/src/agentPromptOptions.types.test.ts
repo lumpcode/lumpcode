@@ -239,3 +239,51 @@ export const reusedFits: typeof passes = reused;
 `)).toEqual([]);
   }, 60_000);
 });
+
+describe('named sessions (lump-sessions)', () => {
+  it('lifespan, maxIdleDays and fresh need a name; sessionId is no longer an option', () => {
+    expect(semanticErrors(`${header}
+export const c = defineConfig({
+  agent: { command: 'claude-code' },
+  contexts: [],
+  workflow: async ({ agent }) => {
+    await agent.session({ name: 'writer', lifespan: 'context', maxIdleDays: 14, fresh: true });
+    await agent.session('codex', { name: 'reviewer', lifespan: 'ephemeral' });
+    await agent.session({ command: tiered, name: 'tiered', options: { tier: 'a' } });
+    // @ts-expect-error lifespan needs a name
+    await agent.session({ lifespan: 'context' });
+    // @ts-expect-error maxIdleDays needs a name
+    await agent.session({ maxIdleDays: 3 });
+    // @ts-expect-error fresh needs a name
+    await agent.session('codex', { fresh: true });
+    // @ts-expect-error 'global' is reserved
+    await agent.session({ name: 'x', lifespan: 'global' });
+    // @ts-expect-error sessionId is no longer an option
+    await agent.session({ sessionId: 's' });
+  },
+});
+`)).toEqual([]);
+  }, 60_000);
+
+  it('AgentSession has name, lifespan, resumed and delete, and the coordinator pattern type-checks', () => {
+    expect(semanticErrors(`${header}
+import type { SessionLifespan } from '@lumpcode/cli-utils';
+export const coordinator = defineConfig({
+  agent: { command: 'claude-code' },
+  contexts: [{ name: 'umbrella', variables: {} }],
+  workflow: async ({ agent }) => {
+    const session = await agent.session({ name: 'coordinator', lifespan: 'context', maxIdleDays: 365 });
+    const name: Equal<typeof session.name, string | undefined> = true;
+    const lifespan: Equal<typeof session.lifespan, SessionLifespan> = true;
+    const resumed: Equal<typeof session.resumed, boolean> = true;
+    const id: Equal<typeof session.sessionId, string> = true;
+    await session.prompt(session.resumed ? 'Address the review comments.' : 'Implement the item.');
+    const again = await agent.session({ name: 'coordinator' });
+    await again.delete();
+    void [name, lifespan, resumed, id];
+    return { push: false };
+  },
+});
+`)).toEqual([]);
+  }, 60_000);
+});
