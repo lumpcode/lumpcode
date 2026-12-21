@@ -11,7 +11,8 @@ import { resolveImportable } from '../resolveImportable';
 import type { SessionRecord } from '../sessionRegistry';
 import { workerLogFilePath } from '../workerPaths';
 
-function describeRecord(record: SessionRecord): string {
+/** `<lump> / <context> / <name or anonymous> (<command> <sessionId>)`: how a record is named in logs and `session-delete`. */
+export function describeSessionRecord(record: SessionRecord): string {
     return `${record.lump} / ${record.context} / ${record.name ?? 'anonymous'} (${record.command} ${record.sessionId})`;
 }
 
@@ -45,7 +46,7 @@ export async function deleteSessionData(input: {
             reason = error instanceof Error ? error.message : String(error);
         }
         leftData.push(record);
-        logger.warn(`Session ${describeRecord(record)}: agent data left (${reason}).`);
+        logger.warn(`Session ${describeSessionRecord(record)}: agent data left (${reason}).`);
     }
     return { deleted, leftData };
 }
