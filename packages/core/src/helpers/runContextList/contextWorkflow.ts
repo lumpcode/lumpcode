@@ -1,0 +1,181 @@
+import type {
+  Context,
+  ContextResult,
+  Failure,
+  HistoryEntry,
+  JsonObject,
+  Logger,
+  LumpVariables,
+  RunLumpFailureData,
+  WorkflowResult,
+} from '../../types';
+import type { RunLumpInput } from '../../usages';
+import { appendHistoryEntry } from '../../utils';
+import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
+
+export const ABORT_MESSAGE = 'Process aborted';
+
+export function abortedFailure(): Failure<RunLumpFailureData> {
+  return {
+    success: false,
+    data: {
+      message: ABORT_MESSAGE,
+      reason: 'aborted',
+    },
+  };
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object'
+    && error !== null
+    && 'name' in error
+    && (error as { name: string }).name === 'AbortError'
+  );
+}
+
+function normalizeWorkflowResult<RV extends JsonObject>(
+  value: WorkflowResult<RV> | void,
+): ContextResult<RV>['result'] {
+  const result = value ?? {};
+  return {
+    succeeded: result.succeeded ?? true,
+    push: result.push ?? true,
+    ...(result.message !== undefined ? { message: result.message } : {}),
+    ...(result.variables !== undefined ? { variables: result.variables } : {}),
+  };
+}
+
+export async function runContextWorkflow<
+  V extends LumpVariables,
+  RV extends JsonObject,
+>(input: {
+  context: Context;
+  lumpVariables: V;
+  projectRoot: string;
+  workflowProjectRoot: string | undefined;
+  workspacePath: string;
+  workflow: RunLumpInput<V, RV>['workflow'];
+  timeoutMillis: number | undefined;
+  signal: AbortSignal | undefined;
+  onCommandOutput: RunLumpInput<V, RV>['onCommandOutput'];
+  logger: Logger;
+  createAgent: RunLumpInput<V, RV>['createAgent'];
+  lumpName: string | undefined;
+  getKeepHistoryFilePathFn: NonNullable<RunLumpInput<V, RV>['getKeepHistoryFilePathFn']>;
+  batchOnceStore: ReturnType<typeof createWorkflowRuntime>['once'];
+}): Promise<{
+  record: Pick<ContextResult<RV>, 'outcome' | 'result'>;
+  failure: Failure<RunLumpFailureData> | undefined;
+}> {
+  const {
+    context,
+    lumpVariables,
+    projectRoot,
+    workflowProjectRoot,
+    workspacePath,
+    workflow,
+    timeoutMillis,
+    signal,
+    onCommandOutput,
+    logger,
+    createAgent,
+    lumpName,
+    getKeepHistoryFilePathFn,
+    batchOnceStore,
+  } = input;
+
+  let record: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
+    outcome: 'aborted',
+    result: { succeeded: false, push: false, message: ABORT_MESSAGE },
+  };
+  let contextFailure: Failure<RunLumpFailureData> | undefined;
+
+  async function writeHistory(entry: HistoryEntry<V, RV>): Promise<void> {
+    const keepHistoryFilePath = getKeepHistoryFilePathFn(context) || '';
+    if (keepHistoryFilePath.length === 0) return;
+    const appendResult = await appendHistoryEntry({
+      filePath: keepHistoryFilePath,
+      entry,
+    });
+    if (!appendResult.success) {
+      logger.warn(
+        `Failed to append history entry to ${keepHistoryFilePath}: ${appendResult.data}`,
+      );
+    }
+  }
+
+  async function settleWorkflow(
+    normalized: ContextResult<RV>['result'],
+  ): Promise<void> {
+    onCommandOutput?.({
+      kind: 'workflowEnd',
+      contextName: context.name,
+      result: normalized,
+    });
+    await writeHistory({
+      commandResult: normalized.message ?? '',
+      commandSucceeded: normalized.succeeded,
+      context,
+      prompt: '',
+      lumpVariables,
+      projectRoot,
+      kind: 'workflow',
+      workflowResult: normalized,
+      ...(normalized.variables !== undefined ? { variables: normalized.variables } : {}),
+    });
+  }
+
+  const runtime = createWorkflowRuntime({
+    context,
+    lumpVariables,
+    projectRoot,
+    workspacePath,
+    ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
+    signal,
+    onCommandOutput,
+    logger,
+    createAgent,
+    lumpName,
+    onHistoryEntry: writeHistory,
+    once: batchOnceStore,
+  });
+
+  try {
+    const returned = await workflow({
+      context,
+      lumpVariables,
+      projectRoot: workflowProjectRoot ?? projectRoot,
+      workspacePath,
+      signal: runtime.signal,
+      agent: runtime.agent,
+      shell: runtime.shell,
+      log: runtime.log,
+      once: runtime.once,
+    });
+    const normalized = normalizeWorkflowResult(returned);
+    record = {
+      outcome: normalized.push ? 'pushed' : 'notPushed',
+      result: normalized,
+    };
+    await settleWorkflow(normalized);
+  } catch (error) {
+    if (isAbortError(error)) {
+      await settleWorkflow(record.result);
+      contextFailure = abortedFailure();
+    } else {
+      const message = error instanceof Error ? error.message : String(error);
+      const result = { succeeded: false, push: false, message };
+      record = { outcome: 'failed', result };
+      await settleWorkflow(result);
+      contextFailure = {
+        success: false,
+        data: { message, reason: 'workflowThrew' },
+      };
+    }
+  } finally {
+    await runtime.endScope();
+  }
+
+  return { record, failure: contextFailure };
+}

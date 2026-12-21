@@ -1,104 +1,26 @@
 import type {
   ContextList,
-  ContextResult,
   Failure,
-  HistoryEntry,
   JsonObject,
   Logger,
   LumpVariables,
-  Maybe,
-  MaybePromise,
   RunLumpFailureData,
-  Success,
-  WorkflowResult,
 } from '../../types';
 import type { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
 import type { GitDiscardFn } from '../../types/GitDiscardFn';
 import type { RunLumpInput } from '../../usages';
 import { defaultGitDiscardFn } from '../../usages/runLump/defaultInjectedFns';
-import {
-  appendHistoryEntry,
-  createConsoleLogger,
-  failure,
-  formatExecFailureMessage,
-  success,
-} from '../../utils';
+import { createConsoleLogger, failure, success } from '../../utils';
 import { createOnce } from '../createOnce';
-import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
-import { execAsync } from '../execAsync';
-
-function normalizeWorkflowResult<RV extends JsonObject>(
-  value: WorkflowResult<RV> | void,
-): ContextResult<RV>['result'] {
-  const result = value ?? {};
-  return {
-    succeeded: result.succeeded ?? true,
-    push: result.push ?? true,
-    ...(result.message !== undefined ? { message: result.message } : {}),
-    ...(result.variables !== undefined ? { variables: result.variables } : {}),
-  };
-}
-
-const ABORT_MESSAGE = 'Process aborted';
-
-function abortedFailure(): Failure<RunLumpFailureData> {
-  return {
-    success: false,
-    data: {
-      message: ABORT_MESSAGE,
-      reason: 'aborted',
-    },
-  };
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object'
-    && error !== null
-    && 'name' in error
-    && (error as { name: string }).name === 'AbortError'
-  );
-}
-
-type GitHookExecOutcome =
-  | { status: 'ok' }
-  | { status: 'failed'; detail: string };
-
-async function readWorkspaceHeadSha(workspacePath: string): Promise<string | undefined> {
-  const head = await execAsync('git rev-parse HEAD', { cwd: workspacePath });
-  return head.success ? head.data.stdout.trim() || undefined : undefined;
-}
-
-async function runGitResultHook(input: {
-  getResult: () => MaybePromise<Success<Maybe<string>> | Failure<string>>;
-  cwd: string;
-  logger: Logger;
-  execLabel: string;
-}): Promise<GitHookExecOutcome> {
-  const { getResult, cwd, logger, execLabel } = input;
-  try {
-    const result = await getResult();
-    if (!result.success) {
-      return { status: 'failed', detail: result.data };
-    }
-    const command = result.data;
-    if (command == null) {
-      return { status: 'ok' };
-    }
-    if (command === '') {
-      return { status: 'failed', detail: 'empty command string' };
-    }
-    const execResult = await execAsync(command, { cwd });
-    logger.verbose(`${execLabel} ${JSON.stringify(execResult)}`);
-    if (!execResult.success) {
-      return { status: 'failed', detail: execResult.data.message };
-    }
-    return { status: 'ok' };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { status: 'failed', detail: message };
-  }
-}
+import { ABORT_MESSAGE, abortedFailure, runContextWorkflow } from './contextWorkflow';
+import {
+  commitContextChanges,
+  discardContextChanges,
+  pushBranchChanges,
+  readWorkspaceHeadSha,
+  setupWorkspace,
+  teardownWorkspace,
+} from './gitHooks';
 
 export type RunContextListParams<
   V extends LumpVariables = LumpVariables,
@@ -158,11 +80,9 @@ export async function runContextList<
 }: RunContextListParams<V, RV>) {
   const logger = loggerInput ?? createConsoleLogger({});
   const contextNames = contextList.map((context) => context.name);
-
   logger.verbose(`contextNames ${JSON.stringify(contextNames)}`);
 
   const branchName = await branchFn({ contextList, lumpVariables });
-
   logger.verbose(`branchName ${branchName}`);
 
   const injectedGitAndWorkspaceFnsInput: GitAndWorkspaceFnsInput = {
@@ -173,31 +93,14 @@ export async function runContextList<
     contextResults: [],
   };
 
-  const { command: setupWorkspaceCommand, workspacePath, afterExec } =
-    await setupWorkspaceFn(injectedGitAndWorkspaceFnsInput);
-
-  logger.verbose(`setupWorkspaceCommand ${setupWorkspaceCommand}`);
-  logger.verbose(`workspacePath ${workspacePath}`);
-
-  if (setupWorkspaceCommand) {
-    const setupWorkspaceCommandExec = await execAsync(setupWorkspaceCommand, {
-      cwd: projectRoot,
-    });
-    logger.verbose(`setupWorkspaceCommandExec ${JSON.stringify(setupWorkspaceCommandExec)}`);
-    if (!setupWorkspaceCommandExec.success) {
-      return failure({
-        message: `Failed to setup the workspace: ${setupWorkspaceCommandExec.data.message}`,
-      });
-    }
-
-    if (afterExec) {
-      await afterExec({ workspacePath });
-    }
-  }
-
-  const gitStatusCommand = await execAsync(`git status`, { cwd: workspacePath });
-  logger.verbose(`gitStatusCommand ${JSON.stringify(gitStatusCommand.data)}`);
-
+  const setupResult = await setupWorkspace({
+    setupWorkspaceFn,
+    fnsInput: injectedGitAndWorkspaceFnsInput,
+    projectRoot,
+    logger,
+  });
+  if (!setupResult.success) return setupResult;
+  const workspacePath = setupResult.data;
   injectedGitAndWorkspaceFnsInput.workspacePath = workspacePath;
 
   let runFailure: Failure<RunLumpFailureData> | undefined;
@@ -211,219 +114,92 @@ export async function runContextList<
       }
 
       const context = contextList[i];
-
       logger.info(
         contextList.length > 1
           ? `Running context "${context.name}" (${i + 1}/${contextList.length})`
           : `Running context "${context.name}"`,
       );
 
-      let contextFailure: Failure<RunLumpFailureData> | undefined;
-      let contextRecord: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
-        outcome: 'aborted',
-        result: { succeeded: false, push: false, message: ABORT_MESSAGE },
-      };
-
-      async function writeHistory(entry: HistoryEntry<V, RV>): Promise<void> {
-        const keepHistoryFilePath = getKeepHistoryFilePathFn(context) || '';
-        if (keepHistoryFilePath.length === 0) return;
-        const appendResult = await appendHistoryEntry({
-          filePath: keepHistoryFilePath,
-          entry,
-        });
-        if (!appendResult.success) {
-          logger.warn(
-            `Failed to append history entry to ${keepHistoryFilePath}: ${appendResult.data}`,
-          );
-        }
-      }
-
-      async function settleWorkflow(
-        normalized: ContextResult<RV>['result'],
-      ): Promise<void> {
-        onCommandOutput?.({
-          kind: 'workflowEnd',
-          contextName: context.name,
-          result: normalized,
-        });
-        await writeHistory({
-          commandResult: normalized.message ?? '',
-          commandSucceeded: normalized.succeeded,
-          context,
-          prompt: '',
-          lumpVariables,
-          projectRoot,
-          kind: 'workflow',
-          workflowResult: normalized,
-          ...(normalized.variables !== undefined ? { variables: normalized.variables } : {}),
-        });
-      }
-
-      async function runWorkflow(): Promise<void> {
-        const runtime = createWorkflowRuntime({
-          context,
-          lumpVariables,
-          projectRoot,
-          workspacePath,
-          ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
-          signal,
-          onCommandOutput,
-          logger,
-          createAgent,
-          lumpName,
-          onHistoryEntry: writeHistory,
-          once: batchOnceStore,
-        });
-
-        try {
-          await runWorkflowBody(runtime);
-        } finally {
-          await runtime.endScope();
-        }
-      }
-
-      async function runWorkflowBody(runtime: ReturnType<typeof createWorkflowRuntime>): Promise<void> {
-        try {
-          const returned = await workflow({
+      const headShaBeforeContext = signal?.aborted
+        ? undefined
+        : await readWorkspaceHeadSha(workspacePath);
+      const outcome = signal?.aborted
+        ? {
+            record: {
+              outcome: 'aborted' as const,
+              result: { succeeded: false, push: false, message: ABORT_MESSAGE },
+            },
+            failure: abortedFailure(),
+          }
+        : await runContextWorkflow({
             context,
             lumpVariables,
-            projectRoot: workflowProjectRoot ?? projectRoot,
+            projectRoot,
+            workflowProjectRoot,
             workspacePath,
-            signal: runtime.signal,
-            agent: runtime.agent,
-            shell: runtime.shell,
-            log: runtime.log,
-            once: runtime.once,
+            workflow,
+            timeoutMillis,
+            signal,
+            onCommandOutput,
+            logger,
+            createAgent,
+            lumpName,
+            getKeepHistoryFilePathFn,
+            batchOnceStore,
           });
-          const normalized = normalizeWorkflowResult(returned);
-          contextRecord = {
-            outcome: normalized.push ? 'pushed' : 'notPushed',
-            result: normalized,
-          };
-          await settleWorkflow(normalized);
-        } catch (error) {
-          if (isAbortError(error)) {
-            await settleWorkflow(contextRecord.result);
-            contextFailure = abortedFailure();
-            return;
-          }
-          const message = error instanceof Error ? error.message : String(error);
-          const result = { succeeded: false, push: false, message };
-          contextRecord = { outcome: 'failed', result };
-          await settleWorkflow(result);
-          contextFailure = {
-            success: false,
-            data: {
-              message,
-              reason: 'workflowThrew',
-            },
-          };
-        }
-      }
 
-      let headShaBeforeContext: string | undefined;
-      if (signal?.aborted) {
-        contextFailure = abortedFailure();
-      } else {
-        headShaBeforeContext = await readWorkspaceHeadSha(workspacePath);
-        await runWorkflow();
-      }
+      injectedGitAndWorkspaceFnsInput.contextResults.push({ context, ...outcome.record });
 
-      injectedGitAndWorkspaceFnsInput.contextResults.push({ context, ...contextRecord });
-
-      if (contextFailure) {
-        runFailure = contextFailure;
+      if (outcome.failure) {
+        runFailure = outcome.failure;
         break;
       }
 
-      if (contextRecord.outcome === 'notPushed') {
-        const discardOutcome = await runGitResultHook({
-          getResult: () => gitDiscardFn({
-            ...injectedGitAndWorkspaceFnsInput,
-            context,
-            ...(headShaBeforeContext ? { headBeforeContext: headShaBeforeContext } : {}),
-          }),
-          cwd: workspacePath,
+      if (outcome.record.outcome === 'notPushed') {
+        runFailure = await discardContextChanges({
+          gitDiscardFn,
+          fnsInput: injectedGitAndWorkspaceFnsInput,
+          context,
+          headShaBeforeContext,
+          workspacePath,
           logger,
-          execLabel: `git discard for context ${context.name}`,
         });
-        if (discardOutcome.status === 'failed') {
-          const message =
-            `Failed to discard the changes of context ${context.name}: ${discardOutcome.detail}`;
-          logger.error(message);
-          runFailure = { success: false, data: { message, reason: 'gitDiscardFailed' } };
-          break;
-        }
+        if (runFailure) break;
         continue;
       }
 
-      const commitMessage = gitCommitMessageFn({ context, lumpVariables, baseBranch });
-      const addCommitExecLabel = `git add+commit for context ${context.name}`;
-      const addCommitOutcome = await runGitResultHook({
-        getResult: () =>
-          gitAddCommitFn({
-            ...injectedGitAndWorkspaceFnsInput,
-            context,
-            commitMessage,
-          }),
-        cwd: workspacePath,
+      runFailure = await commitContextChanges({
+        gitAddCommitFn,
+        gitCommitMessageFn,
+        fnsInput: injectedGitAndWorkspaceFnsInput,
+        context,
+        lumpVariables,
+        baseBranch,
+        workspacePath,
         logger,
-        execLabel: addCommitExecLabel,
       });
-      if (addCommitOutcome.status === 'failed') {
-        const message =
-          `Failed to add and commit for context ${context.name}: ${addCommitOutcome.detail}`;
-        logger.error(message);
-        runFailure = {
-          success: false,
-          data: {
-            message,
-            reason: 'gitAddCommitFailed',
-          },
-        };
-        break;
-      }
+      if (runFailure) break;
     }
 
     const anyPushed = injectedGitAndWorkspaceFnsInput.contextResults
       .some((entry) => entry.outcome === 'pushed');
     if (!runFailure && anyPushed) {
-      const pushExecLabel = `git push on branch ${branchName}`;
-      const pushOutcome = await runGitResultHook({
-        getResult: () => gitPushFn(injectedGitAndWorkspaceFnsInput),
-        cwd: workspacePath,
+      await pushBranchChanges({
+        gitPushFn,
+        fnsInput: injectedGitAndWorkspaceFnsInput,
+        branchName,
+        workspacePath,
         logger,
-        execLabel: pushExecLabel,
       });
-      if (pushOutcome.status === 'failed') {
-        logger.error(`Failed to ${pushExecLabel}: ${pushOutcome.detail}`);
-      }
     }
   } finally {
-    const teardownWorkspaceCommand = await teardownWorkspaceFn(injectedGitAndWorkspaceFnsInput);
-
-    logger.verbose(`teardownWorkspaceCommand ${teardownWorkspaceCommand}`);
-
-    if (teardownWorkspaceCommand) {
-      const teardownWorkspaceCommandExec = await execAsync(teardownWorkspaceCommand, { cwd: workspacePath });
-      logger.verbose(`teardownWorkspaceCommandExec ${JSON.stringify(teardownWorkspaceCommandExec)}`);
-      if (!teardownWorkspaceCommandExec.success) {
-        if (runFailure) {
-          logger.error(formatExecFailureMessage({
-            label: 'teardown workspace',
-            failure: teardownWorkspaceCommandExec,
-          }));
-        } else {
-          runFailure = {
-            success: false,
-            data: {
-              message: `Failed to teardown the workspace: ${teardownWorkspaceCommandExec.data.message}`,
-              reason: 'workspaceTeardownFailed',
-            },
-          };
-        }
-      }
-    }
+    runFailure = await teardownWorkspace({
+      teardownWorkspaceFn,
+      fnsInput: injectedGitAndWorkspaceFnsInput,
+      workspacePath,
+      logger,
+      existingFailure: runFailure,
+    });
   }
 
   if (runFailure) {

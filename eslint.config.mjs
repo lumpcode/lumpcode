@@ -21,9 +21,6 @@ const TEST_FILES = [
 
 // Temporary max-lines allowlist for files that predated the cap; remove each entry as it is split.
 const OVERSIZED_SOURCE_FILES = [
-  'packages/core/src/helpers/createWorkflowRuntime/main.ts',
-  'packages/core/src/helpers/runContextList/main.ts',
-  'packages/apps/dashboard/src/page.ts',
   'packages/apps/cli/src/commands/setup/main.ts',
   'packages/apps/cli/src/utils/workspaceFileLock/main.ts',
   'packages/apps/cli/src/utils/orchestratorPlanner/main.ts',
