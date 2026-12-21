@@ -1,0 +1,15 @@
+name: named-sessions
+task: >-
+  Named sessions end to end on claude-code: the core types and onScopeEnd, the
+  session registry, deleteSessionData, and createCliAgent recording every
+  session it creates, getting or creating by name with a lifespan (ephemeral or
+  context), fresh, the resume conditions, newest wins, delete(), owner and
+  lastUsedAt, and deleting ephemeral sessions when the workflow settles. The
+  module loader keeps sessionExists and deleteSession; claude-code gains both.
+  Contract:
+  .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/requirements.md D1 to
+  D11 and D14 to D17,
+  .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/types.md;
+  requirements.md and expect.yml in this folder.
+priority: 28
+completedAt: '2026-12-21T05:47:46.142Z'

@@ -128,6 +128,10 @@ describe('featureBacklog workflow run', () => {
                     return {
                         command: 'test-agent',
                         sessionId: 's1',
+                        name: undefined,
+                        lifespan: 'ephemeral' as const,
+                        resumed: false,
+                        delete: async () => {},
                         prompt: async (text: string) => {
                             if (text.toLowerCase().includes('requirement')) {
                                 await mkdir(path.dirname(path.join(projectRoot, REQ_RELATIVE)), { recursive: true });

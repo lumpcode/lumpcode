@@ -1,12 +1,15 @@
-import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { AgentCommandFn, CreateAgentInput, JsonObject, LumpVariables } from '@lumpcode/core';
+import type { AgentCommandFn, CreateAgentInput, JsonObject, Logger, LumpVariables } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
 import type { LumpAgentConfig } from '../../types/LumpAgentConfig';
+import { openSessionRegistry } from '../sessionRegistry';
+import { sessionRegistryPath } from '../workerPaths';
 import { createCliAgent } from './main';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -19,6 +22,37 @@ type ArgvRecord = {
     extraArgs?: string[];
     options?: Partial<JsonObject>;
 };
+
+type FakeSessionModule = {
+    module: AgentCommandModule;
+    created: string[];
+    existing: Set<string>;
+    existsCalls: Array<{ sessionId: string; workspacePath: string }>;
+    deleted: string[];
+};
+
+/** A command module that records sessionExists / deleteSession calls; `existing` answers sessionExists. */
+function fakeSessionModule(commandName: string): FakeSessionModule {
+    const command: AgentCommandFn = async () => ({ executable: 'echo', args: ['ok'] });
+    command.commandName = commandName;
+    const fake: FakeSessionModule = { module: { command }, created: [], existing: new Set(), existsCalls: [], deleted: [] };
+    fake.module = {
+        command,
+        createSession: async () => {
+            const id = `${commandName}-${randomUUID()}`;
+            fake.created.push(id);
+            return id;
+        },
+        sessionExists: async (input) => {
+            fake.existsCalls.push(input);
+            return fake.existing.has(input.sessionId);
+        },
+        deleteSession: async ({ sessionId }) => {
+            fake.deleted.push(sessionId);
+        },
+    };
+    return fake;
+}
 
 /** A 0.11 module that still exports setup / teardown (no longer part of AgentCommandModule). */
 function withLifecycleExports(mod: AgentCommandModule, exports: Record<string, unknown>): AgentCommandModule {
@@ -55,20 +89,50 @@ describe('createCliAgent', () => {
         return text.split('\n').filter((line) => line.length > 0).map((line) => JSON.parse(line) as ArgvRecord);
     }
 
+    function globalFolder(): string {
+        return join(dir, 'global');
+    }
+
+    function capturingLogger() {
+        const lines: { info: string[]; warn: string[] } = { info: [], warn: [] };
+        const logger: Logger = {
+            error: () => {},
+            warn: (message: string) => { lines.warn.push(message); },
+            info: (message: string) => { lines.info.push(message); },
+            verbose: () => {},
+            child: () => logger,
+        };
+        return { logger, lines };
+    }
+
+    function registry() {
+        return openSessionRegistry({ globalConfigFolderPath: globalFolder(), projectName: 'proj', logger: capturingLogger().logger });
+    }
+
     function openAgent(input: {
         catalog: Map<string, AgentCommandModule>;
         agent?: LumpAgentConfig;
         lumpVariables?: LumpVariables;
+        workspacePath?: string;
     }) {
         const commandModules = new Map<string, AgentCommandModule>();
         const loaded: string[] = [];
         const context = { name: 'ctx', variables: {} };
         const lumpVariables = input.lumpVariables ?? {};
         const calls: Array<{ commandName: string; sessionId: string }> = [];
+        const scopeEnd: Array<() => Promise<void>> = [];
+        const { logger, lines } = capturingLogger();
+        const workspacePath = input.workspacePath ?? dir;
 
         const agent = createCliAgent({
             commandModules,
             agent: input.agent,
+            globalConfigFolderPath: globalFolder(),
+            projectName: 'proj',
+            lumpName: 'lump',
+            baseBranch: 'main',
+            discoveryBranch: 'dev',
+            logger,
             loadCommandModule: async (commandName) => {
                 loaded.push(commandName);
                 const mod = input.catalog.get(commandName);
@@ -78,11 +142,12 @@ describe('createCliAgent', () => {
                 commandModules.set(commandName, mod);
                 return mod;
             },
-        } as Parameters<typeof createCliAgent>[0])({
+        })({
             context,
             lumpVariables,
             projectRoot: dir,
-            workspacePath: dir,
+            workspacePath,
+            onScopeEnd: (callback) => { scopeEnd.push(callback); },
             runAgentCall: async (call) => {
                 const { commandFn, commandName, timeoutMillis: _timeout, label: _label, ...settings } = call;
                 calls.push({ commandName, sessionId: call.sessionId });
@@ -98,7 +163,11 @@ describe('createCliAgent', () => {
             },
         } satisfies CreateAgentInput);
 
-        return { agent, commandModules, loaded, calls };
+        async function endScope(): Promise<void> {
+            for (const callback of scopeEnd) await callback();
+        }
+
+        return { agent, commandModules, loaded, calls, endScope, lines };
     }
 
     it('opens a session from a tag, from options.command, from a command function, or from the default command', async () => {
@@ -277,70 +346,325 @@ describe('createCliAgent', () => {
         expect(argv).toMatchObject([{ command: 'alpha', prompt: 'hi', sessionId: session.sessionId }]);
     });
 
-    it('refuses a session id that this run already gave to another command', async () => {
+    it('gives one session per name and one per anonymous call; agent.prompt() is the default name', async () => {
+        let created = 0;
         const catalog = new Map<string, AgentCommandModule>([
-            ['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'alpha-session' }],
+            ['alpha', { command: fixtureCommand('alpha'), createSession: async () => `alpha-${++created}` }],
             ['beta', { command: fixtureCommand('beta'), createSession: async () => 'beta-session' }],
         ]);
         const { agent } = openAgent({ catalog, agent: { command: 'alpha' } });
-        const session = await agent.session('alpha');
 
-        const again = await agent.session('alpha', { sessionId: session.sessionId });
-        expect(again.sessionId).toBe(session.sessionId);
+        const impl = await agent.session({ name: 'impl' });
+        const again = await agent.session('alpha', { name: 'impl', lifespan: 'ephemeral' });
+        const anonymousA = await agent.session();
+        const anonymousB = await agent.session();
+        await agent.prompt('first');
+        const byDefaultName = await agent.session({ name: 'default' });
+        await byDefaultName.prompt('second');
 
-        await expect(agent.session('beta', { sessionId: session.sessionId })).rejects.toThrow(
-            'Session alpha-session belongs to command alpha, not beta.',
+        expect(again).toBe(impl);
+        expect(impl).toMatchObject({ name: 'impl', lifespan: 'ephemeral', resumed: false, command: 'alpha' });
+        expect(anonymousA.sessionId).not.toBe(anonymousB.sessionId);
+        expect(anonymousA.name).toBeUndefined();
+        expect((await readArgv()).map((record) => record.sessionId)).toEqual([byDefaultName.sessionId, byDefaultName.sessionId]);
+        await expect(agent.session('beta', { name: 'impl' })).rejects.toThrow(
+            'Session "impl" runs alpha; it cannot be opened with beta.',
         );
+        await expect(agent.session({ name: 'impl', lifespan: 'context' })).rejects.toThrow(
+            "Session \"impl\" is ephemeral; it cannot be opened as 'context'.",
+        );
+        expect(created).toBe(4);
     });
 
-    it('passes an unknown session id through to the command', async () => {
-        const alpha = fixtureCommand('alpha');
+    it('shares one session between concurrent first calls of a name', async () => {
         let created = 0;
-        const { agent } = openAgent({
-            catalog: new Map([[
-                'alpha',
-                {
-                    command: alpha,
-                    createSession: async () => {
-                        created += 1;
-                        return 'created';
-                    },
+        const catalog = new Map<string, AgentCommandModule>([[
+            'alpha',
+            {
+                command: fixtureCommand('alpha'),
+                createSession: async () => {
+                    created += 1;
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                    return `alpha-${created}`;
                 },
-            ]]),
-            agent: { command: 'alpha' },
-        });
+            },
+        ]]);
+        const { agent } = openAgent({ catalog, agent: { command: 'alpha' } });
 
-        const session = await agent.session({ sessionId: 'from-earlier-run' });
-        expect(session.sessionId).toBe('from-earlier-run');
-        await session.prompt('resume');
+        const [a, b] = await Promise.all([agent.session({ name: 'impl' }), agent.session({ name: 'impl' })]);
 
-        expect(created).toBe(0);
-        expect(await readArgv()).toMatchObject([
-            { command: 'alpha', prompt: 'resume', sessionId: 'from-earlier-run' },
-        ]);
+        expect(a).toBe(b);
+        expect(created).toBe(1);
     });
 
-    it('sends a later prompt to the same session when sessionId is reused', async () => {
-        const alpha = fixtureCommand('alpha');
-        const { agent, calls } = openAgent({
-            catalog: new Map([['alpha', { command: alpha, createSession: async () => 'chat-1' }]]),
-            agent: { command: 'alpha' },
+    it('records every session and deletes only the ephemeral ones at scope end', async () => {
+        const fake = fakeSessionModule('alpha');
+        const { agent, endScope } = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+
+        const anonymous = await agent.session();
+        await agent.prompt('hi');
+        const writer = await agent.session({ name: 'writer', lifespan: 'context', maxIdleDays: 14 });
+
+        const recorded = await registry().list();
+        expect(recorded).toHaveLength(3);
+        expect(recorded.find((record) => record.name === 'writer')).toMatchObject({
+            sessionId: writer.sessionId,
+            lump: 'lump',
+            context: 'ctx',
+            command: 'alpha',
+            loadable: true,
+            cwd: dir,
+            baseBranch: 'main',
+            discoveryBranch: 'dev',
+            lifespan: 'context',
+            maxIdleDays: 14,
+            owner: { pid: process.pid, startId: expect.any(String) },
         });
+        const anonymousRecord = recorded.find((record) => record.sessionId === anonymous.sessionId);
+        expect(anonymousRecord).toMatchObject({ lifespan: 'ephemeral' });
+        expect(anonymousRecord?.name).toBeUndefined();
 
-        const session = await agent.session('alpha');
-        await session.prompt('first');
-        const again = await agent.session({ sessionId: session.sessionId });
-        await again.prompt('second');
+        await endScope();
 
-        expect(again.sessionId).toBe('chat-1');
-        expect(await readArgv()).toMatchObject([
-            { command: 'alpha', prompt: 'first', sessionId: 'chat-1' },
-            { command: 'alpha', prompt: 'second', sessionId: 'chat-1' },
-        ]);
-        expect(calls.map((call) => call.commandName)).toEqual(['alpha', 'alpha']);
+        expect((await registry().list()).map((record) => record.sessionId)).toEqual([writer.sessionId]);
+        const ephemeralIds = recorded.filter((record) => record.lifespan === 'ephemeral').map((record) => record.sessionId);
+        expect([...fake.deleted].sort()).toEqual(ephemeralIds.sort());
     });
 
-    it('gives every call a sessionId, from createSession, a UUID or the author', async () => {
+    it('records an inline function as not loadable and logs its data as left at scope end', async () => {
+        const { agent, endScope, lines } = openAgent({ catalog: new Map() });
+
+        const session = await agent.session(fixtureCommand('inline'));
+        expect((await registry().list())[0]).toMatchObject({ sessionId: session.sessionId, command: 'inline', loadable: false });
+
+        await endScope();
+
+        expect(await registry().list()).toEqual([]);
+        expect(lines.warn).toEqual([expect.stringContaining('agent data left')]);
+    });
+
+    it('gives two scopes of one context their own ephemeral default sessions', async () => {
+        const fake = fakeSessionModule('alpha');
+        const catalog = new Map([['alpha', fake.module]]);
+        const first = openAgent({ catalog, agent: { command: 'alpha' } });
+        const second = openAgent({ catalog, agent: { command: 'alpha' } });
+
+        await first.agent.prompt('workflow');
+        await second.agent.prompt('followup');
+        await second.agent.prompt('followup again');
+        await first.agent.prompt('workflow again');
+
+        const ids = first.calls.concat(second.calls).map((call) => call.sessionId);
+        expect(ids[0]).not.toBe(ids[2]);
+        expect(ids).toEqual([ids[0], ids[0], ids[2], ids[2]]);
+        expect(await registry().list({ name: 'default' })).toHaveLength(2);
+
+        await first.endScope();
+        expect((await registry().list()).map((record) => record.sessionId)).toEqual([ids[2]]);
+    });
+
+    describe('context sessions across scopes', () => {
+        async function firstRun(fake: FakeSessionModule) {
+            const run = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+            const writer = await run.agent.session({ name: 'writer', lifespan: 'context' });
+            await writer.prompt('implement');
+            fake.existing.add(writer.sessionId);
+            await run.endScope();
+            return writer.sessionId;
+        }
+
+        it('resumes the session in the same workspace path', async () => {
+            const fake = fakeSessionModule('alpha');
+            const firstId = await firstRun(fake);
+
+            const next = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+            const writer = await next.agent.session({ name: 'writer', maxIdleDays: 7 });
+
+            expect(writer).toMatchObject({ sessionId: firstId, resumed: true, lifespan: 'context' });
+            expect(fake.existsCalls).toEqual([{ sessionId: firstId, workspacePath: dir }]);
+            expect((await registry().list())[0]).toMatchObject({ sessionId: firstId, maxIdleDays: 7 });
+            await writer.prompt('address the review');
+            expect(next.calls.map((call) => call.sessionId)).toEqual([firstId]);
+            expect(fake.deleted).toEqual([]);
+        });
+
+        it('replaces the session in another workspace path, or when the agent no longer has it', async () => {
+            const fake = fakeSessionModule('alpha');
+            const firstId = await firstRun(fake);
+            const catalog = new Map([['alpha', fake.module]]);
+
+            const elsewhere = openAgent({ catalog, agent: { command: 'alpha' }, workspacePath: join(dir, 'other') });
+            const moved = await elsewhere.agent.session({ name: 'writer', lifespan: 'context' });
+            expect(moved.sessionId).not.toBe(firstId);
+            expect(moved.resumed).toBe(false);
+            expect(fake.deleted).toEqual([firstId]);
+            expect(elsewhere.lines.info).toEqual([expect.stringContaining('other workspace path')]);
+
+            const lost = openAgent({ catalog, agent: { command: 'alpha' }, workspacePath: join(dir, 'other') });
+            const recreated = await lost.agent.session({ name: 'writer', lifespan: 'context' });
+            expect(recreated.sessionId).not.toBe(moved.sessionId);
+            expect(lost.lines.info).toEqual([expect.stringContaining('session not found by the agent')]);
+            expect(fake.deleted).toEqual([firstId, moved.sessionId]);
+            expect((await registry().list()).map((record) => record.sessionId)).toEqual([recreated.sessionId]);
+        });
+
+        it('keeps a replaced name a context session with its recorded idle limit when the call omits lifespan', async () => {
+            const fake = fakeSessionModule('alpha');
+            const firstId = await firstRun(fake);
+            const catalog = new Map([['alpha', fake.module]]);
+
+            const elsewhere = openAgent({ catalog, agent: { command: 'alpha' }, workspacePath: join(dir, 'other') });
+            const moved = await elsewhere.agent.session({ name: 'writer' });
+            expect(moved).toMatchObject({ lifespan: 'context', resumed: false });
+            expect(moved.sessionId).not.toBe(firstId);
+            await elsewhere.endScope();
+            expect((await registry().list())).toEqual([
+                expect.objectContaining({ sessionId: moved.sessionId, lifespan: 'context', maxIdleDays: 30 }),
+            ]);
+
+            const third = openAgent({ catalog, agent: { command: 'alpha' }, workspacePath: join(dir, 'third') });
+            const again = await third.agent.session({ name: 'writer', maxIdleDays: 9 });
+            expect(again.lifespan).toBe('context');
+            expect((await registry().list())).toEqual([
+                expect.objectContaining({ sessionId: again.sessionId, lifespan: 'context', maxIdleDays: 9 }),
+            ]);
+        });
+
+        it('starts over with fresh: true', async () => {
+            const fake = fakeSessionModule('alpha');
+            const firstId = await firstRun(fake);
+
+            const next = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+            const writer = await next.agent.session({ name: 'writer', lifespan: 'context', fresh: true });
+
+            expect(writer.sessionId).not.toBe(firstId);
+            expect(writer.resumed).toBe(false);
+            expect(fake.existsCalls).toEqual([]);
+            expect(fake.deleted).toEqual([firstId]);
+            expect((await registry().list()).map((record) => record.sessionId)).toEqual([writer.sessionId]);
+        });
+
+        it('fails on another explicit command or lifespan, and replaces one with another default command', async () => {
+            const fake = fakeSessionModule('alpha');
+            const other = fakeSessionModule('beta');
+            const firstId = await firstRun(fake);
+            const catalog = new Map([['alpha', fake.module], ['beta', other.module]]);
+
+            const next = openAgent({ catalog, agent: { command: 'alpha' } });
+            await expect(next.agent.session('beta', { name: 'writer' })).rejects.toThrow(
+                'Session "writer" of ctx runs alpha; it cannot be opened with beta.',
+            );
+            await expect(next.agent.session({ name: 'writer', lifespan: 'ephemeral' })).rejects.toThrow(
+                "Session \"writer\" is context; it cannot be opened as 'ephemeral'.",
+            );
+            expect((await registry().list())[0]?.sessionId).toBe(firstId);
+
+            const otherDefault = openAgent({ catalog, agent: { command: 'beta' } });
+            const writer = await otherDefault.agent.session({ name: 'writer', lifespan: 'context' });
+            expect(writer.command).toBe('beta');
+            expect(fake.deleted).toEqual([firstId]);
+            expect(otherDefault.lines.info).toEqual([expect.stringContaining('other command')]);
+        });
+
+        it('continues in a new session when the record was taken, and throws once the name holds another session', async () => {
+            const fake = fakeSessionModule('alpha');
+            const run = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+            const writer = await run.agent.session({ name: 'writer', lifespan: 'context' });
+            const firstId = writer.sessionId;
+
+            await registry().take((record) => record.sessionId === firstId);
+            await writer.prompt('after the sweep');
+
+            expect(writer.sessionId).not.toBe(firstId);
+            expect(fake.created).toContain(writer.sessionId);
+            expect(run.calls.map((call) => call.sessionId)).toEqual([writer.sessionId]);
+            expect(run.lines.warn).toEqual(['Session "writer" of ctx was deleted; continuing in a new session.']);
+            expect((await registry().list())[0]).toMatchObject({
+                sessionId: writer.sessionId, name: 'writer', lifespan: 'context', maxIdleDays: 30,
+            });
+
+            const newer = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+            await newer.agent.session({ name: 'writer', lifespan: 'context', fresh: true });
+            await expect(writer.prompt('stale')).rejects.toThrow('Session "writer" of ctx was replaced by a newer one.');
+        });
+
+        it('updates lastUsedAt before each prompt of a context session', async () => {
+            const fake = fakeSessionModule('alpha');
+            const { agent } = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+            const writer = await agent.session({ name: 'writer', lifespan: 'context' });
+            const before = (await registry().list())[0]!.lastUsedAt;
+
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            await writer.prompt('one');
+
+            expect((await registry().list())[0]!.lastUsedAt > before).toBe(true);
+        });
+    });
+
+    it('deletes a session with delete(), after which its prompt fails and the name opens a new one', async () => {
+        const fake = fakeSessionModule('alpha');
+        const { agent, endScope } = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+        const writer = await agent.session({ name: 'writer', lifespan: 'context' });
+
+        await writer.delete();
+        await writer.delete();
+
+        expect(fake.deleted).toEqual([writer.sessionId]);
+        expect(await registry().list()).toEqual([]);
+        await expect(writer.prompt('again')).rejects.toThrow('Session "writer" was deleted.');
+        const next = await agent.session({ name: 'writer' });
+        expect(next.sessionId).not.toBe(writer.sessionId);
+        await endScope();
+        expect(fake.deleted).toEqual([writer.sessionId, next.sessionId]);
+    });
+
+    it('logs one warning when the module has no deleteSession', async () => {
+        const { agent, lines } = openAgent({
+            catalog: new Map([['alpha', { command: fixtureCommand('alpha') }]]),
+            agent: { command: 'alpha' },
+        });
+        const session = await agent.session({ name: 'writer' });
+
+        await session.delete();
+
+        expect(await registry().list()).toEqual([]);
+        expect(lines.warn).toEqual([expect.stringMatching(/lump \/ ctx \/ writer \(alpha .+\): agent data left/)]);
+    });
+
+    it('rejects the invalid mixes of untyped code', async () => {
+        const { agent } = openAgent({
+            catalog: new Map([['alpha', { command: fixtureCommand('alpha') }]]),
+            agent: { command: 'alpha' },
+        });
+        const untyped = agent.session as (options: Record<string, unknown>) => Promise<unknown>;
+
+        await expect(untyped({ lifespan: 'context' })).rejects.toThrow('lifespan, maxIdleDays and fresh need a name');
+        await expect(untyped({ fresh: true })).rejects.toThrow('lifespan, maxIdleDays and fresh need a name');
+        await expect(untyped({ name: '' })).rejects.toThrow('A session name must be a non-empty string.');
+        await expect(untyped({ name: 'x', maxIdleDays: 0 })).rejects.toThrow('maxIdleDays must be a positive number');
+        await expect(untyped({ name: 'x', maxIdleDays: 3, lifespan: 'ephemeral' })).rejects.toThrow(
+            "maxIdleDays applies to 'context' sessions only",
+        );
+        await expect(untyped({ name: 'x', lifespan: 'global' })).rejects.toThrow("A session lifespan is 'ephemeral' or 'context'");
+    });
+
+    it('still runs prompts when the registry has a newer version, and writes nothing', async () => {
+        const filePath = sessionRegistryPath({ globalConfigFolderPath: globalFolder(), projectName: 'proj' });
+        await mkdir(dirname(filePath), { recursive: true });
+        const content = `${JSON.stringify({ version: 2, sessions: [] })}\n`;
+        await writeFile(filePath, content);
+        const fake = fakeSessionModule('alpha');
+        const { agent, endScope, calls } = openAgent({ catalog: new Map([['alpha', fake.module]]), agent: { command: 'alpha' } });
+
+        await agent.prompt('one');
+        await (await agent.session({ name: 'writer', lifespan: 'context' })).prompt('two');
+        await endScope();
+
+        expect(calls).toHaveLength(2);
+        expect(await readFile(filePath, 'utf8')).toBe(content);
+    });
+
+    it('gives every call a sessionId, from createSession or a UUID', async () => {
         const catalog = new Map<string, AgentCommandModule>([
             ['alpha', { command: fixtureCommand('alpha'), createSession: async () => 'alpha-session' }],
             ['beta', { command: fixtureCommand('beta'), createSession: async () => 'beta-session' }],
@@ -350,13 +674,13 @@ describe('createCliAgent', () => {
         await agent.prompt('default');
         await (await agent.session('beta')).prompt('created');
         await (await agent.session(fixtureCommand('custom'))).prompt('uuid');
-        await (await agent.session('beta', { sessionId: 'given' })).prompt('given');
+        await (await agent.session('beta', { name: 'named' })).prompt('named');
 
         expect(calls.map((call) => call.sessionId)).toEqual([
             'alpha-session',
             'beta-session',
             expect.stringMatching(UUID),
-            'given',
+            'beta-session',
         ]);
         expect((await readArgv()).map((record) => record.sessionId)).toEqual(calls.map((call) => call.sessionId));
     });

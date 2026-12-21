@@ -99,6 +99,8 @@ export * from './unlinkBestEffort';
 export * from './updateContextStatusRecord';
 export * from './workerLocks';
 export * from './workerPaths';
+export * from './sessionRegistry';
+export * from './deleteSessionData';
 export * from './validateLumpDiscoveryBranchAllowlist';
 export * from './writeAuthoringTypes';
 export * from './writeJsonFile';

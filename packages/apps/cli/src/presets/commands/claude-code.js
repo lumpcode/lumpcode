@@ -7,8 +7,13 @@ import { resolveClaudeCodeArgs } from './utils/resolveClaudeCodeArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentClaudeCodeEvent } from './utils/presentClaudeCodeLine.js';
 import { claudeCodeSessionExists } from './utils/claudeCodeSessionExists.js';
+import { deleteClaudeCodeSession } from './utils/deleteClaudeCodeSession.js';
 
 export const createSession = async () => randomUUID();
+
+export const sessionExists = ({ sessionId }) => claudeCodeSessionExists(sessionId);
+
+export const deleteSession = ({ sessionId }) => deleteClaudeCodeSession(sessionId);
 
 export const command = (async ({
     prompt,

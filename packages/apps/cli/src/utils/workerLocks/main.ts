@@ -106,13 +106,23 @@ export async function acquireDiscoveryWorktreeSlotLock(input: WaitableLockInput 
 }
 
 /**
+ * `locks/sessions/`: every read-modify-write of `sessions.json`. A leaf lock: nothing else is
+ * taken while it is held, and no agent data is deleted while it is held.
+ */
+export function acquireSessionRegistryLock(input: WaitableLockInput) {
+    const locksDirPath = workerLocksDirPath({ ...input, name: 'sessions' });
+    const spec = workerLockSpec({ locksDirPath, busyCode: 'sessionRegistryBusy', label: 'Session registry' });
+    return acquireWorkerLock({ ...input, spec });
+}
+
+/**
  * Deletes every worker lock file owned by `pid` once that owner is no longer live (supervisor
  * cleanup of a dead process), so its locks free at once instead of on the next contender.
  */
 export async function removeWorkerLocksHeldByDeadPid(input: WorkerLockInput & { pid: number }): Promise<void> {
     const slotsDir = workerLocksDirPath({ ...input, name: 'discoveryWorktreeSlots' });
     const slots = await fs.readdir(slotsDir).catch(() => [] as string[]);
-    const names = ['supervisor', 'orchestrator', 'contextReservation', ...slots.map((index) => `discoveryWorktreeSlots/${index}`)];
+    const names = ['supervisor', 'orchestrator', 'contextReservation', 'sessions', ...slots.map((index) => `discoveryWorktreeSlots/${index}`)];
     for (const name of names) {
         const locksDirPath = workerLocksDirPath({ ...input, name });
         await removeWorkspaceFileLocksHeldByDeadPid({

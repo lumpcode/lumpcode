@@ -276,6 +276,15 @@ export async function runContextList<
                 });
 
                 try {
+                    await runWorkflowBody(runtime);
+                } finally {
+                    // The agent's scope ends once the workflow settled, before commit or discard.
+                    await runtime.endScope();
+                }
+            }
+
+            async function runWorkflowBody(runtime: ReturnType<typeof createWorkflowRuntime>): Promise<void> {
+                try {
                     const returned = await workflow({
                         context,
                         lumpVariables,
