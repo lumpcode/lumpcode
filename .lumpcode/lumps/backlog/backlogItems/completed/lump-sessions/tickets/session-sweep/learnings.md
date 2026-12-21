@@ -56,7 +56,7 @@ Problems found and fixed in the working tree. Each fix has a test that fails wit
 Follow-ups, not fixed:
 
 - `session-commands` (ticket 4): `session-delete` runs the loader inline in one process. If it deletes records of several discovery branches through one slot, it hits problem 1. It should split per branch the same way, for example one `deleteSessionsOutOfProcess` call per branch in a child.
-- The status read uses `makeGitCommitMessageFnFromLumpName`, which always builds the default `LUMP: <lump> - <context>` marker. A lump with a custom `gitCommitMessage` therefore never shows as `finished`, and its context sessions only expire as `idle`. This predates the ticket (`getContextStatuses`). Spec gap: D12 does not mention custom markers.
+- None on statuses. An earlier version of this file said lumps with a custom `gitCommitMessage` never read as `finished`. That was wrong: `LumpJsConfig` omits `gitCommitMessageFn`, so every lump run by the CLI writes the `LUMP: <lump> - <context>` marker the status read looks for.
 
 Checked and found sound:
 

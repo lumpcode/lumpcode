@@ -25,7 +25,7 @@ Working tree, no marker commit yet.
 
 - All five presets export both functions, so `antigravity` needed no omission comment.
 - `session.unit.test.ts` is +183 against an estimate of +150, and `resume-results.md` is +12 against +15. The other files are within a few lines of their estimates.
-- Resume after a recreated worktree was run for real only for `claude-code`. The other agents were not signed in (codex, opencode, copilot) or not installed (grok, agy). Their rows say "Expected", "Unknown" or "not run", with what each claim rests on.
+- At landing, resume after a recreated worktree was run for real only for `claude-code` (all presets were run afterwards, see After landing). The other agents were not signed in (codex, opencode, copilot) or not installed (grok, agy). Their rows say "Expected", "Unknown" or "not run", with what each claim rests on.
 
 ## Adjustments
 
@@ -63,3 +63,12 @@ Checked and found sound:
 - **A `sessionExists` that throws** makes `agent.session()` throw (`createCliAgent/main.ts:385`). That is the named-sessions behaviour, not changed here.
 - **Tests call the imported preset modules** with `{ sessionId, workspacePath }` and pass without any agent installed. The full CLI suite (1678 tests) and `npm run check-types` pass.
 - **Scope:** only `@lumpcode/cli` preset files, the tests and the ticket folder changed. `codex` deletion of a thread with no rollout file (one migrated to SQLite) is skipped without a warning, and `learnings.md` already records this; it can't be verified without a signed-in codex.
+
+## After landing
+
+Commits `e2e44aab` and `8581d91e`, on `feature/lump-sessions`. Every preset was run with real prompts: prompt in a worktree, worktree removed and re-added at the same path, `sessionExists`, second prompt, `deleteSession`. All six resume. That run found two bugs the fake CLIs could not show:
+
+- **`codex` and `opencode` worked in the project root, not the worktree.** `createCodexSession` and `createOpenCodeSession` ignored `workspacePath`, so the bootstrap call ran in the CLI's own folder. Both agents keep the folder a session was created in, even when it is resumed from another one. Fix: the bootstrap call runs in `workspacePath`, as `createAntigravitySession` did. Test: `createSessionWorkspace.unit.test.ts`. The Codex helper dates from 2026-07-27, so 0.11.0 probably has the bug.
+- **OpenCode 2.x has no `opencode export`** (it is `opencode session export`), so `sessionExists` threw. Fix: try the 1.x command, and fall back when it is refused with "Unexpected positional argument". Only 2.6.6 was run for real after the fix.
+
+What to keep: a preset whose agent picks its session id needs one real run that checks where the agent writes a file, not only that the id resumes. A recall question alone is weak evidence: Codex answered `UNKNOWN` in most runs while its stored history held the answer.

@@ -67,3 +67,7 @@ Checked and sound:
 - `config/types.md` going beyond expect.yml is justified: it showed the removed `sessionId` input.
 - No `login`, `logout`, supervisor, orchestrator or executor in the operator docs changed here; the internals appear only in `.agents/memory`.
 - Followup sharing is documented as the contract says, ahead of the `followup` group shipping; this is consistent with the parent requirements.
+
+## After landing
+
+The per-preset table in `author/agents.md` now reads "Yes, verified" for all six presets, and the `opencode` row names the 2.x export command (`e2e44aab`, `8581d91e`; evidence in `preset-sessions/resume-results.md`).
