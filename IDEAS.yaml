@@ -38,17 +38,6 @@
   blocked: >-
     Not worth the risk to the step walk now. Revisit once workflow is the main
     API and the steps code is the main maintenance cost.
-- name: stable-native-binaries
-  task: >-
-    Ship Lumpcode as stable native binaries for users without Node: notarized
-    macOS and signed Windows builds, a Homebrew tap, a curl installer, and E2E
-    on each binary. The previous SEA build was removed (backlog
-    factory-templates drop-sea-binaries) because no user path used it and it
-    doubled every loader change.
-  priority: 91
-  tags: [cli, meta]
-  blocked: >-
-    npm only for now. Revisit only if users without Node ask for it.
 - name: hosted-workers
   task: >-
     A paid option where Lumpcode runs the operator's worker on Lumpcode's own AWS

@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: stable-native-binaries
+task: >-
+  Ship Lumpcode as stable native binaries for users without Node: notarized
+  macOS and signed Windows builds, a Homebrew tap, a curl installer, npm
+  platform packages, and E2E on each binary. Parked while npm (Node 22+) is
+  the only distribution; revisit if users without Node ask for it. See
+  memo.md for the Bun 1.5 AOT (`bun compile --aot-allow-code-from-disk`) study.
+priority: 91
