@@ -87,7 +87,7 @@ process.stdin.on('end', () => {
         const run = entryIo({});
         await runInternalEntry({ name: 'nope', ...run.io });
         expect(await run.exited).toBe(2);
-        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator, supervisor\)/);
+        expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator, supervisor, session-deletion\)/);
     });
 
     it('a branch discovery child whose read never ends exits on its own deadline, with no parent to stop it', async () => {

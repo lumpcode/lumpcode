@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
@@ -167,6 +167,35 @@ describe('runOrchestratorTick', () => {
         expect(state.remoteShas).toEqual(shas);
         expect(state.groups.map((group) => [group.id, group.state])).toEqual([['g', 'ok']]);
         await fs.rm(script, { force: true });
+    });
+
+    it('sweeps sessions once per tick, after the ref refresh, and a throwing sweep does not stop the tick', async () => {
+        await project.lump('a', LUMP);
+        await project.group('g', { discoveryBranch: 'main' });
+        const sweep = vi.fn().mockImplementation(async () => {
+            // The ref refresh ran first: the tick already read the remote's heads.
+            expect(state.remoteShas.size).toBeGreaterThan(0);
+            throw new Error('registry locked');
+        });
+        const logger = createSpyLogger();
+
+        const result = await runOrchestratorTick({
+            projectRoot: project.projectRoot,
+            globalConfigFolderPath: project.globalConfigFolderPath,
+            projectName: EXECUTOR_TEST_PROJECT,
+            localConfig: await project.localConfig(),
+            state,
+            dueQueue: project.dueQueue,
+            logger,
+            now: new Date('2026-12-13T10:02:00Z'),
+            sweepSessions: sweep,
+        });
+
+        expect(sweep).toHaveBeenCalledTimes(1);
+        expect(sweep).toHaveBeenCalledWith(expect.objectContaining({ projectRoot: project.projectRoot, projectName: EXECUTOR_TEST_PROJECT }));
+        expect(result.written).toBe(0);
+        expect(state.groups.map((group) => [group.id, group.state])).toEqual([['g', 'ok']]);
+        expect(logger.warnings).toContain('Session sweep failed: registry locked');
     });
 
     it('an unchanged ls-remote reads nothing again', async () => {

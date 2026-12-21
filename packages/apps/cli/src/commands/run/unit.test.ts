@@ -137,6 +137,23 @@ describe('run command — dedicated mode (independent-run)', () => {
         expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('log retention failed'))).toBe(true);
     });
 
+    it('calls the session sweep once before planning, and still runs when it throws', async () => {
+        const sweep = vi.fn().mockRejectedValue(new Error('registry locked'));
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('pushed'));
+
+        const result = await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, runIndependentLumpExecution: runner, sweepSessions: sweep })({
+            options: {},
+            arguments: { lumpName: 'releaseLine' },
+        });
+
+        expect(result.success).toBe(true);
+        expect(sweep).toHaveBeenCalledTimes(1);
+        expect(sweep).toHaveBeenCalledWith(expect.objectContaining({ projectRoot, globalConfigFolderPath, projectName: 'run-cmd-test' }));
+        expect(sweep.mock.invocationCallOrder[0]).toBeLessThan(runner.mock.invocationCallOrder[0]!);
+        expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('Session sweep failed: registry locked'))).toBe(true);
+    });
+
     it('fails with the runner error (branch cap reached, config error in the branch discovery child)', async () => {
         const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
             core.failure('Lump "releaseLine" has 1 open branch(es) (lump/releaseLine/a), which meets or exceeds maximumNumberOfConcurrentBranches (1).'),
@@ -229,6 +246,38 @@ describe('run command — shared mode', () => {
         });
         expect(result.success).toBe(true);
         expect(runner).not.toHaveBeenCalled();
+    });
+
+    it('calls the session sweep once before planning', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+        await writeMinimalLump(projectRoot, 'legacyLine');
+        const sweep = vi.fn().mockResolvedValue({ taken: [] });
+        const runLumpSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName');
+
+        const result = await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, sweepSessions: sweep })({
+            options: {},
+            arguments: { lumpName: 'legacyLine' },
+        });
+
+        expect(result.success).toBe(true);
+        expect(sweep).toHaveBeenCalledTimes(1);
+        expect(sweep).toHaveBeenCalledWith(expect.objectContaining({ projectRoot, globalConfigFolderPath, projectName: 'run-cmd-test' }));
+        expect(sweep.mock.invocationCallOrder[0]).toBeLessThan(runLumpSpy.mock.invocationCallOrder[0]!);
+    });
+
+    it('still runs when the session sweep throws', async () => {
+        await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+        await writeMinimalLump(projectRoot, 'legacyLine');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const sweep = vi.fn().mockRejectedValue(new Error('registry locked'));
+
+        const result = await command.handlerMaker({ projectRoot, localConfigFolderPath, globalConfigFolderPath, sweepSessions: sweep })({
+            options: {},
+            arguments: { lumpName: 'legacyLine' },
+        });
+
+        expect(result.success).toBe(true);
+        expect(sweep).toHaveBeenCalledTimes(1);
     });
 
     it('fails a JSON-only lump with the removal message', async () => {

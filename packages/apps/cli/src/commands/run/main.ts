@@ -19,6 +19,7 @@ import {
     runLumpFromJsConfigFailureMessage,
     runLumpFromLumpName,
     shouldPromptSharedRunReview,
+    sweepSessions,
     writeAuthoringTypes,
     type RunIndependentLumpExecutionFn,
     type RunIndependentLumpExecutionOutput,
@@ -58,6 +59,8 @@ export interface Injections {
     globalConfigFolderPath: string;
     /** Dedicated mode's flow (unit tests inject a fake). */
     runIndependentLumpExecution?: RunIndependentLumpExecutionFn;
+    /** The session sweep before planning (unit tests inject a fake). */
+    sweepSessions?: typeof sweepSessions;
 }
 
 /** Grace before a second interrupt is forced: the executor kills its calls and removes its worktree first. */
@@ -78,6 +81,16 @@ async function retainLogs(input: {
     } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
         input.logger.warn(`log retention failed: ${message}`);
+    }
+}
+
+/** The session sweep before planning: it hands what it takes to a child; a failure never stops the run. */
+async function sweepBeforePlanning(input: { injections: Injections; projectName: string; logger: Logger }): Promise<void> {
+    const { projectRoot, globalConfigFolderPath } = input.injections;
+    try {
+        await (input.injections.sweepSessions ?? sweepSessions)({ projectRoot, globalConfigFolderPath, projectName: input.projectName, logger: input.logger });
+    } catch (error: unknown) {
+        input.logger.warn(`Session sweep failed: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
@@ -108,6 +121,7 @@ async function runDedicated(input: {
     const disposeAbortHandlers = installRunAbortHandlers({ abortController, logger, forceExitGraceMs: DEDICATED_ABORT_GRACE_MS });
     try {
         await retainLogs({ projectRoot, projectName: input.projectName, globalConfigFolderPath, maxAgeDays: input.maxAgeDays, logger });
+        await sweepBeforePlanning({ injections, projectName: input.projectName, logger });
         const ran = await runner({
             lumpName,
             projectRoot,
@@ -214,6 +228,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
             maxAgeDays: localConfig.logRetention?.maxAgeDays,
             logger,
         });
+        await sweepBeforePlanning({ injections, projectName: localConfig.projectName, logger });
 
         const runLumpRes = await runLumpFromLumpName({
             lumpName,
