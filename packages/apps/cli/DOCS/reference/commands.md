@@ -146,6 +146,47 @@ With `--json`, startup is one object that includes `url` and, when the warning a
 
 The 0.11 status and log commands, and the `start` and `stop` options that picked lumps and schedules, fail and name their replacement. See [Migrate to 0.12](migrate-0-12.md#removed-commands-and-options).
 
+## Sessions
+
+The agent sessions this project's lumps hold on this machine: what they are and when they end is in [Sessions](../author/workflows.md#sessions). Both commands read the current project.
+
+### `lumpcode session-list`
+
+```text
+$ lumpcode session-list --lump backlog
+LUMP     CONTEXT   NAME     COMMAND      SESSION ID                            LIFESPAN     OWNER  LAST USE          IDLE
+backlog  add-auth  —        claude-code  77c0e4b1-2d9a-4f3e-8b6c-0a1d2e3f4a5b  ephemeral    live   2026-12-20 08:41  0
+backlog  add-auth  default  claude-code  9b1e0d2a-7c4f-4a8e-b3d2-1f6e5c4b3a29  ephemeral    live   2026-12-20 08:41  0
+backlog  add-auth  writer   claude-code  3f2a9c1e-5b7d-4e21-9a0c-8d1f2e3b4c5d  context 14d  dead   2026-12-19 10:02  1
+```
+
+One row per session, sorted by lump, context and name. `NAME` is `—` for an anonymous session. `SESSION ID` is the agent's full id. `LIFESPAN` is `ephemeral` or `context <maxIdleDays>d`. `OWNER` says whether the process running the session is `live` or `dead`. `LAST USE` is local time, `IDLE` whole days since then. With no session, it prints `No sessions.`.
+
+| Option | Role |
+| --- | --- |
+| `--lump` | Keep the sessions of this lump. |
+| `--context` | Keep the sessions of this context. |
+
+`--json` puts the records in `data`, each with `cwd` (the workspace the session was created in), `ownerLive`, `idleDays` and its other fields.
+
+### `lumpcode session-delete`
+
+Deletes every session that matches, the record and the agent's data, and prints them:
+
+```text
+$ lumpcode session-delete --lump backlog --context add-auth --name writer
+Deleted 1 session(s):
+backlog / add-auth / writer (claude-code 3f2a9c1e-5b7d-4e21-9a0c-8d1f2e3b4c5d)
+```
+
+| Option | Role |
+| --- | --- |
+| `--lump` | Required. The lump whose sessions to delete. |
+| `--context` | Only the sessions of this context. |
+| `--name` | Only the sessions with this name. |
+
+With no match it prints `No session matches.` and exits 0. A session a running workflow holds is deleted too; a `'context'` one continues in a new session on that workflow's next prompt. When the agent's data cannot be deleted, it warns `agent data left` for that session; the record is removed anyway.
+
 ## Repair
 
 ### `lumpcode context-status <lumpName> <contextName>`
