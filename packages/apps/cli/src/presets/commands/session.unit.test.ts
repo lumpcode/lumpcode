@@ -282,7 +282,7 @@ describe('claude-code session exports', () => {
 /**
  * One fake for `codex`, `opencode` and `agy`, first on PATH: it appends its arguments to `calls.log`,
  * keeps OpenCode / agy sessions as lines of `ids`, removes Codex rollout files from CODEX_HOME, and
- * fails with `boom` when FAKE_FAIL is set. agy lists nothing outside FAKE_SCOPE (a folder) when it is
+ * fails with `boom` when FAKE_FAIL is set. FAKE_OPENCODE_2 refuses the 1.x `opencode export <id>`. agy lists nothing outside FAKE_SCOPE (a folder) when it is
  * set, and its clean keeps every id when FAKE_KEEP is set (a conversation open in another process).
  */
 const FAKE_AGENT = `#!/usr/bin/env node
@@ -303,8 +303,9 @@ if (name === 'codex') {
     if (files.length === 0) { process.stderr.write("Error: No active or archived session found matching '" + id + "'."); process.exit(1); }
     for (const f of files) fs.rmSync(path.join(sessions, String(f)));
 } else if (name === 'opencode') {
+    if (process.env.FAKE_OPENCODE_2 && args[0] === 'export') { process.stderr.write('ERROR\\n  Unexpected positional argument: "' + id + '"'); process.exit(1); }
     if (!ids.includes(id)) { process.stderr.write('Error: Session not found: ' + id); process.exit(1); }
-    if (args[0] === 'session') save(ids.filter((i) => i !== id));
+    if (args[1] === 'delete') save(ids.filter((i) => i !== id));
     else process.stdout.write(JSON.stringify({ info: { id } }));
 } else if (name === 'agy') {
     const inScope = !process.env.FAKE_SCOPE || (fs.existsSync(process.env.FAKE_SCOPE) && fs.realpathSync(process.cwd()) === fs.realpathSync(process.env.FAKE_SCOPE));
@@ -331,6 +332,7 @@ async function withFakeAgents(run: (dir: string) => Promise<void>) {
         vi.stubEnv('FAKE_DIR', dir);
         vi.stubEnv('FAKE_FAIL', '');
         vi.stubEnv('FAKE_SCOPE', '');
+        vi.stubEnv('FAKE_OPENCODE_2', '');
         vi.stubEnv('FAKE_KEEP', '');
         await mkdir(join(dir, 'workspace'));
         await run(dir);
@@ -465,6 +467,17 @@ describe.each([
         await expect(mod.sessionExists(ref(id))).rejects.toThrow(/boom/);
         await expect(mod.deleteSession(ref(id))).rejects.toThrow(/boom/);
         expect((await calls(dir))[0]).toEqual(existsCall(id));
+    }));
+});
+
+describe('opencode 2.x session exports', () => {
+    it('falls back to opencode session export', () => withFakeAgents(async (dir) => {
+        vi.stubEnv('FAKE_OPENCODE_2', '1');
+        await writeFile(join(dir, 'ids'), 'ses_abc');
+        expect(await opencode.sessionExists({ sessionId: 'ses_abc' })).toBe(true);
+        expect(await calls(dir)).toEqual([['opencode', 'export', 'ses_abc'], ['opencode', 'session', 'export', 'ses_abc']]);
+        await opencode.deleteSession({ sessionId: 'ses_abc' });
+        expect(await opencode.sessionExists({ sessionId: 'ses_abc' })).toBe(false);
     }));
 });
 

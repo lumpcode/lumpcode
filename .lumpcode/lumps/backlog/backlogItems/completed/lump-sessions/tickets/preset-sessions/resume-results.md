@@ -2,6 +2,18 @@
 
 Checked 2026-12-21. Only `claude` was installed with a sign-in; `codex` 0.179.0, `opencode` 1.19.6 and `copilot` 1.0.129 were installed without one (CLI help and real delete / export calls on fabricated sessions, no prompt); `grok` and `agy` were not installed.
 
+Checked again 2026-12-21 on a machine with every CLI installed, with real prompts through the preset modules: prompt in a worktree, worktree removed and re-added at the same path, `sessionExists`, second prompt, `deleteSession`. This found two bugs, fixed afterwards: `codex` and `opencode` created their session in the folder the CLI runs from, and both agents keep that folder on resume, so they worked in the project root instead of the worktree; and OpenCode 2.x moved `opencode export` to `opencode session export`.
+
+| Preset | Version | Resumes after recreate |
+| --- | --- | --- |
+| `codex` | 0.179.0 | Yes, and works in the worktree once created there |
+| `copilot` | 1.0.129 | Yes |
+| `grok` | 2.0.25 | Yes |
+| `opencode` | 2.6.6 | Not run (provider signed out). The session is found and deleted from any folder, and keeps the folder it was created in |
+| `antigravity` | 1.6.1 | Not confirmed (API refused the location). The conversation is still listed after the recreate, and `clean` removes it |
+
+First check:
+
 | Preset | sessionExists | deleteSession | Resumes after recreate | How verified |
 | --- | --- | --- | --- | --- |
 | `claude-code` | `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<any folder>/<id>.jsonl` | removes that file and its `<id>/` folder | Yes | Real run: prompt in a worktree, worktree removed and re-added at the same path, `sessionExists` true, `claude --resume` recalled the first prompt; `deleteSession` then gave `false` |

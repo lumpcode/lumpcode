@@ -54,10 +54,10 @@ Every preset can tell whether a session still exists and delete it, so its `'con
 | Preset | Where the session lives | Deleted by | Resumes after the worktree is recreated |
 | --- | --- | --- | --- |
 | `claude-code` | `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<folder>/<id>.jsonl` | removing that file and its `<id>/` folder | Yes, verified |
-| `codex` | a `rollout-*-<id>.jsonl` under `<CODEX_HOME or ~/.codex>/sessions/` | `codex delete --force <id>` | Expected (resumed by id, not by folder); not verified |
-| `copilot` | `<COPILOT_HOME or ~/.copilot>/session-state/<id>/` | removing that folder | Expected (the id is global); not verified |
-| `opencode` | its database, found by id from any folder (`opencode export <id>`) | `opencode session delete <id>` | Expected (found by id); not verified |
-| `grok` | `<GROK_HOME or ~/.grok>/agent-host/sessions/<id>` or `sessions/<folder>/<id>` | removing both | Expected (every folder is searched); not verified |
+| `codex` | a `rollout-*-<id>.jsonl` under `<CODEX_HOME or ~/.codex>/sessions/` | `codex delete --force <id>` | Yes, verified |
+| `copilot` | `<COPILOT_HOME or ~/.copilot>/session-state/<id>/` | removing that folder | Yes, verified |
+| `opencode` | its database, found by id from any folder (`opencode export <id>`, or `opencode session export <id>` in 2.x) | `opencode session delete <id>` | Expected (found by id); not verified |
+| `grok` | `<GROK_HOME or ~/.grok>/agent-host/sessions/<id>` or `sessions/<folder>/<id>` | removing both | Yes, verified |
 | `antigravity` | listed by `agy conversations list` in the workspace | `agy conversations clean --yes <id>` | Unknown: `agy` scopes conversations to the folder it starts in; not verified |
 
 The agents' storage comes from their own environment variables, never from prompt options. When `agy` cannot list the conversation (its workspace is gone) or `clean` skips it (open in another process), the data is left and the run logs it.

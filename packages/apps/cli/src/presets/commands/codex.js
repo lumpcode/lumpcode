@@ -7,7 +7,8 @@ import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentCodexEvent } from './utils/presentCodexLine.js';
 import { codexSessionExists, deleteCodexSession } from './utils/codexSession.js';
 
-export const createSession = async ({ model } = {}) => createCodexSession({ model });
+export const createSession = async ({ model, workspacePath } = {}) =>
+    createCodexSession({ model, workspacePath });
 
 export const sessionExists = ({ sessionId }) => codexSessionExists(sessionId);
 

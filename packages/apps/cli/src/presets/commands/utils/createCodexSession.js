@@ -2,7 +2,8 @@ import { BOOTSTRAP_PROMPT } from './bootstrapPrompt.js';
 import { execFileIgnoreStdin } from './execFileIgnoreStdin.js';
 import { parseCodexThreadId } from './parseCodexThreadId.js';
 
-export async function createCodexSession({ model } = {}) {
+/** Runs in `workspacePath`: Codex keeps the folder a session was created in, even when it is resumed from another one. */
+export async function createCodexSession({ model, workspacePath } = {}) {
     const args = [
         'exec',
         '--json',
@@ -18,6 +19,7 @@ export async function createCodexSession({ model } = {}) {
         const { stdout, stderr } = await execFileIgnoreStdin('codex', args, {
             encoding: 'utf8',
             maxBuffer: 10 * 1024 * 1024,
+            ...(typeof workspacePath === 'string' && workspacePath.length > 0 ? { cwd: workspacePath } : {}),
         });
         const threadId = parseCodexThreadId(stdout) ?? parseCodexThreadId(stderr);
         if (!threadId) {
