@@ -1,9 +1,0 @@
-name: preset-version-sync
-task: >-
-  Shipped presets are installed per CLI version, in
-  ~/.lumpcode/commands/presets/<cliVersion>/, and each CLI reads only its own
-  folder: ensurePresetCommandsInstalled installs the folder when it is missing,
-  so an upgrade without postinstall gets its presets and two installed versions
-  never overwrite each other. See the lean-api requirements.md, decision 17.
-priority: 23
-completedAt: '2026-12-17T12:42:20.191Z'

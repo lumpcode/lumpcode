@@ -45,7 +45,7 @@ Raw ideas, not yet items, live in `IDEAS.yaml` at the repo root: a list of `{ na
 
 - **Item**: a folder whose `desc.yml` is the only required file.
 - **Group**: an umbrella item with children at `todo/<parent>/tickets/<ticket>/`. The umbrella never runs item stages; it completes when every ticket is done. Its general spec lives in the umbrella folder. Tickets run only on the `feature/<parent>` branch, never on the `dev` scan: an item that must run on `dev` is a top-level folder.
-- **Dependency**: `dependsOn` lists item names. Same lump: bare name (sibling tickets: bare ticket name). Other lump: `<lump>/<contextName>`, where a ticket's context name is `<parent>-<ticket>`. Never invent a cross-lump ref.
+- **Dependency**: `dependsOn` lists item names. Same lump: bare name (sibling tickets: bare ticket name; child tickets automatically inherit their umbrella parent's `dependsOn`, so ticket `dependsOn` only needs sibling ticket names). Other lump: `<lump>/<contextName>`, where a ticket's context name is `<parent>-<ticket>`. Never invent a cross-lump ref.
 - **Name**: kebab-case, equals the folder name, stable, must not end in `_req`, `_testPlan` or `_testImpl`. Ticket names must stay unique within their umbrella.
 
 ```yaml
@@ -86,7 +86,7 @@ manual: false       # true skips the item (not inherited)
 | `directImpl` | An agent implements without `requirements.md` (wins over `impl`) |
 
 - **Keep it coherent with the depth**: no `req` when the spec is written; `manualReq` only while a human still has to write it; `directImpl` only when the task needs no spec.
-- **Test stages are optional**: `testImpl` (and `testPlan` for a wide test effort) only when tests first pay off: a public contract, precise failure modes, a risky change. Docs, renames, small fixes and config usually run `[impl]` or `[directImpl]`.
+- **Test stages are optional**: `testImpl` (and `testPlan` for a wide test effort) only when tests first pay off: a public contract, precise failure modes, a risky change. Docs, renames, small fixes and config usually run `[impl]` or `[directImpl]`. Removal tickets should omit `testImpl` (use `[manualReq, impl]` or `[impl]`), because removing a feature deletes or adapts existing tests in the same commit as the code removal rather than adding new skipped tests.
 - **Groups**: a ticket with no `stages` inherits its umbrella's. Set `stages` on the ticket when it differs.
 - **Confirm with the user**: propose each item's `stages` with one line of reason, and write them only once the user agrees.
 

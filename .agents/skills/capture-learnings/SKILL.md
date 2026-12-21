@@ -22,7 +22,7 @@ Write `learnings.md` in that item's directory. If the file already exists, updat
 
 Read, when they exist, in the item directory or else on the parent item:
 
-- `desc.yml`: `task`, `workflow`, `dependsOn`
+- `desc.yml`: `task`, `stages`, `dependsOn`
 - `requirements.md`: the decided plan
 - `testPlan.md`: the tests that define done
 - `expect.yml`: the scope contract (`files`, per-file `desc`, `"-"` / `"+"` estimates, `symbols`).

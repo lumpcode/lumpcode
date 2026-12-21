@@ -87,7 +87,8 @@ Copy this checklist and track progress:
 The lump lives at `.lumpcode/lumps/<lumpName>/`. If `.lumpcode/` does not exist yet, the user must initialize once from the repo root (needs a git `origin` and a primary branch, usually `main`, that already exists on `origin`):
 
 ```bash
-lumpcode project-setup
+lumpcode setup              # interactive first-time setup
+lumpcode project-setup      # non-interactive / scripted setup (flags only)
 ```
 
 This creates `.lumpcode/project.json` (committed), `.lumpcode/groups/global.json` (committed: the worker's schedule), and `.lumpcode/local.json` (per-machine, gitignored, holds `mode`). Details: [first-pr.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/first-pr.md#3-run-setup) · [local.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/local.md).
@@ -192,7 +193,7 @@ The rules that matter most ([workflows.md](https://github.com/lumpcode/lumpcode/
 - **Agent**: `agent.prompt(text)` uses the lump's `agent.command` in one default session; its options are typed from that command. `agent.session()` opens a new session; `agent.session('claude-code', { model })` opens another agent. Every prompt returns `{ output, succeeded, exitCode, timedOut }` and does not throw.
 - **Shell**: `shell('npm test')` (or `{ executable, args }`) runs in the branch workspace and returns `{ output, succeeded, exitCode, timedOut }`. A red command does not throw.
 - **Return value decides the branch**: nothing → committed and pushed; `{ succeeded: false }` → pushed, marked as failing; `{ push: false }` → this context's changes are discarded and it stays to do, while the other contexts of the branch still push (ignored in shared mode, [run.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/start/run.md#when-a-context-is-not-pushed)); a thrown error → stops the branch, nothing pushed. `message` shows in the run output and the dashboard.
-- Branching, loops and a second agent are ordinary TypeScript. Presets load the first time the workflow uses them.
+- Branching, loops and a second agent are ordinary TypeScript. The default `agent.command` preset loads at config load; other presets load the first time the workflow uses them.
 
 A lump written before 0.12 fails to load when it still sets a field removed in 0.12: `prompt`, `steps`, `registerCommands`, `config.json`, the lump-wide no-push switch, a module path string in a function field, and the lean-config fields (the old context sources, a top-level `command` and the agent keys of `lumpVariables`, the setup, teardown and post-setup hooks). The error names each field and its replacement. Convert it with [migrate-0-12.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/migrate-0-12.md) ([the lean lump config](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/reference/migrate-0-12.md#the-lean-lump-config)).
 
@@ -312,6 +313,6 @@ More shapes (migration, codemod, docs gen, cross-lump dependencies): [examples/o
 ## Before finishing
 
 - Prefer the docs map over training data; fetch the matching page when the question is about CLI or config behavior.
-- If you authored or edited a lump: confirm exactly one context source (`contexts`) and exactly one prompt definition (a `workflow` for new lumps); write it in `config.ts` (or `config.js`).
+- If you authored or edited a lump: confirm exactly one context source (`contexts`) and exactly one prompt definition (a `workflow`); write it in `config.ts` (or `config.js`).
 - Run `lumpcode lump-plan <lumpName> --contexts`, resolve any errors, and report the discovered contexts to the user.
 - Do not run the lump unless the user asks.
