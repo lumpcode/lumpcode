@@ -46,11 +46,7 @@ export function openPrPostTeardown<
       return;
     }
 
-    // The pushed contexts name the PR; without results, the batch's contexts do.
-    const names = (contextResults.length > 0
-      ? contextResults.filter((entry) => entry.outcome === 'pushed').map((entry) => entry.context)
-      : contextList
-    ).map((ctx) => ctx.name).filter((name) => name.length > 0);
+    const names = prContextNames({ contextResults, contextList });
     const label = names.length > 0 ? names.join(', ') : branchName;
     const lumpName = lumpNameOption ?? lumpNameFromBranch(branchName);
     const resolvedTitle = title?.(input) ?? defaultPrTitle({ lumpName, label });
@@ -71,13 +67,24 @@ export function openPrPostTeardown<
   };
 }
 
+function prContextNames(input: {
+  contextResults: ContextResult[];
+  contextList: { name: string }[];
+}): string[] {
+  const sourceContexts = input.contextResults.length > 0
+    ? input.contextResults
+        .filter((entry) => entry.outcome === 'pushed')
+        .map((entry) => entry.context)
+    : input.contextList;
+  return sourceContexts.map((ctx) => ctx.name).filter((name) => name.length > 0);
+}
+
 function defaultPrBody(input: { label: string; contextResults: ContextResult[] }): string {
   const { label, contextResults } = input;
-  // Every context that ran to the end, pushed or not, in run order.
-  const sections = contextResults.flatMap((entry) => {
-    if (entry.outcome !== 'pushed' && entry.outcome !== 'notPushed') {
-      return [];
-    }
+  const completedContexts = contextResults.filter(
+    (entry) => entry.outcome === 'pushed' || entry.outcome === 'notPushed',
+  );
+  const sections = completedContexts.flatMap((entry) => {
     const message = entry.result.message;
     if (message === undefined || message.length === 0) {
       return [];

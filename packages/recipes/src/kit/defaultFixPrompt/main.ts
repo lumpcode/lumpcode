@@ -29,7 +29,6 @@ export function formatCheckCommand(check: string | CommandDescriptor): string {
   return formatVerificationCommand(check);
 }
 
-/** Shared with the steps loop. `output` is included as given, including when it is empty. */
 export function defaultFixPromptText(command: string, output: string): string {
   return [
     'The verification step failed. Fix the issues and try again.',

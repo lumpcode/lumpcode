@@ -64,7 +64,6 @@ function ticketDependsOn(input: {
   );
 }
 
-/** Shared desc.yml parse for the steps recipe (`workflow`) and the workflow recipe (`stages`). */
 export function parseFeatureBacklogFolderItem(input: {
   baseItem: BaseBacklogItem;
   folderName: string;

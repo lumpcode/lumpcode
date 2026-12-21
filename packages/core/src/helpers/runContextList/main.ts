@@ -64,10 +64,11 @@ type GitHookExecOutcome =
   | { status: 'ok' }
   | { status: 'failed'; detail: string };
 
-/**
- * Result-aware runner for `gitAddCommitFn` / `gitDiscardFn` / `gitPushFn`.
- * nullish Success → no-op; empty string / Failure / throw / exec fail → failed.
- */
+async function readWorkspaceHeadSha(workspacePath: string): Promise<string | undefined> {
+  const head = await execAsync('git rev-parse HEAD', { cwd: workspacePath });
+  return head.success ? head.data.stdout.trim() || undefined : undefined;
+}
+
 async function runGitResultHook(input: {
   getResult: () => MaybePromise<Success<Maybe<string>> | Failure<string>>;
   cwd: string;
@@ -200,8 +201,7 @@ export async function runContextList<
   injectedGitAndWorkspaceFnsInput.workspacePath = workspacePath;
 
   let runFailure: Failure<RunLumpFailureData> | undefined;
-  // One once store for the batch: every context of this branch shares it.
-  const once = createOnce({ logger });
+  const batchOnceStore = createOnce({ logger });
 
   try {
     for (let i = 0; i < contextList.length; i++) {
@@ -272,13 +272,12 @@ export async function runContextList<
           createAgent,
           lumpName,
           onHistoryEntry: writeHistory,
-          once,
+          once: batchOnceStore,
         });
 
         try {
           await runWorkflowBody(runtime);
         } finally {
-          // The agent's scope ends once the workflow settled, before commit or discard.
           await runtime.endScope();
         }
       }
@@ -322,13 +321,11 @@ export async function runContextList<
         }
       }
 
-      // The discard target for push: false: a commit the workflow made itself goes too.
-      let headBeforeContext: string | undefined;
+      let headShaBeforeContext: string | undefined;
       if (signal?.aborted) {
         contextFailure = abortedFailure();
       } else {
-        const head = await execAsync('git rev-parse HEAD', { cwd: workspacePath });
-        headBeforeContext = head.success ? head.data.stdout.trim() || undefined : undefined;
+        headShaBeforeContext = await readWorkspaceHeadSha(workspacePath);
         await runWorkflow();
       }
 
@@ -340,12 +337,11 @@ export async function runContextList<
       }
 
       if (contextRecord.outcome === 'notPushed') {
-        // push: false concerns only this context: discard its changes, go on.
         const discardOutcome = await runGitResultHook({
           getResult: () => gitDiscardFn({
             ...injectedGitAndWorkspaceFnsInput,
             context,
-            ...(headBeforeContext ? { headBeforeContext } : {}),
+            ...(headShaBeforeContext ? { headBeforeContext: headShaBeforeContext } : {}),
           }),
           cwd: workspacePath,
           logger,

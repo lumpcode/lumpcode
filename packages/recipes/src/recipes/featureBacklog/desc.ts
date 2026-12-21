@@ -102,7 +102,6 @@ function parseStageList(
   return normalizeWorkflow(stages);
 }
 
-/** Steps recipe: reads `desc.yml` `workflow` only. */
 export function parseFeatureWorkflow(itemName: string, raw: unknown): FeatureBacklogWorkflow | undefined {
   const record = asDescRecord(raw);
   if (record === undefined) {
@@ -117,10 +116,7 @@ export function parseFeatureWorkflow(itemName: string, raw: unknown): FeatureBac
   return parseStageList(itemName, 'workflow', record.workflow);
 }
 
-/**
- * Workflow recipe: reads `stages`. `workflow` is a deprecated alias.
- * Warns once per call when only the alias is set. Both fields throw.
- */
+/** Reads `stages` (or its deprecated `workflow` alias, warning once). Setting both throws. */
 export function parseFeatureStages(itemName: string, raw: unknown): FeatureBacklogWorkflow | undefined {
   const record = asDescRecord(raw);
   if (record === undefined) {

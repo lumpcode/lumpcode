@@ -48,7 +48,6 @@ async function resolveItemWorkflow(input: {
   item: FeatureBacklogItem;
   paths: BacklogPaths;
   projectRoot: string;
-  /** Workflow recipe reads `stages` (and the deprecated `workflow` alias). */
   stagesField: boolean;
 }): Promise<FeatureBacklogWorkflow> {
   const { item, paths, projectRoot, stagesField } = input;

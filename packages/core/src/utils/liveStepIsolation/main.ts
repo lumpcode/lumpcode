@@ -31,28 +31,34 @@ export function listLiveStepIsolation(): LiveStepIsolation {
   return { processGroups: [...processGroups], systemdScopes: [...systemdScopes] };
 }
 
-/** SIGKILLs every tracked box. Synchronous so it can run in `process.on('exit')`. */
-export function killLiveStepIsolationSync(): void {
-  for (const pgid of processGroups) {
-    try {
-      process.kill(-pgid, 'SIGKILL');
-    } catch {
-      // Already gone; best effort while exiting.
-    }
-  }
-  if (systemdScopes.size === 0) return;
+function killProcessGroupBestEffort(pgid: number): void {
   try {
-    execFileSync(
-      'systemctl',
-      ['--user', 'kill', '--signal=SIGKILL', ...systemdScopes],
-      { stdio: 'ignore', timeout: SYSTEMCTL_EXIT_TIMEOUT_MS },
-    );
+    process.kill(-pgid, 'SIGKILL');
   } catch {
-    // Units already gone; best effort while exiting.
+    return;
   }
 }
 
-/** Tracks a step's box until the returned function is called. */
+function killSystemdScopesBestEffort(scopes: Iterable<string>): void {
+  const unitNames = [...scopes];
+  if (unitNames.length === 0) return;
+  try {
+    execFileSync(
+      'systemctl',
+      ['--user', 'kill', '--signal=SIGKILL', ...unitNames],
+      { stdio: 'ignore', timeout: SYSTEMCTL_EXIT_TIMEOUT_MS },
+    );
+  } catch {
+    return;
+  }
+}
+
+/** Synchronous SIGKILL so it can run inside `process.on('exit')`. */
+export function killLiveStepIsolationSync(): void {
+  for (const pgid of processGroups) killProcessGroupBestEffort(pgid);
+  killSystemdScopesBestEffort(systemdScopes);
+}
+
 export function trackStepIsolation(isolation: TrackedStepIsolation): () => void {
   if (!exitHookInstalled) {
     exitHookInstalled = true;
@@ -69,7 +75,6 @@ export function trackStepIsolation(isolation: TrackedStepIsolation): () => void 
   };
 }
 
-/** Calls `listener` with every tracked box whenever one is tracked or released. */
 export function onLiveStepIsolationChange(listener: (live: LiveStepIsolation) => void): () => void {
   listeners.add(listener);
   return () => {

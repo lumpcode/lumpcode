@@ -9,7 +9,7 @@ export type AgentCommandSource<Options extends JsonObject = JsonObject> =
   | AgentCommandFn<Options>
   | { command: AgentCommandFn<Options> };
 
-/** A preset tag ('claude-code', 'cursor', a custom preset), a command function or a command module. */
+/** A preset tag ('claude-code', 'grok', a custom preset), a command function or a command module. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AgentCommand = string | AgentCommandSource<any>;
 

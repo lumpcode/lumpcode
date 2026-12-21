@@ -225,7 +225,7 @@ function pollScript(): string {
           const view = document.getElementById('view');
           if (view) view.innerHTML = html;
         } catch {
-          /* keep the last rendered view */
+          return;
         }
       }
       async function loop() {

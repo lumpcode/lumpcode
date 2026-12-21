@@ -30,11 +30,7 @@ async function listSubdirNames(dir: string): Promise<string[]> {
   }
 }
 
-/**
- * Merges entries of `fromDir` into `toDir`.
- * Returns true when a source file was kept because that destination path already existed.
- */
-async function mergeDirectoryContents(fromDir: string, toDir: string): Promise<boolean> {
+async function mergeDirectoryKeepingConflicts(fromDir: string, toDir: string): Promise<boolean> {
   const entries = await fs.readdir(fromDir, { withFileTypes: true });
   let keptConflict = false;
 
@@ -47,7 +43,7 @@ async function mergeDirectoryContents(fromDir: string, toDir: string): Promise<b
     }
 
     if (entry.isDirectory() && (await fs.stat(dest)).isDirectory()) {
-      if (await mergeDirectoryContents(src, dest)) {
+      if (await mergeDirectoryKeepingConflicts(src, dest)) {
         keptConflict = true;
       } else {
         await fs.rmdir(src);
@@ -64,10 +60,6 @@ async function mergeDirectoryContents(fromDir: string, toDir: string): Promise<b
   return keptConflict;
 }
 
-/**
- * Moves a todo umbrella parent into its completed folder, where finished tickets already live.
- * Writes the stamped desc.yml, merges the rest, and keeps conflicting files in todo/.
- */
 async function mergeTodoUmbrellaParentIntoCompleted(input: {
   fromDir: string;
   toDir: string;
@@ -79,7 +71,7 @@ async function mergeTodoUmbrellaParentIntoCompleted(input: {
   await fs.writeFile(completedDescPath, dumpYaml(updatedDesc));
   await fs.rm(path.join(fromDir, 'desc.yml'), { force: true });
 
-  if (!(await mergeDirectoryContents(fromDir, toDir))) {
+  if (!(await mergeDirectoryKeepingConflicts(fromDir, toDir))) {
     await fs.rmdir(fromDir);
   }
 }

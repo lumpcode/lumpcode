@@ -68,7 +68,6 @@ export async function runLump<
   let droppedContexts: DroppedContext[] | undefined;
 
   if (contextNames !== undefined) {
-    // Reserved by a planner: run exactly these when still valid, in reserved order.
     const reserved = await getReservedContextList({ ...sourcing, contextNames });
     if (!reserved.success) {
       return failure({ message: 'Error in runLump: Failed to get the reserved contexts. Original Error: ' + reserved.data.message });
@@ -121,7 +120,6 @@ export async function runLump<
     gitDiscardFn,
     projectRoot,
     ...(workflowProjectRoot !== undefined ? { workflowProjectRoot } : {}),
-    // The sourced contexts passed validateContexts; CV is the author's claim about them.
     workflow: workflow as WorkflowFn<V, RV>,
     timeoutMillis,
     createAgent,
@@ -165,7 +163,6 @@ export interface RunLumpInput<
   contexts: Contexts<CV, V>;
   /** The branch the contexts are sourced for (`ContextsInput.discoveryBranch`). Omitted: `baseBranch`. */
   discoveryBranch?: string;
-  /** One function per context. */
   workflow: WorkflowFn<V, RV, CV>;
   /** Host-supplied agent. Omitted: core's default agent. */
   createAgent?: (input: CreateAgentInput<V>) => Agent;

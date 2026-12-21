@@ -112,7 +112,6 @@ async function loadContextsAndStatuses<V extends LumpVariables>(
       trigger,
     });
   } catch (error) {
-    // A failed repo walk is a sourcing failure; an author throw propagates.
     if (error instanceof CodeBasePathsError) return failure({ message: error.message });
     throw error;
   }
@@ -136,7 +135,7 @@ async function loadContextsAndStatuses<V extends LumpVariables>(
       allCtxNamesList.map((contextName) =>
         getContextStatus({
           contextName,
-          contextVariables: {}, // TODO: Remove contextVariables from getContextStatus, really not needed
+          contextVariables: {},
           gitCommitMessageFn,
           lumpVariables,
           projectRoot,
