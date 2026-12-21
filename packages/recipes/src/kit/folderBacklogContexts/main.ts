@@ -133,6 +133,7 @@ export function folderBacklogContexts<
           if (err.code === 'ENOENT') {
             throw new Error(
               `Backlog item folder "${folderName}" is missing desc.yml at ${descPath}`,
+              { cause: error },
             );
           }
           throw error;

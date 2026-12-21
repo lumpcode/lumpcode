@@ -18,7 +18,6 @@ import {
   capturingLogger,
   contextListParams,
   initTestGitRepo,
-  shellWorkflow,
 } from './testHelpers';
 
 async function loadHistoryEntries(historyPath: string) {

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { execGit } from '../execGit';
+import type * as initLocalGitRepoModule from '../initLocalGitRepo';
 import { initLocalGitRepo } from '../initLocalGitRepo';
 import { initBareRemoteAndCheckout } from './main';
 
@@ -12,7 +13,7 @@ vi.mock('../execGit', () => ({
 }));
 
 vi.mock('../initLocalGitRepo', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../initLocalGitRepo')>();
+  const actual = await importOriginal<typeof initLocalGitRepoModule>();
   return {
     ...actual,
     initLocalGitRepo: vi.fn(),

@@ -3,10 +3,12 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as executionQueueModule from '../../utils/executionQueue';
+
 /** When set, the next `cancelQueued` of that id loses the race: an executor claims the file first. */
 const claimRace = vi.hoisted(() => ({ next: undefined as { id: string; owner: { pid: number; startId: string } } | undefined }));
 vi.mock('../../utils/executionQueue', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../utils/executionQueue')>();
+  const original = await importOriginal<typeof executionQueueModule>();
   return {
     ...original,
     openExecutionQueue: (input: Parameters<typeof original.openExecutionQueue>[0]) => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import type { LocalConfig } from '../../types/LocalConfig';
 import {
   resolveLumpBaseBranch,
   resolveLumpDiscoveryBranch,
@@ -8,7 +7,6 @@ import {
 
 describe('resolveLumpBranches', () => {
   const primaryBranch = 'main';
-  const localConfig: LocalConfig = { mode: 'dedicated', primaryBranch: 'main' };
 
   it('uses explicit baseBranch for resolvedBaseBranch', () => {
     expect(
@@ -63,7 +61,6 @@ describe('resolveLumpBranches', () => {
  */
 describe('resolveLumpBranches discovery rules (dynamic-discovery-branch N*)', () => {
   const primaryBranch = 'main';
-  const localConfig: LocalConfig = { mode: 'dedicated', primaryBranch: 'main' };
 
   it('N1: singular discoveryBranch normalizes to one rule', () => {
     expect(

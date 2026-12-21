@@ -1,5 +1,3 @@
-import * as path from 'node:path';
-
 import {
   type Context,
   type Failure,

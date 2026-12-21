@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import type * as cliUtilsModule from '@lumpcode/cli-utils';
 import { getContextStatus } from '@lumpcode/cli-utils';
 import type { Context, ContextsInput } from '@lumpcode/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { featureBacklog } from './main';
 
 vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@lumpcode/cli-utils')>();
+  const actual = await importOriginal<typeof cliUtilsModule>();
   return {
     ...actual,
     getContextStatus: vi.fn(),

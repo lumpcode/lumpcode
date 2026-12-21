@@ -363,7 +363,11 @@ describe('setup command', () => {
         .mockResolvedValueOnce(planOk(projectRoot, []))
         .mockResolvedValueOnce(planOk(projectRoot, [README_CONTEXT]));
       let pauses = 0;
-      const result = await runSetup(defaultPrompter({ pause: async () => { pauses += 1; } }));
+      const result = await runSetup(defaultPrompter({
+        pause: async () => {
+          pauses += 1;
+        },
+      }));
       expect(result.success).toBe(true);
       expect(pauses).toBeGreaterThanOrEqual(2);
       expect(runSpy).toHaveBeenCalledTimes(1);

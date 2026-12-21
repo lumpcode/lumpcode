@@ -19,7 +19,7 @@ import * as z from 'zod';
 import { globalConfigFolderPath } from '../../constants';
 import { DISCOVERY_GIT_TIMEOUT_MS } from '../../consts';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
-import type { Command, CommandHandlerMaker } from '../../types';
+import type { Command, CommandHandlerMaker, CommandOutput } from '../../types';
 import type { Mode } from '../../types/Mode';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
@@ -143,14 +143,12 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   let lumpName!: string;
   let relConfigPath!: string;
   let skipStub = false;
-  let projectName!: string;
   let existingLocalMode: Mode | undefined;
   let existingLump: Awaited<ReturnType<typeof findExistingLumpConfig>> = undefined;
 
   if (lumpcodeExists) {
     const projectResult = await readProjectJson({ localConfigFolderPath: lumpcodeDir });
     if (!projectResult.success) return commandFailure(projectResult.data);
-    projectName = projectResult.data.projectName;
     existingLump = await findExistingLumpConfig(lumpcodeDir);
     const localResult = await readLocalConfig({ localConfigFolderPath: lumpcodeDir });
     if (localResult.success && existingLump) {
@@ -215,8 +213,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   } else {
     const localConfigResult = await promptLocalConfig({ projectRoot, prompter });
     if (!localConfigResult.success) return commandFailure(localConfigResult.data);
-    const { primaryBranch } = localConfigResult.data;
-    projectName = localConfigResult.data.projectName;
+    const { primaryBranch, projectName } = localConfigResult.data;
     mode = localConfigResult.data.mode;
 
     const scaffoldResult = await scaffoldLumpcodeProject({
@@ -783,7 +780,7 @@ async function planAndRun(input: {
   note: (line: string) => void;
   logger: ReturnType<typeof createCliLogger>;
   runIndependent: RunIndependentLumpExecutionFn;
-}): Promise<Success<{ projectRoot: string; lumpName: string; branchName?: string }> | Failure<Output>> {
+}): Promise<Success<{ projectRoot: string; lumpName: string; branchName?: string }> | Failure<CommandOutput>> {
   while (true) {
     const plan = await planLumpFromJsConfig({
       lumpName: input.lumpName,
@@ -928,7 +925,7 @@ async function maybeStartDedicatedWorker(input: {
   verbose: boolean;
   globalConfigFolderPath: string;
   entryScript?: string;
-}): Promise<Success<{ startedWorker?: boolean }> | Failure<Output>> {
+}): Promise<Success<{ startedWorker?: boolean }> | Failure<CommandOutput>> {
   if (input.mode !== 'dedicated') return success({});
   const leaveWorker = await input.prompter.confirm({
     message: 'Leave a worker running?',

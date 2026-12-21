@@ -19,7 +19,6 @@ import { execAsync, failure, pathExists, sourceContexts, success } from '@lumpco
 
 import type {
   AgentCommandModule,
-  BaseBranchFn,
   CommandConfigPaths,
   LumpJsConfig,
   PostTeardownWorkspaceFn,
@@ -107,9 +106,9 @@ export async function jsConfigToRunLumpInput({
     agent,
     timeoutMillis: configTimeoutMillis,
     contexts: contextsField,
-    disabled,
+    disabled: _disabled,
     keepHistory,
-    maximumNumberOfConcurrentBranches,
+    maximumNumberOfConcurrentBranches: _maximumNumberOfConcurrentBranches,
     postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
     postTeardownWorkspaceCommand,
     verbose: _configVerbose,
@@ -179,7 +178,6 @@ export async function jsConfigToRunLumpInput({
     config,
     localConfig,
     logger,
-    projectBaseBranch,
     concreteDiscovery,
     rawContexts: rawContextsForBaseBranch,
   });
@@ -315,7 +313,6 @@ async function resolveConcreteBaseBranch(input: {
   config: LumpJsConfig;
   localConfig?: LocalConfig;
   logger: Logger;
-  projectBaseBranch: string;
   concreteDiscovery: string;
   rawContexts: Context[];
 }): Promise<Success<string> | Failure<string>> {
@@ -324,7 +321,6 @@ async function resolveConcreteBaseBranch(input: {
     config,
     localConfig,
     logger,
-    projectBaseBranch,
     concreteDiscovery,
     rawContexts,
   } = input;
@@ -503,7 +499,7 @@ async function resolveProjectName(input: {
   return projectJson.success ? projectJson.data.projectName : undefined;
 }
 
-function resolvePostWorkspaceHook<T extends Function>({
+function resolvePostWorkspaceHook<T extends (...args: never[]) => unknown>({
   fnField,
   commandField,
 }: {

@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 import { readdirSync, unlinkSync } from 'node:fs';
+import type * as fsPromisesModule from 'node:fs/promises';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -24,7 +25,7 @@ const fsGate = vi.hoisted(() => ({
   beforeReaddir: undefined as undefined | (() => Promise<void>),
 }));
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const actual = await importOriginal<typeof fsPromisesModule>();
   return {
     ...actual,
     unlink: async (filePath: Parameters<typeof actual.unlink>[0]) => {

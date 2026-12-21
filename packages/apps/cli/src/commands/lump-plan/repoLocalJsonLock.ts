@@ -54,7 +54,7 @@ async function acquireLock(lockDir: string): Promise<void> {
         continue;
       }
       if (Date.now() - started > 120_000) {
-        throw new Error('timed out waiting for the repo local.json test lock');
+        throw new Error('timed out waiting for the repo local.json test lock', { cause: error });
       }
       await new Promise((resolve) => setTimeout(resolve, 25));
     }

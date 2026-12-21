@@ -5,12 +5,14 @@ let envValue: string;
 let apiUrl: string;
 
 try {
-  // These values are injected at build time by scripts/build.js
+  // Optional build-time generated module (injected by scripts/build.js); CJS require keeps ncc's try/catch fallback intact.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const generated = require('./generated-env');
   envValue = generated.BUILD_ENV || '';
   apiUrl = generated.BUILD_API_URL || '';
 } catch {
-  // Fallback for development (when running ts-node or without build)
+  // Fallback for development (when running without build)
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { config } = require('dotenv');
   config({ quiet: true });
   envValue = process.env.ENV?.toString() || '';

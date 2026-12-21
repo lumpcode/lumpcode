@@ -13,7 +13,9 @@ import { success } from '../success';
 /** Strip terminal ANSI escapes and other C0 controls js-yaml rejects in literal blocks. */
 function sanitizeHistoryText(value: string): string {
   return value
+    // eslint-disable-next-line no-control-regex
     .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+    // eslint-disable-next-line no-control-regex
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
 }
 

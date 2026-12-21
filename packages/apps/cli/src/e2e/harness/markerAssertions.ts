@@ -25,6 +25,13 @@ export async function waitForRemoteMarker(input: {
     timeoutMs: input.timeoutMs ?? 90_000,
     intervalMs: 200,
     timeoutError: `Timed out waiting for marker on ${lumpBranchName(input.lumpName, input.contextName)}`,
-    poll: () => { try { expectMarkerOnRemote(input); return true; } catch { return undefined; } },
+    poll: () => {
+      try {
+        expectMarkerOnRemote(input);
+        return true;
+      } catch {
+        return undefined;
+      }
+    },
   });
 }

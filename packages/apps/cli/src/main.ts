@@ -15,7 +15,7 @@ import { workerNotRunningWarning } from './utils/workerNotRunningWarning';
 
 type HandlerMakersInjections = {
   [K in keyof typeof commands]: typeof commands[K]['handlerMaker'] extends CommandHandlerMaker<
-    infer INJ, infer I, infer O, infer E
+    infer INJ, infer _I, infer _O, infer _E
   > ? INJ : never;
 };
 
@@ -63,8 +63,8 @@ async function makeProgram(input: {
       continue;
     }
     const { handlerMaker, name, inputSchema, description } = commandInfo;
-    const handler = handlerMaker(injections[commandExportKey as keyof HandlerMakersInjections] as any);
-    await addCommand(inputSchema, handler as any, name, description)(program);
+    const handler = handlerMaker(injections[commandExportKey as keyof HandlerMakersInjections] as never);
+    await addCommand(inputSchema, handler as never, name, description)(program);
   }
 
   return program;

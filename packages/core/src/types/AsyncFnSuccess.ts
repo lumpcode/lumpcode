@@ -1,3 +1,3 @@
 import type { ExtractSuccess } from './ExtractSuccess';
 
-export type AsyncFnSuccess<T extends (...args: any[]) => Promise<any>> = ExtractSuccess<Awaited<ReturnType<T>>>;
+export type AsyncFnSuccess<T extends (...args: never[]) => Promise<unknown>> = ExtractSuccess<Awaited<ReturnType<T>>>;

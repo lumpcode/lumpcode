@@ -54,14 +54,22 @@ describe('runContextList scope end', () => {
   }
 
   it('ends the scope once after a returning workflow, before the commit', async () => {
-    const result = await run({ workflow: async () => { events.push('workflow'); } });
+    const result = await run({
+      workflow: async () => {
+        events.push('workflow');
+      },
+    });
 
     expect(result.success).toBe(true);
     expect(events).toEqual(['workflow', 'scopeEnd', 'gitAddCommit', 'gitPush']);
   });
 
   it('ends the scope after a throwing workflow', async () => {
-    const result = await run({ workflow: async () => { throw new Error('workflow boom'); } });
+    const result = await run({
+      workflow: async () => {
+        throw new Error('workflow boom');
+      },
+    });
 
     expect(result.success).toBe(false);
     expect(events).toEqual(['scopeEnd']);

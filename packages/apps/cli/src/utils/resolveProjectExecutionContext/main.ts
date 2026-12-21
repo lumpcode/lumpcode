@@ -1,4 +1,4 @@
-import { type Failure, failure, type Success, success } from '@lumpcode/core';
+import { type Failure, type Success, success } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';

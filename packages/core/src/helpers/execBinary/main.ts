@@ -90,7 +90,6 @@ export function execBinary(
   return new Promise((resolve) => {
     let settled = false;
     let canceling = false;
-    let child: ChildProcess | undefined;
     let stdout = '';
     let stderr = '';
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -102,17 +101,6 @@ export function execBinary(
         return killSystemdScope({ unitName: isolation.unitName, graceMs: killGraceMs });
       }
       return killProcessGroup({ pgid: pid, graceMs: killGraceMs });
-    };
-
-    const cleanUpLeftovers = (): Promise<boolean> => {
-      const pid = child?.pid;
-      if (isolation === undefined || pid == null) return Promise.resolve(false);
-      leftoverCleanup ??= killIsolation(pid).then((result) => {
-        untrackIsolation?.();
-        if (!result.success) logger?.warn(result.data);
-        return result.success;
-      });
-      return leftoverCleanup;
     };
 
     const finish = (
@@ -128,35 +116,16 @@ export function execBinary(
       resolve(result);
     };
 
-    const cancelWith = async (reason: 'timeout' | 'aborted', message: string) => {
-      if (settled || canceling) return;
-      canceling = true;
-      const pid = child?.pid;
-      const isolationKilled = await cleanUpLeftovers();
-      if (pid != null && !isolationKilled) {
-        await killProcessTree({ pid, graceMs: killGraceMs });
-      }
+    if (signal?.aborted) {
       finish(failure({
-        message,
+        message: 'Process aborted',
         binaryPath,
         args,
         stdout,
         stderr,
-        reason,
+        reason: 'aborted',
       }));
-    };
-
-    const onAbort = () => {
-      void cancelWith('aborted', 'Process aborted');
-    };
-
-    if (signal?.aborted) {
-      void cancelWith('aborted', 'Process aborted');
       return;
-    }
-
-    if (signal) {
-      signal.addEventListener('abort', onAbort, { once: true });
     }
 
     const resolved = resolveSpawnExecutable(binaryPath, args);
@@ -172,7 +141,44 @@ export function execBinary(
       ...(isolation?.kind === 'processGroup' ? { detached: true } : {}),
     };
 
-    child = spawn(resolvedExecutable, resolvedArgs, spawnOptions);
+    const child: ChildProcess = spawn(resolvedExecutable, resolvedArgs, spawnOptions);
+
+    const cleanUpLeftovers = (): Promise<boolean> => {
+      const pid = child.pid;
+      if (isolation === undefined || pid == null) return Promise.resolve(false);
+      leftoverCleanup ??= killIsolation(pid).then((result) => {
+        untrackIsolation?.();
+        if (!result.success) logger?.warn(result.data);
+        return result.success;
+      });
+      return leftoverCleanup;
+    };
+
+    const cancelWith = async (reason: 'timeout' | 'aborted', message: string) => {
+      if (settled || canceling) return;
+      canceling = true;
+      const pid = child.pid;
+      const isolationKilled = await cleanUpLeftovers();
+      if (pid != null && !isolationKilled) {
+        await killProcessTree({ pid, graceMs: killGraceMs });
+      }
+      finish(failure({
+        message,
+        binaryPath,
+        args,
+        stdout,
+        stderr,
+        reason,
+      }));
+    };
+
+    function onAbort() {
+      void cancelWith('aborted', 'Process aborted');
+    }
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
     if (isolation !== undefined && child.pid != null) {
       untrackIsolation = trackStepIsolation(isolation.kind === 'processGroup'
         ? { kind: 'processGroup', pgid: child.pid }
@@ -197,8 +203,12 @@ export function execBinary(
       else stderr += chunk;
       onChunk?.({ stream, chunk });
     };
-    child.stdout?.on('data', (data) => { appendChunk('stdout', data); });
-    child.stderr?.on('data', (data) => { appendChunk('stderr', data); });
+    child.stdout?.on('data', (data) => {
+      appendChunk('stdout', data);
+    });
+    child.stderr?.on('data', (data) => {
+      appendChunk('stderr', data);
+    });
     child.on('error', (err) => {
       if (settled || canceling) return;
       finish(failure({

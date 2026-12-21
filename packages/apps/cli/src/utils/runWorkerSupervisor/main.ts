@@ -129,7 +129,7 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
   let stoppingChild = false;
   let unwatch = () => undefined as void;
   let notify: () => void = () => undefined;
-  let pending = false;
+  let pending: boolean;
   const wake = () => {
     pending = true;
     notify();

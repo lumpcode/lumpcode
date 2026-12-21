@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type * as z from 'zod';
 
+import type { LocalConfig, ProjectConfig } from '../../types';
 import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
 import type { ProjectJsonConfig } from '../../types/ProjectJsonConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
@@ -368,8 +369,6 @@ describe('ResolvedProjectLocalConfig types (clean-local-project-json-config T*)'
   });
 
   it('T3: LocalConfig / ProjectConfig align with new file shapes', () => {
-    type LocalConfig = import('../../types').LocalConfig;
-    type ProjectConfig = import('../../types').ProjectConfig;
     // After implementation: prefer type-alias LocalConfig = LocalJsonConfig.
     expectTypeOf<LocalConfig>().toMatchTypeOf<LocalJsonConfig>();
     expectTypeOf<ProjectConfig>().toMatchTypeOf<Partial<ProjectJsonConfig>>();

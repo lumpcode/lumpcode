@@ -49,7 +49,7 @@ export const defaultTeardownWorkspaceFn: TeardownWorkspaceFn = async (input) => 
   return `git switch ${baseBranch}`;
 };
 
-export const defaultTeardownWorkspaceFnWithWorktree: TeardownWorkspaceFn = async (input) => {
+export const defaultTeardownWorkspaceFnWithWorktree: TeardownWorkspaceFn = async (_input) => {
   return '';
 };
 

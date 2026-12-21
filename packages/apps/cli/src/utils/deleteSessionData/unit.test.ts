@@ -40,7 +40,12 @@ describe('deleteSessionData', () => {
   it('calls deleteSession with the sessionId and the recorded cwd', async () => {
     const calls: unknown[] = [];
     const warnings: string[] = [];
-    const mod: AgentCommandModule = { command, deleteSession: async (input) => { calls.push(input); } };
+    const mod: AgentCommandModule = {
+      command,
+      deleteSession: async (input) => {
+        calls.push(input);
+      },
+    };
 
     const result = await deleteSessionData({
       records: [record(), record({ sessionId: 's-2', cwd: '/workspace/b' })],

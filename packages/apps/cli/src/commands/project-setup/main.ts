@@ -40,7 +40,7 @@ export type Output = {
   data?: { projectRoot: string; projectName: string; lumpcodeDir: string };
 };
 
-export interface Injections {}
+export type Injections = Record<string, never>;
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = () => async (input) => {
   const projectPathOpt = input.options.projectPath?.trim();

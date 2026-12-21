@@ -1,12 +1,10 @@
 import type { Failure, Success } from '@lumpcode/core';
 import { failure, success } from '@lumpcode/core';
 
-import type { LocalConfig } from '../../types/LocalConfig';
 import type { LumpJsConfig } from '../../types/LumpJsConfig';
 import type { Mode } from '../../types/Mode';
 import { branchMatchesGitGlob } from '../branchMatchesGitGlob';
 import { isGitRefGlob } from '../isGitRefGlob';
-import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 
 export type DiscoveryRulesConfig = Pick<LumpJsConfig, 'discoveryBranch' | 'discoveryBranches'>;
 

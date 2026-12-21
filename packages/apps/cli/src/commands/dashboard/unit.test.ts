@@ -177,6 +177,7 @@ describe('dashboard command', () => {
       globalConfigFolderPath: project.globalConfigFolderPath,
       waitForShutdownOverride: () => stopped,
     })({ options, arguments: {} });
+    let result!: Awaited<typeof pending>;
     try {
       await vi.waitFor(() => {
         expect(logs.some((line) => line.includes('no authentication'))).toBe(true);
@@ -187,14 +188,14 @@ describe('dashboard command', () => {
       expect(response.ok).toBe(true);
     } finally {
       release();
-      const result = await pending;
+      result = await pending;
       spy.mockRestore();
       await removeTempTestDirs(project);
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
-      expect(result.data.printed).toBe(true);
-      expect(result.data.data?.bindWarning).toContain('no authentication');
     }
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data.printed).toBe(true);
+    expect(result.data.data?.bindWarning).toContain('no authentication');
   });
 
   it('prints one JSON startup line with url and bindWarning', async () => {

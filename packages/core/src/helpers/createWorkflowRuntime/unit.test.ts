@@ -419,9 +419,21 @@ describe('createWorkflowRuntime', () => {
     const runtime = createWorkflowRuntime(runtimeInput({
       logger: { info: () => {}, warn, error: () => {}, verbose: () => {} } as unknown as Logger,
       createAgent: (agentInput: CreateAgentInput) => {
-        agentInput.onScopeEnd(async () => { order.push('first'); throw new Error('boom'); });
-        agentInput.onScopeEnd(async () => { order.push('second'); });
-        return { session: async () => { throw new Error('unused'); }, prompt: async () => { throw new Error('unused'); } } as never;
+        agentInput.onScopeEnd(async () => {
+          order.push('first');
+          throw new Error('boom');
+        });
+        agentInput.onScopeEnd(async () => {
+          order.push('second');
+        });
+        return {
+          session: async () => {
+            throw new Error('unused');
+          },
+          prompt: async () => {
+            throw new Error('unused');
+          },
+        } as never;
       },
     }));
 
@@ -577,7 +589,14 @@ describe('createWorkflowRuntime', () => {
 
     it('warns through the runtime logger when its own store sees a different callback', async () => {
       const warnings: string[] = [];
-      const runtime = createWorkflowRuntime(runtimeInput({ logger: { ...logger, warn: (message) => { warnings.push(message); } } }));
+      const runtime = createWorkflowRuntime(runtimeInput({
+        logger: {
+          ...logger,
+          warn: (message) => {
+            warnings.push(message);
+          },
+        },
+      }));
 
       await runtime.once(() => 'first', 'k');
       await expect(runtime.once(() => 'second', 'k')).resolves.toBe('first');

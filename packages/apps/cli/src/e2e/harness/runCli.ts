@@ -23,8 +23,12 @@ export async function runCli(input: {
     });
     let stdout = '';
     let stderr = '';
-    child.stdout?.on('data', (c: Buffer) => { stdout += c.toString(); });
-    child.stderr?.on('data', (c: Buffer) => { stderr += c.toString(); });
+    child.stdout?.on('data', (c: Buffer) => {
+      stdout += c.toString();
+    });
+    child.stderr?.on('data', (c: Buffer) => {
+      stderr += c.toString();
+    });
     const timer = setTimeout(() => {
       if (process.platform === 'win32') {
         child.kill();
@@ -33,7 +37,10 @@ export async function runCli(input: {
       }
       reject(new Error(`CLI timeout: ${args.join(' ')}\n${stderr.slice(-500)}`));
     }, timeoutMs);
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
     child.on('close', (code) => {
       clearTimeout(timer);
       try {

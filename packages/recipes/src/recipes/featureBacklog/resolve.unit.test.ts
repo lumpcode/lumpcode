@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type * as cliUtilsModule from '@lumpcode/cli-utils';
 import { getContextStatus } from '@lumpcode/cli-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,7 @@ import type { FeatureBacklogItem } from './types';
 import { DEFAULT_ITEM_DISCOVERY_BRANCH_PREFIX, DEFAULT_PRIMARY_DISCOVERY_BRANCH } from './types';
 
 vi.mock('@lumpcode/cli-utils', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@lumpcode/cli-utils')>();
+  const actual = await importOriginal<typeof cliUtilsModule>();
   return {
     ...actual,
     getContextStatus: vi.fn(),

@@ -3,7 +3,7 @@ import * as fsSync from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { isProcessAlive, nodeErrnoCode } from '@lumpcode/core';
+import { nodeErrnoCode } from '@lumpcode/core';
 
 import { isOwnerProcessLive, readOwnStartId } from '../processStartId';
 import { formatJsonFileContent } from '../writeJsonFile';

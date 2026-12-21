@@ -24,8 +24,6 @@ export type BacklogItemResolution<StageName extends string> =
 
 type BacklogOptionsBase<
   Item extends BaseBacklogItem,
-  V extends LumpVariables,
-  RV extends JsonObject,
   Stages extends Record<string, { completion: 'keepPending' | 'moveToDone' }>,
 > = {
   configUrl: string | URL;
@@ -50,7 +48,7 @@ export type BacklogOptions<
     string,
     BacklogStageDefinition<V, RV>
   >,
-> = BacklogOptionsBase<Item, V, RV, Stages> & Omit<
+> = BacklogOptionsBase<Item, Stages> & Omit<
   LumpJsConfig<V, RV>,
     'contexts' | 'prompt' | 'steps' | 'workflow'
 >;

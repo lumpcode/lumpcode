@@ -3,7 +3,7 @@ import { logMessagesList } from '../logMessagesList';
 export function cliLog(
   jsonToOutput: ({
     messages: string[];
-    data?: Record<string, unknown> | unknown[];
+    data?: unknown;
   }),
   outputFullJson?: boolean,
   error?: boolean,
