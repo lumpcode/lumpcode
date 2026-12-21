@@ -67,7 +67,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const worker = { globalConfigFolderPath, projectName };
   const messages: string[] = [];
 
-  // 0.11 processes (decision 17): SIGTERM with the 0.11 wait, then their files go.
   const legacy = await stopLegacyDaemonProcesses({ ...worker, logger, ...(injections.legacyWaitMs !== undefined ? { waitMs: injections.legacyWaitMs } : {}) });
   for (const stopped of legacy) messages.push(`Stopped the ${legacyProcessLabel(stopped)}.`);
 
@@ -81,7 +80,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
   }
 
-  // Only start, stop and restart write desired: the dispatcher starts no new executor from now on.
   await writeWorkerState({
     ...worker,
     state: stateData
@@ -91,12 +89,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
   const executionQueue = openExecutionQueue(worker);
   if (force) {
-    // The worker's executors only (a dueItemId): a `lumpcode run` is never touched (decision 14).
-    const owners = [];
-    for (const { item, owner, orphan } of await executionQueue.list('running')) {
-      // An orphan's owner is the supervisor or the orchestrator cleaning it up, not an executor.
-      if (item.dueItemId !== undefined && owner && !orphan && (await isOwnerProcessLive(owner))) owners.push(owner);
-    }
+    const owners = await listLiveWorkerExecutorOwners(executionQueue);
     if (owners.length > 0) {
       const { killed } = await stopWorkerProcesses({
         owners,
@@ -121,16 +114,12 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
   }
 
-  // The supervisor stops its orchestrator; an orchestrator still alive after it (or without one) is stopped here.
   const stopped: string[] = [];
   if (supervisors.length > 0) {
     await stopWorkerProcesses({ owners: supervisors, waitMs: processExitWaitMs, logger, label: 'supervisor' });
     stopped.push(`supervisor pid ${supervisors.map((holder) => holder.pid).join(', ')}`);
   }
-  const orchestratorsLeft = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
-  if (orchestratorsLeft.length > 0) {
-    await stopWorkerProcesses({ owners: orchestratorsLeft, waitMs: processExitWaitMs, logger, label: 'orchestrator' });
-  }
+  await stopRemainingOrchestrators({ worker, waitMs: processExitWaitMs, logger });
   if (orchestrators.length > 0) stopped.push(`orchestrator pid ${orchestrators.map((holder) => holder.pid).join(', ')}`);
   messages.push(
     stopped.length > 0
@@ -139,6 +128,28 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   );
   return success({ messages, data: { projectName, status: stopped.length > 0 ? ('stopped' as const) : ('notRunning' as const) } });
 };
+
+async function listLiveWorkerExecutorOwners(
+  executionQueue: ReturnType<typeof openExecutionQueue>,
+) {
+  const owners = [];
+  for (const { item, owner, orphan } of await executionQueue.list('running')) {
+    const isWorkerOwnedExecutor = item.dueItemId !== undefined && owner && !orphan;
+    if (isWorkerOwnedExecutor && (await isOwnerProcessLive(owner))) owners.push(owner);
+  }
+  return owners;
+}
+
+async function stopRemainingOrchestrators(input: {
+  worker: { globalConfigFolderPath: string; projectName: string };
+  waitMs: number;
+  logger: ReturnType<typeof createCliLogger>;
+}): Promise<void> {
+  const orchestratorsLeft = await listLiveWorkerProcessLockHolders({ ...input.worker, process: 'orchestrator' });
+  if (orchestratorsLeft.length > 0) {
+    await stopWorkerProcesses({ owners: orchestratorsLeft, waitMs: input.waitMs, logger: input.logger, label: 'orchestrator' });
+  }
+}
 
 export const command = {
   handlerMaker,

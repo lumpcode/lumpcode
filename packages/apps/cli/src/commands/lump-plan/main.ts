@@ -152,8 +152,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   /** Dedicated mode: the child loaded the config, so it reports which authoring packages it imported. */
   let childAuthoringPackages: AuthoringPackageEntry[] | undefined;
   if (configResult.data.mode === 'dedicated') {
-    // Dedicated mode: read on a discovery worktree slot at the lump's discovery branch, in
-    // the branch discovery child, never from the main worktree's tree (decision 7).
     let primaryBranch: string;
     try {
       primaryBranch = resolvePrimaryBranch(configResult.data);

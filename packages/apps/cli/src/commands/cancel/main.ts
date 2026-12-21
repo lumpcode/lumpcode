@@ -97,8 +97,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
   let targets: Candidate[];
   if (lumpName !== undefined) {
-    // A running due item is being planned: its LumpExecution is cancelled once it exists.
-    targets = candidates.filter((candidate) => candidate.lumpName === lumpName && !(candidate.kind === 'dueItem' && candidate.folder === 'running'));
+    targets = candidates.filter((candidate) => candidate.lumpName === lumpName && !isPlanningDueItem(candidate));
     if (targets.length === 0) return success({ messages: [`Nothing queued or running for "${lumpName}".`], data: { cancelled: [] } });
   } else {
     const exact = candidates.filter((candidate) => candidate.id === id);
@@ -125,15 +124,12 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         outcomes.push({ ...base, outcome: 'cancelled', message: `Cancelled ${candidate.kind === 'lumpExecution' ? 'LumpExecution' : 'due item'} ${candidate.id} (${candidate.lumpName}): it will not run${candidate.kind === 'lumpExecution' ? ' and its contexts are free' : ''}.` });
         continue;
       }
-      // Claimed between the listing and the cancel (an executor, or the planner for a due
-      // item): it is running now, so it is cancelled as a running one.
-      const running = candidate.kind === 'lumpExecution' ? await executionQueue.list('running') : await dueQueue.list('running');
-      const claimed = running.find((entry) => entry.item.id === candidate.id);
-      if (!claimed) {
+      const claimedNowRunning = await findClaimedRunningCandidate({ candidate, executionQueue, dueQueue });
+      if (!claimedNowRunning) {
         outcomes.push({ ...base, outcome: 'gone', message: `${candidate.id} ended before it could be cancelled.` });
         continue;
       }
-      candidate = { ...candidate, folder: 'running', ...(claimed.owner ? { owner: claimed.owner } : {}), ...(claimed.orphan ? { orphan: claimed.orphan } : {}) };
+      candidate = claimedNowRunning;
     }
     if (candidate.kind === 'dueItem') {
       outcomes.push({
@@ -145,7 +141,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
     const owner = candidate.owner;
     if (candidate.orphan) {
-      // Signalling the recoverer would stop the supervisor or the orchestrator.
       outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id}: its executor already died; the worker is cleaning it up and ends it as orphaned.` });
       continue;
     }
@@ -153,9 +148,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
       outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id} has no live executor: the worker's next recovery ends it.` });
       continue;
     }
-    // On disk before any signal: whichever process recovers a killed executor ends it cancelled.
-    await executionQueue.requestCancel(candidate.id);
-    if (!(await signalWorkerLockHolder(owner, 'SIGTERM'))) {
+    const signalled = await recordCancelIntentAndSignalExecutor({ executionQueue, executionId: candidate.id, owner });
+    if (!signalled) {
       outcomes.push({ ...base, outcome: 'gone', message: `LumpExecution ${candidate.id} ended before it could be cancelled.` });
       continue;
     }
@@ -168,32 +162,16 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   }
 
   if (toKill.length > 0) {
-    // SIGTERM again is harmless; stopWorkerProcesses waits, then SIGKILLs the ones left.
-    const { killed } = await stopWorkerProcesses({ owners: toKill.map((entry) => entry.owner), waitMs: injections.forceWaitMs ?? EXECUTOR_FORCE_STOP_WAIT_MS, logger, label: 'executor' });
-    const killedEntries = toKill.filter((entry) => killed.includes(entry.owner.pid));
-    if (killedEntries.length > 0) {
-      // The killed executors' agents may still run: cancel cleans up at once (agents, worktree,
-      // contexts) instead of leaving it to the worker's next recovery. A killed process can
-      // show as live until its parent reaps it.
-      await pollUntil({
-        timeoutMs: 5_000,
-        poll: async () => {
-          for (const entry of killedEntries) if (await isOwnerProcessLive(entry.owner)) return false;
-          return true;
-        },
-      });
-      const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'cancel', lockMode: 'wait' as const, projectName: worker.projectName, logger };
-      await recoverExecutionOrphans({ queue: executionQueue, projectRoot, gitLock, logger }).catch((error: unknown) => logger.warn(`cleanup after the kill failed, the worker's next recovery does it: ${error instanceof Error ? error.message : String(error)}`));
-    }
-    // The worker's dispatcher may have recovered it first: report what is in done/, not what cancel did.
-    const done = new Set((await executionQueue.list('done')).map((entry) => entry.item.id));
-    for (const entry of killedEntries) {
-      const outcome = outcomes.find((candidate) => candidate.id === entry.candidate.id)!;
-      outcome.outcome = 'killed';
-      outcome.message = done.has(entry.candidate.id)
-        ? `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; its agents are stopped, its worktree removed and its contexts freed.`
-        : `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; the worker is cleaning it up and ends it cancelled.`;
-    }
+    await forceKillAndRecoverExecutors({
+      toKill,
+      outcomes,
+      waitMs: injections.forceWaitMs ?? EXECUTOR_FORCE_STOP_WAIT_MS,
+      executionQueue,
+      globalConfigFolderPath,
+      projectRoot,
+      projectName: worker.projectName,
+      logger,
+    });
   }
 
   const messages = [...outcomes.map((outcome) => outcome.message), STOP_FOR_GOOD_MESSAGE];
@@ -201,6 +179,85 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (refusedOnly) return failure({ messages, data: { cancelled: outcomes } });
   return success({ messages, data: { cancelled: outcomes } });
 };
+
+function isPlanningDueItem(candidate: Candidate): boolean {
+  return candidate.kind === 'dueItem' && candidate.folder === 'running';
+}
+
+async function findClaimedRunningCandidate(input: {
+  candidate: Candidate;
+  executionQueue: ReturnType<typeof openExecutionQueue>;
+  dueQueue: ReturnType<typeof openDueQueue>;
+}): Promise<Candidate | undefined> {
+  const { candidate, executionQueue, dueQueue } = input;
+  const running = candidate.kind === 'lumpExecution'
+    ? await executionQueue.list('running')
+    : await dueQueue.list('running');
+  const claimed = running.find((entry) => entry.item.id === candidate.id);
+  if (!claimed) return undefined;
+  return {
+    ...candidate,
+    folder: 'running',
+    ...(claimed.owner ? { owner: claimed.owner } : {}),
+    ...(claimed.orphan ? { orphan: claimed.orphan } : {}),
+  };
+}
+
+async function recordCancelIntentAndSignalExecutor(input: {
+  executionQueue: ReturnType<typeof openExecutionQueue>;
+  executionId: string;
+  owner: ProcessOwner;
+}): Promise<boolean> {
+  await input.executionQueue.requestCancel(input.executionId);
+  return signalWorkerLockHolder(input.owner, 'SIGTERM');
+}
+
+async function waitForKilledProcessesToExit(owners: ProcessOwner[]): Promise<void> {
+  await pollUntil({
+    timeoutMs: 5_000,
+    poll: async () => {
+      for (const owner of owners) {
+        if (await isOwnerProcessLive(owner)) return false;
+      }
+      return true;
+    },
+  });
+}
+
+async function forceKillAndRecoverExecutors(input: {
+  toKill: Array<{ candidate: Candidate; owner: ProcessOwner }>;
+  outcomes: CancelOutcome[];
+  waitMs: number;
+  executionQueue: ReturnType<typeof openExecutionQueue>;
+  globalConfigFolderPath: string;
+  projectRoot: string;
+  projectName: string;
+  logger: ReturnType<typeof createCliLogger>;
+}): Promise<void> {
+  const { toKill, outcomes, waitMs, executionQueue, globalConfigFolderPath, projectRoot, projectName, logger } = input;
+  const { killed } = await stopWorkerProcesses({
+    owners: toKill.map((entry) => entry.owner),
+    waitMs,
+    logger,
+    label: 'executor',
+  });
+  const killedEntries = toKill.filter((entry) => killed.includes(entry.owner.pid));
+  if (killedEntries.length > 0) {
+    await waitForKilledProcessesToExit(killedEntries.map((entry) => entry.owner));
+    const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'cancel', lockMode: 'wait' as const, projectName, logger };
+    await recoverExecutionOrphans({ queue: executionQueue, projectRoot, gitLock, logger }).catch(
+      (error: unknown) => logger.warn(`cleanup after the kill failed, the worker's next recovery does it: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  }
+  const doneIdsAfterRecovery = new Set((await executionQueue.list('done')).map((entry) => entry.item.id));
+  for (const entry of killedEntries) {
+    const outcome = outcomes.find((candidate) => candidate.id === entry.candidate.id)!;
+    outcome.outcome = 'killed';
+    outcome.message = doneIdsAfterRecovery.has(entry.candidate.id)
+      ? `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; its agents are stopped, its worktree removed and its contexts freed.`
+      : `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; the worker is cleaning it up and ends it cancelled.`;
+  }
+}
 
 export const command = {
   handlerMaker,

@@ -67,7 +67,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
   const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
   const legacyWarning = localConfig.success ? await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data }) : undefined;
-  // stderr, before the tail, so followed and `--json` output stay clean.
   if (legacyWarning) process.stderr.write(`Warning: ${legacyWarning}\n`);
 
   const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });

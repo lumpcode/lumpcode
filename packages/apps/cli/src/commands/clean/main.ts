@@ -115,8 +115,8 @@ async function discoverByContext(projectRoot: string, lumpName: string, contextN
       execAsync(`git branch --contains ${hash} --format=${shellSingleQuote('%(refname:short)')}`, { cwd: projectRoot }),
     ]);
     const remoteRefs = remoteResult.success ? parseLocalRefs(remoteResult.data.stdout) : [];
-    // Reachable from a non-lump remote head means the marker arrived through the base, not this branch.
-    if (remoteRefs.some(isNonLumpRemoteTrackingRef)) continue;
+    const mergedIntoBaseBranch = remoteRefs.some(isNonLumpRemoteTrackingRef);
+    if (mergedIntoBaseBranch) continue;
 
     for (const b of remoteRefs) {
       if (b.startsWith(`origin/${branchPrefix}`)) {
@@ -156,7 +156,7 @@ async function removeWorktreesForBranches(executionWorkspacePath: string, branch
     try {
       await fs.rm(absWorktreePath, { recursive: true, force: true });
     } catch {
-      // best-effort
+      continue;
     }
   }
 }
@@ -248,7 +248,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (!localConfigResult.success) return commandFailure(localConfigResult.data);
 
   const executionWorkspacePath = path.resolve(projectRoot);
-  // Under the git lock (decision 5e): a worker on this clone updates the same tracking refs.
   const nameResult = await getProjectName({ localConfigFolderPath: localConfigDir, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
   const logger = createCliLogger({ verbose: !!input.options.verbose, json: !!input.options.json, prefix: '[lumpcode clean]' });

@@ -147,8 +147,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     row = matches[0];
     if (!row) return failure({ messages: [`No LumpExecution "${execution}"${lumpName !== undefined ? ` of "${lumpName}"` : ''}. Use --list to see them.`] });
   } else {
-    // The latest LumpExecution that started (a queued one has no transcript yet).
-    row = rows.filter((candidate) => candidate.result !== 'queued').slice(-1)[0];
+    const startedRows = rows.filter((candidate) => candidate.result !== 'queued');
+    row = startedRows.at(-1);
     if (!row) return failure({ messages: [`No LumpExecution of "${lumpName}" has run on this machine yet. Use --list to see them.`] });
   }
   if (!row.transcriptFilePath) {

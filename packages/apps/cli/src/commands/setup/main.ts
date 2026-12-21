@@ -382,7 +382,7 @@ async function resolveProjectRoot(
       return success(startDir);
     }
   } catch {
-    // Prefer git's path when either side cannot be resolved.
+    return success(gitRoot);
   }
   return success(gitRoot);
 }
@@ -569,7 +569,6 @@ async function waitForCustomCommandTag(input: {
   prompter: SetupPrompter;
   commandPaths: { localConfigFolderPath: string; globalConfigFolderPath: string };
 }): Promise<Success<string> | Failure<string>> {
-  // The preset tier is read from this CLI's versioned folder, which a config load would install; setup may run before any.
   await ensurePresetCommandsInstalled({ globalConfigFolderPath: input.commandPaths.globalConfigFolderPath });
   while (true) {
     const tag = (await input.prompter.input({ message: 'Command tag (agent module name)' })).trim();
@@ -797,8 +796,6 @@ async function planAndRun(input: {
         message: `Edit ${input.relConfigPath}, then press Enter`,
       });
       if (input.mode === 'dedicated') {
-        // The first run plans from origin like `lumpcode run`, and a slot move discards
-        // what the main worktree holds: push the edit before planning again.
         const pushed = await commitPush({
           projectRoot: input.projectRoot,
           lumpName: input.lumpName,
@@ -826,7 +823,6 @@ async function planAndRun(input: {
   const disposeAbortHandlers = installRunAbortHandlers({ abortController, logger: input.logger });
   try {
     if (input.mode === 'dedicated') {
-      // Same flow as `lumpcode run`: branch discovery in a child, then one LumpExecution.
       const ran = await input.runIndependent({
         lumpName: input.lumpName,
         projectRoot: input.projectRoot,
@@ -890,8 +886,7 @@ async function writeMergedLocalJson(input: {
   existing: Record<string, unknown>;
   mode: Mode;
 }): Promise<Success<void> | Failure<string>> {
-  // workspaceStrategy was removed in 0.12.0: a resumed setup drops it.
-  const { workspaceStrategy: _removed, ...kept } = input.existing;
+  const { workspaceStrategy: _removedWorkspaceStrategy, ...kept } = input.existing;
   const data: Record<string, unknown> = { ...kept, mode: input.mode };
   if (input.mode === 'shared') delete data.maxParallelRun;
   return writeJsonFile({

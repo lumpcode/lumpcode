@@ -39,7 +39,7 @@ async function warnWhenWorkerShouldRun(input: { commandName: string; projectRoot
     const warning = await workerNotRunningWarning({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: name.data });
     if (warning) process.stderr.write(`${warning}\n`);
   } catch {
-    // A warning must never fail the command.
+    return;
   }
 }
 
@@ -71,14 +71,11 @@ async function makeProgram(input: {
 }
 
 export async function main() {
-  // An internal process (executor, later the worker's others): no command parsing. Why these
-  // are processes re-running this bundle rather than commands: utils/internalEntry.
   const internalEntry = process.env[INTERNAL_ENTRY_ENV];
   if (internalEntry) {
     await runInternalEntry({ name: internalEntry });
     return;
   }
-  // A command or option removed in 0.12.0 fails naming its replacement, not "unknown command".
   const argv = process.argv.slice(2);
   const removed = removedCliNameMessage(argv);
   if (removed !== undefined) {

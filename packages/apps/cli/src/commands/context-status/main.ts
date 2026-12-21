@@ -77,8 +77,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const configResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!configResult.success) return commandFailure(configResult.data);
   if (configResult.data.mode === 'dedicated') {
-    // Dedicated mode: status (and --setToFinished) in the branch discovery child, on a
-    // discovery worktree slot at the lump's discovery branch (decision 7).
     let primaryBranch: string;
     try {
       primaryBranch = resolvePrimaryBranch(configResult.data);
@@ -87,7 +85,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
     const globalConfigFolderPath = injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
     const logger = createCliLogger({ json: !!input.options.json });
-    // Like lump-status: the child reads project.json and statuses from the tracking refs.
     const refreshed = await refreshRemoteTrackingRefs({
       projectRoot,
       gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'context-status', lockMode: 'wait', logger },

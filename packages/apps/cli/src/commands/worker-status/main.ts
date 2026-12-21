@@ -113,7 +113,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
   const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: localConfig.data });
   const legacyWarning = await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data });
-  // stderr, so `--json` stays parseable.
   if (legacyWarning) process.stderr.write(`Warning: ${legacyWarning}\n`);
   return success({ messages: formatWorkerStatus(status), data: status });
 };

@@ -112,11 +112,7 @@ async function runDedicated(input: {
   const { projectRoot, globalConfigFolderPath } = injections;
   const runner = injections.runIndependentLumpExecution ?? runIndependentLumpExecution;
   const baseLogger = createCliLogger({ verbose: input.verbose, json });
-  // `--json` keeps stdout for the result; warnings (config, authoring versions, from the
-  // branch discovery child) still reach the operator on stderr.
-  const logger: Logger = json
-    ? { ...baseLogger, warn: (message) => void process.stderr.write(`[lumpcode] ${message}\n`), child: () => logger }
-    : baseLogger;
+  const logger = createJsonSafeWarningLogger(baseLogger, json);
   const abortController = new AbortController();
   const disposeAbortHandlers = installRunAbortHandlers({ abortController, logger, forceExitGraceMs: DEDICATED_ABORT_GRACE_MS });
   try {
@@ -145,11 +141,20 @@ async function runDedicated(input: {
       + `${result.branch ? `, branch ${result.branch}` : ''}${result.message ? ` (${result.message})` : ''}`;
     if (result.status === 'pushed') return success({ messages: [summary, 'SUCCESS: Lump run successfully'], data: out });
     if (result.status === 'nothingToDo') return success({ messages: [summary], data: out });
-    // failed, cancelled (Ctrl-C, SIGTERM, SIGHUP), cancelledAfterPush, orphaned: non-zero exit.
     return failure({ messages: [summary], data: out });
   } finally {
     disposeAbortHandlers();
   }
+}
+
+function createJsonSafeWarningLogger(baseLogger: Logger, json: boolean): Logger {
+  if (!json) return baseLogger;
+  const logger: Logger = {
+    ...baseLogger,
+    warn: (message) => void process.stderr.write(`[lumpcode] ${message}\n`),
+    child: () => logger,
+  };
+  return logger;
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
@@ -159,7 +164,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const { json, verbose: cliVerbose } = input.options;
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
 
-  // Editor types follow the CLI version even for operators who only use `run`.
   const typesResult = await writeAuthoringTypes({ projectRoot });
 
   const resolvedResult = await readProjectLocalConfig({ localConfigFolderPath });
@@ -180,7 +184,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     });
   }
 
-  // Shared mode: today's in-process run on the current tree.
   const jsConfForVerbose = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
 
   const discoveryResult = await resolveEffectiveDiscoveryBranch({
@@ -216,7 +219,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
       logger.warn(`Editor types not written: ${typesResult.data}`);
     }
     for (const warning of authoringVersionWarnings(lumpAuthoringPackages({ localConfigFolderPath, lumpName }))) {
-      // `--json` keeps stdout for the result; the warning still reaches the operator on stderr.
       if (json) process.stderr.write(`${warning}\n`);
       else logger.warn(warning);
     }
