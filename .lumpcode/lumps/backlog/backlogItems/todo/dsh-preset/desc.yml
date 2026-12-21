@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: dsh-preset
+task: >-
+  Add the bundled `dsh` preset for DeepSeek Harness so a lump can run with
+  `agent: { command: 'dsh' }`: bootstrapped headless sessions resumed by id,
+  explicit workspace-write/never permission defaults, `sessionExists` and
+  `deleteSession` on dsh's own session storage, and a live transcript of
+  assistant text and tool lines. Model stays unsupported in v1 (the dsh profile
+  owns it). See requirements.md; depends on lump-sessions for the preset
+  session contract.
+priority: 33
+stages: [impl]
+dependsOn:
+  - lump-sessions
