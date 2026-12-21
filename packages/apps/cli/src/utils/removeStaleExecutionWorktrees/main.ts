@@ -39,7 +39,6 @@ export async function removeStaleExecutionWorktrees(input: {
     if (!worktree.locked) {
       guard = { onlyIfUnowned: true };
     } else if (worktree.owner === undefined) {
-      // Locked by hand or by another tool: not ours to judge.
       continue;
     } else if (await isOwnerProcessLive(worktree.owner)) {
       continue;

@@ -232,8 +232,6 @@ export async function planLumpFromJsConfig(input: {
     return success(baseOutput);
   }
 
-  // depth === 'plan'
-
   const tooManySkip = await evaluateTooManyOpenBranchesSkip({
     jsConfig,
     lumpName,

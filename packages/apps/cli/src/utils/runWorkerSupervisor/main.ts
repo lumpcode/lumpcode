@@ -144,45 +144,43 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
   };
   signal.addEventListener('abort', wake);
 
+  function sendSignalBestEffort(pid: number, sig: NodeJS.Signals): void {
+    try {
+      process.kill(pid, sig);
+    } catch {
+      return;
+    }
+  }
+
   async function stopChild(): Promise<void> {
     const current = child;
     if (!current) return;
     stoppingChild = true;
     logger.info(`stopping the orchestrator (pid ${current.pid})`);
-    try {
-      process.kill(current.pid, 'SIGTERM');
-    } catch {
-      // already gone
-    }
+    sendSignalBestEffort(current.pid, 'SIGTERM');
     const exited = await Promise.race([current.exited.then(() => true), new Promise<false>((resolve) => setTimeout(() => resolve(false), exitWaitMs))]);
     if (!exited) {
       logger.warn(`the orchestrator (pid ${current.pid}) did not exit ${Math.round(exitWaitMs / 1000)} s after SIGTERM: killed`);
-      try {
-        process.kill(current.pid, 'SIGKILL');
-      } catch {
-        // already gone
-      }
+      sendSignalBestEffort(current.pid, 'SIGKILL');
       await current.exited;
     }
     child = undefined;
   }
 
-  // Set by a drained or not-desired exit: after releasing the lock, a `start` that raced the exit is honored.
-  let checkStartAfterExit = false;
+  let recheckStartAfterLockRelease = false;
   try {
     const state = await readDesired();
     if (state?.desired !== 'running') {
-      checkStartAfterExit = true;
+      recheckStartAfterLockRelease = true;
       logger.info(state ? 'desired is stopped: exiting' : 'no state.json: exiting');
       return success<SupervisorExit>('notDesired');
     }
     logger.info(`supervisor of "${projectName}" started (pid ${process.pid}, git ${git.data})`);
 
-    // At start, no other supervisor is alive (we hold the lock): an orchestrator left by an earlier one is stopped first.
-    const leftover = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
-    if (leftover.length > 0) {
-      logger.info(`an orchestrator left by an earlier supervisor runs (pid ${leftover.map((holder) => holder.pid).join(', ')}): stopping it`);
-      await stopWorkerProcesses({ owners: leftover, waitMs: exitWaitMs, logger, label: 'orchestrator' });
+    const leftoverOrchestrators = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
+    if (leftoverOrchestrators.length > 0) {
+      logger.info(`an orchestrator left by an earlier supervisor runs (pid ${leftoverOrchestrators.map((holder) => holder.pid).join(', ')}): stopping it`);
+      await stopWorkerProcesses({ owners: leftoverOrchestrators, waitMs: exitWaitMs, logger, label: 'orchestrator' });
     }
 
     const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
@@ -237,14 +235,12 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
       if (current?.desired !== 'running') {
         const { count } = await countWorkerRunningLumpExecutions(executionQueue);
         if (count === 0) {
-          // The last reads, still holding the lock: a `start` during the drain wrote running again.
           if ((await readDesired())?.desired !== 'running') {
             logger.info('desired is stopped and no worker executor runs: stopping');
             await stopChild();
-            // Stopping the orchestrator takes up to the exit wait: a `start` meanwhile cancels the exit.
             if ((await readDesired())?.desired !== 'running') {
               exit = 'drained';
-              checkStartAfterExit = true;
+              recheckStartAfterLockRelease = true;
               break;
             }
             logger.info('desired is running again: the drain is cancelled');
@@ -302,7 +298,7 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
     unwatch();
     for (const timer of timers) clearTimeout(timer);
     await lock.data();
-    if (checkStartAfterExit) await honorStartAfterExit();
+    if (recheckStartAfterLockRelease) await honorStartAfterExit();
   }
 
   async function honorStartAfterExit(): Promise<void> {

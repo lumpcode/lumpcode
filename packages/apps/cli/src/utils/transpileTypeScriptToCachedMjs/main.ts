@@ -34,12 +34,8 @@ function isJavaScriptModulePath(filePath: string): boolean {
 }
 
 async function findLumpcodeRoot(sourceAbsolutePath: string): Promise<string | null> {
-  let normalized = path.resolve(sourceAbsolutePath);
-  try {
-    normalized = await fs.realpath(normalized);
-  } catch {
-    // keep resolved path when source is being created
-  }
+  const resolved = path.resolve(sourceAbsolutePath);
+  const normalized = await fs.realpath(resolved).catch(() => resolved);
 
   let current = path.dirname(normalized);
   const root = path.parse(normalized).root;
@@ -196,7 +192,7 @@ async function resolveRelativeModule(fromFile: string, specifier: string): Promi
         return path.resolve(candidate);
       }
     } catch {
-      // try next candidate
+      continue;
     }
   }
 

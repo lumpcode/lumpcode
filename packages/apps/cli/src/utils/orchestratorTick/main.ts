@@ -183,31 +183,25 @@ async function readChangedBranches(input: {
     const remote = state.remoteShas.get(branch);
     return remote !== undefined && state.branchReads.get(branch)?.sha !== remote;
   });
-    // A watched branch gone on the remote whose tracking ref is still here is refreshed too: its
-    // tracking ref is deleted, so the supervisor's cleanup sees its local branch's upstream gone
-    // (decision 6a). Read from the refs, not from the last reads, so a branch deleted while no
-    // orchestrator ran, or whose refresh failed, is retried at the next tick.
-  const gone = (await listTrackedBranches(projectRoot)).filter(
+  const deletedWatchedBranches = (await listTrackedBranches(projectRoot)).filter(
     (branch) => !state.remoteShas.has(branch) && isWatchedBranchName(input.localConfig, branch),
   );
   for (const branch of [...state.branchReads.keys()]) {
     if (!state.watchedBranches.includes(branch) || !state.remoteShas.has(branch)) state.branchReads.delete(branch);
   }
-  if (changed.length === 0 && gone.length === 0) return;
+  if (changed.length === 0 && deletedWatchedBranches.length === 0) return;
   const refreshed = await refreshRemoteTrackingRefs({
     projectRoot,
-    branches: [...changed, ...gone],
+    branches: [...changed, ...deletedWatchedBranches],
     gitLock: { globalConfigFolderPath: input.globalConfigFolderPath, gitCwd: projectRoot, lumpName: '__orchestrator__', lockMode: 'wait', projectName: input.projectName, logger },
     ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
   let toRead = changed;
   if (!refreshed.success) {
-    // A branch never read (a restart) is read at its local tracking ref, the last one fetched,
-    // rather than not at all; a branch read before keeps that read.
     toRead = changed.filter((branch) => !state.branchReads.has(branch));
     logger.warn(
-      `ref refresh of ${[...changed, ...gone].join(', ')} failed, keeping their last groups`
+      `ref refresh of ${[...changed, ...deletedWatchedBranches].join(', ')} failed, keeping their last groups`
       + `${toRead.length > 0 ? ` (${toRead.join(', ')} read at their local tracking refs)` : ''}: ${refreshed.data}`,
     );
   }
@@ -279,7 +273,6 @@ export async function runOrchestratorTick(input: {
   } else {
     logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
   }
-  // Once per tick, whatever else is due: it hands what it takes to a child and never throws.
   await (input.sweepSessions ?? defaultSweepSessions)({ projectRoot, globalConfigFolderPath, projectName, logger, now }).catch((error: unknown) =>
     logger.warn(`Session sweep failed: ${error instanceof Error ? error.message : String(error)}`));
   state.groups = resolveWatchedGroups([...state.branchReads.values()].map((read) => read.groups));
@@ -333,20 +326,18 @@ export async function runOrchestratorTick(input: {
       written += ids.length;
       return ids;
     };
-    // Items of this same occurrence are a cycle a crash cut short: completing it is not a new fire.
-    const pending = [...(await dueQueue.list('queued')), ...(await dueQueue.list('running'))].filter(
+    const priorCyclePendingItems = [...(await dueQueue.list('queued')), ...(await dueQueue.list('running'))].filter(
       ({ item }) => item.groupId === group.id && item.dueAt !== due.toISOString(),
     );
-    if (pending.length > 0) {
-      // A crash between the due items of the pending occurrence: its missing positions first, so no lump loses its turn.
-      // Half-written means its lastFiredAt was never written; a cycle that completed stays as written (a lump
-      // added since, or a new weight, waits for the next fire, and a sibling trimmed from done/ is not written again).
-      const unfinished = pending.map(({ item }) => item.dueAt).filter((dueAt) => !lastFiredAt || new Date(dueAt) > lastFiredAt);
-      for (const dueAt of new Set(unfinished)) {
+    if (priorCyclePendingItems.length > 0) {
+      const halfWrittenDueAts = priorCyclePendingItems
+        .map(({ item }) => item.dueAt)
+        .filter((dueAt) => !lastFiredAt || new Date(dueAt) > lastFiredAt);
+      for (const dueAt of new Set(halfWrittenDueAts)) {
         const resumed = await write(new Date(dueAt));
         if (resumed.length > 0) logger.info(`group ${group.id}: cycle of ${dueAt} was half-written, ${resumed.length} missing due item(s) written`);
       }
-      logger.info(`group ${group.id}: fire at ${due.toISOString()} coalesced (${pending.length} due item(s) of its last cycle still queued or running)`);
+      logger.info(`group ${group.id}: fire at ${due.toISOString()} coalesced (${priorCyclePendingItems.length} due item(s) of its last cycle still queued or running)`);
     } else {
       for (const name of Object.keys(group.config.weights)) {
         if (!covered.includes(name)) logger.warn(`group ${group.id}: weight for "${name}", a lump the group does not cover`);

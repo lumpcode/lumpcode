@@ -76,7 +76,6 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
   const signal = input.signal ?? new AbortController().signal;
   const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
 
-  // project.json as committed on origin/<primary>: the branch the main worktree holds never changes it.
   const configResult = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
   if (!configResult.success) return failure(`executor ${lumpExecutionId}: ${configResult.data}`);
   const resolved = configResult.data;
@@ -111,7 +110,6 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     worktreeAdded: false,
   };
   let result: LumpExecutionResult;
-  // Computed inside the try: a bad branch suffix must still complete the running/ file.
   let branch: string | undefined;
   let worktreePath: string | undefined;
   try {
@@ -132,8 +130,30 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     };
   }
 
-  // Cleanup before complete, on every path: a replanned context never finds the path held.
-  // A cleanup error is logged, never thrown, so the running/ file is always completed.
+  await cleanupExecutionWorktreeBestEffort({
+    state,
+    projectRoot,
+    worktreePath,
+    gitLock,
+    lumpExecutionId,
+    branch,
+    logger,
+  });
+  await queue.complete(lumpExecutionId, result);
+  logger.info(`finished: ${result.status}${result.message ? ` (${result.message})` : ''}`);
+  return success({ lumpExecution, result });
+}
+
+async function cleanupExecutionWorktreeBestEffort(input: {
+  state: { tracker?: ExecutorLeftoversTracker; worktreeAdded: boolean };
+  projectRoot: string;
+  worktreePath: string | undefined;
+  gitLock: GitCommonDirLockContext;
+  lumpExecutionId: string;
+  branch: string | undefined;
+  logger: Logger;
+}): Promise<void> {
+  const { state, projectRoot, worktreePath, gitLock, lumpExecutionId, branch, logger } = input;
   try {
     await state.tracker?.flush();
     state.tracker?.dispose();
@@ -150,9 +170,6 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
   } catch (error) {
     logger.error(`cleanup of ${worktreePath ?? lumpExecutionId} failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  await queue.complete(lumpExecutionId, result);
-  logger.info(`finished: ${result.status}${result.message ? ` (${result.message})` : ''}`);
-  return success({ lumpExecution, result });
 }
 
 async function execute(ctx: {
@@ -174,7 +191,6 @@ async function execute(ctx: {
     if (signal.aborted) throw new StepFailure('cancelled', 'cancelled before push');
   };
 
-  // Step 1: refs, path, locked worktree at the latest discovery sha.
   const refreshed = await refreshRemoteTrackingRefs({ projectRoot, gitLock });
   if (!refreshed.success) throw new StepFailure('failed', `cannot read the remote state: ${refreshed.data}`);
   const shaResult = await execAsync(`git rev-parse --verify ${shellSingleQuote(`refs/remotes/origin/${lumpExecution.discoveryBranch}^{commit}`)}`, { cwd: projectRoot });
@@ -202,7 +218,6 @@ async function execute(ctx: {
   logger.info(`worktree ${worktreePath} at ${sha}`);
   checkAbort();
 
-  // Step 2: envFiles, refreshCommand.
   const copied = await copyEnvFiles({ sourceRoot: projectRoot, targetRoot: worktreePath, patterns: resolved.envFiles ?? [], logger });
   if (!copied.success) throw new StepFailure('failed', copied.data);
   const refresh = async () => {
@@ -213,7 +228,6 @@ async function execute(ctx: {
   await refresh();
   checkAbort();
 
-  // Steps 3 and 4: config and contexts loaded here, before the switch; runLump validates.
   const worktreeConfigFolder = path.join(worktreePath, '.lumpcode');
   const jsConfigResult = await getJsConfigFromLumpName({ lumpName: lumpExecution.lumpName, localConfigFolderPath: worktreeConfigFolder });
   if (!jsConfigResult.success) throw new StepFailure('failed', jsConfigResult.data);
@@ -247,8 +261,6 @@ async function execute(ctx: {
     branchSuffix: lumpExecution.branchSuffix,
     executionWorktreePath: worktreePath,
     mainWorktreePath: projectRoot,
-    // Step 5, after the switch, outside the git lock: drop env files the base branch does
-    // not ignore, then the second refreshCommand.
     afterExecutionWorktreeSwitch: async () => {
       const dropped = await removeEnvFilesNotIgnored({ targetRoot: worktreePath, files: copied.data, logger });
       if (!dropped.success) throw new StepFailure('failed', dropped.data);
@@ -275,7 +287,6 @@ async function execute(ctx: {
     ...runInput,
     baseBranch: lumpExecution.baseBranch,
     contextNames: lumpExecution.contextNames,
-    // Refreshed at step 1: statuses read the local tracking refs, a push that just landed counts.
     refreshRemoteTrackingRefsFn: async () => success(undefined),
     ...(gitPushFn ? { gitPushFn } : {}),
     getKeepHistoryFilePathFn: jsConfig.keepHistory
@@ -302,6 +313,5 @@ async function execute(ctx: {
   }
   if (pushed) return { ...base, status: 'pushed', pushedAt: state.pushedAt ?? nowIso() };
   const messages = contextResults.map((contextResult) => contextResult.result.message).filter(Boolean);
-  // Every context returned push: false: ran without error, nothing to publish.
   return { ...base, status: 'nothingToDo', message: messages.join('; ') || 'every context returned push: false' };
 }

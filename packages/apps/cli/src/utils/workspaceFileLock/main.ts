@@ -331,8 +331,6 @@ async function findOtherLiveHolder(input: {
   return undefined;
 }
 
-// --- Legacy single-file lock, kept for one release (ticket drop-legacy-lock-json) ---
-
 /** An unreadable legacy file younger than this may be a v0.10.x process mid-write. */
 const LEGACY_UNREADABLE_GRACE_MS = 10_000;
 
@@ -429,7 +427,7 @@ function releaseLegacyLockSync(legacyPath: string, token: string): void {
       fsSync.unlinkSync(legacyPath);
     }
   } catch {
-    // already gone or unreadable
+    return;
   }
 }
 
@@ -439,8 +437,6 @@ async function releaseLegacyLock(legacyPath: string, token: string): Promise<voi
     await fs.unlink(legacyPath).catch(() => {});
   }
 }
-
-// --- End legacy ---
 
 type TryAcquireResult = { status: 'acquired' } | { status: 'busy'; holder?: WorkspaceLockHolder };
 
@@ -561,7 +557,6 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
   const waitStartedAt = Date.now();
 
   for (;;) {
-    // A fresh token, so a fresh file name, per attempt: a name is never reused.
     const token = crypto.randomUUID();
     const ownFileName = `${pathHash === undefined ? '' : `${pathHash}.`}${process.pid}.${startId}.${token}.lock`;
     const ownPath = path.join(locksDir, ownFileName);
@@ -598,7 +593,8 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
           try {
             fsSync.unlinkSync(ownPath);
           } catch {
-            // already gone
+            heldTokens.delete(token);
+            return;
           }
           heldTokens.delete(token);
         },

@@ -108,7 +108,6 @@ export async function runLumpFromJsConfig(input: {
       globalConfigFolderPath,
       gitCwd: tentativeExecutionWorkspacePath,
       lumpName,
-      // Locks always wait: queue files, not a lock failure, keep two runs off one context.
       lockMode: 'wait',
       projectName,
       logger,
@@ -121,7 +120,6 @@ export async function runLumpFromJsConfig(input: {
       globalConfigFolderPath,
       projectBaseBranch,
       executionWorkspacePath: tentativeExecutionWorkspacePath,
-      // Shared-mode `lumpcode run` (and `setup`'s first run): the worker runs through its executor.
       trigger: 'run',
       logger,
       localConfig,

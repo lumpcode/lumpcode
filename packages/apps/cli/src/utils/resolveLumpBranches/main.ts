@@ -90,7 +90,6 @@ export function resolveLumpBaseBranch(input: {
   if (typeof lumpConfig.baseBranch === 'string') {
     return lumpConfig.baseBranch;
   }
-  // A function baseBranch is resolved at jsConfigToRunLumpInput bind time.
   if (effectiveDiscoveryBranch !== undefined) {
     return effectiveDiscoveryBranch;
   }

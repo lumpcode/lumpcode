@@ -83,8 +83,8 @@ export function addCommand<
         }
 
         const description = (value as z.ZodType).description ?? inner.description ?? '';
-        if (description.startsWith(REMOVED_OPTION_PREFIX)) {
-          // A removed option stays parseable (its handler names the replacement) but is not listed.
+        const isRemovedOption = description.startsWith(REMOVED_OPTION_PREFIX);
+        if (isRemovedOption) {
           const flags = inner instanceof z.ZodBoolean ? `--${key}` : `--${key} <${optionType}>`;
           command.addOption(new Option(flags, description).hideHelp());
         } else if (inner instanceof z.ZodBoolean && isOptional) {
@@ -151,9 +151,8 @@ export function addCommand<
         }
       }
       const handlerResult = await handler(validatedInput.data);
-      // The handler already wrote stdout, including a JSON envelope when --json is set.
-      const skipReprint = handlerResult.success && handlerResult.data.printed === true;
-      if (!skipReprint) {
+      const alreadyPrintedByHandler = handlerResult.success && handlerResult.data.printed === true;
+      if (!alreadyPrintedByHandler) {
         cliLog(handlerResult.data, !!parsedOpts.json, !handlerResult.success);
       }
       if (!handlerResult.success) {

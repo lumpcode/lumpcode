@@ -146,11 +146,13 @@ export function runDispatcherLoop(input: {
       }
       unclaimed.delete(id);
     }
-    // A started id gone from queued/ and not running is done (or cancelled): no longer counted.
-    for (const id of unclaimed.keys()) if (!queuedIds.has(id) && !running.ids.has(id)) unclaimed.delete(id);
-    // The drain (decision 14): `desired: stopped` starts no new executor; a missing state.json reads as running.
+    for (const id of unclaimed.keys()) {
+      const stillQueuedOrRunning = queuedIds.has(id) || running.ids.has(id);
+      if (!stillQueuedOrRunning) unclaimed.delete(id);
+    }
     const state = await readWorkerState(input);
-    if (state.success && state.data?.desired === 'stopped') {
+    const isDesiredStopped = state.success && state.data?.desired === 'stopped';
+    if (isDesiredStopped) {
       if (!draining && queued.length > 0) logger.info(`desired is stopped: ${queued.length} queued LumpExecution(s) wait for the next start`);
       draining = true;
       return;

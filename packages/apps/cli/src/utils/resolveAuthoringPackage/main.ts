@@ -62,17 +62,20 @@ function tryNodeResolve(fromPath: string, specifier: string): string | undefined
   }
 }
 
+function tryReadPackageJson(candidatePath: string): { name?: unknown; version?: unknown } | undefined {
+  try {
+    return JSON.parse(fs.readFileSync(candidatePath, 'utf-8')) as { name?: unknown; version?: unknown };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Version from the nearest `package.json` named `name` above `resolvedPath`. */
 function readOwningPackageVersion(resolvedPath: string, name: string): string {
   let current = path.dirname(resolvedPath);
   while (true) {
-    const candidate = path.join(current, 'package.json');
-    try {
-      const pkg = JSON.parse(fs.readFileSync(candidate, 'utf-8')) as { name?: unknown; version?: unknown };
-      if (pkg.name === name && typeof pkg.version === 'string') return pkg.version;
-    } catch {
-      // keep walking up
-    }
+    const pkg = tryReadPackageJson(path.join(current, 'package.json'));
+    if (pkg?.name === name && typeof pkg.version === 'string') return pkg.version;
     const parent = path.dirname(current);
     if (parent === current) return 'unknown';
     current = parent;
@@ -111,8 +114,8 @@ export function resolveAuthoringPackage(input: {
 
   const libraryDir = lumpcodeLibraryDir();
   if (libraryDir) {
-    // Self-reference from the library's own package.json: resolves through its `exports`.
-    const fromLibrary = tryNodeResolve(path.join(libraryDir, 'package.json'), specifier);
+    const libraryPackageJsonPath = path.join(libraryDir, 'package.json');
+    const fromLibrary = tryNodeResolve(libraryPackageJsonPath, specifier);
     if (fromLibrary) {
       return success({
         name,

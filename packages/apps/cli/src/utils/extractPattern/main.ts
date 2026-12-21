@@ -48,18 +48,39 @@ export function extractPattern(
     return {};
   }
 
-  // First pass: extract values from regular placeholders
+  const extracted = extractPlaceholderValues(tokens, result);
+  if (!allModifierRefsMatch({ tokens, result, extracted, modifiers })) {
+    return {};
+  }
+
+  return extracted;
+}
+
+type PatternToken =
+  | { type: 'placeholder'; name: string }
+  | { type: 'modifierRef'; modifier: string; name: string };
+
+function extractPlaceholderValues(
+  tokens: PatternToken[],
+  result: RegExpExecArray,
+): Record<string, string> {
   const extracted: Record<string, string> = {};
   tokens.forEach((token, index) => {
     const capturedValue = result[index + 1];
-    if (capturedValue === undefined) return;
-
-    if (token.type === 'placeholder') {
+    if (capturedValue !== undefined && token.type === 'placeholder') {
       extracted[token.name] = capturedValue;
     }
   });
+  return extracted;
+}
 
-  // Second pass: validate modifier references against extracted values
+function allModifierRefsMatch(input: {
+  tokens: PatternToken[];
+  result: RegExpExecArray;
+  extracted: Record<string, string>;
+  modifiers: ExtractPatternModifiers | undefined;
+}): boolean {
+  const { tokens, result, extracted, modifiers } = input;
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (token.type !== 'modifierRef') continue;
@@ -67,17 +88,14 @@ export function extractPattern(
     const capturedValue = result[i + 1];
     const refValue = extracted[token.name];
     const modifierFn = modifiers?.[token.modifier];
-
     if (!modifierFn || refValue === undefined || capturedValue === undefined) {
-      return {};
+      return false;
     }
-
     if (modifierFn(refValue) !== capturedValue) {
-      return {};
+      return false;
     }
   }
-
-  return extracted;
+  return true;
 }
 
 export type ExtractPatternModifiers = {

@@ -24,7 +24,7 @@ export function appendWorkerLogLine(input: {
     mkdirSync(path.dirname(input.filePath), { recursive: true });
     appendFileSync(input.filePath, lines.join(''));
   } catch {
-    // Best effort.
+    return;
   }
 }
 

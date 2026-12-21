@@ -30,15 +30,29 @@ const DAEMON_FILE = /^(.+)\.daemon\.(pid|meta\.json|log|desired\.json)$/;
  * 0.11 process wrote its pid file after it started, so a live pid that started after the file
  * was written (the pid was reused, after a reboot for example) is another process.
  */
+const PS_TIMESTAMP_SLACK_MS = 1_000;
+
 async function readLivePid(pidFilePath: string): Promise<number | undefined> {
   const raw = await fs.readFile(pidFilePath, 'utf8').catch(() => undefined);
   const pid = raw === undefined ? Number.NaN : Number.parseInt(raw.trim(), 10);
   if (!Number.isInteger(pid) || pid <= 0 || !isProcessAlive(pid, { onProbeError: 'dead' })) return undefined;
   const written = await fs.stat(pidFilePath).then((stat) => stat.mtimeMs, () => undefined);
   const startedAt = await readProcessStartedAt(pid);
-  // `ps` gives whole seconds: one second of slack.
-  if (written !== undefined && startedAt !== undefined && Date.parse(startedAt) > written + 1_000) return undefined;
+  if (written !== undefined && startedAt !== undefined && Date.parse(startedAt) > written + PS_TIMESTAMP_SLACK_MS) return undefined;
   return pid;
+}
+
+function matchesProjectDaemonBase(base: string, projectName: string): boolean {
+  if (base === projectName) return true;
+  return base.startsWith(`${projectName}.`) && !base.slice(projectName.length + 1).includes('.');
+}
+
+function sendSigtermBestEffort(pid: number): void {
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    return;
+  }
 }
 
 /** True once `pid` exited within `waitMs`. */
@@ -60,8 +74,7 @@ export async function listLegacyDaemonProcesses(input: LegacyInput): Promise<Leg
     const match = DAEMON_FILE.exec(fileName);
     if (!match) continue;
     const base = match[1]!;
-    // `<project>` alone (the oldest global daemon) or `<project>.<daemonId>`, ids without dots.
-    if (base !== projectName && !(base.startsWith(`${projectName}.`) && !base.slice(projectName.length + 1).includes('.'))) continue;
+    if (!matchesProjectDaemonBase(base, projectName)) continue;
     bases.set(base, [...(bases.get(base) ?? []), path.join(daemonsDir, fileName)]);
   }
   const processes: LegacyDaemonProcess[] = [];
@@ -115,16 +128,11 @@ export async function removeStaleLegacyDaemonFiles(input: LegacyInput & { logger
 export async function stopLegacyDaemonProcesses(input: LegacyInput & { logger?: Logger; waitMs?: number }): Promise<LegacyDaemonProcess[]> {
   const waitMs = input.waitMs ?? LEGACY_DAEMON_STOP_WAIT_MS;
   const stopped: LegacyDaemonProcess[] = [];
-  // The supervisor first: alive, it would respawn the daemons.
-  const listed = (await listLegacyDaemonProcesses(input)).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'supervisor' ? -1 : 1));
-  for (const legacy of listed) {
+  const supervisorFirst = (await listLegacyDaemonProcesses(input)).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'supervisor' ? -1 : 1));
+  for (const legacy of supervisorFirst) {
     if (legacy.pid !== undefined) {
       const pid = legacy.pid;
-      try {
-        process.kill(pid, 'SIGTERM');
-      } catch {
-        // Exited meanwhile.
-      }
+      sendSigtermBestEffort(pid);
       if (!(await waitForExit(pid, waitMs))) {
         input.logger?.warn(`${legacyProcessLabel(legacy)} did not stop on SIGTERM: killing it`);
         await killProcessTree({ pid, graceMs: 0 });

@@ -37,12 +37,18 @@ function spawnRunAbortWatchdog(input: {
         windowsHide: true,
       },
     );
-    child.on('error', () => {
-      // Missing node on PATH (e.g. SEA without node) — soft abort still works.
-    });
+    child.on('error', () => undefined);
     return child;
   } catch {
     return undefined;
+  }
+}
+
+function ignoreError(fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    return;
   }
 }
 
@@ -50,16 +56,12 @@ function stopWatchdog(watchdog: ChildProcess | undefined): void {
   if (!watchdog || watchdog.killed) {
     return;
   }
-  try {
+  ignoreError(() => {
     watchdog.stdin?.end();
-  } catch {
-    // ignore
-  }
-  try {
+  });
+  ignoreError(() => {
     watchdog.kill('SIGTERM');
-  } catch {
-    // ignore
-  }
+  });
 }
 
 /**

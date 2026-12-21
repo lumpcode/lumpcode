@@ -75,7 +75,6 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
   const onDisk = await readProjectLocalConfig({ localConfigFolderPath });
   if (!onDisk.success) return onDisk;
   const { projectName } = onDisk.data;
-  // `state.json` once, at start (decision 14): `start --maxParallelRun` and `--verbose` win over `local.json`.
   const stateRead = await readWorkerState({ globalConfigFolderPath, projectName });
   const state = stateRead.success ? stateRead.data : undefined;
   const verbose = input.verbose ?? state?.verbose ?? onDisk.data.verbose ?? false;
@@ -90,12 +89,10 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
     const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [primary], gitLock, signal });
     if (signal.aborted) return success(undefined);
     if (!refreshed.success) logger.warn(`ref refresh of ${primary} failed, reading the last origin/${primary}: ${refreshed.data}`);
-    // With its logger: the worker's one `workspaceStrategy` warning, prefixed in worker.log.
     const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary', logger });
     if (!config.success) return config;
     const localConfig = config.data;
     if (!stateRead.success) logger.warn(`${stateRead.data}: local.json applies`);
-    // The planner, the dispatcher and the discovery pool all use this value until a restart.
     const { maxParallelRun, poolSize } = resolveWorkerCapacity({ state, localConfig });
     const owner = { pid: process.pid, startId: await readOwnStartId() };
     const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
@@ -116,7 +113,6 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
         return 0;
       }
     };
-    // The first tick reads the groups before the planner checks any due item against them.
     await tick();
     if (signal.aborted) return success(undefined);
 

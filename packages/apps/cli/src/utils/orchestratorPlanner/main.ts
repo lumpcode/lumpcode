@@ -401,10 +401,8 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
   const batch: DueItemFile[] = [];
   for (const item of queued) {
     if (batch.length >= n) break;
-    // Until every watched branch is read, an item whose group or lump is not seen waits:
-    // it may only be unread, never cancel it for that.
-    if (!tickState.readComplete && groupCancellation(tickState, item) !== undefined) continue;
-    // Its lump is not read by a branch's running child: it waits unclaimed, holding no capacity.
+    const waitingForUnreadBranches = !tickState.readComplete && groupCancellation(tickState, item) !== undefined;
+    if (waitingForUnreadBranches) continue;
     if (waitsForRunningChild(ctx.state, item.lumpName)) continue;
     if (await dueQueue.claim(item.id, ctx.owner)) batch.push(item);
   }
@@ -425,19 +423,17 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
   const { dueQueue, executionQueue, tickState, logger } = ctx;
   const complete = (item: DueItemFile, done: Omit<DueItemResult, 'finishedAt'>) => dueQueue.complete(item.id, { ...done, finishedAt: nowIso() });
 
-  // The group is checked at the fill, right before each LumpExecution is written (decision 4).
   const live = batch;
 
-  // Candidate branches per lump: the watched branches where its folder exists (ls-tree, cached by sha).
   const needs = new Map<string, Set<string>>();
-  const candidates = new Map<string, string[]>();
+  const candidateBranchesByLump = new Map<string, string[]>();
   for (const lumpName of new Set(live.map((item) => item.lumpName))) {
     const branches = tickState.watchedBranches.filter((branch) => {
       const read = tickState.branchReads.get(branch);
       if (!read?.lumpNames.includes(lumpName)) return false;
       return !ctx.state.noLine.has(noLineKey({ branch, sha: read.sha, lumpName, localConfig: ctx.localConfig }));
     });
-    candidates.set(lumpName, branches);
+    candidateBranchesByLump.set(lumpName, branches);
     for (const branch of branches) needs.set(branch, (needs.get(branch) ?? new Set()).add(lumpName));
   }
   const discovered = await discoverBranches(ctx, needs);
@@ -469,7 +465,6 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
     const demand = new Map<string, number>();
     for (const item of live) demand.set(item.lumpName, (demand.get(item.lumpName) ?? 0) + 1);
 
-    // Branch cap (decision 4), counted from the tick's last ls-remote: no network call under the lock.
     const openBranches = new Map<string, number>();
     const done = (await executionQueue.list('done')).map(({ item }) => item);
     for (const lumpName of demand.keys()) {
@@ -489,21 +484,19 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
     const queues = buildPlanningQueues({ lines: discovered.lines, reserved, openBranches, demand, onCap: (lumpName) => capped.add(lumpName) });
 
     for (const item of live) {
-      // The tick's last read, at most one tick old: a group changed during branch discovery is seen here.
       const reason = groupCancellation(tickState, item);
       if (reason !== undefined) {
         if (!tickState.readComplete) {
           await dueQueue.requeue(item.id, item);
           continue;
         }
-        // Its planning queue entry is not taken: those contexts stay free for the next item of the lump.
         await complete(item, { status: 'cancelled', message: reason });
         result.cancelled++;
         logger.info(`due item ${item.id} cancelled: ${reason}`);
         continue;
       }
       const entry = queues.get(item.lumpName)?.shift();
-      const notReadBy = (candidates.get(item.lumpName) ?? []).filter((branch) => discovered.unread.get(branch)?.has(item.lumpName));
+      const notReadBy = (candidateBranchesByLump.get(item.lumpName) ?? []).filter((branch) => discovered.unread.get(branch)?.has(item.lumpName));
       if (!entry && notReadBy.length > 0) {
         await dueQueue.requeue(item.id, item);
         result.waiting++;
@@ -512,7 +505,7 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
       }
       if (!entry) {
         const lumpLines = discovered.lines.filter((line) => line.lumpName === item.lumpName);
-        const notReady = (candidates.get(item.lumpName) ?? []).filter((branch) => discovered.notReady.includes(branch));
+        const notReady = (candidateBranchesByLump.get(item.lumpName) ?? []).filter((branch) => discovered.notReady.includes(branch));
         const message = capped.has(item.lumpName)
           ? `maximumNumberOfConcurrentBranches reached for lump ${item.lumpName}`
           : lumpLines.length === 0 && notReady.length > 0
