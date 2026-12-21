@@ -7,9 +7,14 @@ import { resolveGrokArgs } from './utils/resolveGrokArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { createGrokEventPresenter } from './utils/presentGrokLine.js';
 import { grokSessionExists } from './utils/grokSessionExists.js';
+import { deleteGrokSession } from './utils/deleteGrokSession.js';
 
 /** Grok Build (`grok`), the successor of the Cursor CLI. Lumpcode picks the session id. */
 export const createSession = async () => randomUUID();
+
+export const sessionExists = ({ sessionId }) => grokSessionExists(sessionId);
+
+export const deleteSession = ({ sessionId }) => deleteGrokSession(sessionId);
 
 export const command = (async ({
     prompt,

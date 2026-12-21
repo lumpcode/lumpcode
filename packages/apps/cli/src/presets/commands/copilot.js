@@ -6,8 +6,13 @@ import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveCopilotToolArgs } from './utils/resolveCopilotToolArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentCopilotEvent } from './utils/presentCopilotLine.js';
+import { copilotSessionExists, deleteCopilotSession } from './utils/copilotSession.js';
 
 export const createSession = async () => randomUUID();
+
+export const sessionExists = ({ sessionId }) => copilotSessionExists(sessionId);
+
+export const deleteSession = ({ sessionId }) => deleteCopilotSession(sessionId);
 
 export const command = (async ({
     prompt,
