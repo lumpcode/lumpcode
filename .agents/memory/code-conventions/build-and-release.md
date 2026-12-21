@@ -1,6 +1,6 @@
 # Build and release
 
-Git flow, CI, E2E, npm publishing, and worker VM scripts.
+Git flow, CI, E2E, npm publishing, worker VM scripts, and breaking changes.
 
 ## Build, CI, and E2E
 
@@ -25,3 +25,9 @@ Git flow, CI, E2E, npm publishing, and worker VM scripts.
 - Before publish: smoke-test the packed tarball (`npm pack --dry-run | rg scripts/`, extract, `node scripts/postinstall.mjs`; `scripts/npm-pack-postinstall.unit.test.mjs` does this)
 - Release PRs to `main`: use merge commit, not rebase merge — rebase rewrites SHAs so the release branch is not an ancestor of `main` (identical tree, phantom follow-up PR)
 - Prefer a single root `package.json` script per tool; forward flags with `npm run <script> -- --flag` instead of one wrapper script per flag
+
+## Breaking changes
+
+- A change breaks something only if a real release shipped it: a `vX.Y.Z` version on npm. Nightlies (`lumpcode@nightly`) and unreleased `dev` do not count.
+- If no real release has shipped the API, option or behavior being changed, change or remove it directly, with no mitigation: no deprecation warning, no removal message, no compatibility adapter, no migration note. A migration guide for an unreleased version describes the final API directly.
+- If a real release has shipped it, mitigate as the release plan says (example: 0.11.0 deprecated steps with a warning, 0.12.x fails the load with a message naming the replacement). When unsure, check the npm registry (`npm view lumpcode versions`, `npm view @lumpcode/cli versions`); local tags can lag behind.

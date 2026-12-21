@@ -4,8 +4,8 @@ task: >-
   When the lump has a followup, the run does not remove its workspace,
   pushed or not: it is handed over to the followup host and lives until the
   followup closes; a host that finds it missing recreates it at the same
-  path. Sessions are no longer kept by the hand-over: they live by keep:
-  true (lump-sessions). The workspace teardown hook runs once per workspace,
+  path. Sessions are no longer kept by the hand-over: they live by
+  lifespan: 'context' (lump-sessions). The workspace teardown hook runs once per workspace,
   right before its removal (end of the run without followup, followup close
   with one). Decide the checkout-strategy case (require worktrees for a
   followup, or let the host create its own worktree) and whether the hook is
