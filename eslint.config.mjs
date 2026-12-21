@@ -21,12 +21,8 @@ const TEST_FILES = [
 
 // Temporary max-lines allowlist for files that predated the cap; remove each entry as it is split.
 const OVERSIZED_SOURCE_FILES = [
-  'packages/apps/cli/src/commands/setup/main.ts',
-  'packages/apps/cli/src/utils/workspaceFileLock/main.ts',
   'packages/apps/cli/src/utils/orchestratorPlanner/main.ts',
   'packages/apps/cli/src/utils/createCliAgent/main.ts',
-  'packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts',
-  'packages/apps/cli/src/utils/transpileTypeScriptToCachedMjs/main.ts',
   'packages/apps/cli/src/utils/ensureDiscoveryWorktreeLatest/main.ts',
   'packages/apps/cli/src/utils/internalEntry/main.ts',
   'packages/apps/cli/src/utils/orchestratorTick/main.ts',

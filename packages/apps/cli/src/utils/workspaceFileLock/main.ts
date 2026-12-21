@@ -6,204 +6,61 @@ import * as path from 'node:path';
 import {
   type Failure,
   failure,
-  isProcessAlive,
   type Logger,
-  nodeErrnoCode,
   type Success,
   success,
 } from '@lumpcode/core';
 
-import { readOwnStartId, readProcessStartId, UNKNOWN_START_ID } from '../processStartId';
 import { formatJsonFileContent } from '../writeJsonFile';
+import {
+  claimLegacyLock,
+  LEGACY_LOCK_FILE_NAME,
+  readLegacyLockState,
+  releaseLegacyLock,
+  releaseLegacyLockSync,
+} from './legacyLock';
+import {
+  anyLockFileOwner,
+  findOtherLiveHolder,
+  heldTokens,
+  ownerLiveness,
+  ownStartId,
+} from './liveness';
+import {
+  formatBusyMessage,
+  formatWaitTimeoutMessage,
+  formatWorkspaceFileStillWaitingMessage,
+  formatWorkspaceFileWaitMessage,
+  type ReleaseWorkspaceFileLockFn,
+  toBusyError,
+  WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS,
+  WORKSPACE_LOCK_WAIT_TIMEOUT_MS,
+  type WorkspaceFileBusyError,
+  type WorkspaceFileLockSpec,
+  workspaceLegacyLockFilePath,
+  type WorkspaceLockHolder,
+  type WorkspaceLockMode,
+  workspaceLocksDirPath,
+  workspacePathHash,
+} from './messages';
 
-export type WorkspaceLockMode = 'wait' | 'fail';
-
-export type WorkspaceLockWaitTimeoutReason = 'waitTimedOut';
-
-export const WORKSPACE_LOCK_WAIT_TIMEOUT_MS = 15 * 60 * 1000;
-export const WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS = 30_000;
-
-export type WorkspaceFileLockSpec = {
-  locksSubdirName: string;
-  busyCode: string;
-  workspacePathField: string;
-  workspaceLabel: string;
-  waitLogNoun: string;
-  staleLogNoun: string;
-  /**
-     * Absolute folder that is itself the lock (worker locks): files are named
-     * `<pid>.<startId>.<token>.lock`, with no path hash and no legacy single-file lock.
-     */
-  locksDirPath?: string;
-};
-
-export type WorkspaceFileBusyError<S extends WorkspaceFileLockSpec> = {
-  code: S['busyCode'];
-  message: string;
-  holderPid?: number;
-  holderLumpName?: string;
-  reason?: WorkspaceLockWaitTimeoutReason;
-} & {
-  [K in S['workspacePathField']]: string;
-};
-
-export type WorkspaceLockHolder = {
-  pid: number;
-  lumpName: string;
-  startedAt: string;
-  projectName?: string;
-  [key: string]: string | number | undefined;
-};
-
-export type ReleaseWorkspaceFileLockFn = (() => Promise<void>) & {
-  /** Best-effort sync unlock for `process.exit` / forced interrupt paths. */
-  sync: () => void;
-};
+export {
+  formatWorkspaceFileStillWaitingMessage,
+  formatWorkspaceFileWaitMessage,
+  isWorkspaceFileBusyError,
+  type ReleaseWorkspaceFileLockFn,
+  WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS,
+  WORKSPACE_LOCK_WAIT_TIMEOUT_MS,
+  type WorkspaceFileBusyError,
+  type WorkspaceFileLockSpec,
+  workspaceLegacyLockFilePath,
+  type WorkspaceLockHolder,
+  type WorkspaceLockMode,
+  workspaceLocksDirPath,
+  type WorkspaceLockWaitTimeoutReason,
+} from './messages';
 
 const WAIT_POLL_MS = 500;
-
-export function workspaceLocksDirPath(input: {
-  globalConfigFolderPath: string;
-  spec: WorkspaceFileLockSpec;
-}): string {
-  return input.spec.locksDirPath ?? path.join(input.globalConfigFolderPath, input.spec.locksSubdirName);
-}
-
-function workspacePathHash(workspacePath: string): string {
-  return crypto.createHash('sha256').update(path.resolve(workspacePath)).digest('hex');
-}
-
-/**
- * The single-file lock name used before per-acquisition lock files. Held alongside the new lock
- * for one release so v0.10.x processes still see the path as busy; see `claimLegacyLock`.
- */
-export function workspaceLegacyLockFilePath(input: {
-  globalConfigFolderPath: string;
-  workspacePath: string;
-  spec: WorkspaceFileLockSpec;
-}): string {
-  return path.join(
-    workspaceLocksDirPath({ globalConfigFolderPath: input.globalConfigFolderPath, spec: input.spec }),
-    `${workspacePathHash(input.workspacePath)}.lock.json`,
-  );
-}
-
-export function isWorkspaceFileBusyError(
-  data: unknown,
-  busyCode: string,
-): data is Record<string, unknown> & { code: string; message: string } {
-  return (
-    typeof data === 'object'
-    && data !== null
-    && 'code' in data
-    && (data as { code: string }).code === busyCode
-  );
-}
-
-function formatHolderClause(
-  holder: WorkspaceLockHolder | undefined,
-  style: 'busy' | 'held',
-): string {
-  if (holder?.lumpName && holder.pid) {
-    return style === 'busy'
-      ? ` (pid ${holder.pid}, lump "${holder.lumpName}")`
-      : ` (held by lump "${holder.lumpName}" pid ${holder.pid})`;
-  }
-  if (holder?.pid) {
-    return style === 'busy' ? ` (pid ${holder.pid})` : ` (held by pid ${holder.pid})`;
-  }
-  return '';
-}
-
-function formatBusyMessage(input: {
-  spec: WorkspaceFileLockSpec;
-  workspacePath: string;
-  holder?: WorkspaceLockHolder;
-}): string {
-  const { spec, workspacePath, holder } = input;
-  const clause = formatHolderClause(holder, 'busy');
-  if (clause) {
-    return (
-      `${spec.workspaceLabel} "${workspacePath}" is in use by another lumpcode run`
-      + `${clause}. Wait for it to finish or stop the worker before running again.`
-    );
-  }
-  return (
-    `${spec.workspaceLabel} "${workspacePath}" is in use by another lumpcode run. `
-    + `Wait for it to finish or stop the worker before running again.`
-  );
-}
-
-export function formatWorkspaceFileWaitMessage(input: {
-  spec: WorkspaceFileLockSpec;
-  workspacePath: string;
-  holder?: WorkspaceLockHolder;
-}): string {
-  const { spec, workspacePath, holder } = input;
-  return (
-    `${spec.waitLogNoun} busy at "${workspacePath}"`
-    + `${formatHolderClause(holder, 'held')}; waiting…`
-  );
-}
-
-export function formatWorkspaceFileStillWaitingMessage(input: {
-  spec: WorkspaceFileLockSpec;
-  workspacePath: string;
-  holder?: WorkspaceLockHolder;
-  elapsedMs: number;
-}): string {
-  const { spec, workspacePath, holder, elapsedMs } = input;
-  const elapsedSec = Math.max(1, Math.round(elapsedMs / 1000));
-  return (
-    `${spec.waitLogNoun} busy at "${workspacePath}"`
-    + `${formatHolderClause(holder, 'held')}; still waiting (${elapsedSec}s)…`
-  );
-}
-
-function formatWaitTimeoutMessage(input: {
-  spec: WorkspaceFileLockSpec;
-  workspacePath: string;
-  holder?: WorkspaceLockHolder;
-  waitTimeoutMs: number;
-}): string {
-  const { spec, workspacePath, holder, waitTimeoutMs } = input;
-  return (
-    `Waited ${waitTimeoutMs}ms for ${spec.waitLogNoun} "${workspacePath}"`
-    + `${formatHolderClause(holder, 'held')}; giving up.`
-  );
-}
-
-function toBusyError<S extends WorkspaceFileLockSpec>(input: {
-  spec: S;
-  workspacePath: string;
-  holder?: WorkspaceLockHolder;
-  message: string;
-  reason?: WorkspaceLockWaitTimeoutReason;
-}): WorkspaceFileBusyError<S> {
-  const { spec, workspacePath, holder, message, reason } = input;
-  return {
-    code: spec.busyCode,
-    message,
-    [spec.workspacePathField]: workspacePath,
-    ...(holder?.pid !== undefined ? { holderPid: holder.pid } : {}),
-    ...(holder?.lumpName !== undefined ? { holderLumpName: holder.lumpName } : {}),
-    ...(reason !== undefined ? { reason } : {}),
-  } as WorkspaceFileBusyError<S>;
-}
-
-/*
- * Locking protocol. Every attempt creates its own file, `<pathHash>.<pid>.<startId>.<token>.lock`
- * with a fresh token, then lists the folder: it holds the lock only if its file is the only live
- * one for that path; otherwise it deletes its own file and backs off. A file name belongs to
- * exactly one attempt and is never reused, so deleting by name can never remove another holder's
- * lock, and liveness is read from the name, never from content.
- */
-
-const LOCK_FILE_NAME = /^([0-9a-f]{64})\.(\d+)\.([^.]+)\.([^.]+)\.lock$/;
-/** A spec with `locksDirPath`: the folder is the lock, so the name carries no path hash. */
-const FOLDER_LOCK_FILE_NAME = /^(\d+)\.([^.]+)\.([^.]+)\.lock$/;
-const LEGACY_LOCK_FILE_NAME = /^[0-9a-f]{64}\.lock\.json$/;
-/** Start id placeholder when the platform cannot read one (Windows); liveness falls back to pid only. */
 const BACKOFF_JITTER_MS = 250;
 /**
  * Fail mode looks this many times before reporting busy: a live-looking file may belong to a
@@ -212,234 +69,16 @@ const BACKOFF_JITTER_MS = 250;
 const FAIL_MODE_ATTEMPTS = 3;
 const FAIL_MODE_RETRY_MIN_MS = 20;
 const FAIL_MODE_RETRY_JITTER_MS = 60;
-/**
- * Start ids are cached this long so a waiting contender does not spawn `ps` on every check
- * (macOS). A cached id is only trusted to confirm liveness; a mismatch is re-read.
- */
-const START_ID_CACHE_MS = 1_000;
-
-/**
- * Tokens of acquisitions in flight or held by this process. Its concurrent acquisitions share one pid, so a
- * same-pid lock file is live only while its token is here. A token is added before its file is
- * created and removed after the file is deleted; the set dies with the process.
- */
-const heldTokens = new Set<string>();
-
-const ownStartId = readOwnStartId;
-
-const startIdCache = new Map<number, { startId: string | undefined; readAt: number }>();
-
-async function readStartIdCached(pid: number, input: { fresh: boolean }): Promise<string | undefined> {
-  const cached = startIdCache.get(pid);
-  if (!input.fresh && cached && Date.now() - cached.readAt < START_ID_CACHE_MS) return cached.startId;
-  const startId = await readProcessStartId(pid);
-  startIdCache.set(pid, { startId, readAt: Date.now() });
-  return startId;
-}
-
-type LockOwner = { pid: number; startId: string; token: string };
-
-type OwnerLiveness = { live: true } | { live: false; reason: string };
-
-async function ownerLiveness(owner: LockOwner): Promise<OwnerLiveness> {
-  if (owner.pid === process.pid && owner.startId === (await ownStartId())) {
-    return heldTokens.has(owner.token)
-      ? { live: true }
-      : { live: false, reason: `pid ${owner.pid} no longer holds it` };
-  }
-  if (!isProcessAlive(owner.pid, { onProbeError: 'alive' })) {
-    return { live: false, reason: `pid ${owner.pid} is not running` };
-  }
-  if (owner.startId === UNKNOWN_START_ID) {
-    return { live: true };
-  }
-  // A cached id may belong to a process that died and whose pid was reused within the cache
-  // window, so a mismatch is confirmed with a fresh read before the owner is called stale.
-  const cachedStartId = await readStartIdCached(owner.pid, { fresh: false });
-  const currentStartId =
-    cachedStartId === undefined || cachedStartId === owner.startId
-      ? cachedStartId
-      : await readStartIdCached(owner.pid, { fresh: true });
-  if (currentStartId !== undefined && currentStartId !== owner.startId) {
-    return { live: false, reason: `pid ${owner.pid} now belongs to another process` };
-  }
-  return { live: true };
-}
-
-/**
- * Parses a lock file of `pathHash` (a path lock) or, with `pathHash` undefined, of a folder lock.
- * `undefined` for any other file.
- */
-function parseLockFileName(fileName: string, pathHash: string | undefined): LockOwner | undefined {
-  if (pathHash === undefined) {
-    const match = FOLDER_LOCK_FILE_NAME.exec(fileName);
-    if (!match) return undefined;
-    const [, pidRaw, startId, token] = match as unknown as [string, string, string, string];
-    return { pid: Number(pidRaw), startId, token };
-  }
-  const match = LOCK_FILE_NAME.exec(fileName);
-  if (!match || match[1] !== pathHash) return undefined;
-  const [, , pidRaw, startId, token] = match as unknown as [string, string, string, string, string];
-  return { pid: Number(pidRaw), startId, token };
-}
-
-function anyLockFileOwner(fileName: string): LockOwner | undefined {
-  return parseLockFileName(fileName, LOCK_FILE_NAME.exec(fileName)?.[1]);
-}
-
-function parseLockHolder(raw: string): WorkspaceLockHolder | undefined {
-  try {
-    const parsed = JSON.parse(raw) as WorkspaceLockHolder;
-    if (typeof parsed?.pid !== 'number' || Number.isNaN(parsed.pid)) {
-      return undefined;
-    }
-    return parsed;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Holder details for busy and wait messages only; the pid comes from the file name. */
-async function readHolderForMessages(filePath: string, pid: number): Promise<WorkspaceLockHolder> {
-  const raw = await fs.readFile(filePath, 'utf8').catch(() => '');
-  return { ...parseLockHolder(raw), pid } as WorkspaceLockHolder;
-}
-
-/**
- * Returns a live holder of the path other than `ownFileName`, deleting dead lock files by name
- * on the way. `undefined` when the caller's file is the only live one.
- */
-async function findOtherLiveHolder(input: {
-  locksDir: string;
-  pathHash: string | undefined;
-  ownFileName: string;
-  spec: WorkspaceFileLockSpec;
-  logger?: Logger;
-}): Promise<{ holder: WorkspaceLockHolder } | undefined> {
-  const { locksDir, pathHash, ownFileName, spec, logger } = input;
-  for (const fileName of await fs.readdir(locksDir)) {
-    const owner = parseLockFileName(fileName, pathHash);
-    if (!owner || fileName === ownFileName) continue;
-    const filePath = path.join(locksDir, fileName);
-    const liveness = await ownerLiveness(owner);
-    if (liveness.live) {
-      return { holder: await readHolderForMessages(filePath, owner.pid) };
-    }
-    logger?.warn(`Removing stale ${spec.staleLogNoun} at "${filePath}" (${liveness.reason})`);
-    await fs.unlink(filePath).catch(() => {});
-  }
-  return undefined;
-}
-
-/** An unreadable legacy file younger than this may be a v0.10.x process mid-write. */
-const LEGACY_UNREADABLE_GRACE_MS = 10_000;
-
-type LegacyLockState =
-  | { state: 'absent' }
-  | { state: 'live'; holder?: WorkspaceLockHolder }
-  | { state: 'stale'; holder?: WorkspaceLockHolder; reason: string };
-
-async function readLegacyLockState(legacyPath: string): Promise<LegacyLockState> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(legacyPath, 'utf8');
-  } catch (e) {
-    if (nodeErrnoCode(e) === 'ENOENT') return { state: 'absent' };
-    raw = '';
-  }
-  const holder = parseLockHolder(raw);
-  if (!holder) {
-    const stat = await fs.stat(legacyPath).catch(() => undefined);
-    const old = stat !== undefined && Date.now() - stat.mtimeMs >= LEGACY_UNREADABLE_GRACE_MS;
-    return old ? { state: 'stale', reason: 'holder unreadable' } : { state: 'live' };
-  }
-  if (holder.pid === process.pid && typeof holder.token !== 'string') {
-    // A v0.10.x file whose pid this process now has: this process never wrote it.
-    return { state: 'stale', holder, reason: `pid ${holder.pid} no longer holds it` };
-  }
-  const liveness = await ownerLiveness({
-    pid: holder.pid,
-    startId: typeof holder.startId === 'string' ? holder.startId : UNKNOWN_START_ID,
-    token: typeof holder.token === 'string' ? holder.token : '',
-  });
-  return liveness.live ? { state: 'live', holder } : { state: 'stale', holder, reason: liveness.reason };
-}
-
-/**
- * Called once the caller is the only live holder. Also holds `<pathHash>.lock.json` so v0.10.x
- * processes, which only know that file, see the path as busy. New-protocol processes only touch
- * it while they are the sole holder, so they never race each other on it.
- */
-async function claimLegacyLock(input: {
-  legacyPath: string;
-  content: string;
-  spec: WorkspaceFileLockSpec;
-  logger?: Logger;
-}): Promise<{ claimed: true } | { claimed: false; holder?: WorkspaceLockHolder }> {
-  const { legacyPath, content, spec, logger } = input;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (await createLegacyLockFile({ legacyPath, content })) {
-      return { claimed: true };
-    }
-    const legacy = await readLegacyLockState(legacyPath);
-    if (legacy.state === 'live') return { claimed: false, holder: legacy.holder };
-    if (legacy.state === 'stale') {
-      logger?.warn(`Removing stale ${spec.staleLogNoun} at "${legacyPath}" (${legacy.reason})`);
-      await fs.unlink(legacyPath).catch(() => {});
-    }
-  }
-  return { claimed: false };
-}
-
-const LINK_UNSUPPORTED = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV']);
-
-/**
- * Creates the legacy file with its content already in it (temp file + `link`), because a v0.10.x
- * reader that sees an empty legacy file deletes it as stale. Falls back to a plain `wx` create on
- * filesystems without hard links. Returns false when the file already exists.
- */
-async function createLegacyLockFile(input: { legacyPath: string; content: string }): Promise<boolean> {
-  const { legacyPath, content } = input;
-  const tempPath = `${legacyPath}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, content, 'utf8');
-  try {
-    await fs.link(tempPath, legacyPath);
-    return true;
-  } catch (e) {
-    const code = nodeErrnoCode(e);
-    if (code === 'EEXIST') return false;
-    if (code === undefined || !LINK_UNSUPPORTED.has(code)) throw e;
-  } finally {
-    await fs.unlink(tempPath).catch(() => {});
-  }
-  try {
-    await fs.writeFile(legacyPath, content, { encoding: 'utf8', flag: 'wx' });
-    return true;
-  } catch (e) {
-    if (nodeErrnoCode(e) === 'EEXIST') return false;
-    throw e;
-  }
-}
-
-function releaseLegacyLockSync(legacyPath: string, token: string): void {
-  try {
-    if (parseLockHolder(fsSync.readFileSync(legacyPath, 'utf8'))?.token === token) {
-      fsSync.unlinkSync(legacyPath);
-    }
-  } catch {
-    return;
-  }
-}
-
-async function releaseLegacyLock(legacyPath: string, token: string): Promise<void> {
-  const raw = await fs.readFile(legacyPath, 'utf8').catch(() => '');
-  if (parseLockHolder(raw)?.token === token) {
-    await fs.unlink(legacyPath).catch(() => {});
-  }
-}
 
 type TryAcquireResult = { status: 'acquired' } | { status: 'busy'; holder?: WorkspaceLockHolder };
 
+/*
+ * Locking protocol. Every attempt creates its own file, `<pathHash>.<pid>.<startId>.<token>.lock`
+ * with a fresh token, then lists the folder: it holds the lock only if its file is the only live
+ * one for that path; otherwise it deletes its own file and backs off. A file name belongs to
+ * exactly one attempt and is never reused, so deleting by name can never remove another holder's
+ * lock, and liveness is read from the name, never from content.
+ */
 async function tryAcquireWorkspaceFileLockOnce(input: {
   locksDir: string;
   pathHash: string | undefined;
