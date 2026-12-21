@@ -17,6 +17,8 @@ export type {
   CodexPresetOptions,
   CopilotAgentPermissions,
   CopilotPresetOptions,
+  DshAgentPermissions,
+  DshPresetOptions,
   GrokAgentPermissions,
   GrokPresetOptions,
   OpenCodeAgentPermissions,

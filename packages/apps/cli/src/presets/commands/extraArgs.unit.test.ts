@@ -4,6 +4,7 @@ import { command as antigravity } from './antigravity.js';
 import { command as claudeCode } from './claude-code.js';
 import { command as codex } from './codex.js';
 import { command as copilot } from './copilot.js';
+import { command as dsh } from './dsh.js';
 import { command as grok } from './grok.js';
 import { command as opencode } from './opencode.js';
 
@@ -114,12 +115,33 @@ const presets = [
             '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["command(git commit)","command(git push)"]}}',
         ],
     },
+    {
+        name: 'dsh',
+        command: dsh,
+        executable: 'dsh',
+        args: [
+            'headless',
+            '--json',
+            '--session-id',
+            chatId,
+            '--permission-mode',
+            'workspace-write',
+            '--approval-policy',
+            'never',
+            '--',
+            prompt,
+        ],
+    },
 ] as const;
 
 function argsWithExtra(name: string, baseline: readonly string[], extra: string[]) {
     if (name === 'codex') {
         const resumeAt = baseline.indexOf('resume');
         return [...baseline.slice(0, resumeAt), ...extra, ...baseline.slice(resumeAt)];
+    }
+    if (name === 'dsh') {
+        const endOfOptions = baseline.indexOf('--');
+        return [...baseline.slice(0, endOfOptions), ...extra, ...baseline.slice(endOfOptions)];
     }
     return [...baseline, ...extra];
 }
@@ -163,6 +185,10 @@ describe('preset extraArgs from the command input', () => {
             expect(args.indexOf('--flag')).toBeLessThan(args.indexOf('resume'));
             expect(args.indexOf('v')).toBeLessThan(args.indexOf('resume'));
             expect(args.indexOf('resume')).toBeLessThan(args.indexOf(chatId));
+        }
+        if (preset.name === 'dsh') {
+            expect(args.indexOf('v')).toBeLessThan(args.indexOf('--'));
+            expect(args.at(-1)).toBe(prompt);
         }
     });
 
