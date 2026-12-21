@@ -9,8 +9,8 @@ Checked again 2026-12-21 on a machine with every CLI installed, with real prompt
 | `codex` | 0.179.0 | Yes, and works in the worktree once created there |
 | `copilot` | 1.0.129 | Yes |
 | `grok` | 2.0.25 | Yes |
-| `opencode` | 2.6.6 | Not run (provider signed out). The session is found and deleted from any folder, and keeps the folder it was created in |
-| `antigravity` | 1.6.1 | Not confirmed (API refused the location). The conversation is still listed after the recreate, and `clean` removes it |
+| `opencode` | 2.6.6 | Yes (with `deepseek/deepseek-flash`), and works in the worktree once created there |
+| `antigravity` | 1.6.1 | Yes (with `claude-sonnet-5-5-low`; the Gemini API refused the test machine's location) |
 
 First check:
 
