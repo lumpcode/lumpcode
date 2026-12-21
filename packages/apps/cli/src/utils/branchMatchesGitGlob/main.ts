@@ -11,21 +11,21 @@
  * `?` matches a single character within a segment.
  */
 export function branchMatchesGitGlob(input: {
-    pattern: string;
-    branch: string;
+  pattern: string;
+  branch: string;
 }): boolean {
-    const { pattern, branch } = input;
-    let regexSource = '';
-    for (const ch of pattern) {
-        if (ch === '*') {
-            regexSource += '[^/]*';
-        } else if (ch === '?') {
-            regexSource += '[^/]';
-        } else if (/[.+^${}()|[\]\\]/.test(ch)) {
-            regexSource += `\\${ch}`;
-        } else {
-            regexSource += ch;
-        }
+  const { pattern, branch } = input;
+  let regexSource = '';
+  for (const ch of pattern) {
+    if (ch === '*') {
+      regexSource += '[^/]*';
+    } else if (ch === '?') {
+      regexSource += '[^/]';
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      regexSource += `\\${ch}`;
+    } else {
+      regexSource += ch;
     }
-    return new RegExp(`^${regexSource}$`).test(branch);
+  }
+  return new RegExp(`^${regexSource}$`).test(branch);
 }

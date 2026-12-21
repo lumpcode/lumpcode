@@ -1,194 +1,195 @@
 import path from 'node:path';
 
-import { failure, Failure, runLump, RunLumpOutput, success, Success, type Logger } from '@lumpcode/core';
+import type { Failure, RunLumpOutput, Success } from '@lumpcode/core';
+import { failure, type Logger, runLump, success } from '@lumpcode/core';
 
-import { LumpJsConfig } from '../../types';
+import type { LumpJsConfig } from '../../types';
 import type { LocalConfig } from '../../types/LocalConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { assertSharedRunHead } from '../assertSharedRunHead';
 import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalConfig';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { getExecutionWorkspacePath } from '../getExecutionWorkspacePath';
 import { getProjectName } from '../getProjectName';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { updateContextStatusRecord } from '../updateContextStatusRecord';
 import type { RunLumpFromJsConfigFailure } from './failures';
 import {
-    toRunLumpMessageFailure,
+  toRunLumpMessageFailure,
 } from './failures';
 import {
-    createWorkspaceLockSession,
-    releaseWorkspaceLockSession,
-    releaseWorkspaceLockSessionSync,
-    withWorkspaceLockHooks,
+  createWorkspaceLockSession,
+  releaseWorkspaceLockSession,
+  releaseWorkspaceLockSessionSync,
+  withWorkspaceLockHooks,
 } from './withWorkspaceLockHooks';
 
 export type { WorkspacePathBusyError } from '../workspacePathLock';
+export type { TooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
+export { evaluateTooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 export type { RunLumpFromJsConfigFailure } from './failures';
 export {
-    runLumpFromJsConfigFailureMessage,
-    toRunLumpMessageFailure,
-    workspacePathBusyFailure,
+  runLumpFromJsConfigFailureMessage,
+  toRunLumpMessageFailure,
+  workspacePathBusyFailure,
 } from './failures';
-export { evaluateTooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
-export type { TooManyOpenBranchesSkip } from './evaluateTooManyOpenBranchesSkip';
 
 export type RunLumpFromJsConfigSuccess = { skipped: false } & RunLumpOutput;
 
 export async function runLumpFromJsConfig(input: {
-    jsConfig: LumpJsConfig;
-    lumpName: string;
-    localConfigFolderPath: string;
-    globalConfigFolderPath: string;
-    /** Project workspace: directory containing `.lumpcode/` and `.git/`. */
-    sourceProjectRoot: string;
-    projectName?: string;
-    logger: Logger;
-    /** When set, skips re-reading local.json. */
-    localConfig?: LocalConfig | ResolvedProjectLocalConfig;
-    /** When aborted, in-flight commands are killed and the lump run stops. */
-    signal?: AbortSignal;
-    /** When set, step output is written here as it arrives. */
-    liveStepWrite?: (text: string) => void;
-    /** Run this context. Depends-on still applies. Priority does not. */
-    contextName?: string;
+  jsConfig: LumpJsConfig;
+  lumpName: string;
+  localConfigFolderPath: string;
+  globalConfigFolderPath: string;
+  /** Project workspace: directory containing `.lumpcode/` and `.git/`. */
+  sourceProjectRoot: string;
+  projectName?: string;
+  logger: Logger;
+  /** When set, skips re-reading local.json. */
+  localConfig?: LocalConfig | ResolvedProjectLocalConfig;
+  /** When aborted, in-flight commands are killed and the lump run stops. */
+  signal?: AbortSignal;
+  /** When set, step output is written here as it arrives. */
+  liveStepWrite?: (text: string) => void;
+  /** Run this context. Depends-on still applies. Priority does not. */
+  contextName?: string;
 }): Promise<Success<RunLumpFromJsConfigSuccess> | Failure<RunLumpFromJsConfigFailure>> {
-    const {
-        jsConfig,
-        lumpName,
-        localConfigFolderPath,
-        globalConfigFolderPath,
-        sourceProjectRoot,
-        projectName: projectNameInput,
-        logger,
-        localConfig: providedLocalConfig,
-        signal,
-        liveStepWrite,
-        contextName,
-    } = input;
+  const {
+    jsConfig,
+    lumpName,
+    localConfigFolderPath,
+    globalConfigFolderPath,
+    sourceProjectRoot,
+    projectName: projectNameInput,
+    logger,
+    localConfig: providedLocalConfig,
+    signal,
+    liveStepWrite,
+    contextName,
+  } = input;
 
-    const session = createWorkspaceLockSession();
+  const session = createWorkspaceLockSession();
 
-    const onProcessExit = () => {
-        releaseWorkspaceLockSessionSync(session);
-    };
-    process.on('exit', onProcessExit);
+  const onProcessExit = () => {
+    releaseWorkspaceLockSessionSync(session);
+  };
+  process.on('exit', onProcessExit);
 
-    try {
-        const projectRoot = path.dirname(localConfigFolderPath);
+  try {
+    const projectRoot = path.dirname(localConfigFolderPath);
 
-        const resolvedResult = await coerceResolvedProjectLocalConfig({
-            localConfigFolderPath,
-            localConfig: providedLocalConfig,
-        });
-        if (!resolvedResult.success) {
-            return failure(toRunLumpMessageFailure(resolvedResult.data));
-        }
-        const localConfig = resolvedResult.data;
-
-        const projectBaseBranch = resolvePrimaryBranch(localConfig, logger);
-
-        const projectNameResult = await getProjectName({
-            localConfigFolderPath,
-            projectRoot: sourceProjectRoot,
-        });
-        if (!projectNameResult.success) return failure(toRunLumpMessageFailure(projectNameResult.data));
-        const projectName = projectNameInput ?? projectNameResult.data;
-
-        const tentativeExecutionWorkspacePath = getExecutionWorkspacePath({
-            mode: localConfig.mode,
-            sourceProjectRoot,
-            globalConfigFolderPath,
-            projectName,
-        });
-
-        const gitLock: GitCommonDirLockContext = {
-            globalConfigFolderPath,
-            gitCwd: tentativeExecutionWorkspacePath,
-            lumpName,
-            // Locks always wait: queue files, not a lock failure, keep two runs off one context.
-            lockMode: 'wait',
-            projectName,
-            logger,
-        };
-
-        const runLumpInputResult = await jsConfigToRunLumpInput({
-            config: jsConfig,
-            lumpName,
-            localConfigFolderPath,
-            globalConfigFolderPath,
-            projectBaseBranch,
-            executionWorkspacePath: tentativeExecutionWorkspacePath,
-            // Shared-mode `lumpcode run` (and `setup`'s first run): the worker runs through its executor.
-            trigger: 'run',
-            logger,
-            localConfig,
-            gitLock,
-            liveStepWrite,
-        });
-
-        if (!runLumpInputResult.success) return failure(toRunLumpMessageFailure(runLumpInputResult.data));
-
-        const resolvedBaseBranch = runLumpInputResult.data.baseBranch;
-
-        if (localConfig.mode === 'shared') {
-            const headResult = await assertSharedRunHead({ cwd: sourceProjectRoot });
-            if (!headResult.success) {
-                return failure(toRunLumpMessageFailure(headResult.data.message, {
-                    code: headResult.data.code,
-                }));
-            }
-            if (headResult.data.branchName === resolvedBaseBranch) {
-                logger.warn(
-                    `You are on the execution base (${resolvedBaseBranch}). A LUMP commit you accept, then push, will mark contexts finished on origin/${resolvedBaseBranch}.`,
-                );
-            }
-        }
-
-        const runLumpInput = {
-            ...runLumpInputResult.data,
-            ...(contextName !== undefined ? { contextName } : {}),
-            signal,
-            setupWorkspaceFn: withWorkspaceLockHooks({
-                setupWorkspaceFn: runLumpInputResult.data.setupWorkspaceFn!,
-                session,
-                ctx: {
-                    mode: localConfig.mode,
-                    executionWorkspacePath: tentativeExecutionWorkspacePath,
-                    globalConfigFolderPath,
-                    lumpName,
-                    projectName,
-                    logger,
-                },
-            }),
-        };
-
-        const runLumpResult = await runLump(runLumpInput);
-        if (session.pendingFailure) {
-            return failure(session.pendingFailure);
-        }
-        if (!runLumpResult.success) {
-            if (runLumpResult.data.reason === 'workspaceTeardownFailed') {
-                logger.warn(
-                    'Workspace teardown failed after the lump finished; git commit/push usually already succeeded.',
-                );
-            }
-            return failure(toRunLumpMessageFailure(runLumpResult.data.message));
-        }
-
-        const updateContextStatusRecordResult = await updateContextStatusRecord({
-            projectRoot,
-            lumpName,
-            baseBranch: resolvedBaseBranch,
-        });
-        if (!updateContextStatusRecordResult.success) {
-            logger.error(`Failed to update context status record: ${updateContextStatusRecordResult.data}`);
-        }
-
-        return success({ skipped: false as const, ...runLumpResult.data });
-    } finally {
-        process.off('exit', onProcessExit);
-        await releaseWorkspaceLockSession(session);
+    const resolvedResult = await coerceResolvedProjectLocalConfig({
+      localConfigFolderPath,
+      localConfig: providedLocalConfig,
+    });
+    if (!resolvedResult.success) {
+      return failure(toRunLumpMessageFailure(resolvedResult.data));
     }
+    const localConfig = resolvedResult.data;
+
+    const projectBaseBranch = resolvePrimaryBranch(localConfig, logger);
+
+    const projectNameResult = await getProjectName({
+      localConfigFolderPath,
+      projectRoot: sourceProjectRoot,
+    });
+    if (!projectNameResult.success) return failure(toRunLumpMessageFailure(projectNameResult.data));
+    const projectName = projectNameInput ?? projectNameResult.data;
+
+    const tentativeExecutionWorkspacePath = getExecutionWorkspacePath({
+      mode: localConfig.mode,
+      sourceProjectRoot,
+      globalConfigFolderPath,
+      projectName,
+    });
+
+    const gitLock: GitCommonDirLockContext = {
+      globalConfigFolderPath,
+      gitCwd: tentativeExecutionWorkspacePath,
+      lumpName,
+      // Locks always wait: queue files, not a lock failure, keep two runs off one context.
+      lockMode: 'wait',
+      projectName,
+      logger,
+    };
+
+    const runLumpInputResult = await jsConfigToRunLumpInput({
+      config: jsConfig,
+      lumpName,
+      localConfigFolderPath,
+      globalConfigFolderPath,
+      projectBaseBranch,
+      executionWorkspacePath: tentativeExecutionWorkspacePath,
+      // Shared-mode `lumpcode run` (and `setup`'s first run): the worker runs through its executor.
+      trigger: 'run',
+      logger,
+      localConfig,
+      gitLock,
+      liveStepWrite,
+    });
+
+    if (!runLumpInputResult.success) return failure(toRunLumpMessageFailure(runLumpInputResult.data));
+
+    const resolvedBaseBranch = runLumpInputResult.data.baseBranch;
+
+    if (localConfig.mode === 'shared') {
+      const headResult = await assertSharedRunHead({ cwd: sourceProjectRoot });
+      if (!headResult.success) {
+        return failure(toRunLumpMessageFailure(headResult.data.message, {
+          code: headResult.data.code,
+        }));
+      }
+      if (headResult.data.branchName === resolvedBaseBranch) {
+        logger.warn(
+          `You are on the execution base (${resolvedBaseBranch}). A LUMP commit you accept, then push, will mark contexts finished on origin/${resolvedBaseBranch}.`,
+        );
+      }
+    }
+
+    const runLumpInput = {
+      ...runLumpInputResult.data,
+      ...(contextName !== undefined ? { contextName } : {}),
+      signal,
+      setupWorkspaceFn: withWorkspaceLockHooks({
+        setupWorkspaceFn: runLumpInputResult.data.setupWorkspaceFn!,
+        session,
+        ctx: {
+          mode: localConfig.mode,
+          executionWorkspacePath: tentativeExecutionWorkspacePath,
+          globalConfigFolderPath,
+          lumpName,
+          projectName,
+          logger,
+        },
+      }),
+    };
+
+    const runLumpResult = await runLump(runLumpInput);
+    if (session.pendingFailure) {
+      return failure(session.pendingFailure);
+    }
+    if (!runLumpResult.success) {
+      if (runLumpResult.data.reason === 'workspaceTeardownFailed') {
+        logger.warn(
+          'Workspace teardown failed after the lump finished; git commit/push usually already succeeded.',
+        );
+      }
+      return failure(toRunLumpMessageFailure(runLumpResult.data.message));
+    }
+
+    const updateContextStatusRecordResult = await updateContextStatusRecord({
+      projectRoot,
+      lumpName,
+      baseBranch: resolvedBaseBranch,
+    });
+    if (!updateContextStatusRecordResult.success) {
+      logger.error(`Failed to update context status record: ${updateContextStatusRecordResult.data}`);
+    }
+
+    return success({ skipped: false as const, ...runLumpResult.data });
+  } finally {
+    process.off('exit', onProcessExit);
+    await releaseWorkspaceLockSession(session);
+  }
 }

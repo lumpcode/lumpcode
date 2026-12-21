@@ -83,126 +83,126 @@ li span { color: var(--text-muted); margin-right: 0.25rem; }
 `;
 
 function escapeHtml(value: string): string {
-    return value
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 const STATE_LABEL: Record<DashboardStatus['state'], string> = {
-    running: 'running',
-    draining: 'draining: stop waits for its executors',
-    stopped: 'stopped',
-    shouldRunButDoesNot: 'not running, but it should: run lumpcode start',
+  running: 'running',
+  draining: 'draining: stop waits for its executors',
+  stopped: 'stopped',
+  shouldRunButDoesNot: 'not running, but it should: run lumpcode start',
 };
 
 const shortSha = (sha: string | undefined) => (sha ? sha.slice(0, 12) : 'unknown sha');
 
 function list(items: string[], empty: string): string {
-    return items.length > 0 ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>` : `<p>${escapeHtml(empty)}</p>`;
+  return items.length > 0 ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>` : `<p>${escapeHtml(empty)}</p>`;
 }
 
 function section(title: string, body: string): string {
-    return `<section class="card"><h2>${escapeHtml(title)}</h2>${body}</section>`;
+  return `<section class="card"><h2>${escapeHtml(title)}</h2>${body}</section>`;
 }
 
 function renderProcesses(status: DashboardStatus): string {
-    const line = (name: string, process: DashboardStatus['processes']['supervisor']) =>
-        process.up
-            ? `<span>${escapeHtml(name)}</span> up (pid ${process.pid ?? '?'}${process.cliVersion ? `, CLI ${escapeHtml(process.cliVersion)}` : ''})`
-            : `<span>${escapeHtml(name)}</span> down`;
-    return section('Processes', list([line('Supervisor', status.processes.supervisor), line('Orchestrator', status.processes.orchestrator)], ''));
+  const line = (name: string, process: DashboardStatus['processes']['supervisor']) =>
+    process.up
+      ? `<span>${escapeHtml(name)}</span> up (pid ${process.pid ?? '?'}${process.cliVersion ? `, CLI ${escapeHtml(process.cliVersion)}` : ''})`
+      : `<span>${escapeHtml(name)}</span> down`;
+  return section('Processes', list([line('Supervisor', status.processes.supervisor), line('Orchestrator', status.processes.orchestrator)], ''));
 }
 
 function renderCapacity(status: DashboardStatus): string {
-    const { capacity } = status;
-    const run = capacity.runLumpExecutions > 0 ? ` ${capacity.runLumpExecutions} lumpcode run apart (not counted).` : '';
-    return section('Capacity', `<p>${capacity.running} / ${capacity.maxParallelRun} worker LumpExecutions running, ${capacity.queued} queued.${run}</p>`);
+  const { capacity } = status;
+  const run = capacity.runLumpExecutions > 0 ? ` ${capacity.runLumpExecutions} lumpcode run apart (not counted).` : '';
+  return section('Capacity', `<p>${capacity.running} / ${capacity.maxParallelRun} worker LumpExecutions running, ${capacity.queued} queued.${run}</p>`);
 }
 
 function renderGroups(status: DashboardStatus): string {
-    const items = status.groups.map((group) => {
-        const bits = [
-            `<span>${escapeHtml(group.id)}</span> on ${escapeHtml(group.discoveryBranch)}, ${escapeHtml(`${group.cron.expression} ${group.cron.timezone}`)}: ${escapeHtml(group.state)}`,
-        ];
-        if (group.nextFireAt) bits.push(`next fire ${escapeHtml(group.nextFireAt)}`);
-        if (group.lastFiredAt) bits.push(`last fire ${escapeHtml(group.lastFiredAt)}`);
-        if (group.error) bits.push(escapeHtml(group.error));
-        return bits.join(', ');
-    });
-    const watched = status.watchedBranches.map((branch) => `<span>${escapeHtml(branch.branch)}</span> at ${escapeHtml(shortSha(branch.remoteSha))}`);
-    return section('Groups', list(items, 'No group: only lumpcode run starts work.')) + section('Watched branches', list(watched, 'None read yet.'));
+  const items = status.groups.map((group) => {
+    const bits = [
+      `<span>${escapeHtml(group.id)}</span> on ${escapeHtml(group.discoveryBranch)}, ${escapeHtml(`${group.cron.expression} ${group.cron.timezone}`)}: ${escapeHtml(group.state)}`,
+    ];
+    if (group.nextFireAt) bits.push(`next fire ${escapeHtml(group.nextFireAt)}`);
+    if (group.lastFiredAt) bits.push(`last fire ${escapeHtml(group.lastFiredAt)}`);
+    if (group.error) bits.push(escapeHtml(group.error));
+    return bits.join(', ');
+  });
+  const watched = status.watchedBranches.map((branch) => `<span>${escapeHtml(branch.branch)}</span> at ${escapeHtml(shortSha(branch.remoteSha))}`);
+  return section('Groups', list(items, 'No group: only lumpcode run starts work.')) + section('Watched branches', list(watched, 'None read yet.'));
 }
 
 function renderSlots(status: DashboardStatus): string {
-    const items = status.discoveryWorktreeSlots.map((slot) => {
-        const where = slot.branch ? `${escapeHtml(slot.branch)} at ${escapeHtml(shortSha(slot.refreshedSha))}` : 'no branch yet';
-        const error = slot.lastMoveError
-            ? `; last move to ${escapeHtml(slot.lastMoveError.branch)} failed at ${escapeHtml(slot.lastMoveError.at)}: ${escapeHtml(slot.lastMoveError.error)}`
-            : '';
-        return `<span>Slot ${slot.index}${slot.index === 0 ? ' (main worktree)' : ''}</span> ${where}, ${slot.held ? 'held' : 'free'}${error}`;
-    });
-    return section('Discovery worktree slots', list(items, 'None used yet.'));
+  const items = status.discoveryWorktreeSlots.map((slot) => {
+    const where = slot.branch ? `${escapeHtml(slot.branch)} at ${escapeHtml(shortSha(slot.refreshedSha))}` : 'no branch yet';
+    const error = slot.lastMoveError
+      ? `; last move to ${escapeHtml(slot.lastMoveError.branch)} failed at ${escapeHtml(slot.lastMoveError.at)}: ${escapeHtml(slot.lastMoveError.error)}`
+      : '';
+    return `<span>Slot ${slot.index}${slot.index === 0 ? ' (main worktree)' : ''}</span> ${where}, ${slot.held ? 'held' : 'free'}${error}`;
+  });
+  return section('Discovery worktree slots', list(items, 'None used yet.'));
 }
 
 function lumpExecutionItem(item: DashboardStatus['executionQueue']['running'][number]): string {
-    const head = item.position !== undefined ? `${item.position}. ` : '';
-    const origin = item.origin === 'run' ? ' (lumpcode run)' : item.groupId ? ` (group ${escapeHtml(item.groupId)})` : '';
-    const since = item.startedAt ? `, since ${escapeHtml(item.startedAt)}` : '';
-    const owner = item.pid === undefined
-        ? ''
-        : item.ownerAlive !== false && item.orphan
-            ? ', its executor died: the worker is cleaning it up'
-            : `, pid ${item.pid}${item.ownerAlive === false ? ' gone' : ''}`;
-    return `${head}<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (${escapeHtml(item.contextNames.join(', '))}) on ${escapeHtml(item.discoveryBranch)} → ${escapeHtml(item.branch)}${origin}${since}${owner}`;
+  const head = item.position !== undefined ? `${item.position}. ` : '';
+  const origin = item.origin === 'run' ? ' (lumpcode run)' : item.groupId ? ` (group ${escapeHtml(item.groupId)})` : '';
+  const since = item.startedAt ? `, since ${escapeHtml(item.startedAt)}` : '';
+  const owner = item.pid === undefined
+    ? ''
+    : item.ownerAlive !== false && item.orphan
+      ? ', its executor died: the worker is cleaning it up'
+      : `, pid ${item.pid}${item.ownerAlive === false ? ' gone' : ''}`;
+  return `${head}<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (${escapeHtml(item.contextNames.join(', '))}) on ${escapeHtml(item.discoveryBranch)} → ${escapeHtml(item.branch)}${origin}${since}${owner}`;
 }
 
 function renderQueues(status: DashboardStatus): string {
-    const due = [
-        ...status.dueQueue.running.map((item) => `<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) being planned`),
-        ...status.dueQueue.queued.map((item) => `${item.position ?? ''}. <span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) due ${escapeHtml(item.dueAt)}`),
-    ];
-    const executions = [...status.executionQueue.running.map(lumpExecutionItem), ...status.executionQueue.queued.map(lumpExecutionItem)];
-    return section('Due queue', list(due, 'Empty.')) + section('Execution queue', list(executions, 'Empty.'));
+  const due = [
+    ...status.dueQueue.running.map((item) => `<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) being planned`),
+    ...status.dueQueue.queued.map((item) => `${item.position ?? ''}. <span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) due ${escapeHtml(item.dueAt)}`),
+  ];
+  const executions = [...status.executionQueue.running.map(lumpExecutionItem), ...status.executionQueue.queued.map(lumpExecutionItem)];
+  return section('Due queue', list(due, 'Empty.')) + section('Execution queue', list(executions, 'Empty.'));
 }
 
 function renderNotices(view: DashboardView, nowMs: number): string {
-    const notices = dashboardNotices({
-        nowMs,
-        fetchedAt: view.fetchedAt,
-        readError: view.readError,
-    });
-    const blocks: string[] = [];
-    if (notices.showFailureNote && view.readError !== undefined) {
-        const parts = [`Status read failed: ${view.readError}.`];
-        if (view.fetchedAt !== undefined) {
-            parts.push(`Last success: ${view.fetchedAt}.`);
-        }
-        blocks.push(`<p class="note" role="status">${escapeHtml(parts.join(' '))}</p>`);
+  const notices = dashboardNotices({
+    nowMs,
+    fetchedAt: view.fetchedAt,
+    readError: view.readError,
+  });
+  const blocks: string[] = [];
+  if (notices.showFailureNote && view.readError !== undefined) {
+    const parts = [`Status read failed: ${view.readError}.`];
+    if (view.fetchedAt !== undefined) {
+      parts.push(`Last success: ${view.fetchedAt}.`);
     }
-    if (notices.showStaleWarning) {
-        const seconds = SNAPSHOT_STALE_AFTER_MS / 1000;
-        const parts = [`This snapshot is at least ${seconds} seconds old.`];
-        if (view.readError !== undefined) {
-            parts.push(`Latest read failed: ${view.readError}.`);
-        }
-        blocks.push(`<p class="note" role="status">${escapeHtml(parts.join(' '))}</p>`);
+    blocks.push(`<p class="note" role="status">${escapeHtml(parts.join(' '))}</p>`);
+  }
+  if (notices.showStaleWarning) {
+    const seconds = SNAPSHOT_STALE_AFTER_MS / 1000;
+    const parts = [`This snapshot is at least ${seconds} seconds old.`];
+    if (view.readError !== undefined) {
+      parts.push(`Latest read failed: ${view.readError}.`);
     }
-    return blocks.join('');
+    blocks.push(`<p class="note" role="status">${escapeHtml(parts.join(' '))}</p>`);
+  }
+  return blocks.join('');
 }
 
 export function renderDashboardView(view: DashboardView, nowMs: number): string {
-    const notices = renderNotices(view, nowMs);
-    const status = view.status;
-    if (status === undefined) {
-        return `${notices}<p>No snapshot yet.</p>`;
-    }
-    const updated = view.fetchedAt !== undefined
-        ? `<p class="meta">Last success: ${escapeHtml(view.fetchedAt)}</p>`
-        : '';
-    const notes = status.notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join('');
-    return `${notices}
+  const notices = renderNotices(view, nowMs);
+  const status = view.status;
+  if (status === undefined) {
+    return `${notices}<p>No snapshot yet.</p>`;
+  }
+  const updated = view.fetchedAt !== undefined
+    ? `<p class="meta">Last success: ${escapeHtml(view.fetchedAt)}</p>`
+    : '';
+  const notes = status.notes.map((note) => `<p class="note">${escapeHtml(note)}</p>`).join('');
+  return `${notices}
       <h2 class="project">${escapeHtml(status.projectName)}</h2>
       <p class="lede">Worker: ${escapeHtml(STATE_LABEL[status.state])}. This page only watches.</p>
       ${notes}
@@ -215,7 +215,7 @@ export function renderDashboardView(view: DashboardView, nowMs: number): string 
 }
 
 function pollScript(): string {
-    return `<script>
+  return `<script>
       const pollMs = ${STATUS_POLL_INTERVAL_MS};
       async function refresh() {
         try {
@@ -241,16 +241,16 @@ function pollScript(): string {
 const FISH_TOKEN_NAMES = ['--fish-body', '--fish-shade', '--fish-dark', '--fish-deep', '--fish-eye'] as const;
 
 function fishCustomProperties(): string {
-    const declarations: string[] = [];
-    for (const name of FISH_TOKEN_NAMES) {
-        const match = new RegExp(`${name}: ([^;]+);`).exec(ROOT_CSS);
-        const value = match?.[1];
-        if (value === undefined) {
-            throw new Error(`ROOT_CSS is missing ${name}`);
-        }
-        declarations.push(`${name}: ${value};`);
+  const declarations: string[] = [];
+  for (const name of FISH_TOKEN_NAMES) {
+    const match = new RegExp(`${name}: ([^;]+);`).exec(ROOT_CSS);
+    const value = match?.[1];
+    if (value === undefined) {
+      throw new Error(`ROOT_CSS is missing ${name}`);
     }
-    return declarations.join(' ');
+    declarations.push(`${name}: ${value};`);
+  }
+  return declarations.join(' ');
 }
 
 const LUMPFISH_SHAPES = `<defs>
@@ -297,18 +297,18 @@ const LUMPFISH_SHAPES = `<defs>
   </g>`;
 
 function lumpfishSvg({ embedTokens }: { embedTokens: boolean }): string {
-    const style = embedTokens
-        ? `<style>.lumpfish { ${fishCustomProperties()} } ${LUMPFISH_CSS}</style>`
-        : '';
-    return `<svg class="lumpfish" viewBox="190 240 650 540" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">${style}${LUMPFISH_SHAPES}</svg>`;
+  const style = embedTokens
+    ? `<style>.lumpfish { ${fishCustomProperties()} } ${LUMPFISH_CSS}</style>`
+    : '';
+  return `<svg class="lumpfish" viewBox="190 240 650 540" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">${style}${LUMPFISH_SHAPES}</svg>`;
 }
 
 function lumpfishFaviconHref(): string {
-    return `data:image/svg+xml,${encodeURIComponent(lumpfishSvg({ embedTokens: true }))}`;
+  return `data:image/svg+xml,${encodeURIComponent(lumpfishSvg({ embedTokens: true }))}`;
 }
 
 export function renderDashboardDocument(view: DashboardView, nowMs: number): string {
-    return `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">

@@ -32,9 +32,9 @@ process.stdout.write('ready\\n');
 `.trim();
 
 export function resolveNodeExecutableForWatchdog(): string {
-    const base = process.execPath.split(/[/\\]/).pop()?.toLowerCase() ?? '';
-    if (base === 'node' || base === 'node.exe') {
-        return process.execPath;
-    }
-    return process.platform === 'win32' ? 'node.exe' : 'node';
+  const base = process.execPath.split(/[/\\]/).pop()?.toLowerCase() ?? '';
+  if (base === 'node' || base === 'node.exe') {
+    return process.execPath;
+  }
+  return process.platform === 'win32' ? 'node.exe' : 'node';
 }

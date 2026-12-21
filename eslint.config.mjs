@@ -36,6 +36,7 @@ const OVERSIZED_SOURCE_FILES = [
 ];
 
 const OVERSIZED_TEST_FILES = [
+  'packages/apps/cli/src/presets/commands/session.unit.test.ts',
   'packages/apps/cli/src/utils/createCliAgent/unit.test.ts',
   'packages/apps/cli/src/utils/planLumpFromJsConfig/unit.test.ts',
   'packages/core/src/helpers/createWorkflowRuntime/unit.test.ts',
@@ -93,7 +94,14 @@ export default defineConfig([
       ],
       '@stylistic/quotes': ['error', 'single', { avoidEscape: true, allowTemplateLiterals: 'always' }],
       '@stylistic/operator-linebreak': ['error', 'before', { overrides: { '=': 'after' } }],
-      '@stylistic/list-style': 'off',
+      '@stylistic/list-style': ['error', {
+        overrides: {
+          '{}': { singleLine: { spacing: 'always' } },
+          '()': 'off',
+          '[]': { singleLine: { spacing: 'never' } },
+          '<>': 'off',
+        },
+      }],
     },
   },
   {

@@ -6,12 +6,12 @@ const execFileAsync = promisify(execFile);
 
 /** Signal-0 probe: true when the pid is still running. */
 export function probeAlive(pid: number): boolean {
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch {
-        return false;
-    }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -19,13 +19,13 @@ export function probeAlive(pid: number): boolean {
  * collected it yet even though it no longer runs. Unix only.
  */
 export async function isRunning(pid: number): Promise<boolean> {
-    try {
-        const { stdout } = await execFileAsync('ps', ['-o', 'stat=', '-p', String(pid)]);
-        const state = stdout.trim();
-        return state !== '' && !state.startsWith('Z');
-    } catch {
-        return false;
-    }
+  try {
+    const { stdout } = await execFileAsync('ps', ['-o', 'stat=', '-p', String(pid)]);
+    const state = stdout.trim();
+    return state !== '' && !state.startsWith('Z');
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -35,25 +35,25 @@ export async function isRunning(pid: number): Promise<boolean> {
  * tree while `tail` runs.
  */
 export function orphanLeavingShellArgs(input: { readyFile: string; tail: string }): string[] {
-    const { readyFile, tail } = input;
-    return [
-        '-c',
-        `('${process.execPath}' -e 'while(true){}' & echo "{\\"pids\\":[$!]}" > '${readyFile}'); ${tail}`,
-    ];
+  const { readyFile, tail } = input;
+  return [
+    '-c',
+    `('${process.execPath}' -e 'while(true){}' & echo "{\\"pids\\":[$!]}" > '${readyFile}'); ${tail}`,
+  ];
 }
 
 async function sleep(ms: number): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Poll until `process.kill(pid, 0)` fails, or throw after `timeoutMs`. */
 export async function waitForPidGone(pid: number, timeoutMs = 5000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        if (!probeAlive(pid)) return;
-        await sleep(50);
-    }
-    throw new Error(`Timed out waiting for pid ${pid} to exit`);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!probeAlive(pid)) return;
+    await sleep(50);
+  }
+  throw new Error(`Timed out waiting for pid ${pid} to exit`);
 }
 
 /**
@@ -64,21 +64,21 @@ export async function waitForPidGone(pid: number, timeoutMs = 5000): Promise<voi
  * tighter wait before the child writes the file (see execBinary E4/E5).
  */
 export async function waitForReadyFile(
-    readyFile: string,
-    timeoutMs = 10_000,
+  readyFile: string,
+  timeoutMs = 10_000,
 ): Promise<{ pids: number[] }> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        try {
-            const raw = await fs.readFile(readyFile, 'utf8');
-            const parsed = JSON.parse(raw) as { pids?: number[] };
-            if (Array.isArray(parsed.pids) && parsed.pids.length > 0) {
-                return { pids: parsed.pids };
-            }
-        } catch {
-            // keep polling
-        }
-        await sleep(25);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const raw = await fs.readFile(readyFile, 'utf8');
+      const parsed = JSON.parse(raw) as { pids?: number[] };
+      if (Array.isArray(parsed.pids) && parsed.pids.length > 0) {
+        return { pids: parsed.pids };
+      }
+    } catch {
+      // keep polling
     }
-    throw new Error(`Timed out waiting for ready file at ${readyFile}`);
+    await sleep(25);
+  }
+  throw new Error(`Timed out waiting for ready file at ${readyFile}`);
 }

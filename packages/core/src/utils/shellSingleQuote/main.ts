@@ -6,8 +6,8 @@
  * double-quote rules (`""` for a literal `"`).
  */
 export function shellSingleQuote(value: string): string {
-    if (process.platform === 'win32') {
-        return `"${value.replace(/"/g, '""')}"`;
-    }
-    return `'${value.split("'").join(`'\\''`)}'`;
+  if (process.platform === 'win32') {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return `'${value.split("'").join(`'\\''`)}'`;
 }

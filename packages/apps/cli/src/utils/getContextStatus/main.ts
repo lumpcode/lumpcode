@@ -1,63 +1,63 @@
 import {
-    getContextStatus as getContextStatusCore,
-    type ContextStatus,
+  type ContextStatus,
+  getContextStatus as getContextStatusCore,
 } from '@lumpcode/core';
 
 import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants/globalConfigFolderPath';
+import type { ContextStatusRecordItem } from '../../types';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
-import type { ContextStatusRecordItem } from '../../types';
 
 export async function getContextStatuses(input: {
-    projectRoot: string;
-    lumpName: string;
-    baseBranch: string;
-    contextNames: string[];
-    /**
+  projectRoot: string;
+  lumpName: string;
+  baseBranch: string;
+  contextNames: string[];
+  /**
      * When true, skip the locked remote refresh and classify from existing
      * remote-tracking refs. Caller must have refreshed already when freshness matters.
      */
-    skipRefresh?: boolean;
+  skipRefresh?: boolean;
 }): Promise<Map<string, ContextStatus>> {
-    const { projectRoot, lumpName, baseBranch, contextNames, skipRefresh = false } = input;
-    const uniqueNames = [...new Set(contextNames)];
-    const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
+  const { projectRoot, lumpName, baseBranch, contextNames, skipRefresh = false } = input;
+  const uniqueNames = [...new Set(contextNames)];
+  const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
 
-    if (!skipRefresh) {
-        const refreshResult = await refreshRemoteTrackingRefs({
-            projectRoot,
-            gitLock: { globalConfigFolderPath: defaultGlobalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' },
-        });
-        if (!refreshResult.success) {
-            return new Map(uniqueNames.map((name) => [name, 'toDo' as const]));
-        }
+  if (!skipRefresh) {
+    const refreshResult = await refreshRemoteTrackingRefs({
+      projectRoot,
+      gitLock: { globalConfigFolderPath: defaultGlobalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait' },
+    });
+    if (!refreshResult.success) {
+      return new Map(uniqueNames.map((name) => [name, 'toDo' as const]));
     }
+  }
 
-    const statuses = await Promise.all(
-        uniqueNames.map((contextName) =>
-            getContextStatusCore({
-                contextName,
-                gitCommitMessageFn,
-                projectRoot,
-                baseBranch,
-                skipFetch: true,
-            }),
-        ),
-    );
+  const statuses = await Promise.all(
+    uniqueNames.map((contextName) =>
+      getContextStatusCore({
+        contextName,
+        gitCommitMessageFn,
+        projectRoot,
+        baseBranch,
+        skipFetch: true,
+      }),
+    ),
+  );
 
-    return new Map(uniqueNames.map((name, i) => [name, statuses[i]!]));
+  return new Map(uniqueNames.map((name, i) => [name, statuses[i]!]));
 }
 
 export async function getContextStatus(input: {
-    projectRoot: string;
-    contextName: string;
-    lumpName: string;
-    baseBranch: string;
+  projectRoot: string;
+  contextName: string;
+  lumpName: string;
+  baseBranch: string;
 }): Promise<ContextStatusRecordItem['status']> {
-    const { contextName, ...rest } = input;
-    const statuses = await getContextStatuses({
-        ...rest,
-        contextNames: [contextName],
-    });
-    return statuses.get(contextName) ?? 'toDo';
+  const { contextName, ...rest } = input;
+  const statuses = await getContextStatuses({
+    ...rest,
+    contextNames: [contextName],
+  });
+  return statuses.get(contextName) ?? 'toDo';
 }

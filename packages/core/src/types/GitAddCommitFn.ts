@@ -1,9 +1,9 @@
-import { Context } from "./Context";
-import { Failure } from "./Failure";
-import { GitAndWorkspaceFnsInput } from "./GitAndWorkspaceFnsInput";
-import { Maybe } from "./Maybe";
-import { MaybePromise } from "./MaybePromise";
-import { Success } from "./Success";
+import type { Context } from './Context';
+import type { Failure } from './Failure';
+import type { GitAndWorkspaceFnsInput } from './GitAndWorkspaceFnsInput';
+import type { Maybe } from './Maybe';
+import type { MaybePromise } from './MaybePromise';
+import type { Success } from './Success';
 
 /**
  * Per-context add+commit. Return `success(string)` for core to `execAsync`,
@@ -11,8 +11,8 @@ import { Success } from "./Success";
  * or `failure(msg)` to hard-fail the run.
  */
 export type GitAddCommitFn = (
-    input: Omit<GitAndWorkspaceFnsInput, 'contextList'> & {
-        context: Context;
-        commitMessage: string;
-    },
+  input: Omit<GitAndWorkspaceFnsInput, 'contextList'> & {
+    context: Context;
+    commitMessage: string;
+  },
 ) => MaybePromise<Success<Maybe<string>> | Failure<string>>;

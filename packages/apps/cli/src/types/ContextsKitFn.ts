@@ -6,6 +6,6 @@ import type { ContextsFn, JsonObject, LumpVariables } from '@lumpcode/core';
  * first infers `defineConfig`'s arguments, so `CV` would fall back to `JsonObject` in `workflow`.
  */
 export type ContextsKitFn<
-    CV extends JsonObject = JsonObject,
-    LV extends LumpVariables = LumpVariables,
+  CV extends JsonObject = JsonObject,
+  LV extends LumpVariables = LumpVariables,
 > = ContextsFn<CV, LV> & { readonly kit?: true };

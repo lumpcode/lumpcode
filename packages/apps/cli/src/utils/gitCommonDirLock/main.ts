@@ -1,24 +1,24 @@
-import { type Failure, type Logger, success, type Success } from '@lumpcode/core';
+import { type Failure, type Logger, type Success, success } from '@lumpcode/core';
 
-import {
-    acquireWorkspaceFileLock,
-    isWorkspaceFileBusyError,
-    removeWorkspaceFileLocksHeldByDeadPid,
-    workspaceLegacyLockFilePath,
-    workspaceLocksDirPath,
-    type WorkspaceFileBusyError,
-    type WorkspaceLockMode,
-    type WorkspaceFileLockSpec,
-} from '../workspaceFileLock';
 import { resolveGitCommonDir } from '../resolveGitCommonDir';
+import {
+  acquireWorkspaceFileLock,
+  isWorkspaceFileBusyError,
+  removeWorkspaceFileLocksHeldByDeadPid,
+  type WorkspaceFileBusyError,
+  type WorkspaceFileLockSpec,
+  workspaceLegacyLockFilePath,
+  type WorkspaceLockMode,
+  workspaceLocksDirPath,
+} from '../workspaceFileLock';
 
 const GIT_COMMON_DIR_LOCK_SPEC = {
-    locksSubdirName: 'git-common-dir-locks',
-    busyCode: 'gitCommonDirBusy',
-    workspacePathField: 'gitCommonDir',
-    workspaceLabel: 'Git common dir',
-    waitLogNoun: 'git common dir',
-    staleLogNoun: 'git common dir lock',
+  locksSubdirName: 'git-common-dir-locks',
+  busyCode: 'gitCommonDirBusy',
+  workspacePathField: 'gitCommonDir',
+  workspaceLabel: 'Git common dir',
+  waitLogNoun: 'git common dir',
+  staleLogNoun: 'git common dir lock',
 } as const satisfies WorkspaceFileLockSpec;
 
 export type GitCommonDirBusyError = WorkspaceFileBusyError<typeof GIT_COMMON_DIR_LOCK_SPEC>;
@@ -32,81 +32,81 @@ export type GitCommonDirLockMode = WorkspaceLockMode;
  * (execution workspace or worktree); the common dir is resolved at acquire time.
  */
 export type GitCommonDirLockContext = {
-    globalConfigFolderPath: string;
-    /** cwd for `git rev-parse --git-common-dir` (execution workspace or worktree). */
-    gitCwd: string;
-    lumpName: string;
-    lockMode: GitCommonDirLockMode;
-    projectName?: string;
-    logger?: Logger;
-    waitTimeoutMs?: number;
-    waitLogIntervalMs?: number;
+  globalConfigFolderPath: string;
+  /** cwd for `git rev-parse --git-common-dir` (execution workspace or worktree). */
+  gitCwd: string;
+  lumpName: string;
+  lockMode: GitCommonDirLockMode;
+  projectName?: string;
+  logger?: Logger;
+  waitTimeoutMs?: number;
+  waitLogIntervalMs?: number;
 };
 
 export function gitCommonDirLocksDirPath(input: { globalConfigFolderPath: string }): string {
-    return workspaceLocksDirPath({
-        globalConfigFolderPath: input.globalConfigFolderPath,
-        spec: GIT_COMMON_DIR_LOCK_SPEC,
-    });
+  return workspaceLocksDirPath({
+    globalConfigFolderPath: input.globalConfigFolderPath,
+    spec: GIT_COMMON_DIR_LOCK_SPEC,
+  });
 }
 
 export function gitCommonDirLegacyLockFilePath(input: {
-    globalConfigFolderPath: string;
-    gitCommonDir: string;
+  globalConfigFolderPath: string;
+  gitCommonDir: string;
 }): string {
-    return workspaceLegacyLockFilePath({
-        globalConfigFolderPath: input.globalConfigFolderPath,
-        workspacePath: input.gitCommonDir,
-        spec: GIT_COMMON_DIR_LOCK_SPEC,
-    });
+  return workspaceLegacyLockFilePath({
+    globalConfigFolderPath: input.globalConfigFolderPath,
+    workspacePath: input.gitCommonDir,
+    spec: GIT_COMMON_DIR_LOCK_SPEC,
+  });
 }
 
 export async function removeGitCommonDirLocksHeldByDeadPid(input: {
-    globalConfigFolderPath: string;
-    pid: number;
-    logger?: Logger;
+  globalConfigFolderPath: string;
+  pid: number;
+  logger?: Logger;
 }): Promise<void> {
-    await removeWorkspaceFileLocksHeldByDeadPid({ ...input, spec: GIT_COMMON_DIR_LOCK_SPEC });
+  await removeWorkspaceFileLocksHeldByDeadPid({ ...input, spec: GIT_COMMON_DIR_LOCK_SPEC });
 }
 
 export function isGitCommonDirBusyError(data: unknown): data is GitCommonDirBusyError {
-    return isWorkspaceFileBusyError(data, GIT_COMMON_DIR_LOCK_SPEC.busyCode);
+  return isWorkspaceFileBusyError(data, GIT_COMMON_DIR_LOCK_SPEC.busyCode);
 }
 
 export async function acquireGitCommonDirLock(
-    input: GitCommonDirLockContext,
+  input: GitCommonDirLockContext,
 ): Promise<Success<ReleaseGitCommonDirLockFn> | Failure<GitCommonDirBusyError | string>> {
-    const commonDirResult = await resolveGitCommonDir({ cwd: input.gitCwd });
-    if (!commonDirResult.success) {
-        return commonDirResult;
-    }
+  const commonDirResult = await resolveGitCommonDir({ cwd: input.gitCwd });
+  if (!commonDirResult.success) {
+    return commonDirResult;
+  }
 
-    return acquireWorkspaceFileLock({
-        spec: GIT_COMMON_DIR_LOCK_SPEC,
-        globalConfigFolderPath: input.globalConfigFolderPath,
-        workspacePath: commonDirResult.data,
-        lumpName: input.lumpName,
-        mode: input.lockMode,
-        projectName: input.projectName,
-        logger: input.logger,
-        waitTimeoutMs: input.waitTimeoutMs,
-        waitLogIntervalMs: input.waitLogIntervalMs,
-    });
+  return acquireWorkspaceFileLock({
+    spec: GIT_COMMON_DIR_LOCK_SPEC,
+    globalConfigFolderPath: input.globalConfigFolderPath,
+    workspacePath: commonDirResult.data,
+    lumpName: input.lumpName,
+    mode: input.lockMode,
+    projectName: input.projectName,
+    logger: input.logger,
+    waitTimeoutMs: input.waitTimeoutMs,
+    waitLogIntervalMs: input.waitLogIntervalMs,
+  });
 }
 
 /** Acquire, run `fn`, always release. */
 export async function withGitCommonDirLock<T>(input: {
-    lock: GitCommonDirLockContext;
-    fn: () => Promise<T>;
+  lock: GitCommonDirLockContext;
+  fn: () => Promise<T>;
 }): Promise<Success<T> | Failure<GitCommonDirBusyError | string>> {
-    const lockResult = await acquireGitCommonDirLock(input.lock);
-    if (!lockResult.success) {
-        return lockResult;
-    }
-    const releaseLock = lockResult.data;
-    try {
-        return success(await input.fn());
-    } finally {
-        await releaseLock();
-    }
+  const lockResult = await acquireGitCommonDirLock(input.lock);
+  if (!lockResult.success) {
+    return lockResult;
+  }
+  const releaseLock = lockResult.data;
+  try {
+    return success(await input.fn());
+  } finally {
+    await releaseLock();
+  }
 }

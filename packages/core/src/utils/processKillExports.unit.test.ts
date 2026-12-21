@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
  * Skipped until the three helpers are implemented (not just stubbed) in @lumpcode/core.
  */
 describe('core process-kill helper exports (M2)', () => {
-    it('M2: killProcessTree, isProcessAlive, and nodeErrnoCode resolve from @lumpcode/core', async () => {
-        const core = await import('@lumpcode/core');
-        expect(typeof core.killProcessTree).toBe('function');
-        expect(typeof core.isProcessAlive).toBe('function');
-        expect(typeof core.nodeErrnoCode).toBe('function');
+  it('M2: killProcessTree, isProcessAlive, and nodeErrnoCode resolve from @lumpcode/core', async () => {
+    const core = await import('@lumpcode/core');
+    expect(typeof core.killProcessTree).toBe('function');
+    expect(typeof core.isProcessAlive).toBe('function');
+    expect(typeof core.nodeErrnoCode).toBe('function');
 
-        expect(core.nodeErrnoCode(Object.assign(new Error('x'), { code: 'ENOENT' }))).toBe('ENOENT');
-        expect(core.isProcessAlive(process.pid)).toBe(true);
-    });
+    expect(core.nodeErrnoCode(Object.assign(new Error('x'), { code: 'ENOENT' }))).toBe('ENOENT');
+    expect(core.isProcessAlive(process.pid)).toBe(true);
+  });
 });

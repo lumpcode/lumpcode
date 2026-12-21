@@ -1,12 +1,11 @@
-export * from './main';
-
 export {
-    defaultGitAddCommitFn,
-    defaultGitCommitMessageFn,
-    defaultGitDiscardFn,
-    defaultGitPushFn,
-    defaultSetupWorkspaceFn,
-    defaultTeardownWorkspaceFn,
-    defaultSetupWorkspaceFnWithWorktree,
-    defaultTeardownWorkspaceFnWithWorktree,
+  defaultGitAddCommitFn,
+  defaultGitCommitMessageFn,
+  defaultGitDiscardFn,
+  defaultGitPushFn,
+  defaultSetupWorkspaceFn,
+  defaultSetupWorkspaceFnWithWorktree,
+  defaultTeardownWorkspaceFn,
+  defaultTeardownWorkspaceFnWithWorktree,
 } from './defaultInjectedFns';
+export * from './main';

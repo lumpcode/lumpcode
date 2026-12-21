@@ -14,8 +14,8 @@ export type LumpAgentOptions<C> = Partial<AgentOptionsOf<C>>;
  * of the call settings (call over session over this). Project / local `command` fills in `command`.
  */
 export type LumpAgentConfig<C extends LumpAgentCommand = LumpAgentCommand> = {
-    command?: C;
-    model?: string;
-    extraArgs?: string[];
-    options?: LumpAgentOptions<C>;
+  command?: C;
+  model?: string;
+  extraArgs?: string[];
+  options?: LumpAgentOptions<C>;
 };

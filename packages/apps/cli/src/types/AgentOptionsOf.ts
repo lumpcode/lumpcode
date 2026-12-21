@@ -8,8 +8,8 @@ import type { PresetOptionsByTag } from './PresetOptions';
  * `PresetOptionsByTag` entry; any other tag, and the wide `LumpAgentCommand`, give `JsonObject`.
  */
 export type AgentOptionsOf<C> =
-    [C] extends [{ command: AgentCommandFn<infer O extends JsonObject> }] ? O
-        : [C] extends [keyof PresetOptionsByTag]
-            // `infer` keeps the generic result within JsonObject (for WorkflowFn's AO constraint).
-            ? PresetOptionsByTag[C & keyof PresetOptionsByTag] extends infer O extends JsonObject ? O : JsonObject
-            : JsonObject;
+  [C] extends [{ command: AgentCommandFn<infer O extends JsonObject> }] ? O
+    : [C] extends [keyof PresetOptionsByTag]
+      // `infer` keeps the generic result within JsonObject (for WorkflowFn's AO constraint).
+        ? PresetOptionsByTag[C & keyof PresetOptionsByTag] extends infer O extends JsonObject ? O : JsonObject
+        : JsonObject;

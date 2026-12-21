@@ -1,14 +1,14 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { failure, success, type Failure, type Logger, type Success } from '@lumpcode/core';
+import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import { listExecutionWorktrees, removeExecutionWorktree } from '../executionWorktree';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { isOwnerProcessLive } from '../processStartId';
 
 async function realPathOrSelf(target: string): Promise<string> {
-    return fs.realpath(target).catch(() => path.resolve(target));
+  return fs.realpath(target).catch(() => path.resolve(target));
 }
 
 /**
@@ -23,38 +23,38 @@ async function realPathOrSelf(target: string): Promise<string> {
  * the dead executors, so no dead run's agent still writes in a removed folder.
  */
 export async function removeStaleExecutionWorktrees(input: {
-    projectRoot: string;
-    gitLock: GitCommonDirLockContext;
-    logger?: Logger;
+  projectRoot: string;
+  gitLock: GitCommonDirLockContext;
+  logger?: Logger;
 }): Promise<Success<string[]> | Failure<string>> {
-    const { projectRoot, gitLock, logger } = input;
-    const listed = await listExecutionWorktrees({ projectRoot });
-    if (!listed.success) return listed;
-    const root = `${await realPathOrSelf(path.join(projectRoot, '.lumpcode', 'worktrees'))}${path.sep}`;
-    const removed: string[] = [];
-    const errors: string[] = [];
-    for (const worktree of listed.data) {
-        if (!(await realPathOrSelf(worktree.path)).startsWith(root)) continue;
-        let guard: { expectedLumpExecutionId: string } | { onlyIfUnowned: true };
-        if (!worktree.locked) {
-            guard = { onlyIfUnowned: true };
-        } else if (worktree.owner === undefined) {
-            // Locked by hand or by another tool: not ours to judge.
-            continue;
-        } else if (await isOwnerProcessLive(worktree.owner)) {
-            continue;
-        } else {
-            guard = { expectedLumpExecutionId: worktree.owner.lumpExecutionId };
-        }
-        const outcome = await removeExecutionWorktree({ projectRoot, worktreePath: worktree.path, gitLock, ...guard });
-        if (!outcome.success) {
-            errors.push(`${worktree.path}: ${outcome.data}`);
-            continue;
-        }
-        if (outcome.data === 'removed') {
-            removed.push(worktree.path);
-            logger?.info(`removed stale execution worktree ${worktree.path}${'expectedLumpExecutionId' in guard ? ` (dead owner, ${guard.expectedLumpExecutionId})` : ' (unlocked)'}`);
-        }
+  const { projectRoot, gitLock, logger } = input;
+  const listed = await listExecutionWorktrees({ projectRoot });
+  if (!listed.success) return listed;
+  const root = `${await realPathOrSelf(path.join(projectRoot, '.lumpcode', 'worktrees'))}${path.sep}`;
+  const removed: string[] = [];
+  const errors: string[] = [];
+  for (const worktree of listed.data) {
+    if (!(await realPathOrSelf(worktree.path)).startsWith(root)) continue;
+    let guard: { expectedLumpExecutionId: string } | { onlyIfUnowned: true };
+    if (!worktree.locked) {
+      guard = { onlyIfUnowned: true };
+    } else if (worktree.owner === undefined) {
+      // Locked by hand or by another tool: not ours to judge.
+      continue;
+    } else if (await isOwnerProcessLive(worktree.owner)) {
+      continue;
+    } else {
+      guard = { expectedLumpExecutionId: worktree.owner.lumpExecutionId };
     }
-    return errors.length > 0 ? failure(errors.join('; ')) : success(removed);
+    const outcome = await removeExecutionWorktree({ projectRoot, worktreePath: worktree.path, gitLock, ...guard });
+    if (!outcome.success) {
+      errors.push(`${worktree.path}: ${outcome.data}`);
+      continue;
+    }
+    if (outcome.data === 'removed') {
+      removed.push(worktree.path);
+      logger?.info(`removed stale execution worktree ${worktree.path}${'expectedLumpExecutionId' in guard ? ` (dead owner, ${guard.expectedLumpExecutionId})` : ' (unlocked)'}`);
+    }
+  }
+  return errors.length > 0 ? failure(errors.join('; ')) : success(removed);
 }

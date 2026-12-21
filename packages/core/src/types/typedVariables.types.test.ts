@@ -3,17 +3,19 @@
  * Source of truth: backlog typed-lump-and-step-variables testPlan §5.1–5.2.
  */
 import * as path from 'node:path';
+
 import ts from 'typescript';
-import { describe, expect, it, expectTypeOf } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
+import type { runLump, RunLumpInput } from '../usages/runLump/main';
 import type {
   Agent,
+  AgentCommandFn,
   AgentResult,
   AgentSession,
-  AgentCommandFn,
   BranchFn,
   CommandOutputEvent,
   ContextResult,
-  RunLumpFailureData,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitCommitMessageFnInput,
@@ -21,6 +23,7 @@ import type {
   HistoryEntry,
   JsonObject,
   PromptOptions,
+  RunLumpFailureData,
   Shell,
   ShellOptions,
   ShellResult,
@@ -28,7 +31,6 @@ import type {
   WorkflowFn,
   WorkflowResult,
 } from './index';
-import type { RunLumpInput, runLump } from '../usages/runLump/main';
 
 /** Type-checks one in-memory module next to this folder and returns its error messages. */
 function semanticErrors(source: string): string[] {

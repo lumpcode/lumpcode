@@ -1,5 +1,3 @@
-export * from '@lumpcode/cli-types';
-export * from './utils';
 export type {
   AntigravityAgentPermissions,
   AntigravityPresetOptions,
@@ -16,3 +14,5 @@ export type {
   OpenCodeAgentPermissions,
   OpenCodePresetOptions,
 } from './presets';
+export * from './utils';
+export * from '@lumpcode/cli-types';

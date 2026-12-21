@@ -8,9 +8,9 @@ import { LUMP_BRANCH_PREFIX } from '../../consts';
  * A name with no `/` is false.
  */
 export function isNonLumpRemoteTrackingRef(refShortName: string): boolean {
-    const slash = refShortName.indexOf('/');
-    if (slash === -1) return false;
-    return !refShortName.slice(slash + 1).startsWith(LUMP_BRANCH_PREFIX);
+  const slash = refShortName.indexOf('/');
+  if (slash === -1) return false;
+  return !refShortName.slice(slash + 1).startsWith(LUMP_BRANCH_PREFIX);
 }
 
 /**
@@ -24,23 +24,23 @@ export function isNonLumpRemoteTrackingRef(refShortName: string): boolean {
  * any git failure returns false. Never throws.
  */
 export async function isReachableFromNonLumpRemoteHead(input: {
-    cwd: string;
-    commitHash: string;
+  cwd: string;
+  commitHash: string;
 }): Promise<boolean> {
-    const { cwd, commitHash } = input;
-    try {
-        const result = await execAsync(
-            `git for-each-ref --contains ${shellSingleQuote(commitHash)} --format=${shellSingleQuote('%(refname:short)')} refs/remotes/origin`,
-            { cwd },
-        );
-        if (!result.success) return false;
-        const refs = result.data.stdout
-            .trim()
-            .split('\n')
-            .filter(Boolean)
-            .map((line) => line.trim());
-        return refs.some(isNonLumpRemoteTrackingRef);
-    } catch {
-        return false;
-    }
+  const { cwd, commitHash } = input;
+  try {
+    const result = await execAsync(
+      `git for-each-ref --contains ${shellSingleQuote(commitHash)} --format=${shellSingleQuote('%(refname:short)')} refs/remotes/origin`,
+      { cwd },
+    );
+    if (!result.success) return false;
+    const refs = result.data.stdout
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.trim());
+    return refs.some(isNonLumpRemoteTrackingRef);
+  } catch {
+    return false;
+  }
 }

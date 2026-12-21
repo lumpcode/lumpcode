@@ -4,6 +4,7 @@
  * Probes import from the package root like an author does.
  */
 import * as path from 'node:path';
+
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -23,7 +24,7 @@ function semanticErrors(source: string): string[] {
       '@lumpcode/cli-types': ['../cli-types/src/index.ts'],
       '@lumpcode/core': ['../../../core/src/index.ts'],
       '@lumpcode/recipes': ['../../../recipes/src/index.ts'],
-      lumpcode: ['../../cli-meta/src/index.ts'],
+      'lumpcode': ['../../cli-meta/src/index.ts'],
     },
   };
   const host = ts.createCompilerHost(options);

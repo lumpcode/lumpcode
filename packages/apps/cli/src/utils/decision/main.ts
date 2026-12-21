@@ -1,14 +1,14 @@
 export function decision<R>(
-    possibilities: [() => boolean, () => R][],
-    defaultValue?: R,
+  possibilities: [() => boolean, () => R][],
+  defaultValue?: R,
 ): R {
-    for (const [condition, result] of possibilities) {
-        if (condition()) {
-            return result();
-        }
+  for (const [condition, result] of possibilities) {
+    if (condition()) {
+      return result();
     }
-    if (defaultValue) {
-        return defaultValue;
-    }
-    throw new Error('No value found in decision');
+  }
+  if (defaultValue) {
+    return defaultValue;
+  }
+  throw new Error('No value found in decision');
 }

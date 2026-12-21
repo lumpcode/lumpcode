@@ -1,107 +1,107 @@
 import {
-    defineConfig,
-    type LumpJsConfig,
-    type LumpVariables,
-    type JsonObject,
+  defineConfig,
+  type JsonObject,
+  type LumpJsConfig,
+  type LumpVariables,
 } from '@lumpcode/cli-utils';
 import type { CommandDescriptor, MaybePromise, WorkflowFn, WorkflowInput } from '@lumpcode/core';
 
 import { projectRootFromConfigUrl } from '../../kit';
 import { defineRecipe } from '../../types';
 import {
-    abstractionFinderContextList,
-    assertProjectRelativeBacklogItemsDir,
-    buildFinderPrompt,
+  abstractionFinderContextList,
+  assertProjectRelativeBacklogItemsDir,
+  buildFinderPrompt,
 } from './finder';
 
 /** A scan command the workflow runs through `shell` before the prompt. */
 export type AbstractionFinderScanWorkflowCommand<V extends LumpVariables = LumpVariables> =
-    | string
-    | CommandDescriptor
-    | ((input: WorkflowInput<V>) => MaybePromise<string | CommandDescriptor | null | undefined>);
+  | string
+  | CommandDescriptor
+  | ((input: WorkflowInput<V>) => MaybePromise<string | CommandDescriptor | null | undefined>);
 
 export type AbstractionFinderOptions<
-    V extends LumpVariables = LumpVariables,
-    RV extends JsonObject = JsonObject,
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
 > = {
-    /** Lump config module URL — pass `import.meta.url` from `config.ts`. */
-    configUrl: string | URL;
-    scanDirectories?: string[];
-    /** Optional util output directory (project-root-relative). Defaults to the first scan directory. */
-    utilDir?: string;
-    customPrompt?(): string;
-    /** Max unmerged items under `backlogItemsDir/todo/`. Finder emits one context per tick while under the cap. */
-    maxPendingAbstractions?: number;
-    backlogItemsDir: string;
-    /** Optional scanner command run before the prompt. */
-    scanCommand?: AbstractionFinderScanWorkflowCommand<V>;
-    /**
+  /** Lump config module URL — pass `import.meta.url` from `config.ts`. */
+  configUrl: string | URL;
+  scanDirectories?: string[];
+  /** Optional util output directory (project-root-relative). Defaults to the first scan directory. */
+  utilDir?: string;
+  customPrompt?(): string;
+  /** Max unmerged items under `backlogItemsDir/todo/`. Finder emits one context per tick while under the cap. */
+  maxPendingAbstractions?: number;
+  backlogItemsDir: string;
+  /** Optional scanner command run before the prompt. */
+  scanCommand?: AbstractionFinderScanWorkflowCommand<V>;
+  /**
      * Replaces the default prompt workflow.
      * `scanCommand` still runs first when it is set.
      */
-    workflow?: WorkflowFn<V, RV>;
+  workflow?: WorkflowFn<V, RV>;
 } & Omit<
-    LumpJsConfig<V, RV>,
+  LumpJsConfig<V, RV>,
     'contexts' | 'prompt' | 'steps' | 'workflow'
 >;
 
 async function runScan<V extends LumpVariables>(input: {
-    scanCommand: AbstractionFinderScanWorkflowCommand<V> | undefined;
-    workflowInput: WorkflowInput<V>;
+  scanCommand: AbstractionFinderScanWorkflowCommand<V> | undefined;
+  workflowInput: WorkflowInput<V>;
 }): Promise<void> {
-    const { scanCommand, workflowInput } = input;
-    if (scanCommand === undefined) {
-        return;
-    }
-    const command = typeof scanCommand === 'function'
-        ? await scanCommand(workflowInput)
-        : scanCommand;
-    if (command == null) {
-        return;
-    }
-    await workflowInput.shell(command);
+  const { scanCommand, workflowInput } = input;
+  if (scanCommand === undefined) {
+    return;
+  }
+  const command = typeof scanCommand === 'function'
+    ? await scanCommand(workflowInput)
+    : scanCommand;
+  if (command == null) {
+    return;
+  }
+  await workflowInput.shell(command);
 }
 
 export const abstractionFinder = defineRecipe(function abstractionFinder<
-    V extends LumpVariables = LumpVariables,
-    RV extends JsonObject = JsonObject,
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
 >(options: AbstractionFinderOptions<V, RV>): LumpJsConfig<V, RV> {
-    const {
-        configUrl,
-        maxPendingAbstractions = 5,
-        scanDirectories,
-        utilDir,
-        customPrompt,
-        backlogItemsDir,
-        scanCommand,
-        workflow: workflowOverride,
-        ...rest
-    } = options;
+  const {
+    configUrl,
+    maxPendingAbstractions = 5,
+    scanDirectories,
+    utilDir,
+    customPrompt,
+    backlogItemsDir,
+    scanCommand,
+    workflow: workflowOverride,
+    ...rest
+  } = options;
 
-    assertProjectRelativeBacklogItemsDir(backlogItemsDir);
-    const projectRoot = projectRootFromConfigUrl(configUrl);
-    const prompt = buildFinderPrompt({
-        backlogItemsDir,
-        scanDirectories,
-        utilDir,
-        customPrompt,
-    });
+  assertProjectRelativeBacklogItemsDir(backlogItemsDir);
+  const projectRoot = projectRootFromConfigUrl(configUrl);
+  const prompt = buildFinderPrompt({
+    backlogItemsDir,
+    scanDirectories,
+    utilDir,
+    customPrompt,
+  });
 
-    return defineConfig<V, RV>({
-        ...rest,
-        contexts: abstractionFinderContextList<V>({
-            projectRoot,
-            backlogItemsDir,
-            maxPendingAbstractions,
-        }),
-        workflow: async (workflowInput) => {
-            await runScan({ scanCommand, workflowInput });
-            if (workflowOverride) {
-                return workflowOverride(workflowInput);
-            }
-            const session = await workflowInput.agent.session();
-            await session.prompt(prompt);
-            return { succeeded: true };
-        },
-    });
+  return defineConfig<V, RV>({
+    ...rest,
+    contexts: abstractionFinderContextList<V>({
+      projectRoot,
+      backlogItemsDir,
+      maxPendingAbstractions,
+    }),
+    workflow: async (workflowInput) => {
+      await runScan({ scanCommand, workflowInput });
+      if (workflowOverride) {
+        return workflowOverride(workflowInput);
+      }
+      const session = await workflowInput.agent.session();
+      await session.prompt(prompt);
+      return { succeeded: true };
+    },
+  });
 });

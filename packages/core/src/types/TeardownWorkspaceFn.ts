@@ -1,3 +1,3 @@
-import { GitAndWorkspaceFnsInput } from "./GitAndWorkspaceFnsInput";
+import type { GitAndWorkspaceFnsInput } from './GitAndWorkspaceFnsInput';
 
 export type TeardownWorkspaceFn = (input: GitAndWorkspaceFnsInput) => Promise<string>;

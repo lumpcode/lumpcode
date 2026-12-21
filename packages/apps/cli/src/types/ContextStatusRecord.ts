@@ -1,12 +1,12 @@
-import { Context, ContextStatus } from "@lumpcode/core";
+import type { Context, ContextStatus } from '@lumpcode/core';
 
 export type ContextStatusRecordItem = {
-    status: ContextStatus;
-    contextName: Context['name'];
-    branchName: string;
-    commitMessage: string;
-}
+  status: ContextStatus;
+  contextName: Context['name'];
+  branchName: string;
+  commitMessage: string;
+};
 
 export type ContextStatusRecord = {
-    [contextName: Context['name']]: ContextStatusRecordItem;
-}
+  [contextName: Context['name']]: ContextStatusRecordItem;
+};

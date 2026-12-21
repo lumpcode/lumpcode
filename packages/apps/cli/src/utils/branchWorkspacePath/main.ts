@@ -9,17 +9,17 @@ import { lumpWorktreePath } from '../getLumpWorktreePath';
  * `.lumpcode/worktrees/<lump/…>`.
  */
 export function branchWorkspacePath({
-    executionWorkspacePath,
-    branchName,
-    mode,
+  executionWorkspacePath,
+  branchName,
+  mode,
 }: {
-    executionWorkspacePath: string;
-    branchName: string;
-    mode?: Mode;
+  executionWorkspacePath: string;
+  branchName: string;
+  mode?: Mode;
 }): string {
-    const resolvedExecution = path.resolve(executionWorkspacePath);
-    if (mode === 'shared') {
-        return resolvedExecution;
-    }
-    return lumpWorktreePath({ executionWorkspacePath: resolvedExecution, branchName });
+  const resolvedExecution = path.resolve(executionWorkspacePath);
+  if (mode === 'shared') {
+    return resolvedExecution;
+  }
+  return lumpWorktreePath({ executionWorkspacePath: resolvedExecution, branchName });
 }

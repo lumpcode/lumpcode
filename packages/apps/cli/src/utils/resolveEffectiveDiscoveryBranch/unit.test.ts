@@ -1,15 +1,16 @@
-import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-    createSpyLogger,
-    initBareRemoteAndCheckout,
-    writeLocalJson,
-    writeMinimalLump,
+  createSpyLogger,
+  initBareRemoteAndCheckout,
+  writeLocalJson,
+  writeMinimalLump,
 } from '../../testing';
-import { gitCommitAllAndPush } from '../gitCommitAllAndPush';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { gitCommitAllAndPush } from '../gitCommitAllAndPush';
 import { writeJsonFile } from '../writeJsonFile';
 import { resolveEffectiveDiscoveryBranch } from './main';
 
@@ -19,277 +20,277 @@ import { resolveEffectiveDiscoveryBranch } from './main';
  * Fixture default branch is `main`.
  */
 describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => {
-    let projectRoot: string;
-    let remoteDir: string;
-    let localConfigFolderPath: string;
+  let projectRoot: string;
+  let remoteDir: string;
+  let localConfigFolderPath: string;
 
-    beforeEach(async () => {
-        ({ projectRoot, remoteDir, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-eff-discovery-', global: false }));
-        await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-        await fs.writeFile(path.join(projectRoot, 'README.md'), '# test\n', 'utf-8');
-        initBareRemoteAndCheckout(projectRoot, remoteDir);
-        await writeJsonFile({
-            filePath: path.join(localConfigFolderPath, 'project.json'),
-            data: { projectName: 'eff-discovery-test' },
-        });
+  beforeEach(async () => {
+    ({ projectRoot, remoteDir, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-eff-discovery-', global: false }));
+    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
+    await fs.writeFile(path.join(projectRoot, 'README.md'), '# test\n', 'utf-8');
+    initBareRemoteAndCheckout(projectRoot, remoteDir);
+    await writeJsonFile({
+      filePath: path.join(localConfigFolderPath, 'project.json'),
+      data: { projectName: 'eff-discovery-test' },
+    });
+  });
+
+  afterEach(async () => {
+    await removeTempTestDirs({ projectRoot, remoteDir });
+  });
+
+  it('E1: dedicated concrete flag allowlisted and matching lump', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      primaryBranches: ['main', 'feature/*'],
+    });
+    await writeMinimalLump(projectRoot, 'multi', {
+      discoveryBranches: ['main', 'feature/*'],
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'feature/a',
+      lumpName: 'multi',
+      localConfigFolderPath,
+      localConfig: {
+        mode: 'dedicated',
+        primaryBranch: 'main',
+        primaryBranches: ['main', 'feature/*'],
+      },
+      logger: createSpyLogger(),
     });
 
-    afterEach(async () => {
-        await removeTempTestDirs({ projectRoot, remoteDir });
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data).toBe('feature/a');
+  });
+
+  it('E2: dedicated flag that is a pattern fails (concrete-only)', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      primaryBranches: ['main', 'feature/*'],
+    });
+    await writeMinimalLump(projectRoot, 'multi', {
+      discoveryBranches: ['main', 'feature/*'],
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'feature/*',
+      lumpName: 'multi',
+      localConfigFolderPath,
+      localConfig: {
+        mode: 'dedicated',
+        primaryBranch: 'main',
+        primaryBranches: ['main', 'feature/*'],
+      },
+      logger: createSpyLogger(),
     });
 
-    it('E1: dedicated concrete flag allowlisted and matching lump', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('unreachable');
+    expect(result.data).toMatch(/concrete|pattern|discoveryBranch/i);
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'feature/a',
-            lumpName: 'multi',
-            localConfigFolderPath,
-            localConfig: {
-                mode: 'dedicated',
-                primaryBranch: 'main',
-                primaryBranches: ['main', 'feature/*'],
-            },
-            logger: createSpyLogger(),
-        });
+  it('E3: flagless uses first exact discovery rule', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      primaryBranches: ['main', 'feature/*'],
+    });
+    await writeMinimalLump(projectRoot, 'multi', {
+      discoveryBranches: ['main', 'feature/*'],
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data).toBe('feature/a');
+    const result = await resolveEffectiveDiscoveryBranch({
+      lumpName: 'multi',
+      localConfigFolderPath,
+      localConfig: {
+        mode: 'dedicated',
+        primaryBranch: 'main',
+        primaryBranches: ['main', 'feature/*'],
+      },
+      logger: createSpyLogger(),
     });
 
-    it('E2: dedicated flag that is a pattern fails (concrete-only)', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data).toBe('main');
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'feature/*',
-            lumpName: 'multi',
-            localConfigFolderPath,
-            localConfig: {
-                mode: 'dedicated',
-                primaryBranch: 'main',
-                primaryBranches: ['main', 'feature/*'],
-            },
-            logger: createSpyLogger(),
-        });
+  it('E4: flagless pattern-only fails asking for --discoveryBranch', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      primaryBranches: ['main', 'feature/*'],
+    });
+    await writeMinimalLump(projectRoot, 'patternOnly', {
+      discoveryBranch: 'feature/*',
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'pattern-only lump' });
 
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data).toMatch(/concrete|pattern|discoveryBranch/i);
+    const result = await resolveEffectiveDiscoveryBranch({
+      lumpName: 'patternOnly',
+      localConfigFolderPath,
+      localConfig: {
+        mode: 'dedicated',
+        primaryBranch: 'main',
+        primaryBranches: ['main', 'feature/*'],
+      },
+      logger: createSpyLogger(),
     });
 
-    it('E3: flagless uses first exact discovery rule', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('unreachable');
+    expect(result.data).toMatch(/--discoveryBranch/);
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            lumpName: 'multi',
-            localConfigFolderPath,
-            localConfig: {
-                mode: 'dedicated',
-                primaryBranch: 'main',
-                primaryBranches: ['main', 'feature/*'],
-            },
-            logger: createSpyLogger(),
-        });
+  it('E5: flag that mismatches lump rules fails', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      primaryBranches: ['main', 'feature/*'],
+    });
+    await writeMinimalLump(projectRoot, 'featureOnly', {
+      discoveryBranch: 'feature/*',
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'feature-only lump' });
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data).toBe('main');
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'main',
+      lumpName: 'featureOnly',
+      localConfigFolderPath,
+      localConfig: {
+        mode: 'dedicated',
+        primaryBranch: 'main',
+        primaryBranches: ['main', 'feature/*'],
+      },
+      logger: createSpyLogger(),
     });
 
-    it('E4: flagless pattern-only fails asking for --discoveryBranch', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'patternOnly', {
-            discoveryBranch: 'feature/*',
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'pattern-only lump' });
+    expect(result.success).toBe(false);
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            lumpName: 'patternOnly',
-            localConfigFolderPath,
-            localConfig: {
-                mode: 'dedicated',
-                primaryBranch: 'main',
-                primaryBranches: ['main', 'feature/*'],
-            },
-            logger: createSpyLogger(),
-        });
+  it('E6: shared mode warn-and-ignores flag', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'shared',
+      primaryBranch: 'main',
+    });
+    await writeMinimalLump(projectRoot, 'sharedLump', {});
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'shared lump' });
+    const logger = createSpyLogger();
 
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data).toMatch(/--discoveryBranch/);
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'feature/a',
+      lumpName: 'sharedLump',
+      localConfigFolderPath,
+      localConfig: { mode: 'shared', primaryBranch: 'main' },
+      logger,
+      warnSharedDiscoveryBranchIgnored: true,
     });
 
-    it('E5: flag that mismatches lump rules fails', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'featureOnly', {
-            discoveryBranch: 'feature/*',
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'feature-only lump' });
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data).toBe('main');
+    expect(logger.info).toHaveBeenCalled();
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'main',
-            lumpName: 'featureOnly',
-            localConfigFolderPath,
-            localConfig: {
-                mode: 'dedicated',
-                primaryBranch: 'main',
-                primaryBranches: ['main', 'feature/*'],
-            },
-            logger: createSpyLogger(),
-        });
+  it('E7: dedicated flag not covered by primaries fails allowlist', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      primaryBranches: ['main', 'feature/*'],
+    });
+    await writeMinimalLump(projectRoot, 'multi', {
+      discoveryBranches: ['main', 'feature/*'],
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
 
-        expect(result.success).toBe(false);
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'ver/x',
+      lumpName: 'multi',
+      localConfigFolderPath,
+      localConfig: {
+        mode: 'dedicated',
+        primaryBranch: 'main',
+        primaryBranches: ['main', 'feature/*'],
+      },
+      logger: createSpyLogger(),
     });
 
-    it('E6: shared mode warn-and-ignores flag', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-        });
-        await writeMinimalLump(projectRoot, 'sharedLump', {});
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'shared lump' });
-        const logger = createSpyLogger();
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('unreachable');
+    expect(result.data).toMatch(/primaryBranches|ver\/x|discoveryBranch/i);
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'feature/a',
-            lumpName: 'sharedLump',
-            localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main' },
-            logger,
-            warnSharedDiscoveryBranchIgnored: true,
-        });
+  it('E8: shared honor returns matching concrete flag without allowlist', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'shared',
+      primaryBranch: 'main',
+    });
+    await writeMinimalLump(projectRoot, 'multi', {
+      discoveryBranches: ['main', 'feature/*'],
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data).toBe('main');
-        expect(logger.info).toHaveBeenCalled();
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'feature/a',
+      lumpName: 'multi',
+      localConfigFolderPath,
+      localConfig: { mode: 'shared', primaryBranch: 'main' },
+      honorDiscoveryBranchOptInShared: true,
     });
 
-    it('E7: dedicated flag not covered by primaries fails allowlist', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            primaryBranches: ['main', 'feature/*'],
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data).toBe('feature/a');
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'ver/x',
-            lumpName: 'multi',
-            localConfigFolderPath,
-            localConfig: {
-                mode: 'dedicated',
-                primaryBranch: 'main',
-                primaryBranches: ['main', 'feature/*'],
-            },
-            logger: createSpyLogger(),
-        });
+  it('E9: shared honor rejects glob flag', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'shared',
+      primaryBranch: 'main',
+    });
+    await writeMinimalLump(projectRoot, 'multi', {
+      discoveryBranches: ['main', 'feature/*'],
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
 
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data).toMatch(/primaryBranches|ver\/x|discoveryBranch/i);
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'feature/*',
+      lumpName: 'multi',
+      localConfigFolderPath,
+      localConfig: { mode: 'shared', primaryBranch: 'main' },
+      honorDiscoveryBranchOptInShared: true,
     });
 
-    it('E8: shared honor returns matching concrete flag without allowlist', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('unreachable');
+    expect(result.data).toMatch(/concrete|pattern|discoveryBranch/i);
+  });
 
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'feature/a',
-            lumpName: 'multi',
-            localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main' },
-            honorDiscoveryBranchOptInShared: true,
-        });
+  it('E10: shared honor rejects flag that mismatches lump discovery rules', async () => {
+    await writeLocalJson(localConfigFolderPath, {
+      mode: 'shared',
+      primaryBranch: 'main',
+    });
+    await writeMinimalLump(projectRoot, 'featureOnly', {
+      discoveryBranch: 'feature/*',
+    });
+    gitCommitAllAndPush({ cwd: projectRoot, message: 'feature-only lump' });
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data).toBe('feature/a');
+    const result = await resolveEffectiveDiscoveryBranch({
+      discoveryBranchOpt: 'main',
+      lumpName: 'featureOnly',
+      localConfigFolderPath,
+      localConfig: { mode: 'shared', primaryBranch: 'main' },
+      honorDiscoveryBranchOptInShared: true,
     });
 
-    it('E9: shared honor rejects glob flag', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-        });
-        await writeMinimalLump(projectRoot, 'multi', {
-            discoveryBranches: ['main', 'feature/*'],
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'multi lump' });
-
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'feature/*',
-            lumpName: 'multi',
-            localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main' },
-            honorDiscoveryBranchOptInShared: true,
-        });
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(result.data).toMatch(/concrete|pattern|discoveryBranch/i);
-    });
-
-    it('E10: shared honor rejects flag that mismatches lump discovery rules', async () => {
-        await writeLocalJson(localConfigFolderPath, {
-            mode: 'shared',
-            primaryBranch: 'main',
-        });
-        await writeMinimalLump(projectRoot, 'featureOnly', {
-            discoveryBranch: 'feature/*',
-        });
-        gitCommitAllAndPush({ cwd: projectRoot, message: 'feature-only lump' });
-
-        const result = await resolveEffectiveDiscoveryBranch({
-            discoveryBranchOpt: 'main',
-            lumpName: 'featureOnly',
-            localConfigFolderPath,
-            localConfig: { mode: 'shared', primaryBranch: 'main' },
-            honorDiscoveryBranchOptInShared: true,
-        });
-
-        expect(result.success).toBe(false);
-    });
+    expect(result.success).toBe(false);
+  });
 });

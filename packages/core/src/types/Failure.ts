@@ -1,4 +1,4 @@
 export interface Failure<ERR> {
-    success: false;
-    data: ERR;
+  success: false;
+  data: ERR;
 }

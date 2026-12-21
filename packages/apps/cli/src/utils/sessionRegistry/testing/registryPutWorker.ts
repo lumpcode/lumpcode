@@ -10,17 +10,17 @@ const logger = { error: noop, warn: noop, info: noop, verbose: noop, child: () =
 const registry = openSessionRegistry({ globalConfigFolderPath: globalConfigFolderPath!, projectName: projectName!, logger });
 
 for (let i = 0; i < Number(countRaw); i++) {
-    await registry.put({
-        sessionId: `${prefix}-${i}`,
-        lump: 'lump',
-        context: 'ctx',
-        command: 'claude-code',
-        loadable: true,
-        cwd: '/workspace',
-        baseBranch: 'main',
-        discoveryBranch: 'main',
-        lifespan: 'ephemeral',
-        owner: { pid: process.pid, startId: 'x' },
-        lastUsedAt: new Date().toISOString(),
-    });
+  await registry.put({
+    sessionId: `${prefix}-${i}`,
+    lump: 'lump',
+    context: 'ctx',
+    command: 'claude-code',
+    loadable: true,
+    cwd: '/workspace',
+    baseBranch: 'main',
+    discoveryBranch: 'main',
+    lifespan: 'ephemeral',
+    owner: { pid: process.pid, startId: 'x' },
+    lastUsedAt: new Date().toISOString(),
+  });
 }

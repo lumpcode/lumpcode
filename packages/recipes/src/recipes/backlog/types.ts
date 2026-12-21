@@ -1,56 +1,57 @@
-import type { LumpJsConfig, LumpVariables, JsonObject } from '@lumpcode/cli-utils';
+import type { JsonObject, LumpJsConfig, LumpVariables } from '@lumpcode/cli-utils';
 import type { MaybePromise, WorkflowFn } from '@lumpcode/core';
-import type { BaseBacklogItem } from '../../types';
+
 import type { BacklogPaths } from '../../kit';
+import type { BaseBacklogItem } from '../../types';
 
 export type BacklogStageDefinition<
-    V extends LumpVariables = LumpVariables,
-    RV extends JsonObject = JsonObject,
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
 > = {
-    workflow: WorkflowFn<V, RV>;
-    completion: 'keepPending' | 'moveToDone';
+  workflow: WorkflowFn<V, RV>;
+  completion: 'keepPending' | 'moveToDone';
 };
 
 export type BacklogItemResolution<StageName extends string> =
-    | { ignored: true }
-    | {
-          stage: StageName;
-          contextName?: string;
-          /** Context variables (not lump/step variable bags). */
-          variables?: LumpVariables;
-          additionalDependsOnContexts?: string[];
-      };
+  | { ignored: true }
+  | {
+    stage: StageName;
+    contextName?: string;
+    /** Context variables (not lump/step variable bags). */
+    variables?: LumpVariables;
+    additionalDependsOnContexts?: string[];
+  };
 
 type BacklogOptionsBase<
-    Item extends BaseBacklogItem,
-    V extends LumpVariables,
-    RV extends JsonObject,
-    Stages extends Record<string, { completion: 'keepPending' | 'moveToDone' }>,
+  Item extends BaseBacklogItem,
+  V extends LumpVariables,
+  RV extends JsonObject,
+  Stages extends Record<string, { completion: 'keepPending' | 'moveToDone' }>,
 > = {
-    configUrl: string | URL;
-    backlogItemsDir?: string;
-    /** When true, umbrella parents with tickets are emitted for wrap-up (featureBacklog). */
-    includeUmbrellaParents?: boolean;
-    stages: Stages;
-    parseItem?: (item: BaseBacklogItem, folderName: string, raw: unknown) => Item;
-    resolveItem(input: {
-        item: Item;
-        paths: BacklogPaths;
-        /** Concrete scan/discovery branch for this context-list invocation. */
-        discoveryBranch: string;
-    }): MaybePromise<BacklogItemResolution<Extract<keyof Stages, string>>>;
+  configUrl: string | URL;
+  backlogItemsDir?: string;
+  /** When true, umbrella parents with tickets are emitted for wrap-up (featureBacklog). */
+  includeUmbrellaParents?: boolean;
+  stages: Stages;
+  parseItem?: (item: BaseBacklogItem, folderName: string, raw: unknown) => Item;
+  resolveItem(input: {
+    item: Item;
+    paths: BacklogPaths;
+    /** Concrete scan/discovery branch for this context-list invocation. */
+    discoveryBranch: string;
+  }): MaybePromise<BacklogItemResolution<Extract<keyof Stages, string>>>;
 };
 
 export type BacklogOptions<
-    Item extends BaseBacklogItem,
-    V extends LumpVariables = LumpVariables,
-    RV extends JsonObject = JsonObject,
-    Stages extends Record<string, BacklogStageDefinition<V, RV>> = Record<
-        string,
-        BacklogStageDefinition<V, RV>
-    >,
+  Item extends BaseBacklogItem,
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
+  Stages extends Record<string, BacklogStageDefinition<V, RV>> = Record<
+    string,
+    BacklogStageDefinition<V, RV>
+  >,
 > = BacklogOptionsBase<Item, V, RV, Stages> & Omit<
-    LumpJsConfig<V, RV>,
+  LumpJsConfig<V, RV>,
     'contexts' | 'prompt' | 'steps' | 'workflow'
 >;
 

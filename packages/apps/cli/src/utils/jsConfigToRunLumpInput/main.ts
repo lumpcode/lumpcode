@@ -1,515 +1,516 @@
 import * as path from 'node:path';
-import type { 
-    RunLumpInput,
-    BranchFn,
-    Contexts,
-    ContextsFn,
-    Failure,
-    GitAddCommitFn,
-    GitDiscardFn,
-    GitPushFn,
-    Logger,
-    Success,
-    Context,
-    WorkflowFn,
-    LumpTrigger,
-} from "@lumpcode/core";
-import { execAsync, success, failure, pathExists, sourceContexts } from "@lumpcode/core";
-import { noopLogger } from '../noopLogger';
-import { ensurePresetCommandsInstalled } from "../ensurePresetCommandsInstalled";
-import { getCommandPath, removedPresetMessage } from "../getCommandPath";
-import { rejectCommandLifecycleExports } from "../rejectCommandLifecycleExports";
 
 import type {
-    BaseBranchFn,
-    AgentCommandModule,
-    LumpJsConfig,
-    CommandConfigPaths,
-    PostTeardownWorkspaceFn,
-} from "../../types";
-import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
-import { isCommandFileRef } from '../lumpConfigPathRef';
-import { isGitRefGlob } from '../isGitRefGlob';
-import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
-import { resolveImportable } from '../resolveImportable';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
-import { makeGatedGitFns } from '../makeGatedGitFns';
-import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
-import { makeLumpWorkspaceFns } from '../makeLumpWorkspaceFns';
-import type { Mode } from '../../types/Mode';
+  BranchFn,
+  Context,
+  Contexts,
+  ContextsFn,
+  Failure,
+  GitAddCommitFn,
+  GitDiscardFn,
+  GitPushFn,
+  Logger,
+  LumpTrigger,
+  RunLumpInput,
+  Success,
+  WorkflowFn,
+} from '@lumpcode/core';
+import { execAsync, failure, pathExists, sourceContexts, success } from '@lumpcode/core';
+
+import type {
+  AgentCommandModule,
+  BaseBranchFn,
+  CommandConfigPaths,
+  LumpJsConfig,
+  PostTeardownWorkspaceFn,
+} from '../../types';
 import type { LocalConfig } from '../../types/LocalConfig';
-import { resolveLumpBaseBranch, resolveLumpDiscoveryBranch } from '../resolveLumpBranches';
-import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
-import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
+import type { Mode } from '../../types/Mode';
+import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
+import { createCliAgent } from '../createCliAgent';
+import { ensurePresetCommandsInstalled } from '../ensurePresetCommandsInstalled';
 import { newLumpExecutionId } from '../executionQueue';
+import { getCommandPath, removedPresetMessage } from '../getCommandPath';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { isGitRefGlob } from '../isGitRefGlob';
+import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
+import { isCommandFileRef } from '../lumpConfigPathRef';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
-import { createCliAgent } from '../createCliAgent';
+import { makeGatedGitFns } from '../makeGatedGitFns';
+import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
+import { makeLumpWorkspaceFns } from '../makeLumpWorkspaceFns';
+import { noopLogger } from '../noopLogger';
 import { readProjectJson } from '../readProjectJson';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { rejectCommandLifecycleExports } from '../rejectCommandLifecycleExports';
+import { resolveImportable } from '../resolveImportable';
+import { resolveLumpBaseBranch, resolveLumpDiscoveryBranch } from '../resolveLumpBranches';
+import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { AGENT_COMMAND_FILE_PATH, CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export async function jsConfigToRunLumpInput({
-    config,
-    lumpName,
-    localConfigFolderPath,
-    globalConfigFolderPath,
-    projectBaseBranch,
-    executionWorkspacePath,
-    trigger = 'run',
-    branchSuffix,
-    executionWorktreePath,
-    mainWorktreePath,
-    afterExecutionWorktreeSwitch,
-    logger = noopLogger,
-    localConfig,
-    effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
-    gitLock,
-    skipPostWorkspaceHooks = false,
-    liveStepWrite,
+  config,
+  lumpName,
+  localConfigFolderPath,
+  globalConfigFolderPath,
+  projectBaseBranch,
+  executionWorkspacePath,
+  trigger = 'run',
+  branchSuffix,
+  executionWorktreePath,
+  mainWorktreePath,
+  afterExecutionWorktreeSwitch,
+  logger = noopLogger,
+  localConfig,
+  effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
+  gitLock,
+  skipPostWorkspaceHooks = false,
+  liveStepWrite,
 }: {
-    config: LumpJsConfig;
-    lumpName: string;
-    localConfigFolderPath: string;
-    globalConfigFolderPath: string;
-    /** Resolved lump execution branch (from pre-flight) or primary branch from local.json. */
-    projectBaseBranch: string;
-    /** Execution workspace (git repo root) resolved by pre-flight. */
-    executionWorkspacePath: string;
-    /** What asked for the work; the author context sourcing receives it. Default `'run'`. */
-    trigger?: LumpTrigger;
-    /**
+  config: LumpJsConfig;
+  lumpName: string;
+  localConfigFolderPath: string;
+  globalConfigFolderPath: string;
+  /** Resolved lump execution branch (from pre-flight) or primary branch from local.json. */
+  projectBaseBranch: string;
+  /** Execution workspace (git repo root) resolved by pre-flight. */
+  executionWorkspacePath: string;
+  /** What asked for the work; the author context sourcing receives it. Default `'run'`. */
+  trigger?: LumpTrigger;
+  /**
      * The LumpExecution's fixed suffix: the work branch is `lump/<lump>/<branchSuffix>` whatever
      * the context list. Omitted (legacy dedicated path): one context gives its name, several
      * give 8 characters of a fresh LumpExecution id.
      */
-    branchSuffix?: string;
-    /** The executor's worktree (created, detached): setup switches it in place, teardown leaves it. */
-    executionWorktreePath?: string;
-    /** The main worktree, given to the workflow as `projectRoot` (decision 5d) when the config loads from another tree. */
-    mainWorktreePath?: string;
-    /** Runs after the executor's switch, outside the git lock (second `refreshCommand`). */
-    afterExecutionWorktreeSwitch?: () => Promise<void>;
-    logger?: Logger;
-    /** When set, resolves lump baseBranch via the full discovery/base fallback chain. */
-    localConfig?: LocalConfig;
-    /** Concrete discovery branch bound for author context source + baseBranch resolve. */
-    effectiveDiscoveryBranch?: string;
-    /** When set, workspace setup/teardown and git add+commit/push use the common-dir lock. */
-    gitLock?: GitCommonDirLockContext;
-    /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
-    skipPostWorkspaceHooks?: boolean;
-    /** When set, step output is written here as it arrives. */
-    liveStepWrite?: (text: string) => void;
+  branchSuffix?: string;
+  /** The executor's worktree (created, detached): setup switches it in place, teardown leaves it. */
+  executionWorktreePath?: string;
+  /** The main worktree, given to the workflow as `projectRoot` (decision 5d) when the config loads from another tree. */
+  mainWorktreePath?: string;
+  /** Runs after the executor's switch, outside the git lock (second `refreshCommand`). */
+  afterExecutionWorktreeSwitch?: () => Promise<void>;
+  logger?: Logger;
+  /** When set, resolves lump baseBranch via the full discovery/base fallback chain. */
+  localConfig?: LocalConfig;
+  /** Concrete discovery branch bound for author context source + baseBranch resolve. */
+  effectiveDiscoveryBranch?: string;
+  /** When set, workspace setup/teardown and git add+commit/push use the common-dir lock. */
+  gitLock?: GitCommonDirLockContext;
+  /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
+  skipPostWorkspaceHooks?: boolean;
+  /** When set, step output is written here as it arrives. */
+  liveStepWrite?: (text: string) => void;
 }): Promise<Success<RunLumpInput> | Failure<string>> {
-    const {
-        baseBranch: lumpBaseBranchOverride,
-        agent,
-        timeoutMillis: configTimeoutMillis,
-        contexts: contextsField,
-        disabled,
-        keepHistory,
-        maximumNumberOfConcurrentBranches,
-        postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
-        postTeardownWorkspaceCommand,
-        verbose: _configVerbose,
-        workflow: rawWorkflow,
-        ...rest
-    } = config;
+  const {
+    baseBranch: lumpBaseBranchOverride,
+    agent,
+    timeoutMillis: configTimeoutMillis,
+    contexts: contextsField,
+    disabled,
+    keepHistory,
+    maximumNumberOfConcurrentBranches,
+    postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
+    postTeardownWorkspaceCommand,
+    verbose: _configVerbose,
+    workflow: rawWorkflow,
+    ...rest
+  } = config;
 
-    if (postTeardownWorkspaceFnField !== undefined && postTeardownWorkspaceCommand !== undefined) {
-        return failure('postTeardownWorkspaceFn and postTeardownWorkspaceCommand are mutually exclusive');
+  if (postTeardownWorkspaceFnField !== undefined && postTeardownWorkspaceCommand !== undefined) {
+    return failure('postTeardownWorkspaceFn and postTeardownWorkspaceCommand are mutually exclusive');
+  }
+
+  const presetInstallResult = await ensurePresetCommandsInstalled({ globalConfigFolderPath });
+  if (!presetInstallResult.success) return presetInstallResult;
+
+  const projectRoot = path.dirname(localConfigFolderPath);
+
+  const workflowResult = resolveWorkflowField(rawWorkflow);
+  if (!workflowResult.success) return workflowResult;
+  const workflow = workflowResult.data;
+
+  let concreteDiscovery: string;
+  if (providedEffectiveDiscoveryBranch !== undefined) {
+    concreteDiscovery = providedEffectiveDiscoveryBranch;
+  } else if (localConfig) {
+    try {
+      concreteDiscovery = resolveLumpDiscoveryBranch({
+        lumpConfig: config,
+        primaryBranch: resolvePrimaryBranch(localConfig, logger),
+        mode: localConfig.mode,
+      });
+    } catch (err) {
+      return failure(err instanceof Error ? err.message : String(err));
     }
+  } else if (
+    typeof config.discoveryBranch === 'string'
+    && !isGitRefGlob(config.discoveryBranch)
+  ) {
+    concreteDiscovery = config.discoveryBranch;
+  } else {
+    concreteDiscovery = projectBaseBranch;
+  }
 
-    const presetInstallResult = await ensurePresetCommandsInstalled({ globalConfigFolderPath });
-    if (!presetInstallResult.success) return presetInstallResult;
+  const contextsResult = resolveContextsField(contextsField);
+  if (!contextsResult.success) return contextsResult;
+  const contexts = contextsResult.data;
 
-    const projectRoot = path.dirname(localConfigFolderPath);
-
-    const workflowResult = resolveWorkflowField(rawWorkflow);
-    if (!workflowResult.success) return workflowResult;
-    const workflow = workflowResult.data;
-
-    let concreteDiscovery: string;
-    if (providedEffectiveDiscoveryBranch !== undefined) {
-        concreteDiscovery = providedEffectiveDiscoveryBranch;
-    } else if (localConfig) {
-        try {
-            concreteDiscovery = resolveLumpDiscoveryBranch({
-                lumpConfig: config,
-                primaryBranch: resolvePrimaryBranch(localConfig, logger),
-                mode: localConfig.mode,
-            });
-        } catch (err) {
-            return failure(err instanceof Error ? err.message : String(err));
-        }
-    } else if (
-        typeof config.discoveryBranch === 'string' &&
-        !isGitRefGlob(config.discoveryBranch)
-    ) {
-        concreteDiscovery = config.discoveryBranch;
-    } else {
-        concreteDiscovery = projectBaseBranch;
-    }
-
-    const contextsResult = resolveContextsField(contextsField);
-    if (!contextsResult.success) return contextsResult;
-    const contexts = contextsResult.data;
-
-    let rawContextsForBaseBranch: Context[] = [];
-    if (typeof lumpBaseBranchOverride === 'function') {
-        // The same sourcing runLump does; the memo makes it the one author call of this input.
-        try {
-            const sourced = await sourceContexts({
-                contexts,
-                projectRoot,
-                discoveryBranch: concreteDiscovery,
-                lumpVariables: config.lumpVariables ?? {},
-                trigger,
-            });
-            if (!sourced.success) return sourced;
-            rawContextsForBaseBranch = sourced.data;
-        } catch (error) {
-            return failure(error instanceof Error ? error.message : String(error));
-        }
-    }
-
-    const baseBranchResult = await resolveConcreteBaseBranch({
-        lumpBaseBranchOverride,
-        config,
-        localConfig,
-        logger,
-        projectBaseBranch,
-        concreteDiscovery,
-        rawContexts: rawContextsForBaseBranch,
-    });
-    if (!baseBranchResult.success) return baseBranchResult;
-    const baseBranch = baseBranchResult.data;
-
-    const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
-    const mode = localConfig?.mode;
-    let { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
-        executionWorkspacePath: resolvedExecutionWorkspacePath,
-        gitLock,
-        mode,
-        ...(executionWorktreePath !== undefined ? { executionWorktreePath } : {}),
-        ...(afterExecutionWorktreeSwitch ? { afterExecutionWorktreeSwitch } : {}),
-    });
-
-    if (!skipPostWorkspaceHooks) {
-        const postTeardownWorkspaceFn = resolvePostWorkspaceHook<PostTeardownWorkspaceFn>({
-            fnField: postTeardownWorkspaceFnField as PostTeardownWorkspaceFn | undefined,
-            commandField: postTeardownWorkspaceCommand,
-        });
-
-        ({ setupWorkspaceFn, teardownWorkspaceFn } = composeLumpWorkspaceFns({
-            setupWorkspaceFn,
-            teardownWorkspaceFn,
-            postTeardownWorkspaceFn,
-            executionWorkspacePath: resolvedExecutionWorkspacePath,
-            projectRoot,
-            lumpVariables: config.lumpVariables ?? {},
-        }));
-    }
-
-    const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
-    const gatedGitFns = mode === 'shared'
-        ? makeSharedNoopGitFns()
-        : gitLock
-            ? makeGatedGitFns({ gitLock })
-            : undefined;
-    const refreshRemoteTrackingRefsFn: RunLumpInput['refreshRemoteTrackingRefsFn'] = gitLock
-        ? ({ projectRoot: refreshRoot }) => refreshRemoteTrackingRefs({ projectRoot: refreshRoot, gitLock })
-        : undefined;
-
-    const commandModules = new Map<string, AgentCommandModule>();
-    
-    const configPaths: CommandConfigPaths = {
-        localConfigFolderPath,
-        globalConfigFolderPath,
-    };
-
-    // Load the agent.command tag now, so a wrong tag fails at load (lump-plan, an executor)
-    // rather than at the first agent call. Other commands still load on first use.
-    const defaultCommand = agent?.command;
-    if (typeof defaultCommand === 'string') {
-        try {
-            await loadWorkflowCommandModule({ commandName: defaultCommand, commandModules, configPaths });
-        } catch (error) {
-            return failure(error instanceof Error ? error.message : String(error));
-        }
-    } else if (typeof defaultCommand === 'object' && defaultCommand !== null) {
-        const rejected = rejectCommandLifecycleExports({
-            module: defaultCommand,
-            name: defaultCommand.command?.commandName || 'command',
-        });
-        if (!rejected.success) return rejected;
-    }
-
-    const branchFnResult = await makeBranchFn({
-        lumpName,
-        mode,
-        cwd: resolvedExecutionWorkspacePath,
-        branchSuffix,
-    });
-    if (!branchFnResult.success) return branchFnResult;
-
-    const getKeepHistoryFilePathFn = resolveGetKeepHistoryFilePathFn({
-        keepHistory,
-        lumpName,
-        projectRoot,
-    });
-
-    const liveStep = liveStepWrite
-        ? createLiveStepOutput({ lumpName, write: liveStepWrite, logger })
-        : undefined;
-    liveStep?.setCommandModules(commandModules);
-
-    const retConf: RunLumpInput = {
-        ...rest,
-        trigger,
-        baseBranch,
-        projectRoot,
-        ...(mainWorktreePath !== undefined ? { workflowProjectRoot: mainWorktreePath } : {}),
-        branchFn: branchFnResult.data,
+  let rawContextsForBaseBranch: Context[] = [];
+  if (typeof lumpBaseBranchOverride === 'function') {
+    // The same sourcing runLump does; the memo makes it the one author call of this input.
+    try {
+      const sourced = await sourceContexts({
         contexts,
+        projectRoot,
         discoveryBranch: concreteDiscovery,
-        gitCommitMessageFn,
-        ...(gatedGitFns ?? {}),
-        ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
-        workflow,
-        ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
-        createAgent: createCliAgent({
-            commandModules,
-            agent,
-            globalConfigFolderPath,
-            projectName: await resolveProjectName({ localConfig, localConfigFolderPath }),
-            lumpName,
-            baseBranch,
-            discoveryBranch: concreteDiscovery,
-            logger,
-            loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
-        }),
-        setupWorkspaceFn,
-        teardownWorkspaceFn,
-        getKeepHistoryFilePathFn,
-        logger,
-        lumpName,
-        ...(liveStep ? { onCommandOutput: liveStep.onCommandOutput } : {}),
-    };
-
-    return success(retConf);
-}
-
-function resolveWorkflowField(workflowFn: unknown): Success<WorkflowFn> | Failure<string> {
-    if (workflowFn === undefined) return failure(WORKFLOW_REQUIRED);
-    if (typeof workflowFn !== 'function') {
-        const kind = workflowFn === null ? 'null' : typeof workflowFn;
-        return failure(`workflow must be a function (got ${kind}).`);
+        lumpVariables: config.lumpVariables ?? {},
+        trigger,
+      });
+      if (!sourced.success) return sourced;
+      rawContextsForBaseBranch = sourced.data;
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : String(error));
     }
-    return success(workflowFn as WorkflowFn);
-}
+  }
 
-async function resolveConcreteBaseBranch(input: {
-    lumpBaseBranchOverride: LumpJsConfig['baseBranch'];
-    config: LumpJsConfig;
-    localConfig?: LocalConfig;
-    logger: Logger;
-    projectBaseBranch: string;
-    concreteDiscovery: string;
-    rawContexts: Context[];
-}): Promise<Success<string> | Failure<string>> {
-    const {
-        lumpBaseBranchOverride,
-        config,
-        localConfig,
-        logger,
-        projectBaseBranch,
-        concreteDiscovery,
-        rawContexts,
-    } = input;
+  const baseBranchResult = await resolveConcreteBaseBranch({
+    lumpBaseBranchOverride,
+    config,
+    localConfig,
+    logger,
+    projectBaseBranch,
+    concreteDiscovery,
+    rawContexts: rawContextsForBaseBranch,
+  });
+  if (!baseBranchResult.success) return baseBranchResult;
+  const baseBranch = baseBranchResult.data;
 
-    if (lumpBaseBranchOverride === undefined) {
-        if (localConfig) {
-            return success(
-                resolveLumpBaseBranch({
-                    lumpConfig: {
-                        discoveryBranch: config.discoveryBranch,
-                        discoveryBranches: config.discoveryBranches,
-                    },
-                    primaryBranch: resolvePrimaryBranch(localConfig, logger),
-                    mode: localConfig.mode,
-                    effectiveDiscoveryBranch: concreteDiscovery,
-                }),
-            );
-        }
-        return success(concreteDiscovery);
-    }
+  const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
+  const mode = localConfig?.mode;
+  let { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
+    executionWorkspacePath: resolvedExecutionWorkspacePath,
+    gitLock,
+    mode,
+    ...(executionWorktreePath !== undefined ? { executionWorktreePath } : {}),
+    ...(afterExecutionWorktreeSwitch ? { afterExecutionWorktreeSwitch } : {}),
+  });
 
-    if (typeof lumpBaseBranchOverride === 'string') {
-        if (isGitRefGlob(lumpBaseBranchOverride)) {
-            return failure(
-                `baseBranch must be a concrete branch name, not a pattern (got "${lumpBaseBranchOverride}")`,
-            );
-        }
-        return success(lumpBaseBranchOverride);
-    }
-
-    const resolved = await lumpBaseBranchOverride({
-        effectiveDiscoveryBranch: concreteDiscovery,
-        contexts: rawContexts,
+  if (!skipPostWorkspaceHooks) {
+    const postTeardownWorkspaceFn = resolvePostWorkspaceHook<PostTeardownWorkspaceFn>({
+      fnField: postTeardownWorkspaceFnField as PostTeardownWorkspaceFn | undefined,
+      commandField: postTeardownWorkspaceCommand,
     });
-    return checkBaseBranchFnResult(resolved);
-}
 
-function checkBaseBranchFnResult(resolved: unknown): Success<string> | Failure<string> {
-    if (typeof resolved !== 'string' || !resolved.trim() || isGitRefGlob(resolved)) {
-        const got = typeof resolved === 'string' ? `"${resolved}"` : typeof resolved;
-        return failure(
-            `baseBranch function must return a non-empty concrete branch name, not a pattern (got ${got})`,
-        );
+    ({ setupWorkspaceFn, teardownWorkspaceFn } = composeLumpWorkspaceFns({
+      setupWorkspaceFn,
+      teardownWorkspaceFn,
+      postTeardownWorkspaceFn,
+      executionWorkspacePath: resolvedExecutionWorkspacePath,
+      projectRoot,
+      lumpVariables: config.lumpVariables ?? {},
+    }));
+  }
+
+  const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
+  const gatedGitFns = mode === 'shared'
+    ? makeSharedNoopGitFns()
+    : gitLock
+      ? makeGatedGitFns({ gitLock })
+      : undefined;
+  const refreshRemoteTrackingRefsFn: RunLumpInput['refreshRemoteTrackingRefsFn'] = gitLock
+    ? ({ projectRoot: refreshRoot }) => refreshRemoteTrackingRefs({ projectRoot: refreshRoot, gitLock })
+    : undefined;
+
+  const commandModules = new Map<string, AgentCommandModule>();
+
+  const configPaths: CommandConfigPaths = {
+    localConfigFolderPath,
+    globalConfigFolderPath,
+  };
+
+  // Load the agent.command tag now, so a wrong tag fails at load (lump-plan, an executor)
+  // rather than at the first agent call. Other commands still load on first use.
+  const defaultCommand = agent?.command;
+  if (typeof defaultCommand === 'string') {
+    try {
+      await loadWorkflowCommandModule({ commandName: defaultCommand, commandModules, configPaths });
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : String(error));
     }
-    return success(resolved.trim());
-}
+  } else if (typeof defaultCommand === 'object' && defaultCommand !== null) {
+    const rejected = rejectCommandLifecycleExports({
+      module: defaultCommand,
+      name: defaultCommand.command?.commandName || 'command',
+    });
+    if (!rejected.success) return rejected;
+  }
 
-function resolveGetKeepHistoryFilePathFn({
+  const branchFnResult = await makeBranchFn({
+    lumpName,
+    mode,
+    cwd: resolvedExecutionWorkspacePath,
+    branchSuffix,
+  });
+  if (!branchFnResult.success) return branchFnResult;
+
+  const getKeepHistoryFilePathFn = resolveGetKeepHistoryFilePathFn({
     keepHistory,
     lumpName,
     projectRoot,
+  });
+
+  const liveStep = liveStepWrite
+    ? createLiveStepOutput({ lumpName, write: liveStepWrite, logger })
+    : undefined;
+  liveStep?.setCommandModules(commandModules);
+
+  const retConf: RunLumpInput = {
+    ...rest,
+    trigger,
+    baseBranch,
+    projectRoot,
+    ...(mainWorktreePath !== undefined ? { workflowProjectRoot: mainWorktreePath } : {}),
+    branchFn: branchFnResult.data,
+    contexts,
+    discoveryBranch: concreteDiscovery,
+    gitCommitMessageFn,
+    ...(gatedGitFns ?? {}),
+    ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
+    workflow,
+    ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
+    createAgent: createCliAgent({
+      commandModules,
+      agent,
+      globalConfigFolderPath,
+      projectName: await resolveProjectName({ localConfig, localConfigFolderPath }),
+      lumpName,
+      baseBranch,
+      discoveryBranch: concreteDiscovery,
+      logger,
+      loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
+    }),
+    setupWorkspaceFn,
+    teardownWorkspaceFn,
+    getKeepHistoryFilePathFn,
+    logger,
+    lumpName,
+    ...(liveStep ? { onCommandOutput: liveStep.onCommandOutput } : {}),
+  };
+
+  return success(retConf);
+}
+
+function resolveWorkflowField(workflowFn: unknown): Success<WorkflowFn> | Failure<string> {
+  if (workflowFn === undefined) return failure(WORKFLOW_REQUIRED);
+  if (typeof workflowFn !== 'function') {
+    const kind = workflowFn === null ? 'null' : typeof workflowFn;
+    return failure(`workflow must be a function (got ${kind}).`);
+  }
+  return success(workflowFn as WorkflowFn);
+}
+
+async function resolveConcreteBaseBranch(input: {
+  lumpBaseBranchOverride: LumpJsConfig['baseBranch'];
+  config: LumpJsConfig;
+  localConfig?: LocalConfig;
+  logger: Logger;
+  projectBaseBranch: string;
+  concreteDiscovery: string;
+  rawContexts: Context[];
+}): Promise<Success<string> | Failure<string>> {
+  const {
+    lumpBaseBranchOverride,
+    config,
+    localConfig,
+    logger,
+    projectBaseBranch,
+    concreteDiscovery,
+    rawContexts,
+  } = input;
+
+  if (lumpBaseBranchOverride === undefined) {
+    if (localConfig) {
+      return success(
+        resolveLumpBaseBranch({
+          lumpConfig: {
+            discoveryBranch: config.discoveryBranch,
+            discoveryBranches: config.discoveryBranches,
+          },
+          primaryBranch: resolvePrimaryBranch(localConfig, logger),
+          mode: localConfig.mode,
+          effectiveDiscoveryBranch: concreteDiscovery,
+        }),
+      );
+    }
+    return success(concreteDiscovery);
+  }
+
+  if (typeof lumpBaseBranchOverride === 'string') {
+    if (isGitRefGlob(lumpBaseBranchOverride)) {
+      return failure(
+        `baseBranch must be a concrete branch name, not a pattern (got "${lumpBaseBranchOverride}")`,
+      );
+    }
+    return success(lumpBaseBranchOverride);
+  }
+
+  const resolved = await lumpBaseBranchOverride({
+    effectiveDiscoveryBranch: concreteDiscovery,
+    contexts: rawContexts,
+  });
+  return checkBaseBranchFnResult(resolved);
+}
+
+function checkBaseBranchFnResult(resolved: unknown): Success<string> | Failure<string> {
+  if (typeof resolved !== 'string' || !resolved.trim() || isGitRefGlob(resolved)) {
+    const got = typeof resolved === 'string' ? `"${resolved}"` : typeof resolved;
+    return failure(
+      `baseBranch function must return a non-empty concrete branch name, not a pattern (got ${got})`,
+    );
+  }
+  return success(resolved.trim());
+}
+
+function resolveGetKeepHistoryFilePathFn({
+  keepHistory,
+  lumpName,
+  projectRoot,
 }: {
-    keepHistory?: boolean;
-    lumpName: string;
-    projectRoot: string;
+  keepHistory?: boolean;
+  lumpName: string;
+  projectRoot: string;
 }): RunLumpInput['getKeepHistoryFilePathFn'] {
-    if (!keepHistory) return () => undefined;
-    return context => lumpHistoryFilePath({ projectRoot, lumpName, contextName: context.name });
+  if (!keepHistory) return () => undefined;
+  return (context) => lumpHistoryFilePath({ projectRoot, lumpName, contextName: context.name });
 }
 
 async function makeBranchFn(input: {
-    lumpName: string;
-    mode?: Mode;
-    cwd: string;
-    branchSuffix?: string;
+  lumpName: string;
+  mode?: Mode;
+  cwd: string;
+  branchSuffix?: string;
 }): Promise<Success<BranchFn> | Failure<string>> {
-    if (input.mode === 'shared') {
-        const headResult = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.cwd });
-        if (!headResult.success) {
-            return failure(headResult.data.message);
-        }
-        const branchName = headResult.data.stdout.trim();
-        return success(async () => branchName);
+  if (input.mode === 'shared') {
+    const headResult = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.cwd });
+    if (!headResult.success) {
+      return failure(headResult.data.message);
     }
-    const { lumpName, branchSuffix } = input;
-    if (branchSuffix !== undefined) {
-        const branchName = lumpBranchName({ lumpName, branchSuffix });
-        return success(() => branchName);
-    }
-    return success(({ contextList }) => lumpBranchName({
-        lumpName,
-        branchSuffix: lumpExecutionBranchSuffix({
-            lumpExecutionId: newLumpExecutionId(),
-            contextNames: contextList.map((context) => context.name),
-        }),
-    }));
+    const branchName = headResult.data.stdout.trim();
+    return success(async () => branchName);
+  }
+  const { lumpName, branchSuffix } = input;
+  if (branchSuffix !== undefined) {
+    const branchName = lumpBranchName({ lumpName, branchSuffix });
+    return success(() => branchName);
+  }
+  return success(({ contextList }) => lumpBranchName({
+    lumpName,
+    branchSuffix: lumpExecutionBranchSuffix({
+      lumpExecutionId: newLumpExecutionId(),
+      contextNames: contextList.map((context) => context.name),
+    }),
+  }));
 }
 
 /** Shared mode never commits, pushes or resets the developer's tree. */
 function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitDiscardFn: GitDiscardFn; gitPushFn: GitPushFn } {
-    const noop = async () => success(undefined);
-    return { gitAddCommitFn: noop, gitDiscardFn: noop, gitPushFn: noop };
+  const noop = async () => success(undefined);
+  return { gitAddCommitFn: noop, gitDiscardFn: noop, gitPushFn: noop };
 }
 
 /** The author's `contexts`: a list as is, a function called once per RunLumpInput. */
 function resolveContextsField(contexts: unknown): Success<Contexts> | Failure<string> {
-    if (contexts === undefined) return failure(CONTEXTS_REQUIRED);
-    if (Array.isArray(contexts)) return success(contexts as Contexts);
-    if (typeof contexts === 'function') return success(memoizeContextsFn(contexts as ContextsFn));
-    const kind = contexts === null ? 'null' : typeof contexts;
-    return failure(`contexts must be a list of contexts or a function (got ${kind}).`);
+  if (contexts === undefined) return failure(CONTEXTS_REQUIRED);
+  if (Array.isArray(contexts)) return success(contexts as Contexts);
+  if (typeof contexts === 'function') return success(memoizeContextsFn(contexts as ContextsFn));
+  const kind = contexts === null ? 'null' : typeof contexts;
+  return failure(`contexts must be a list of contexts or a function (got ${kind}).`);
 }
 
 /** One author call per RunLumpInput (the plan and the baseBranch function source again). A throw is not kept. */
 function memoizeContextsFn(fn: ContextsFn): ContextsFn {
-    let cached: Promise<Context[]> | undefined;
-    return (input) => {
-        cached ??= (async () => fn(input))().catch((error: unknown) => {
-            cached = undefined;
-            throw error;
-        });
-        return cached;
-    };
+  let cached: Promise<Context[]> | undefined;
+  return (input) => {
+    cached ??= (async () => fn(input))().catch((error: unknown) => {
+      cached = undefined;
+      throw error;
+    });
+    return cached;
+  };
 }
 
 async function loadCommandModule({
-    cacheKey,
-    commandModules,
-    importPath,
+  cacheKey,
+  commandModules,
+  importPath,
 }: {
-    cacheKey: string;
-    commandModules: Map<string, AgentCommandModule>;
-    importPath: string;
+  cacheKey: string;
+  commandModules: Map<string, AgentCommandModule>;
+  importPath: string;
 }): Promise<Success<void> | Failure<string>> {
-    // A removed preset tag names its replacement, unless a custom command module still answers to it.
-    const removed = removedPresetMessage(cacheKey);
-    if (removed !== undefined && !(await pathExists(importPath))) return failure(removed);
-    const mod = await resolveImportable<AgentCommandModule>(importPath, null);
-    if (!mod.success) return failure(`Failed to load command module '${cacheKey}': ${mod.data}`);
-    const modData = mod.data;
-    const rejected = rejectCommandLifecycleExports({ module: modData, name: cacheKey });
-    if (!rejected.success) return rejected;
-    commandModules.set(cacheKey, {
-        command: modData.command,
-        ...(modData.presentOutput ? { presentOutput: modData.presentOutput } : {}),
-        ...(modData.createSession ? { createSession: modData.createSession } : {}),
-        ...(modData.sessionExists ? { sessionExists: modData.sessionExists } : {}),
-        ...(modData.deleteSession ? { deleteSession: modData.deleteSession } : {}),
-    });
-    return success(undefined);
+  // A removed preset tag names its replacement, unless a custom command module still answers to it.
+  const removed = removedPresetMessage(cacheKey);
+  if (removed !== undefined && !(await pathExists(importPath))) return failure(removed);
+  const mod = await resolveImportable<AgentCommandModule>(importPath, null);
+  if (!mod.success) return failure(`Failed to load command module '${cacheKey}': ${mod.data}`);
+  const modData = mod.data;
+  const rejected = rejectCommandLifecycleExports({ module: modData, name: cacheKey });
+  if (!rejected.success) return rejected;
+  commandModules.set(cacheKey, {
+    command: modData.command,
+    ...(modData.presentOutput ? { presentOutput: modData.presentOutput } : {}),
+    ...(modData.createSession ? { createSession: modData.createSession } : {}),
+    ...(modData.sessionExists ? { sessionExists: modData.sessionExists } : {}),
+    ...(modData.deleteSession ? { deleteSession: modData.deleteSession } : {}),
+  });
+  return success(undefined);
 }
 
 async function loadWorkflowCommandModule({
-    commandName,
-    commandModules,
-    configPaths,
+  commandName,
+  commandModules,
+  configPaths,
 }: {
-    commandName: string;
-    commandModules: Map<string, AgentCommandModule>;
-    configPaths: CommandConfigPaths;
+  commandName: string;
+  commandModules: Map<string, AgentCommandModule>;
+  configPaths: CommandConfigPaths;
 }): Promise<AgentCommandModule> {
-    const cached = commandModules.get(commandName);
-    if (cached !== undefined) return cached;
-    if (isCommandFileRef(commandName)) throw new Error(AGENT_COMMAND_FILE_PATH);
+  const cached = commandModules.get(commandName);
+  if (cached !== undefined) return cached;
+  if (isCommandFileRef(commandName)) throw new Error(AGENT_COMMAND_FILE_PATH);
 
-    const loaded = await loadCommandModule({
-        cacheKey: commandName,
-        commandModules,
-        importPath: await getCommandPath(commandName, configPaths),
-    });
-    if (!loaded.success) throw new Error(loaded.data);
+  const loaded = await loadCommandModule({
+    cacheKey: commandName,
+    commandModules,
+    importPath: await getCommandPath(commandName, configPaths),
+  });
+  if (!loaded.success) throw new Error(loaded.data);
 
-    const mod = commandModules.get(commandName);
-    if (mod === undefined) throw new Error(`Command module not found: ${commandName}`);
-    return mod;
+  const mod = commandModules.get(commandName);
+  if (mod === undefined) throw new Error(`Command module not found: ${commandName}`);
+  return mod;
 }
 
 /** The project of the session registry: the resolved local config's, else `project.json`'s; undefined: sessions run unrecorded. */
 async function resolveProjectName(input: {
-    localConfig: LocalConfig | undefined;
-    localConfigFolderPath: string;
+  localConfig: LocalConfig | undefined;
+  localConfigFolderPath: string;
 }): Promise<string | undefined> {
-    const fromLocal = (input.localConfig as { projectName?: unknown } | undefined)?.projectName;
-    if (typeof fromLocal === 'string' && fromLocal.length > 0) return fromLocal;
-    const projectJson = await readProjectJson({ localConfigFolderPath: input.localConfigFolderPath });
-    return projectJson.success ? projectJson.data.projectName : undefined;
+  const fromLocal = (input.localConfig as { projectName?: unknown } | undefined)?.projectName;
+  if (typeof fromLocal === 'string' && fromLocal.length > 0) return fromLocal;
+  const projectJson = await readProjectJson({ localConfigFolderPath: input.localConfigFolderPath });
+  return projectJson.success ? projectJson.data.projectName : undefined;
 }
 
 function resolvePostWorkspaceHook<T extends Function>({
-    fnField,
-    commandField,
+  fnField,
+  commandField,
 }: {
-    fnField: T | undefined;
-    commandField: string | undefined;
+  fnField: T | undefined;
+  commandField: string | undefined;
 }): T | undefined {
-    if (fnField !== undefined) return fnField;
-    if (commandField !== undefined) return (async () => ({ command: commandField })) as unknown as T;
-    return undefined;
+  if (fnField !== undefined) return fnField;
+  if (commandField !== undefined) return (async () => ({ command: commandField })) as unknown as T;
+  return undefined;
 }

@@ -17,31 +17,31 @@ process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: 'new-id
 let dir: string;
 
 beforeEach(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), 'create-session-')));
-    await mkdir(join(dir, 'bin'));
-    await mkdir(join(dir, 'workspace'));
-    for (const name of ['codex', 'opencode', 'agy']) {
-        await writeFile(join(dir, 'bin', name), FAKE_AGENT);
-        await chmod(join(dir, 'bin', name), 0o755);
-    }
-    vi.stubEnv('PATH', `${join(dir, 'bin')}${delimiter}${process.env.PATH}`);
-    vi.stubEnv('FAKE_DIR', dir);
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'create-session-')));
+  await mkdir(join(dir, 'bin'));
+  await mkdir(join(dir, 'workspace'));
+  for (const name of ['codex', 'opencode', 'agy']) {
+    await writeFile(join(dir, 'bin', name), FAKE_AGENT);
+    await chmod(join(dir, 'bin', name), 0o755);
+  }
+  vi.stubEnv('PATH', `${join(dir, 'bin')}${delimiter}${process.env.PATH}`);
+  vi.stubEnv('FAKE_DIR', dir);
 });
 
 afterEach(async () => {
-    vi.unstubAllEnvs();
-    await rm(dir, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+  await rm(dir, { recursive: true, force: true });
 });
 
 // These agents keep working in the folder their session was created in, whatever folder resumes it.
 describe.each([
-    { name: 'codex', mod: codex },
-    { name: 'opencode', mod: opencode },
-    { name: 'antigravity', mod: antigravity },
+  { name: 'codex', mod: codex },
+  { name: 'opencode', mod: opencode },
+  { name: 'antigravity', mod: antigravity },
 ])('$name createSession', ({ mod }) => {
-    it('creates the session in the workspace, not in the current folder', async () => {
-        const workspacePath = join(dir, 'workspace');
-        expect(await mod.createSession({ workspacePath })).toBe('new-id');
-        expect(await readFile(join(dir, 'cwd'), 'utf8')).toBe(workspacePath);
-    });
+  it('creates the session in the workspace, not in the current folder', async () => {
+    const workspacePath = join(dir, 'workspace');
+    expect(await mod.createSession({ workspacePath })).toBe('new-id');
+    expect(await readFile(join(dir, 'cwd'), 'utf8')).toBe(workspacePath);
+  });
 });

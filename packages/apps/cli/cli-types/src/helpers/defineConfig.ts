@@ -1,4 +1,4 @@
-import type { LumpVariables, JsonObject } from '@lumpcode/core';
+import type { JsonObject, LumpVariables } from '@lumpcode/core';
 
 import type { LumpAgentCommand } from '../../../src/types/LumpAgentConfig';
 import type { LumpJsConfig } from '../../../src/types/LumpJsConfig';

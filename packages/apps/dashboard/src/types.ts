@@ -1,18 +1,18 @@
 type DashboardProcess = { up: boolean; pid?: number; cliVersion?: string };
 
 type DashboardLumpExecution = {
-    id: string;
-    lumpName: string;
-    contextNames: string[];
-    discoveryBranch: string;
-    branch: string;
-    origin: 'worker' | 'run';
-    groupId?: string;
-    position?: number;
-    pid?: number;
-    ownerAlive?: boolean;
-    orphan?: true;
-    startedAt?: string;
+  id: string;
+  lumpName: string;
+  contextNames: string[];
+  discoveryBranch: string;
+  branch: string;
+  origin: 'worker' | 'run';
+  groupId?: string;
+  position?: number;
+  pid?: number;
+  ownerAlive?: boolean;
+  orphan?: true;
+  startedAt?: string;
 };
 
 /**
@@ -21,50 +21,50 @@ type DashboardLumpExecution = {
  * worktree slots and both queues.
  */
 export type DashboardStatus = {
-    projectName: string;
-    state: 'running' | 'draining' | 'stopped' | 'shouldRunButDoesNot';
-    notes: string[];
-    processes: { supervisor: DashboardProcess; orchestrator: DashboardProcess };
-    capacity: { running: number; queued: number; maxParallelRun: number; runLumpExecutions: number };
-    groups: Array<{
-        id: string;
-        discoveryBranch: string;
-        cron: { expression: string; timezone: string };
-        state: string;
-        nextFireAt?: string;
-        lastFiredAt?: string;
-        error?: string;
-    }>;
-    watchedBranches: Array<{ branch: string; remoteSha?: string }>;
-    discoveryWorktreeSlots: Array<{
-        index: number;
-        branch?: string;
-        refreshedSha?: string;
-        held: boolean;
-        lastMoveError?: { branch: string; at: string; error: string };
-    }>;
-    dueQueue: {
-        queued: Array<{ id: string; groupId: string; lumpName: string; dueAt: string; position?: number }>;
-        running: Array<{ id: string; groupId: string; lumpName: string; dueAt: string; pid?: number }>;
-    };
-    executionQueue: { queued: DashboardLumpExecution[]; running: DashboardLumpExecution[] };
+  projectName: string;
+  state: 'running' | 'draining' | 'stopped' | 'shouldRunButDoesNot';
+  notes: string[];
+  processes: { supervisor: DashboardProcess; orchestrator: DashboardProcess };
+  capacity: { running: number; queued: number; maxParallelRun: number; runLumpExecutions: number };
+  groups: Array<{
+    id: string;
+    discoveryBranch: string;
+    cron: { expression: string; timezone: string };
+    state: string;
+    nextFireAt?: string;
+    lastFiredAt?: string;
+    error?: string;
+  }>;
+  watchedBranches: Array<{ branch: string; remoteSha?: string }>;
+  discoveryWorktreeSlots: Array<{
+    index: number;
+    branch?: string;
+    refreshedSha?: string;
+    held: boolean;
+    lastMoveError?: { branch: string; at: string; error: string };
+  }>;
+  dueQueue: {
+    queued: Array<{ id: string; groupId: string; lumpName: string; dueAt: string; position?: number }>;
+    running: Array<{ id: string; groupId: string; lumpName: string; dueAt: string; pid?: number }>;
+  };
+  executionQueue: { queued: DashboardLumpExecution[]; running: DashboardLumpExecution[] };
 };
 
 export type DashboardView = {
-    /** ISO-8601 UTC of the last successful status read. Absent until then. */
-    fetchedAt?: string;
-    /** Message of the latest failed read. Absent when the latest read succeeded. */
-    readError?: string;
-    /** Last successful status. Absent until the first success. */
-    status?: DashboardStatus;
+  /** ISO-8601 UTC of the last successful status read. Absent until then. */
+  fetchedAt?: string;
+  /** Message of the latest failed read. Absent when the latest read succeeded. */
+  readError?: string;
+  /** Last successful status. Absent until the first success. */
+  status?: DashboardStatus;
 };
 
 export type DashboardReadResult =
-    | { ok: true; status: DashboardStatus }
-    | { ok: false; message: string };
+  | { ok: true; status: DashboardStatus }
+  | { ok: false; message: string };
 
 export type StartDashboardServerInput = {
-    port: number;
-    bind: string;
-    readStatus: () => Promise<DashboardReadResult>;
+  port: number;
+  bind: string;
+  readStatus: () => Promise<DashboardReadResult>;
 };
