@@ -40,7 +40,7 @@ jobs:
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$changed"
-          pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$)'
+          pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$|eslint\.config\.mjs$)'
           if echo "$changed" | grep -Eq "$pattern"; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
@@ -98,6 +98,9 @@ jobs:
 
       - name: Typecheck packages and .lumpcode
         run: npm run check-types
+
+      - name: Lint shipped packages
+        run: npm run lint
 
       - name: Unit tests (@lumpcode/cli)
         run: npm run test -w=@lumpcode/cli

@@ -4,6 +4,9 @@ How code is written in this repo: function shape, results, scope, and where help
 
 - Type functions with a direct `function` declaration or arrow functions; avoid `<Type>function` casts and the `const name = function name(...)` pattern
 - Prefer a single destructured object argument for functions with 3+ parameters
+- Linting & file size (`eslint.config.mjs`, `npm run lint`, auto-fix via `npm run lint -- --fix`): covers `packages/core`, `packages/apps/cli` (including `cli-types` and `cli-utils`), `packages/recipes`, and `packages/apps/dashboard`. Enforces `typescript-eslint` recommended rules, consistent type imports, sorted imports/exports, stylistic formatting (2-space indent, single quotes, semicolons, trailing commas), and `max-lines` excluding blanks and comments (**300** for source files, **500** for tests/E2E)
+- Comments: good naming and code clarity always prevail over comments. Do not add comments that restate what the code does or act as section banners. Concise JSDoc (public APIs and internal functions) and genuinely non-obvious "why" comments (workarounds, invariants, concurrency/lock subtleties) are allowed
+- Tagged types: use a zero-dep `Tagged<Base, Tag>` from `@lumpcode/core` for non-interchangeable domain primitives (e.g. `SessionId`, `CommandTag`, `ContextName`, `BranchName`, paths) in internal signatures and maps; brand raw strings at module boundaries while keeping user-facing authoring APIs ergonomic with plain strings
 - One type per file in `packages/core/src/types/`; types defined independently from default implementations
 - Return `Success<T>` / `Failure<string>` for expected failures (`success()` / `failure()` from `@lumpcode/core`); resolve costly dynamic `import()` eagerly at configuration time, not during execution
 - Use `cwd` with `execAsync`/`child_process` instead of `cd ... &&`; command functions return only the command string, pass `cwd` at the call site
