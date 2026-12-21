@@ -91,7 +91,7 @@ describe('agent command types (module-type)', () => {
     it('PromptOptions and SessionOptions take the module options', () => {
         expectTypeOf<PromptOptions<TierOptions>['options']>().toEqualTypeOf<Partial<TierOptions> | undefined>();
         expectTypeOf<SessionOptions<TierOptions>['options']>().toEqualTypeOf<Partial<TierOptions> | undefined>();
-        expectTypeOf<SessionOptions['sessionId']>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<SessionOptions['name']>().toEqualTypeOf<string | undefined>();
     });
 
     it('agent.session infers Options from a function or a { command } module', () => {

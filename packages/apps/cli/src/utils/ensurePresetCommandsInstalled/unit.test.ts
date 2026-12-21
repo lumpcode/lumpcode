@@ -71,6 +71,7 @@ async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
         lumpVariables,
         projectRoot: '/tmp',
         workspacePath: '/tmp',
+        onScopeEnd: () => {},
         runAgentCall: async (call) => {
             calls.push(call);
             return { output: '', succeeded: true, exitCode: 0, timedOut: false };

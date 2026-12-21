@@ -5,8 +5,14 @@ import { createOpenCodeSession } from './utils/createOpenCodeSession.js';
 import { resolveOpenCodeArgs } from './utils/resolveOpenCodeArgs.js';
 import { createNdjsonPresenter } from './utils/presentNdjson.js';
 import { presentOpenCodeEvent } from './utils/presentOpenCodeLine.js';
+import { openCodeSessionExists, deleteOpenCodeSession } from './utils/openCodeSession.js';
 
-export const createSession = async ({ model } = {}) => createOpenCodeSession({ model });
+export const createSession = async ({ model, workspacePath } = {}) =>
+    createOpenCodeSession({ model, workspacePath });
+
+export const sessionExists = ({ sessionId }) => openCodeSessionExists(sessionId);
+
+export const deleteSession = ({ sessionId }) => deleteOpenCodeSession(sessionId);
 
 export const command = (async ({
     prompt,

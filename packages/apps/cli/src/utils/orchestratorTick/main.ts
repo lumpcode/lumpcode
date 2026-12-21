@@ -17,6 +17,7 @@ import type { OrchestratorGroupStatus, OrchestratorStatusHandle } from '../orche
 import { readBranchGroups, resolveWatchedGroups, type BranchGroupsRead, type WatchedGroup } from '../readGroupConfigs';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryBranches';
+import { sweepSessions as defaultSweepSessions } from '../sweepSessions';
 import { groupCronStatePath, workerQueueDirPath } from '../workerPaths';
 
 export type DueQueue = FileQueue<DueItemFile, DueItemResult>;
@@ -254,6 +255,8 @@ export async function runOrchestratorTick(input: {
     networkTimeoutMs?: number;
     /** The orchestrator stopping: kills the tick's network calls, which then fail as a network failure does. */
     signal?: AbortSignal;
+    /** The session sweep (tests inject it). */
+    sweepSessions?: typeof defaultSweepSessions;
 }): Promise<{ written: number }> {
     const { projectRoot, globalConfigFolderPath, projectName, state, dueQueue, logger } = input;
     const now = input.now ?? new Date();
@@ -276,6 +279,9 @@ export async function runOrchestratorTick(input: {
     } else {
         logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
     }
+    // Once per tick, whatever else is due: it hands what it takes to a child and never throws.
+    await (input.sweepSessions ?? defaultSweepSessions)({ projectRoot, globalConfigFolderPath, projectName, logger, now }).catch((error: unknown) =>
+        logger.warn(`Session sweep failed: ${error instanceof Error ? error.message : String(error)}`));
     state.groups = resolveWatchedGroups([...state.branchReads.values()].map((read) => read.groups));
     state.readComplete = state.lsRemoteAt !== undefined && state.watchedBranches.every((branch) => state.branchReads.has(branch));
     if (!state.readComplete) {

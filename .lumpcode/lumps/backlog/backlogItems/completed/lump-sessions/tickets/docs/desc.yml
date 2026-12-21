@@ -1,0 +1,18 @@
+name: docs
+task: >-
+  Sessions in the operator and author docs: names, lifespans (ephemeral,
+  context), maxIdleDays, fresh, resumed and what ends a session in
+  author/workflows.md (anonymous sessions stay the writer and reviewer example);
+  sessionExists and deleteSession for custom command modules and the resume
+  table per preset (from preset-sessions' resume-results.md) in
+  author/agents.md; session-list and session-delete in reference/commands.md;
+  where sessions live and how they are cleaned up in start/worker.md; and
+  .agents/memory. Contract:
+  .lumpcode/lumps/backlog/backlogItems/todo/lump-sessions/requirements.md "Docs
+  updates"; requirements.md and expect.yml in this folder.
+priority: 31
+dependsOn:
+  - preset-sessions
+  - session-sweep
+  - session-commands
+completedAt: '2026-12-21T07:27:16.880Z'

@@ -1,0 +1,24 @@
+name: lump-sessions
+stages:
+  - impl
+manual: true
+task: >-
+  Every agent session Lumpcode creates is recorded in a per-project registry
+  (~/.lumpcode/workers/<project>/sessions.json) and deleted, record and agent
+  data, when its life ends. agent.session() stays anonymous and new on every
+  call; agent.session({ name, lifespan?, maxIdleDays?, fresh? }) gets or creates
+  a session by name per (lump, context): 'ephemeral' (default) ends with its
+  workflow, 'context' is picked up by the next runs of its context and its
+  followup until the context is finished, idle past maxIdleDays (default 30),
+  replaced or deleted. A sweep in the tick and at run start catches killed
+  processes, idle and finished sessions, and a short-lived child deletes their
+  data, so the worker never runs user code for it. Presets gain sessionExists
+  and deleteSession; session-list and session-delete. The contract is
+  requirements.md and types.md (regrilled and reviewed 2026-12-19/20); tickets
+  under tickets/ are specified and run [impl]. Keep the pattern in
+  keep/coordinator-lump/pattern.md possible.
+priority: 28
+dependsOn:
+  - lean-api
+completedAt: '2026-12-21T07:40:34.293Z'
+learntFrom: true

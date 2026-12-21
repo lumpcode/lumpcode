@@ -69,7 +69,7 @@ Each piece of a steps lump has a plain counterpart:
 | A step with `commandFn` (build, tests) | `await shell('npm test')`, or `shell({ executable, args })` |
 | A step with another `command` | `const other = await agent.session('claude-code')`, then `other.prompt(…)` |
 | `stepVariables` (`model`, …) on a step | Options on the session or the call: `agent.session({ model })`, `session.prompt(text, { model })` |
-| `newChat` / `chatIdIndex` | `agent.session()` opens a new chat; `agent.session({ sessionId })` returns to one |
+| `newChat` / `chatIdIndex` | `agent.session()` opens a new chat; `agent.session({ name })` returns to one ([Sessions](../author/workflows.md#sessions)) |
 | `timeoutMillis` on a step | `timeoutMillis` on the prompt or `shell` call. The lump's `timeoutMillis` now limits the whole workflow (2 hours by default). |
 | `continueOnError` | Calls never throw: check `succeeded` and decide. `mustSucceed` throws when you want the context to stop. |
 | `postCommandExecFn` reading the output | Read `output` from the returned result. |
@@ -202,7 +202,7 @@ agent: {
 | --- | --- |
 | `defineConfig<V, SV>` | `defineConfig<V, RV>`, `RV extends JsonObject`: the type of the returned `variables` |
 | `ClaudeCodePresetStepVariables` (any `*PresetStepVariables`) | `ClaudeCodePresetOptions` on the session: `agent.session<ClaudeCodePresetOptions>(…)` |
-| `PresetSessionStepVariables` (`newChat`, `chatIdIndex`) | Removed. `agent.session()` opens a chat, `agent.session({ sessionId })` returns to one |
+| `PresetSessionStepVariables` (`newChat`, `chatIdIndex`) | Removed. `agent.session()` opens a chat, `agent.session({ name })` returns to one ([Sessions](../author/workflows.md#sessions)) |
 
 Most configs passed only `V`; they need no change. Drop a second argument that was a `*PresetStepVariables`.
 

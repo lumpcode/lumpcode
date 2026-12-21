@@ -47,6 +47,21 @@ Presets run headless. Copilot, Claude Code, and Antigravity deny agent `git comm
 
 The `cursor` preset was removed in 0.12.0; use `grok` ([Migrate to 0.12](../reference/migrate-0-12.md#the-cursor-preset-becomes-grok)).
 
+### Sessions per preset
+
+Every preset can tell whether a session still exists and delete it, so its `'context'` sessions can be picked up by a later run and every session is cleaned up ([Sessions](workflows.md#sessions)). Where each agent keeps them, and whether a session was seen to resume after its worktree was removed and recreated at the same path:
+
+| Preset | Where the session lives | Deleted by | Resumes after the worktree is recreated |
+| --- | --- | --- | --- |
+| `claude-code` | `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<folder>/<id>.jsonl` | removing that file and its `<id>/` folder | Yes, verified |
+| `codex` | a `rollout-*-<id>.jsonl` under `<CODEX_HOME or ~/.codex>/sessions/` | `codex delete --force <id>` | Yes, verified |
+| `copilot` | `<COPILOT_HOME or ~/.copilot>/session-state/<id>/` | removing that folder | Yes, verified |
+| `opencode` | its database, found by id from any folder (`opencode export <id>`, or `opencode session export <id>` in 2.x) | `opencode session delete <id>` | Yes, verified |
+| `grok` | `<GROK_HOME or ~/.grok>/agent-host/sessions/<id>` or `sessions/<folder>/<id>` | removing both | Yes, verified |
+| `antigravity` | listed by `agy conversations list` in the workspace | `agy conversations clean --yes <id>` | Yes, verified |
+
+The agents' storage comes from their own environment variables, never from prompt options. When `agy` cannot list the conversation (its workspace is gone) or `clean` skips it (open in another process), the data is left and the run logs it.
+
 ## `model` and permissions
 
 A preset takes `model`, `extraArgs` and `options`: `options.permissions` (the table below) and `options.outputDetail`. Each is taken from the call, else the session, else the lump's `agent` ([Talk to the agent](workflows.md#talk-to-the-agent)).
@@ -152,6 +167,30 @@ export default defineConfig({
 ```
 
 `createSession` creates every session, the default one of `agent.prompt()` included; without it Lumpcode uses a UUID. A module that exports `setup` or `teardown` fails to load. See [Command module](../config/types.md#command-module).
+
+Two more optional exports let Lumpcode pick a session up and clean it up ([Sessions](workflows.md#sessions)):
+
+```ts .lumpcode/commands/my-agent.ts
+import { access, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+const chatFile = (sessionId: string) => join(homedir(), '.my-agent', 'chats', `${sessionId}.json`)
+
+export const sessionExists = async ({ sessionId }: { sessionId: string; workspacePath: string }) =>
+  access(chatFile(sessionId)).then(() => true, () => false)
+
+export const deleteSession = async ({ sessionId }: { sessionId: string; workspacePath: string }) => {
+  await rm(chatFile(sessionId), { force: true })
+}
+```
+
+| Export | Gets | Without it |
+| --- | --- | --- |
+| `sessionExists` | `{ sessionId, workspacePath }`, the folder the session was created in. Resolve `true` only when the agent can resume the session. | A `'context'` session is never picked up: each run replaces it with a new one. |
+| `deleteSession` | The same. Delete the agent's own data for the session; resolve for an unknown id, throw on a real failure. | The record is removed and the agent's data is left, with one warning. |
+
+Lumpcode deletes a session's data with the module that ran it. A project command (`.lumpcode/commands/`) is loaded as it is on the discovery branch the run used, at its latest commit (on a worker; a `lumpcode run` without one uses your checkout); a global command from `~/.lumpcode/commands/`. A module passed inline to `agent.session(module)` cannot be loaded again: its sessions are still deleted at the end of the workflow, but one cleaned up later (after a killed process, an idle `'context'` session, `session-delete`) keeps its data, with a warning.
 
 Return nothing from `command` and no process runs:
 

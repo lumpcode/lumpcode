@@ -45,6 +45,7 @@ import { newLumpExecutionId } from '../executionQueue';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import { createCliAgent } from '../createCliAgent';
+import { readProjectJson } from '../readProjectJson';
 import { AGENT_COMMAND_FILE_PATH, CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export async function jsConfigToRunLumpInput({
@@ -280,6 +281,12 @@ export async function jsConfigToRunLumpInput({
         createAgent: createCliAgent({
             commandModules,
             agent,
+            globalConfigFolderPath,
+            projectName: await resolveProjectName({ localConfig, localConfigFolderPath }),
+            lumpName,
+            baseBranch,
+            discoveryBranch: concreteDiscovery,
+            logger,
             loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
         }),
         setupWorkspaceFn,
@@ -453,6 +460,8 @@ async function loadCommandModule({
         command: modData.command,
         ...(modData.presentOutput ? { presentOutput: modData.presentOutput } : {}),
         ...(modData.createSession ? { createSession: modData.createSession } : {}),
+        ...(modData.sessionExists ? { sessionExists: modData.sessionExists } : {}),
+        ...(modData.deleteSession ? { deleteSession: modData.deleteSession } : {}),
     });
     return success(undefined);
 }
@@ -480,6 +489,17 @@ async function loadWorkflowCommandModule({
     const mod = commandModules.get(commandName);
     if (mod === undefined) throw new Error(`Command module not found: ${commandName}`);
     return mod;
+}
+
+/** The project of the session registry: the resolved local config's, else `project.json`'s; undefined: sessions run unrecorded. */
+async function resolveProjectName(input: {
+    localConfig: LocalConfig | undefined;
+    localConfigFolderPath: string;
+}): Promise<string | undefined> {
+    const fromLocal = (input.localConfig as { projectName?: unknown } | undefined)?.projectName;
+    if (typeof fromLocal === 'string' && fromLocal.length > 0) return fromLocal;
+    const projectJson = await readProjectJson({ localConfigFolderPath: input.localConfigFolderPath });
+    return projectJson.success ? projectJson.data.projectName : undefined;
 }
 
 function resolvePostWorkspaceHook<T extends Function>({

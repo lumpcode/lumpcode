@@ -48,7 +48,7 @@ Prompts are plain strings. Read the context's variables from `context.variables`
 
 `agent.prompt(text)` sends a prompt to the lump's `agent.command` (a preset tag such as `claude-code` or `grok`, or a [custom command](agents.md)), with its options typed from that command. Every call to `agent.prompt` goes to the same session, so the agent keeps the conversation.
 
-`agent.session()` opens a new session, and `session.prompt(text)` continues it. Pass a command to use another agent, and options to change the model or the agent's own options for that session:
+`agent.session()` opens a new session, and `session.prompt(text)` continues it ([Sessions](#sessions) covers names and sessions that outlive the workflow). Pass a command to use another agent, and options to change the model or the agent's own options for that session:
 
 ```ts
 async workflow({ agent }) {
@@ -67,9 +67,66 @@ Options are `model`, `extraArgs`, `options`, `timeoutMillis` and `label`. `optio
 
 Every prompt returns `{ output, succeeded, exitCode, timedOut }`. A failed prompt does not throw; check `succeeded`, or wrap it in `mustSucceed`.
 
-To come back to a session later in the same context, pass its id: `agent.session({ sessionId: writer.sessionId })`. A session belongs to the command that opened it; reusing it with another command fails.
-
 Presets load the first time a workflow uses them.
+
+## Sessions
+
+A session is one conversation with the agent. Lumpcode records every session it opens and deletes it (the record and the agent's own data) when its life ends, so sessions do not pile up on the machine.
+
+### Anonymous sessions
+
+`agent.session()` without a name opens a new session on every call. The writer and the reviewer of [Talk to the agent](#talk-to-the-agent) are two anonymous sessions: the reviewer does not see the writer's conversation. An anonymous session ends with its workflow.
+
+### Names
+
+`agent.session({ name })` gets or creates: the first call with a name creates the session, and every later call with that name returns the same one. `agent.prompt()` uses the session named `'default'`, so `agent.prompt(text)` and `(await agent.session({ name: 'default' })).prompt(text)` continue one conversation. A session keeps the command that created it: opening its name with another command passed explicitly throws.
+
+### Lifespans
+
+```ts
+async workflow({ agent }) {
+  const writer = await agent.session({ name: 'writer', lifespan: 'context', maxIdleDays: 14 })
+  await writer.prompt(writer.resumed ? 'Address the review comments.' : 'Implement the ticket in TICKET.md.')
+
+  const reviewer = await agent.session() // anonymous: ends with this workflow
+  await reviewer.prompt('Review the uncommitted diff.')
+}
+```
+
+| Option | Effect |
+| --- | --- |
+| `lifespan: 'ephemeral'` | The default. The session ends with the workflow. |
+| `lifespan: 'context'` | The session is shared by every run of the context and by its followup, until the context ends. |
+| `maxIdleDays` | `'context'` only. The session is deleted after this many days without a prompt. Default 30. Set a large value to accept the risk of never losing it. Passing it on an existing session replaces the recorded value. |
+| `fresh: true` | Deletes any session with this name, then creates a new one. Use it to start over on purpose. |
+
+`lifespan` only applies when the session is created. Repeating the session's own lifespan is fine; another one throws (`Session "writer" is context; it cannot be opened as 'ephemeral'.`). `lifespan`, `maxIdleDays` and `fresh` need a `name`.
+
+`session.resumed` is `true` when the session was created by an earlier run of the context and picked up by this one, `false` when this call created it. `session.name` and `session.lifespan` are readable too.
+
+A `'context'` session is picked up only in the same workspace path, because agents store their sessions per folder. A lump with one context per branch always runs a context in the same worktree path, so it gets its session back. A lump with several contexts per branch gets a new worktree path each run, so each run gets a new session: the old one is replaced and the run logs `Session "<name>" of <context> replaced (other workspace path).`. The session is also replaced when the lump's default command changed or the agent no longer has it. Which agents resume: [Agents](agents.md#sessions-per-preset).
+
+### What ends a session
+
+- An ephemeral session ends with its workflow, however the workflow ends. If the process was killed, the session is cleaned up soon after.
+- A `'context'` session ends when its context is finished (its `LUMP:` line merged), after `maxIdleDays` without a prompt, when another session takes its name (`fresh: true`, or a run in another workspace path), or when it is deleted: `await session.delete()` in a workflow, or [`lumpcode session-delete`](../reference/commands.md#lumpcode-session-delete).
+
+The sessions of a killed run, idle ones and those of finished contexts are cleaned up by the worker within a minute, and at the start of each `lumpcode run`: without a worker, they wait for your next `lumpcode run`.
+
+A `'context'` session cleaned up while a workflow or followup still holds it continues in a new session on its next prompt, and the run logs `Session "<name>" of <context> was deleted; continuing in a new session.`. When a newer session took its name, the older handle's next prompt throws `Session "<name>" of <context> was replaced by a newer one.`. After `session.delete()`, the handle's `prompt()` throws, and a later `agent.session({ name })` creates a new session.
+
+Ephemeral names belong to their workflow. A followup and a workflow of the same context that both call `agent.prompt()` get two separate `'default'` sessions; only `'context'` sessions are shared.
+
+### Resume or fork a session by hand
+
+`lumpcode session-list` shows every session of the project on this machine with its full id; `--json` adds its `cwd`, the workspace it was created in. A workflow can also log `session.sessionId`. Run the agent there to pick the conversation up yourself:
+
+```bash
+cd <cwd> && claude --resume <id>                  # continue it
+cd <cwd> && claude --resume <id> --fork-session   # branch off a copy
+```
+
+Continuing a `'context'` session by hand mixes your turns into the conversation the next run picks up. Forking leaves it as it was.
 
 ## Run commands
 

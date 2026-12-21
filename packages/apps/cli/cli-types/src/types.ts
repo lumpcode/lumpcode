@@ -61,6 +61,7 @@ export type {
   ContextResultOutcome,
   PromptOptions,
   SessionOptions,
+  SessionLifespan,
   Shell,
   ShellOptions,
   ShellResult,
