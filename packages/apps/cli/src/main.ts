@@ -164,6 +164,16 @@ export async function main() {
                 localConfigFolderPath,
                 globalConfigFolderPath,
             },
+            sessionList: {
+                projectRoot: process.cwd(),
+                localConfigFolderPath,
+                globalConfigFolderPath,
+            },
+            sessionDelete: {
+                projectRoot: process.cwd(),
+                localConfigFolderPath,
+                globalConfigFolderPath,
+            },
             resetPresets: {
                 globalConfigFolderPath,
             },

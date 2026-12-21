@@ -1,21 +1,18 @@
 import { execAsync, shellSingleQuote, type ContextStatus, type Logger } from '@lumpcode/core';
 
-import { spawnSessionDeletion as defaultSpawnSessionDeletion } from '../deleteSessionData';
+import { describeSessionRecord, spawnSessionDeletion as defaultSpawnSessionDeletion } from '../deleteSessionData';
 import { getContextStatuses } from '../getContextStatus';
 import { isOwnerProcessLive } from '../processStartId';
 import { openSessionRegistry, type SessionRecord } from '../sessionRegistry';
 
 export type SweepReason = 'ownerDead' | 'idle' | 'contextFinished';
 
-const DEFAULT_MAX_IDLE_DAYS = 30;
+/** A 'context' record's `maxIdleDays` when it has none. */
+export const DEFAULT_MAX_IDLE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const ownerKey = (owner: SessionRecord['owner']) => `${owner.pid}:${owner.startId}`;
 const statusKey = (record: Pick<SessionRecord, 'lump' | 'baseBranch' | 'context'>) => JSON.stringify([record.lump, record.baseBranch, record.context]);
-
-function describeRecord(record: SessionRecord): string {
-    return `${record.lump} / ${record.context} / ${record.name ?? 'anonymous'} (${record.command} ${record.sessionId})`;
-}
 
 /** The statuses of the 'context' records, per (lump, baseBranch), on the local remote-tracking refs (no fetch). A failed group is left out. */
 async function readStatuses(input: { projectRoot: string; records: SessionRecord[]; logger: Logger }): Promise<Map<string, ContextStatus>> {
@@ -85,7 +82,7 @@ export async function sweepSessions(input: {
         });
         if (taken.length === 0) return { taken };
 
-        for (const { record, reason } of taken) logger.info(`Session deleted (${reason}): ${describeRecord(record)}`);
+        for (const { record, reason } of taken) logger.info(`Session deleted (${reason}): ${describeSessionRecord(record)}`);
         try {
             (input.spawnSessionDeletion ?? defaultSpawnSessionDeletion)({ records: taken.map(({ record }) => record), projectRoot, globalConfigFolderPath, projectName });
         } catch (error) {
