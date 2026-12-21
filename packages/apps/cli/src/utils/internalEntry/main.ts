@@ -6,13 +6,16 @@ import * as path from 'node:path';
 import type { Logger } from '@lumpcode/core';
 
 import type { BranchDiscoveryInput, BranchInspectInput } from '../../types/BranchDiscovery';
+import { deleteSessionsOutOfProcess } from '../deleteSessionData';
 import { discoverBranch, inspectBranch } from '../discoverBranch';
 import { ignoreClosedOutputPipes } from '../ignoreClosedOutputPipes';
 import { runExecutor } from '../runExecutor';
 import { silenceConfigWarningsOnStderr } from '../readProjectLocalConfig';
 import { runOrchestrator } from '../runOrchestrator';
 import { runWorkerSupervisor } from '../runWorkerSupervisor';
+import type { SessionRecord } from '../sessionRegistry';
 import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
+import { createWorkerLogLogger } from '../workerLog';
 
 /** Set on a child process to run an internal entry instead of a command. */
 export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
@@ -30,7 +33,7 @@ function testWorkerIntervalMs(): number | undefined {
     return value >= 500 ? value : undefined;
 }
 
-export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator' | 'supervisor';
+export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator' | 'supervisor' | 'session-deletion';
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
 export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
@@ -75,6 +78,15 @@ export type SupervisorEntryInput = {
     projectRoot: string;
     /** Default `~/.lumpcode`. */
     globalConfigFolderPath?: string;
+};
+
+/** Input of the `session-deletion` entry: the records the sweep took from the registry. */
+export type SessionDeletionEntryInput = {
+    records: SessionRecord[];
+    /** The main worktree. */
+    projectRoot: string;
+    globalConfigFolderPath: string;
+    projectName: string;
 };
 
 type EntryIo = {
@@ -282,11 +294,27 @@ async function supervisorEntry(input: SupervisorEntryInput, io: Required<EntryIo
     }
 }
 
+/**
+ * The deletion child (D13): deletes the agent data of the records it is given (they already
+ * left the registry), loading each command module as its run did, then exits. Logs to worker.log.
+ */
+async function sessionDeletionEntry(input: SessionDeletionEntryInput, io: Required<EntryIo>): Promise<number> {
+    if (!Array.isArray(input?.records) || typeof input.projectRoot !== 'string'
+        || typeof input.globalConfigFolderPath !== 'string' || typeof input.projectName !== 'string') {
+        io.writeError('session-deletion: input needs records, projectRoot, globalConfigFolderPath and projectName\n');
+        return 2;
+    }
+    const logger = createWorkerLogLogger({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: input.projectName, process: 'session-deletion' });
+    await deleteSessionsOutOfProcess({ ...input, logger });
+    return 0;
+}
+
 const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) => Promise<number>> = {
     executor: executorEntry,
     'branch-discovery': branchDiscoveryEntry,
     orchestrator: orchestratorEntry,
     supervisor: supervisorEntry,
+    'session-deletion': sessionDeletionEntry,
 };
 
 /**
