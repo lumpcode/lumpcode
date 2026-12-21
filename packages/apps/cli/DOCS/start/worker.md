@@ -67,6 +67,15 @@ lumpcode transcript --lumpName myFirstLump   # follow what the agent is doing
 
 More in [Watch it work](observe.md).
 
+## Agent sessions
+
+Every agent session a run opens stays on the machine that ran it, in the agent's own storage (`~/.claude`, `~/.codex`, …). The worker cleans them up on its own:
+
+- a session that lives for one workflow (the default) is deleted when the workflow ends, or shortly after if its run was killed;
+- a session a lump keeps across runs of a context is deleted when the context is finished or after it sat unused for its `maxIdleDays` (30 by default).
+
+A session started on one worker is never picked up by another machine. To see what this machine holds, run `lumpcode session-list`; to free one by hand, `lumpcode session-delete --lump <lumpName>` ([Commands](../reference/commands.md#sessions)). How lumps name and keep sessions: [Sessions](../author/workflows.md#sessions).
+
 ## Day to day, on your laptop
 
 - Add or change a lump, check it with `lumpcode lump-plan <lumpName>`, push, merge. The worker picks it up.
