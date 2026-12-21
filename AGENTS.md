@@ -32,14 +32,15 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 | Package | Role |
 | --- | --- |
 | `packages/core` | `@lumpcode/core`: the engine (`runLump`). No `zod` dependency |
-| `packages/apps/cli` | `@lumpcode/cli`: the `lumpcode` command (ncc bundle, no library entry). Docs in `DOCS/<section>/<page>.md`, rendered by the website |
+| `packages/apps/cli-meta` | `lumpcode`: primary user install (`npm i -g lumpcode`), `lumpcode` bin and root re-exports of `cli-utils` and `recipes` |
+| `packages/apps/cli` | `@lumpcode/cli`: the CLI implementation (ncc bundle, no library entry). Docs in `DOCS/<section>/<page>.md`, rendered by the website |
 | `packages/apps/cli/cli-types`, `cli-utils` | Published authoring types and `define*` helpers; prefer `cli-utils` |
 | `packages/recipes` | `@lumpcode/recipes`: recipe factories and kit |
 | `packages/apps/dashboard` | Private: read-only worker dashboard served by `lumpcode dashboard` |
 | `packages/apps/website` | Private: lumpcode.com (Nuxt), landing and `/docs` |
-| `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, abstraction pair). They import from `lumpcode` only, pinned to a nightly in `.lumpcode/package.json` (not the workspace packages they change); `npm run lumps:install`, bump with `npm run lumps:pin-nightly` |
+| `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, `autoTriage`, `bugHunter`, `polisher`, `writer`, `trimmer`, `presetSmoke`, abstraction pair). They import from `lumpcode` only, pinned to a nightly in `.lumpcode/package.json` (not the workspace packages they change); `npm run lumps:install`, bump with `npm run lumps:pin-nightly` |
 
-Build order: core → cli-types → cli-utils → recipes → cli (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci` after bundle or worker changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
+Build order: core → cli-types → cli-utils → recipes → dashboard → cli → lumpcode (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci -w=@lumpcode/cli` after bundle or worker changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
 
 ## What not to do
 
@@ -55,20 +56,6 @@ Build order: core → cli-types → cli-utils → recipes → cli (`npm run buil
 
 Continual learning appends new preferences here. `update-memory` moves durable ones into `.agents/memory/` and removes them from this list.
 
-- TypeScript first (decided 2026-11-23): public docs, website and examples show TypeScript lumps only. JSON lump configs were removed in 0.12.0 (a `config.json`-only lump fails to load). Do not add JSON or YAML config features (`config-fn-as-script`, `yaml-lump-configs` are parked).
-- The way to use Lumpcode is templates: `.lumpcode/templates/<name>.ts` exporting a plain `defineLump(config)` with the team's needs (agent, model, workspace setup, open a PR after push), then lumps that wrap a recipe or their own config in it. Templates are a convention, not a library feature: plain JavaScript decides merging, a repo may have several, and some command options rely on the convention (`lump-create --template`). Say "everything you can code with your agent can become a factory".
-- npm is the only distribution (decided 2026-11-24): no SEA or native binaries. The global CLI alone must run and type a TypeScript lump that imports `@lumpcode/*`; never require a project `npm install` for Lumpcode's own packages.
-- Opening a PR stays a recipe kit helper (`openPrPostTeardown`), wired in the template, never a CLI feature. The CLI is not linked to GitHub, GitLab, Bitbucket or Azure DevOps.
-- Worker deployment is static for now: templates in the repo plus a website page that builds cloud-init or one-click links in the browser. No Lumpcode backend; a paid hosted worker is a later, blocked idea (`hosted-workers`).
-- Dashboard auth is one shared password with a login page, not accounts. A non-loopback bind without a password refuses to start.
-- Lumpcode is a library first, a CLI second (decided 2026-11-26): `workflow` (one async function with `agent`, `shell`, a returned `succeeded` / `push` / `message` / `variables`) is the API (steps were the second, declarative one until 0.12.0 removed them). Workflow recipes and kit helpers take the plain names (`featureBacklog`, `retryUntilGreen`). Backlog `desc.yml` uses `stages` (`workflow` is its deprecated name). Contract: `workflow-api/requirements.md` in the backlog lump.
-- Steps leave Lumpcode (decided 2026-12-02): deprecated in 0.11.0 with a warning, and removed in 0.12.0 from the public API and from core (one workflow per context), JSON lump configs with them, no compatibility adapter. In 0.12.x any removed lump field still present (`steps` / `prompt` / `registerCommands`, lean-api's removed fields) fails the load with one message naming the replacements (decided 2026-12-17; a later version drops the safeguard); how to convert: `DOCS/reference/migrate-0-12.md`. Items: `steps-deprecation-warning`, `remove-steps` in the backlog lump.
-- Order of work: `.lumpcode/lumps/backlog/backlogItems/todo/` (priorities and `dependsOn`); `keep/` parks items kept but not scheduled. The cross-lump roadmap `last-20-percent-requirements.md` was retired on 2026-12-08 (git history).
-- One package (decided 2026-12-03): `npm i -g lumpcode` installs the CLI and exports `cli-utils` and `recipes` from its root, with exact internal versions; `@lumpcode/cli` depends on `@lumpcode/core` only. The bin passes its folder as `LUMPCODE_LIBRARY_DIR`, and a lump's `lumpcode` import uses the project's install when present, else that folder (shown by `lump-plan`). `@lumpcode/*` imports keep needing a project install (narrowed 2026-12-08). A TypeScript lump needs no `package.json` or root `tsconfig.json`; editor types come from `.lumpcode/tsconfig.json` and a generated `.lumpcode/.types/`. Item: `cli-bundled-authoring-packages`.
-- Recipes are CLI generators through `lump-create --recipe`: each recipe registers its name, description and starter files in `@lumpcode/recipes` (parked: `keep/factory-templates`).
-
 ## Learned Workspace Facts
 
 Continual learning appends new facts here. `update-memory` moves durable ones into `.agents/memory/` and removes them from this list.
-
-- The Cursor CLI became Grok Build on 2026-11-30 (`grok`, new flags, no `create-chat`). `grok` 2.0.21 was verified (signed in, headless, no approval prompts) and the `grok` preset is listed in docs, `setup` and the website (item `remove-cursor-preset`). The `cursor` preset was removed in 0.12.0 with no deprecation window: `command: 'cursor'` fails at load naming `grok` and `migrate-0-12`, unless a project or global `commands/cursor.*` module exists. The coded default agent (scaffolds, `lump-create`, install prompt, generic docs examples) is `claude-code`.

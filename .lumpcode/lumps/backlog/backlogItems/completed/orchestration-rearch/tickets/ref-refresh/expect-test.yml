@@ -1,6 +1,0 @@
-desc: "Integration tests for ref-refresh, written first (testImpl), on real repos with a bare remote in os.tmpdir(): mirror-ref fetch, per-ref skip under the git lock, prune equivalent, force-push, origin/HEAD and failure reporting."
-files:
-  packages/apps/cli/src/utils/refreshRemoteTrackingRefs/integration.test.ts:
-    desc: "New (initBareRemoteAndCheckout fixtures): nothing differs -> no fetch, refs unchanged; a new remote branch is created and a moved one updated; --refmap= leaves origin/<b> untouched until the transaction (a branch outside the filter keeps its stale value); a filter touches only its branches and deletes only filtered gone branches; a deleted remote branch deletes its tracking ref; a force-push is applied; a push landing while the refresh waits for the held git lock keeps the pushed ref (skipped, not moved back); two overlapping refreshes never move a ref back; a wrong old value in the transaction aborts it whole; origin/HEAD untouched; mirror refs gone after success; an unreachable remote returns a Failure and changes no ref; the git lock is not held while the fetch runs; removeMirrorRefsOfDeadOwners deletes a dead owner's mirror refs and keeps the current process's."
-    "-": 0
-    "+": 340
