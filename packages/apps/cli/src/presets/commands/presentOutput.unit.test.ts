@@ -7,6 +7,7 @@ import { presentOutput as presentAntigravity } from './antigravity.js';
 import { presentOutput as presentClaude } from './claude-code.js';
 import { presentOutput as presentCodex } from './codex.js';
 import { presentOutput as presentCopilot } from './copilot.js';
+import { presentOutput as presentDsh } from './deepseek-harness.js';
 import { presentOutput as presentGrok } from './grok.js';
 import { presentOutput as presentOpenCode } from './opencode.js';
 
@@ -170,5 +171,46 @@ describe('preset presentOutput', () => {
         expect(quiet).toBe('Updated the button.\n');
         expect(loud).not.toContain('{"event"');
         expect(quiet).not.toContain('{"event"');
+    });
+
+    describe('deepseek-harness', () => {
+        // `dsh headless --json` 0.2.2-rc.5 event shapes.
+        const chunks = [
+            '{"type":"session","sessionId":"session-1","cwd":"/workspace"}\n',
+            '{"type":"status","phase":"turn_start","turn":1}\n',
+            '{"type":"thinking","text":"Let me look."}\n',
+            '{"type":"text","text":"I\'ll read it."}\n',
+            '{"type":"tool_call","callId":"c1","tool":"read","input":{"path":"src/Button.tsx"}}\n',
+            '{"type":"tool_result","callId":"c1","status":"completed","result":"ok"}\n',
+            '{"type":"tool_call","callId":"c2","tool":"bash","input":{"timeout":5,"command":"npm test"}}\n',
+            '{"type":"tool_call","callId":"c3","tool":"todo","input":{"items":[]}}\n',
+            '{"type":"text","text":"Done.\\n"}\n',
+            '{"type":"text","text":""}\n',
+            '{"type":"status","phase":"turn_end","turn":1,"reason":"stop"}\n',
+            '{"type":"final","sessionId":"session-1","reason":"stop","text":"Done.\\n"}\n',
+            '{"type":"error","message":"boom"}\n',
+        ];
+
+        it('loud shows text with a closing newline and tool lines with their target', () => {
+            const loud = feed(presentDsh, chunks, 'loud');
+            expect(loud).toBe("I'll read it.\ntool read src/Button.tsx\ntool bash npm test\ntool todo\nDone.\n");
+            expect(loud).not.toContain('{"type"');
+        });
+
+        it('quiet shows text only', () => {
+            const quiet = feed(presentDsh, chunks, 'quiet');
+            expect(quiet).toBe("I'll read it.\nDone.\n");
+            expect(quiet).not.toContain('{"type"');
+        });
+
+        it('targets a tool by the first non-empty known key', () => {
+            const line = '{"type":"tool_call","tool":"edit","input":{"file_path":"","filePath":"a.ts","command":"x"}}\n';
+            expect(feed(presentDsh, [line], 'loud')).toBe('tool edit a.ts\n');
+        });
+
+        it('shows the dsh: stderr line through the text fallback', () => {
+            const present = presentDsh(factoryStart);
+            expect(present({ stream: 'stderr', chunk: 'dsh: provider failed\n', outputDetail: 'quiet' })).toBe('dsh: provider failed\n');
+        });
     });
 });

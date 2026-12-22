@@ -80,6 +80,14 @@ export const antigravity = defineConfig({
   contexts: [],
   workflow,
 });
+export const deepseekHarness = defineConfig({
+  agent: {
+    command: 'deepseek-harness',
+    options: { permissions: { permissionMode: 'danger-full-access', approvalPolicy: 'never', addDirs: ['/repo/.git'] }, outputDetail: 'quiet' },
+  },
+  contexts: [],
+  workflow,
+});
 export const noOptions = defineConfig({ agent: { command: 'copilot' }, contexts: [], workflow });
 export const noAgent = defineConfig({ contexts: [], workflow });
 `)).toEqual([]);
@@ -116,6 +124,16 @@ export const noAgent = defineConfig({ contexts: [], workflow });
   contexts: [],
   workflow,
 });`, /bogus/);
+    expectTypeError(`export const c = defineConfig({
+  agent: { command: 'deepseek-harness', options: { permissions: { approvalPolicy: 'always' } } },
+  contexts: [],
+  workflow,
+});`, /always/);
+    expectTypeError(`export const c = defineConfig({
+  agent: { command: 'deepseek-harness', options: { permissions: { sandbox: 'strict' } } },
+  contexts: [],
+  workflow,
+});`, /sandbox/);
   }, 60_000);
 
   it('an imported module types options as Partial<O>', () => {

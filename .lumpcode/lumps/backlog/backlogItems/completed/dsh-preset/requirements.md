@@ -1,4 +1,4 @@
-# Requirements: The dsh preset
+# Requirements: The deepseek-harness preset
 
 | Field | Value |
 | --- | --- |
@@ -10,13 +10,13 @@
 
 ## Problem statement and motivation
 
-Lumpcode runs the CLI agent the operator already has. DeepSeek Harness (`dsh`, verified here at `0.2.2-rc.5`) is not a shipped preset, so a lump cannot set `agent: { command: 'dsh' }`. A custom command module would have to rediscover how to bootstrap a dsh session, how to adopt it on later prompts, and, after `lump-sessions`, where dsh stores a session so it can be found and deleted.
+Lumpcode runs the CLI agent the operator already has. DeepSeek Harness (`dsh`, verified here at `0.2.2-rc.5`) is not a shipped preset, so a lump cannot set `agent: { command: 'deepseek-harness' }`. A custom command module would have to rediscover how to bootstrap a dsh session, how to adopt it on later prompts, and, after `lump-sessions`, where dsh stores a session so it can be found and deleted.
 
-`lump-sessions` adds the preset session contract (`sessionExists`, `deleteSession`) and named context sessions that resume through it. The dsh preset is added after that group lands so it implements the contract from day one rather than being retrofitted.
+`lump-sessions` adds the preset session contract (`sessionExists`, `deleteSession`) and named context sessions that resume through it. The deepseek-harness preset is added after that group lands so it implements the contract from day one rather than being retrofitted.
 
 ## Goals
 
-1. A lump with `agent: { command: 'dsh' }` runs dsh's one-shot headless profile, one process per prompt, and every prompt of one Lumpcode session resumes the same dsh session.
+1. A lump with `agent: { command: 'deepseek-harness' }` runs dsh's one-shot headless profile, one process per prompt, and every prompt of one Lumpcode session resumes the same dsh session.
 2. The preset satisfies the `lump-sessions` contract: `createSession`, `sessionExists`, `deleteSession`, plus `command` and `presentOutput`. Ephemeral cleanup, named context resumption, `session.delete()`, `session-delete` and the sweep work for dsh sessions.
 3. Defaults are safe and unattended: the agent edits inside the branch workspace and never waits for a human approval; permissions are overridable through closed typed options.
 4. `model` is unsupported in v1 and documented as owned by the dsh profile.
@@ -33,18 +33,18 @@ Lumpcode runs the CLI agent the operator already has. DeepSeek Harness (`dsh`, v
 
 ## User stories / use cases
 
-1. An operator sets `agent: { command: 'dsh' }` on a lump with two prompts in one session. The first prompt bootstraps a dsh session and runs; the second resumes the same dsh session and the dsh transcript continues it. The live feed shows assistant text and tool lines, with no approval prompt blocking the run.
+1. An operator sets `agent: { command: 'deepseek-harness' }` on a lump with two prompts in one session. The first prompt bootstraps a dsh session and runs; the second resumes the same dsh session and the dsh transcript continues it. The live feed shows assistant text and tool lines, with no approval prompt blocking the run.
 2. An author opens a named `'context'` session. On the next run of the context at the same workspace path, `sessionExists` finds the dsh session and the prompt resumes it (`resumed: true`). At another path, or after `fresh: true`, a new dsh session replaces it.
 3. A workflow ends, the author calls `session.delete()`, an operator runs `lumpcode session-delete`, or the sweep catches a dead owner or finished context. `deleteSession` removes the dsh session data; an unknown id resolves without error.
-4. An author sets `options: { permissions: { permissionMode: 'danger-full-access' } }` or `addDirs`, or `outputDetail: 'quiet'`, and the types accept only the closed dsh options.
-5. `lumpcode setup` detects the `dsh` binary and proposes the `dsh` tag. The website install prompt lists `dsh`, maps it to the `dsh` tag, and treats model as blank (configured in the dsh profile).
+4. An author sets `options: { permissions: { permissionMode: 'danger-full-access' } }` or `addDirs`, or `outputDetail: 'quiet'`, and the types accept only the closed Dsh options.
+5. `lumpcode setup` detects the `dsh` binary and proposes the `deepseek-harness` tag. The website install prompt lists `dsh`, maps it to the `deepseek-harness` tag, and treats model as blank (configured in the dsh profile).
 6. A reader of the agents docs sees dsh's binary, model rule, permission options, live output and whether it denies git write.
 
 ## Proposed behavior and UX
 
 ### Preset identity and exports
 
-Tag `dsh`, executable `dsh`, setup label `DeepSeek Harness`. The shipped file is `packages/apps/cli/src/presets/commands/dsh.js` (plain ESM, Node builtins and relative `./utils/` imports only), exporting:
+Tag `deepseek-harness`, executable `dsh`, setup label `DeepSeek Harness`. The shipped file is `packages/apps/cli/src/presets/commands/deepseek-harness.js` (plain ESM, Node builtins and relative `./utils/` imports only), exporting:
 
 | Export | Behavior |
 | --- | --- |
@@ -141,9 +141,9 @@ Both accept the `SessionRefInput` shape only; storage locations come from the ag
 
 ### Types, setup and wiring
 
-- `DshAgentPermissions` and `DshPresetOptions` in `packages/apps/cli/src/types/PresetOptions.ts`, `PresetOptionsByTag['dsh'] = DshPresetOptions`, re-exported from `@lumpcode/cli-types`, `@lumpcode/cli-utils` and `packages/apps/cli/cli-utils/src/presets/index.ts`.
-- `AGENT_PRESETS` in `packages/apps/cli/src/commands/setup/main.ts` gains `{ bin: 'dsh', tag: 'dsh', label: 'DeepSeek Harness' }`.
-- `packages/apps/cli/package.json` keywords include `dsh`.
+- `DshAgentPermissions` and `DshPresetOptions` in `packages/apps/cli/src/types/PresetOptions.ts`, `PresetOptionsByTag['deepseek-harness'] = DshPresetOptions`, re-exported from `@lumpcode/cli-types`, `@lumpcode/cli-utils` and `packages/apps/cli/cli-utils/src/presets/index.ts`.
+- The tag is `deepseek-harness`; types and helper files keep the `Dsh` / `dsh` names. `AGENT_PRESETS` in `packages/apps/cli/src/commands/setup/main.ts` gains `{ bin: 'dsh', tag: 'deepseek-harness', label: 'DeepSeek Harness' }`.
+- `packages/apps/cli/package.json` keywords include `deepseek-harness`.
 
 ## Technical approach
 
@@ -151,7 +151,7 @@ New files under `packages/apps/cli/src/presets/commands/`:
 
 | File | Role |
 | --- | --- |
-| `dsh.js` | Preset exports: `createSession`, `sessionExists`, `deleteSession`, `command`, `presentOutput`. |
+| `deepseek-harness.js` | Preset exports: `createSession`, `sessionExists`, `deleteSession`, `command`, `presentOutput`. |
 | `utils/createDshSession.js` | Runs the headless JSON bootstrap in `workspacePath` and returns the parsed id, throwing `Failed to create DSH session: ...`. |
 | `utils/parseDshSessionId.js` | Finds the first NDJSON `session` event with a non-empty string `sessionId`. |
 | `utils/resolveDshArgs.js` | Maps `agentPermissions` to `--permission-mode`, `--approval-policy` and repeated `--add-dir` with the defaults above. |
@@ -164,33 +164,33 @@ Preset files are shipped files (`// PRESET COMMAND : DO NOT MODIFY THIS FILE`) a
 
 | Level | Where | Proves |
 | --- | --- | --- |
-| Unit: command | `presets/commands/session.unit.test.ts` | Mocked `createSession` id; `dsh` argv with default permission flags, custom `permissionMode` / `approvalPolicy` / `addDirs`, `extraArgs` before `--`, ignored `model`, whitespace prompt returns `null`; lifecycle export check. |
+| Unit: command | `presets/commands/session.unit.test.ts` | Mocked `createSession` id; `deepseek-harness` argv with default permission flags, custom `permissionMode` / `approvalPolicy` / `addDirs`, `extraArgs` before `--`, ignored `model`, whitespace prompt returns `null`; lifecycle export check. |
 | Unit: extraArgs | `presets/commands/extraArgs.unit.test.ts` | `extraArgs` placed before `-- <prompt>`, rejects non-string arrays, ignores `lumpVariables.extraArgs`. |
 | Unit: args | `utils/resolveDshArgs.unit.test.ts` | Defaults, overrides, empty/non-string fallbacks, `addDirs` filtering and order. |
 | Unit: presenter | `presets/commands/presentOutput.unit.test.ts` | Real `--json` event shapes: text at both levels with newline handling, tool line only at loud with target extraction, no line for session/status/thinking/tool_result/final/error, no raw JSON. |
 | Unit: parser/bootstrap | `utils/parseDshSessionId.unit.test.ts` and a fake `dsh` on `PATH` (or mocked exec) for `createDshSession` | Opens from `--json` stream, ignores non-session lines, skips malformed lines, returns first id, throws on missing id / failure with `Failed to create DSH session:` and passes `headless --json -- Respond with OK only.` with cwd. |
 | Unit: session storage | `utils/dshSession.unit.test.ts` (and preset exports in `session.unit.test.ts`) with temp `DSH_HOME` in `os.tmpdir()` | `sessionExists` true for canonical log, false for unknown / empty / missing / lock-only, realpath'd workspace and encoded ids; `deleteSession` removes only that session dir, unknown resolves, leaves siblings; failure throws. No test reads the user's real `~/.dsh`. |
-| Types | `presetVariables.types.test.ts`, `LumpAgentConfig.types.test.ts`, `AgentOptionsOf.types.test.ts` | Closed dsh options, bad `approvalPolicy` rejected, tag maps to `DshPresetOptions`, exports from `lumpcode`, `cli-types`, `cli-utils` match. |
-| Install/setup | `ensurePresetCommandsInstalled/unit.test.ts`, setup tests | `dsh.js` listed as a preset command; setup selects `dsh` when the binary is found. |
-| Real smoke | Manual on a machine with `dsh` 0.2.2-rc.5 | Bootstrap plus two prompts in one session, live feed shows text/tool lines; remove and recreate the worktree at the same path and resume the session; record the dsh row and result in the docs resume table (and run `presetSmoke` with `command: 'dsh'` locally). |
+| Types | `presetVariables.types.test.ts`, `LumpAgentConfig.types.test.ts`, `AgentOptionsOf.types.test.ts` | Closed Dsh options, bad `approvalPolicy` rejected, tag maps to `DshPresetOptions`, exports from `lumpcode`, `cli-types`, `cli-utils` match. |
+| Install/setup | `ensurePresetCommandsInstalled/unit.test.ts`, setup tests | `deepseek-harness.js` listed as a preset command; setup selects `deepseek-harness` when the binary is found. |
+| Real smoke | Manual on a machine with `dsh` 0.2.2-rc.5 | Bootstrap plus two prompts in one session, live feed shows text/tool lines; remove and recreate the worktree at the same path and resume the session; record the deepseek-harness row and result in the docs resume table (and run `presetSmoke` with `command: 'deepseek-harness'` locally). |
 
 ## Docs updates
 
 | Document | Change |
 | --- | --- |
-| `packages/apps/cli/DOCS/author/agents.md` | Tag list, shipped presets table (`dsh` binary `dsh`, model omitted / comes from the dsh profile), model rule, git-write note, permissions options row, live output note, session support and resume table row. |
-| `packages/apps/cli/DOCS/config/lump.md` | Tag list includes `dsh`. |
+| `packages/apps/cli/DOCS/author/agents.md` | Tag list, shipped presets table (`deepseek-harness` binary `dsh`, model omitted / comes from the dsh profile), model rule, git-write note, permissions options row, live output note, session support and resume table row. |
+| `packages/apps/cli/DOCS/config/lump.md` | Tag list includes `deepseek-harness`. |
 | `packages/apps/cli/DOCS/reference/troubleshooting.md` | Binary list includes `dsh`. |
-| `packages/apps/cli/DOCS/start/first-pr.md` | Agent examples mention `dsh` where they list presets. |
-| `packages/apps/website/app/assets/install-prompt.md` | Supported CLI list and `command -v` checks include `dsh`; mapping `dsh` -> `dsh`; model guidance treats dsh as blank (profile-configured). |
-| `.agents/skills/lumpcode/SKILL.md` | Preset list includes `dsh`. |
-| `.agents/memory/domain/commands-and-presets.md`, `.agents/memory/ontology/command.md` | dsh preset behavior: bootstrap session, unsupported model, permission defaults, presenter, `sessionExists` / `deleteSession` storage rules. |
+| `packages/apps/cli/DOCS/start/first-pr.md` | Agent examples mention `deepseek-harness` where they list presets. |
+| `packages/apps/website/app/assets/install-prompt.md` | Supported CLI list and `command -v` checks include `dsh`; mapping `dsh` -> `deepseek-harness`; model guidance treats deepseek-harness as blank (profile-configured). |
+| `.agents/skills/lumpcode/SKILL.md` | Preset list includes `deepseek-harness`. |
+| `.agents/memory/domain/commands-and-presets.md`, `.agents/memory/ontology/command.md` | deepseek-harness preset behavior: bootstrap session, unsupported model, permission defaults, presenter, `sessionExists` / `deleteSession` storage rules. |
 
 Do not hand-edit `packages/apps/website/public/docs`; regenerate or let the website build produce it if the repo requires it.
 
 ## Acceptance criteria
 
-1. `agent: { command: 'dsh' }` resolves to the shipped preset; `lump-plan` and a run use `dsh headless --json --session-id ... -- <prompt>` with no model flag.
+1. `agent: { command: 'deepseek-harness' }` resolves to the shipped preset; `lump-plan` and a run use `dsh headless --json --session-id ... -- <prompt>` with no model flag.
 2. A session's first prompt bootstraps a dsh session through `createSession`; later prompts of the same Lumpcode session pass that id and continue the same dsh conversation.
 3. Default runs use `--permission-mode workspace-write --approval-policy never`; `permissionMode`, `approvalPolicy` and `addDirs` override them as specified.
 4. `sessionExists` and `deleteSession` match dsh's on-disk layout under `$DSH_HOME` or `~/.dsh`, with unknown ids resolving, stale/invalid storage returning false, and no other session or project directory removed.

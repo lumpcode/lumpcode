@@ -15,6 +15,8 @@ import type {
   CodexPresetOptions,
   CopilotAgentPermissions,
   CopilotPresetOptions,
+  DshAgentPermissions,
+  DshPresetOptions,
   GrokAgentPermissions,
   GrokPresetOptions,
   OpenCodeAgentPermissions,
@@ -185,6 +187,7 @@ describe('preset options are JSON (AgentCommandModule<Options extends JsonObject
     expectTypeOf<ClaudeCodePresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<CodexPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<CopilotPresetOptions>().toMatchTypeOf<JsonObject>();
+    expectTypeOf<DshPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<GrokPresetOptions>().toMatchTypeOf<JsonObject>();
     expectTypeOf<OpenCodePresetOptions>().toMatchTypeOf<JsonObject>();
   });
@@ -210,6 +213,28 @@ describe('preset options are JSON (AgentCommandModule<Options extends JsonObject
     const badAntigravityMode: AntigravityAgentPermissions = { mode: 'yolo' };
     void badAntigravityOptions;
     void badAntigravityMode;
+  });
+  it('deepseek-harness preset options and permissions are closed', () => {
+    expectTypeOf<DshAgentPermissions>().toEqualTypeOf<{
+      permissionMode?: string;
+      approvalPolicy?: 'ask' | 'never';
+      addDirs?: readonly string[];
+    }>();
+    expectTypeOf<DshPresetOptions>().toEqualTypeOf<{
+      permissions?: DshAgentPermissions;
+      outputDetail?: OutputDetail;
+    }>();
+    const customMode: DshAgentPermissions = { permissionMode: 'my-preset', approvalPolicy: 'ask', addDirs: ['/repo/.git'] };
+    // @ts-expect-error — closed DshPresetOptions (model comes from the dsh profile)
+    const badDshOptions: DshPresetOptions = { model: 'deepseek-v4' };
+    // @ts-expect-error — approvalPolicy is ask | never
+    const badApprovalPolicy: DshAgentPermissions = { approvalPolicy: 'always' };
+    // @ts-expect-error — closed DshAgentPermissions
+    const badDshPermission: DshAgentPermissions = { sandbox: 'strict' };
+    void customMode;
+    void badDshOptions;
+    void badApprovalPolicy;
+    void badDshPermission;
   });
 });
 
@@ -252,6 +277,7 @@ describe('preset option types move to cli-types (agent-config)', () => {
       'ClaudeCodeAgentPermissions', 'ClaudeCodePresetOptions',
       'CodexAgentPermissions', 'CodexPresetOptions',
       'CopilotAgentPermissions', 'CopilotPresetOptions',
+      'DshAgentPermissions', 'DshPresetOptions',
       'GrokAgentPermissions', 'GrokPresetOptions',
       'OpenCodeAgentPermissions', 'OpenCodePresetOptions',
       'PresetOptionsByTag',
@@ -268,6 +294,7 @@ describe('preset option types move to cli-types (agent-config)', () => {
       `export const antigravity: Equal<Types.PresetOptionsByTag['antigravity'], Types.AntigravityPresetOptions> = true;`,
       `export const claude: Equal<Types.PresetOptionsByTag['claude-code'], Types.ClaudeCodePresetOptions> = true;`,
       `export const grok: Equal<Types.PresetOptionsByTag['grok'], Types.GrokPresetOptions> = true;`,
+      `export const deepseekHarness: Equal<Types.PresetOptionsByTag['deepseek-harness'], Types.DshPresetOptions> = true;`,
       `export const noCursor: Equal<'cursor' extends keyof Types.PresetOptionsByTag ? true : false, false> = true;`,
       '',
     ].join('\n');

@@ -55,7 +55,7 @@ contexts: tickets,
 
 **`agent.command`**, one of:
 
-- **Tag**: `claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the [shipped presets](../reference/commands.md#lumpcode-reset-presets).
+- **Tag**: `claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, `deepseek-harness`, or your module name. Resolved project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the [shipped presets](../reference/commands.md#lumpcode-reset-presets).
 - **Imported module**: an `AgentCommandModule` you import in `config.ts` (`import * as myAgent from './agents/my-agent.ts'`). No registry lookup.
 
 Not a file path and not a shell snippet. [Agents](../author/agents.md), [Types](types.md).

@@ -58,6 +58,21 @@ export type CopilotPresetOptions = {
     outputDetail?: OutputDetail;
 };
 
+/** DeepSeek Harness (`dsh headless`) flags the preset passes through. */
+export type DshAgentPermissions = {
+    /** `--permission-mode <preset>`. Default `workspace-write`. */
+    permissionMode?: string;
+    /** `--approval-policy <policy>`. Default `never`. */
+    approvalPolicy?: 'ask' | 'never';
+    /** One `--add-dir <path>` per entry (absolute paths). */
+    addDirs?: readonly string[];
+};
+
+export type DshPresetOptions = {
+    permissions?: DshAgentPermissions;
+    outputDetail?: OutputDetail;
+};
+
 /** Grok Build (`grok`) flags the preset passes through. */
 export type GrokAgentPermissions = {
     /** `--sandbox <profile>`. */
@@ -89,6 +104,7 @@ export type PresetOptionsByTag = {
     'claude-code': ClaudeCodePresetOptions;
     codex: CodexPresetOptions;
     copilot: CopilotPresetOptions;
+    'deepseek-harness': DshPresetOptions;
     grok: GrokPresetOptions;
     opencode: OpenCodePresetOptions;
 };

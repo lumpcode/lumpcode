@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
@@ -8,8 +8,10 @@ import * as antigravity from './antigravity.js';
 import * as claudeCode from './claude-code.js';
 import * as codex from './codex.js';
 import * as copilot from './copilot.js';
+import * as deepseekHarness from './deepseek-harness.js';
 import * as grok from './grok.js';
 import * as opencode from './opencode.js';
+import { projectKey } from './utils/dshSession.js';
 import { rejectCommandLifecycleExports } from '../../utils/rejectCommandLifecycleExports';
 
 vi.mock('./utils/createAntigravitySession.js', () => ({
@@ -17,6 +19,10 @@ vi.mock('./utils/createAntigravitySession.js', () => ({
 }));
 vi.mock('./utils/createCodexSession.js', () => ({
     createCodexSession: async () => 'codex-chat',
+}));
+
+vi.mock('./utils/createDshSession.js', () => ({
+    createDshSession: async () => 'session-dsh-chat',
 }));
 
 vi.mock('./utils/createOpenCodeSession.js', () => ({
@@ -162,6 +168,30 @@ const presets = [
                     '--mode', 'plan', '--model', 'm1', '--sandbox',
                     '--settings', '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["command(git commit)","command(git push)","write_file(.env)"]}}',
                     '--extra',
+                ],
+            };
+        },
+    },
+    {
+        name: 'deepseek-harness',
+        mod: deepseekHarness,
+        executable: 'dsh',
+        createdId: 'session-dsh-chat',
+        args(id: string) {
+            return [
+                'headless', '--json', '--session-id', id,
+                '--permission-mode', 'workspace-write', '--approval-policy', 'never', '--', prompt,
+            ];
+        },
+        permissions: { permissionMode: 'danger-full-access', approvalPolicy: 'ask', addDirs: ['/repo/.git', ''] },
+        full(id: string) {
+            // `model` is owned by the dsh profile: never passed.
+            return {
+                executable: 'dsh',
+                args: [
+                    'headless', '--json', '--session-id', id,
+                    '--permission-mode', 'danger-full-access', '--approval-policy', 'ask',
+                    '--add-dir', '/repo/.git', '--extra', '--', prompt,
                 ],
             };
         },
@@ -519,4 +549,33 @@ describe('antigravity conversations scoped to their workspace', () => {
         vi.stubEnv('FAKE_KEEP', '1');
         await expect(antigravity.deleteSession({ sessionId: id, workspacePath: workspace })).rejects.toThrow(/still listed/);
     }));
+});
+
+describe('deepseek-harness session exports', () => {
+    it('finds a session by its realpath\'d workspace, deletes only it, and resolves for an unknown id', async () => {
+        const root = await mkdtemp(join(tmpdir(), 'dsh-preset-'));
+        const home = join(root, 'home');
+        vi.stubEnv('DSH_HOME', home);
+        try {
+            const workspace = join(root, 'work space');
+            await mkdir(workspace);
+            const id = 'session-5b6a2f0e-2222-4c2d-9e3f-000000000005';
+            const real = await realpath(workspace);
+            const projectDir = join(home, 'sessions', projectKey(real));
+            await mkdir(join(projectDir, id), { recursive: true });
+            await writeFile(join(projectDir, id, 'session.v2.jsonl'), '{}\n');
+            await mkdir(join(projectDir, 'session-other'), { recursive: true });
+            await writeFile(join(projectDir, 'session-other', 'session.jsonl'), '{}\n');
+            const ref = { sessionId: id, workspacePath: workspace };
+
+            expect(await deepseekHarness.sessionExists(ref)).toBe(true);
+            await deepseekHarness.deleteSession(ref);
+            expect(await deepseekHarness.sessionExists(ref)).toBe(false);
+            expect(await readdir(projectDir)).toEqual(['session-other']);
+            await expect(deepseekHarness.deleteSession({ sessionId: 'unknown-id', workspacePath: workspace })).resolves.toBeUndefined();
+        } finally {
+            vi.unstubAllEnvs();
+            await rm(root, { recursive: true, force: true });
+        }
+    });
 });
