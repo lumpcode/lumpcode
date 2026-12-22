@@ -1,177 +1,177 @@
-import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as path from 'node:path';
 
 import * as core from '@lumpcode/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { noopLogger } from '../noopLogger';
 import { createLumpWorkBranch, writeMinimalLump } from '../../testing';
-import { runLumpFromLumpName } from './main';
-import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
+import { noopLogger } from '../noopLogger';
 import { writeJsonFile } from '../writeJsonFile';
+import { runLumpFromLumpName } from './main';
 
 vi.mock('@lumpcode/core', async () => {
-    const actual = await vi.importActual<typeof core>('@lumpcode/core');
-    return {
-        ...actual,
-        runLump: vi.fn(),
-    };
+  const actual = await vi.importActual<typeof core>('@lumpcode/core');
+  return {
+    ...actual,
+    runLump: vi.fn(),
+  };
 });
 
 describe('runLumpFromLumpName', () => {
-    let projectRoot: string;
-    let remoteDir: string;
-    let localConfigFolderPath: string;
-    let globalConfigFolderPath: string;
+  let projectRoot: string;
+  let remoteDir: string;
+  let localConfigFolderPath: string;
+  let globalConfigFolderPath: string;
 
-    beforeEach(async () => {
-        ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-from-name-' }));
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-from-name-test' } });
+  beforeEach(async () => {
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-from-name-' }));
+    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
+    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-from-name-test' } });
 
-        initBareRemoteAndCheckout({ projectRoot, remoteDir });
+    initBareRemoteAndCheckout({ projectRoot, remoteDir });
 
-        vi.mocked(core.runLump).mockReset();
+    vi.mocked(core.runLump).mockReset();
+  });
+
+  afterEach(async () => {
+    await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
+  });
+
+  function callRunLumpFromLumpName(overrides: Partial<Parameters<typeof runLumpFromLumpName>[0]> = {}) {
+    return runLumpFromLumpName({
+      lumpName: 'my-lump',
+      localConfigFolderPath,
+      globalConfigFolderPath,
+      sourceProjectRoot: projectRoot,
+      logger: noopLogger,
+      ...overrides,
     });
+  }
 
-    afterEach(async () => {
-        await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
-    });
+  async function countLockFiles(): Promise<number> {
+    const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
+    const files = await fs.readdir(locksDir).catch(() => []);
+    return files.filter((f) => f.endsWith('.lock')).length;
+  }
 
-    function callRunLumpFromLumpName(overrides: Partial<Parameters<typeof runLumpFromLumpName>[0]> = {}) {
-        return runLumpFromLumpName({
-            lumpName: 'my-lump',
-            localConfigFolderPath,
-            globalConfigFolderPath,
-            sourceProjectRoot: projectRoot,
-            logger: noopLogger,
-            ...overrides,
-        });
-    }
+  it('skips a disabled lump without leaving a path lock', async () => {
+    await writeMinimalLump(projectRoot, 'my-lump', { disabled: true });
 
-    async function countLockFiles(): Promise<number> {
-        const locksDir = path.join(globalConfigFolderPath, 'workspace-path-locks');
-        const files = await fs.readdir(locksDir).catch(() => []);
-        return files.filter((f) => f.endsWith('.lock')).length;
-    }
+    const result = await callRunLumpFromLumpName();
 
-    it('skips a disabled lump without leaving a path lock', async () => {
-        await writeMinimalLump(projectRoot, 'my-lump', { disabled: true });
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data.skipped).toBe(true);
+    if (!result.data.skipped) throw new Error('unreachable');
+    expect(result.data.reason).toBe('disabled');
+    expect(await countLockFiles()).toBe(0);
+    expect(core.runLump).not.toHaveBeenCalled();
+  });
 
-        const result = await callRunLumpFromLumpName();
+  it('runs despite open branches over the cap: the cap is not applied in shared mode', async () => {
+    await writeMinimalLump(projectRoot, 'my-lump', { maximumNumberOfConcurrentBranches: 2 });
+    createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
+    createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
+    vi.mocked(core.runLump).mockResolvedValue(
+      core.success({
+        result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'] },
+      } as unknown as core.RunLumpOutput),
+    );
 
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
-        expect(result.data.skipped).toBe(true);
-        if (!result.data.skipped) throw new Error('unreachable');
-        expect(result.data.reason).toBe('disabled');
-        expect(await countLockFiles()).toBe(0);
-        expect(core.runLump).not.toHaveBeenCalled();
-    });
+    const result = await callRunLumpFromLumpName();
 
-    it('runs despite open branches over the cap: the cap is not applied in shared mode', async () => {
-        await writeMinimalLump(projectRoot, 'my-lump', { maximumNumberOfConcurrentBranches: 2 });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-a' });
-        createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'ctx-b' });
-        vi.mocked(core.runLump).mockResolvedValue(
-            core.success({
-                result: { branchName: 'lump/my-lump/ctx', contextNames: ['ctx'] },
-            } as unknown as core.RunLumpOutput),
-        );
+    expect(result.success).toBe(true);
+    expect(core.runLump).toHaveBeenCalledTimes(1);
+    expect(await countLockFiles()).toBe(0);
+  });
 
-        const result = await callRunLumpFromLumpName();
+  it('fails a dedicated call and names lumpcode run', async () => {
+    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
+    await writeMinimalLump(projectRoot, 'my-lump');
 
-        expect(result.success).toBe(true);
-        expect(core.runLump).toHaveBeenCalledTimes(1);
-        expect(await countLockFiles()).toBe(0);
-    });
+    const result = await callRunLumpFromLumpName();
 
-    it('fails a dedicated call and names lumpcode run', async () => {
-        await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
-        await writeMinimalLump(projectRoot, 'my-lump');
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error('unreachable');
+    expect(JSON.stringify(result.data)).toContain('lumpcode run');
+    expect(core.runLump).not.toHaveBeenCalled();
+  });
 
-        const result = await callRunLumpFromLumpName();
-
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
-        expect(JSON.stringify(result.data)).toContain('lumpcode run');
-        expect(core.runLump).not.toHaveBeenCalled();
-    });
-
-    /**
+  /**
      * Target abort wiring for kill-spawned-command-on-timeout-abort.
      * Skipped until runLumpFromLumpName forwards AbortSignal into core.runLump.
      */
-    describe('abort signal wiring (W1)', () => {
-        it('W1: runLumpFromLumpName passes signal to runLump', async () => {
-            await writeMinimalLump(projectRoot, 'my-lump');
-            vi.mocked(core.runLump).mockResolvedValue(
-                core.success({
-                    result: {
-                        branchName: 'lump/my-lump/ctx',
-                        contextNames: ['ctx'],
-                    },
-                } as unknown as core.RunLumpOutput),
-            );
+  describe('abort signal wiring (W1)', () => {
+    it('W1: runLumpFromLumpName passes signal to runLump', async () => {
+      await writeMinimalLump(projectRoot, 'my-lump');
+      vi.mocked(core.runLump).mockResolvedValue(
+        core.success({
+          result: {
+            branchName: 'lump/my-lump/ctx',
+            contextNames: ['ctx'],
+          },
+        } as unknown as core.RunLumpOutput),
+      );
 
-            const result = await callRunLumpFromLumpName();
+      const result = await callRunLumpFromLumpName();
 
-            expect(result.success).toBe(true);
-            expect(core.runLump).toHaveBeenCalled();
-            const runInput = vi.mocked(core.runLump).mock.calls[0]?.[0] as {
-                signal?: AbortSignal;
-            };
-            expect(runInput.signal).toBeInstanceOf(AbortSignal);
-            expect(runInput.signal?.aborted).toBe(false);
-        });
+      expect(result.success).toBe(true);
+      expect(core.runLump).toHaveBeenCalled();
+      const runInput = vi.mocked(core.runLump).mock.calls[0]?.[0] as {
+        signal?: AbortSignal;
+      };
+      expect(runInput.signal).toBeInstanceOf(AbortSignal);
+      expect(runInput.signal?.aborted).toBe(false);
     });
+  });
 
-    /**
+  /**
      * clean-local-project-json-config W1: project defaults apply before runLumpFromJsConfig.
      */
-    describe('lump defaults wiring (clean-local-project-json-config W1)', () => {
-        it('W1: applies project command as agent.command when the lump omits it', async () => {
-            await writeJsonFile({
-                filePath: path.join(localConfigFolderPath, 'project.json'),
-                data: {
-                    projectName: 'run-from-name-test',
-                    command: 'claude-code',
-                },
-            });
-            await writeMinimalLump(projectRoot, 'my-lump', {
-                agent: undefined,
-                contexts: [{ name: 'README', variables: { NAME: 'README' } }],
-            });
+  describe('lump defaults wiring (clean-local-project-json-config W1)', () => {
+    it('W1: applies project command as agent.command when the lump omits it', async () => {
+      await writeJsonFile({
+        filePath: path.join(localConfigFolderPath, 'project.json'),
+        data: {
+          projectName: 'run-from-name-test',
+          command: 'claude-code',
+        },
+      });
+      await writeMinimalLump(projectRoot, 'my-lump', {
+        agent: undefined,
+        contexts: [{ name: 'README', variables: { NAME: 'README' } }],
+      });
 
-            const applySpy = vi.spyOn(
-                await import('../applyLumpConfigDefaults'),
-                'applyLumpConfigDefaults',
-            );
-            const phase2Spy = vi.spyOn(
-                await import('../runLumpFromJsConfig'),
-                'runLumpFromJsConfig',
-            );
-            try {
-                vi.mocked(core.runLump).mockResolvedValue(
-                    core.success({
-                        result: {
-                            branchName: 'lump/my-lump/ctx',
-                            contextNames: ['ctx'],
-                        },
-                    } as unknown as core.RunLumpOutput),
-                );
+      const applySpy = vi.spyOn(
+        await import('../applyLumpConfigDefaults'),
+        'applyLumpConfigDefaults',
+      );
+      const phase2Spy = vi.spyOn(
+        await import('../runLumpFromJsConfig'),
+        'runLumpFromJsConfig',
+      );
+      try {
+        vi.mocked(core.runLump).mockResolvedValue(
+          core.success({
+            result: {
+              branchName: 'lump/my-lump/ctx',
+              contextNames: ['ctx'],
+            },
+          } as unknown as core.RunLumpOutput),
+        );
 
-                await callRunLumpFromLumpName();
+        await callRunLumpFromLumpName();
 
-                expect(applySpy).toHaveBeenCalled();
-                expect(phase2Spy).toHaveBeenCalled();
-                const phase2Arg = phase2Spy.mock.calls[0]?.[0];
-                expect((phase2Arg?.jsConfig as { agent?: { command?: unknown } } | undefined)?.agent?.command).toBe('claude-code');
-            } finally {
-                applySpy.mockRestore();
-                phase2Spy.mockRestore();
-            }
-        });
+        expect(applySpy).toHaveBeenCalled();
+        expect(phase2Spy).toHaveBeenCalled();
+        const phase2Arg = phase2Spy.mock.calls[0]?.[0];
+        expect((phase2Arg?.jsConfig as { agent?: { command?: unknown } } | undefined)?.agent?.command).toBe('claude-code');
+      } finally {
+        applySpy.mockRestore();
+        phase2Spy.mockRestore();
+      }
     });
+  });
 });

@@ -3,14 +3,7 @@
  * D4 / D6 (defineCommand / defineCommandModule) are in defineCommandOptions.types.test.ts.
  */
 import * as path from 'node:path';
-import ts from 'typescript';
-import { describe, expect, it, expectTypeOf } from 'vitest';
-import type {
-  BranchFn,
-  GitAddCommitFn,
-  GitCommitMessageFn,
-  GitPushFn,
-} from '@lumpcode/core';
+
 import {
   defineBranchFn,
   defineConfig,
@@ -19,6 +12,14 @@ import {
   defineGitPushFn,
   type LumpJsConfig,
 } from '@lumpcode/cli-utils';
+import type {
+  BranchFn,
+  GitAddCommitFn,
+  GitCommitMessageFn,
+  GitPushFn,
+} from '@lumpcode/core';
+import ts from 'typescript';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 /** Type-checks one in-memory module in this folder (`@lumpcode/*` mapped to sources) and returns its error messages. */
 function semanticErrors(source: string): string[] {

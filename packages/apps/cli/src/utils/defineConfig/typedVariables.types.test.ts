@@ -2,8 +2,10 @@
  * Type-level defineConfig cases (CLI-local helper). Identity runtime tests stay in unit.test.ts.
  */
 import * as path from 'node:path';
+
 import ts from 'typescript';
-import { describe, expect, it, expectTypeOf } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
 import type { LumpJsConfig } from '../../types';
 import { defineConfig } from './main';
 

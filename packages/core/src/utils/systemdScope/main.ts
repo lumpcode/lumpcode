@@ -16,37 +16,37 @@ const POLL_MS = 50;
 const UNIT_NAME_PREFIX_MAX = 200;
 
 export type SystemdScopeSupport =
-    | { available: true }
-    | { available: false; reason: string };
+  | { available: true }
+  | { available: false; reason: string };
 
 let supportProbe: Promise<SystemdScopeSupport> | undefined;
 
 function sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function execErrorDetail(error: unknown): string {
-    const stderr = error && typeof error === 'object' && 'stderr' in error
-        ? String((error as { stderr?: unknown }).stderr ?? '').trim()
-        : '';
-    if (stderr) return stderr;
-    return error instanceof Error ? error.message : String(error);
+  const stderr = error && typeof error === 'object' && 'stderr' in error
+    ? String((error as { stderr?: unknown }).stderr ?? '').trim()
+    : '';
+  if (stderr) return stderr;
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function probeSystemdScope(): Promise<SystemdScopeSupport> {
-    if (process.platform !== 'linux') {
-        return { available: false, reason: `systemd is not available on ${process.platform}` };
-    }
-    try {
-        await execFileAsync(
-            'systemd-run',
-            ['--user', '--scope', '--quiet', '--collect', '--', 'true'],
-            { timeout: PROBE_TIMEOUT_MS },
-        );
-        return { available: true };
-    } catch (error) {
-        return { available: false, reason: execErrorDetail(error) };
-    }
+  if (process.platform !== 'linux') {
+    return { available: false, reason: `systemd is not available on ${process.platform}` };
+  }
+  try {
+    await execFileAsync(
+      'systemd-run',
+      ['--user', '--scope', '--quiet', '--collect', '--', 'true'],
+      { timeout: PROBE_TIMEOUT_MS },
+    );
+    return { available: true };
+  } catch (error) {
+    return { available: false, reason: execErrorDetail(error) };
+  }
 }
 
 /**
@@ -54,12 +54,12 @@ async function probeSystemdScope(): Promise<SystemdScopeSupport> {
  * per process by starting a throwaway scope.
  */
 export function detectSystemdScope(): Promise<SystemdScopeSupport> {
-    supportProbe ??= probeSystemdScope();
-    return supportProbe;
+  supportProbe ??= probeSystemdScope();
+  return supportProbe;
 }
 
 function unitNamePart(value: string): string {
-    return value.replace(/[^A-Za-z0-9_.:-]+/g, '_');
+  return value.replace(/[^A-Za-z0-9_.:-]+/g, '_');
 }
 
 /**
@@ -67,58 +67,58 @@ function unitNamePart(value: string): string {
  * leftover unit from an earlier run from blocking the name.
  */
 export function systemdScopeUnitName(input: {
-    lumpName?: string;
-    contextName: string;
+  lumpName?: string;
+  contextName: string;
 }): string {
-    const { lumpName, contextName } = input;
-    const parts = ['lump', ...(lumpName ? [lumpName] : []), contextName].map(unitNamePart);
-    const prefix = parts.join('-').slice(0, UNIT_NAME_PREFIX_MAX);
-    return `${prefix}-${randomBytes(3).toString('hex')}.scope`;
+  const { lumpName, contextName } = input;
+  const parts = ['lump', ...(lumpName ? [lumpName] : []), contextName].map(unitNamePart);
+  const prefix = parts.join('-').slice(0, UNIT_NAME_PREFIX_MAX);
+  return `${prefix}-${randomBytes(3).toString('hex')}.scope`;
 }
 
 /** Wraps a resolved command so it runs in its own transient user scope (cgroup). */
 export function wrapInSystemdScope(input: {
-    executable: string;
-    args: string[];
-    unitName: string;
+  executable: string;
+  args: string[];
+  unitName: string;
 }): { executable: string; args: string[] } {
-    const { executable, args, unitName } = input;
-    return {
-        executable: 'systemd-run',
-        args: ['--user', '--scope', '--quiet', '--collect', `--unit=${unitName}`, '--', executable, ...args],
-    };
+  const { executable, args, unitName } = input;
+  return {
+    executable: 'systemd-run',
+    args: ['--user', '--scope', '--quiet', '--collect', `--unit=${unitName}`, '--', executable, ...args],
+  };
 }
 
 async function isScopeActive(unitName: string): Promise<boolean> {
-    const { stdout } = await execFileAsync(
-        'systemctl',
-        ['--user', 'show', '--property=ActiveState', '--value', unitName],
-        { timeout: SYSTEMCTL_TIMEOUT_MS },
-    );
-    const state = stdout.trim();
-    return state === 'active' || state === 'activating' || state === 'deactivating';
+  const { stdout } = await execFileAsync(
+    'systemctl',
+    ['--user', 'show', '--property=ActiveState', '--value', unitName],
+    { timeout: SYSTEMCTL_TIMEOUT_MS },
+  );
+  const state = stdout.trim();
+  return state === 'active' || state === 'activating' || state === 'deactivating';
 }
 
 async function signalScope(unitName: string, signal: NodeJS.Signals): Promise<void> {
-    try {
-        await execFileAsync(
-            'systemctl',
-            ['--user', 'kill', `--signal=${signal}`, unitName],
-            { timeout: SYSTEMCTL_TIMEOUT_MS },
-        );
-    } catch (error) {
-        // The scope disappears on its own once its last process exits.
-        if (await isScopeActive(unitName)) throw error;
-    }
+  try {
+    await execFileAsync(
+      'systemctl',
+      ['--user', 'kill', `--signal=${signal}`, unitName],
+      { timeout: SYSTEMCTL_TIMEOUT_MS },
+    );
+  } catch (error) {
+    // The scope disappears on its own once its last process exits.
+    if (await isScopeActive(unitName)) throw error;
+  }
 }
 
 async function waitForScopeGone(unitName: string, timeoutMs: number): Promise<boolean> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        if (!(await isScopeActive(unitName))) return true;
-        await sleep(POLL_MS);
-    }
-    return !(await isScopeActive(unitName));
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!(await isScopeActive(unitName))) return true;
+    await sleep(POLL_MS);
+  }
+  return !(await isScopeActive(unitName));
 }
 
 /**
@@ -127,20 +127,20 @@ async function waitForScopeGone(unitName: string, timeoutMs: number): Promise<bo
  * first, then SIGKILL after the grace window.
  */
 export async function killSystemdScope(input: {
-    unitName: string;
-    graceMs?: number;
+  unitName: string;
+  graceMs?: number;
 }): Promise<Success<void> | Failure<string>> {
-    const { unitName, graceMs = 0 } = input;
-    try {
-        if (!(await isScopeActive(unitName))) return success(undefined);
-        if (graceMs > 0) {
-            await signalScope(unitName, 'SIGTERM');
-            if (await waitForScopeGone(unitName, graceMs)) return success(undefined);
-        }
-        await signalScope(unitName, 'SIGKILL');
-        if (await waitForScopeGone(unitName, KILL_WAIT_MS)) return success(undefined);
-        return failure(`Processes in ${unitName} survived SIGKILL`);
-    } catch (error) {
-        return failure(`Could not kill ${unitName}: ${execErrorDetail(error)}`);
+  const { unitName, graceMs = 0 } = input;
+  try {
+    if (!(await isScopeActive(unitName))) return success(undefined);
+    if (graceMs > 0) {
+      await signalScope(unitName, 'SIGTERM');
+      if (await waitForScopeGone(unitName, graceMs)) return success(undefined);
     }
+    await signalScope(unitName, 'SIGKILL');
+    if (await waitForScopeGone(unitName, KILL_WAIT_MS)) return success(undefined);
+    return failure(`Processes in ${unitName} survived SIGKILL`);
+  } catch (error) {
+    return failure(`Could not kill ${unitName}: ${execErrorDetail(error)}`);
+  }
 }

@@ -1,4 +1,4 @@
-import { execBinary, failure, success, type Failure, type Logger, type Success } from '@lumpcode/core';
+import { execBinary, type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import { REFRESH_COMMAND_TIMEOUT_MS } from '../../consts';
 
@@ -8,32 +8,32 @@ import { REFRESH_COMMAND_TIMEOUT_MS } from '../../consts';
  * group is killed on timeout or abort. The failure is the command's error message.
  */
 export async function runRefreshCommand(input: {
-    cwd: string;
-    command: string;
-    /** The main worktree, exported as `LUMPCODE_PROJECT_ROOT`. */
-    projectRoot: string;
-    logger: Logger;
-    /** Default 15 minutes. */
-    timeoutMs?: number;
-    signal?: AbortSignal;
-    /** Log label after `refreshCommand`. Default `in <cwd>`. */
-    label?: string;
+  cwd: string;
+  command: string;
+  /** The main worktree, exported as `LUMPCODE_PROJECT_ROOT`. */
+  projectRoot: string;
+  logger: Logger;
+  /** Default 15 minutes. */
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Log label after `refreshCommand`. Default `in <cwd>`. */
+  label?: string;
 }): Promise<Success<void> | Failure<string>> {
-    const { cwd, command, projectRoot, logger, timeoutMs = REFRESH_COMMAND_TIMEOUT_MS, signal } = input;
-    const label = input.label ?? `in ${cwd}`;
-    logger.info(`refreshCommand ${label}: ${command}`);
-    const isWin = process.platform === 'win32';
-    const result = await execBinary({
-        binaryPath: isWin ? 'cmd.exe' : '/bin/sh',
-        args: isWin ? ['/d', '/s', '/c', command] : ['-c', command],
-        cwd,
-        env: { ...process.env, LUMPCODE_PROJECT_ROOT: projectRoot },
-        timeoutMillis: timeoutMs,
-        stdio: 'ignore',
-        isolation: { kind: 'processGroup' },
-        ...(signal ? { signal } : {}),
-    });
-    if (!result.success) return failure(result.data.message);
-    logger.info(`refreshCommand ${label}: ok`);
-    return success(undefined);
+  const { cwd, command, projectRoot, logger, timeoutMs = REFRESH_COMMAND_TIMEOUT_MS, signal } = input;
+  const label = input.label ?? `in ${cwd}`;
+  logger.info(`refreshCommand ${label}: ${command}`);
+  const isWin = process.platform === 'win32';
+  const result = await execBinary({
+    binaryPath: isWin ? 'cmd.exe' : '/bin/sh',
+    args: isWin ? ['/d', '/s', '/c', command] : ['-c', command],
+    cwd,
+    env: { ...process.env, LUMPCODE_PROJECT_ROOT: projectRoot },
+    timeoutMillis: timeoutMs,
+    stdio: 'ignore',
+    isolation: { kind: 'processGroup' },
+    ...(signal ? { signal } : {}),
+  });
+  if (!result.success) return failure(result.data.message);
+  logger.info(`refreshCommand ${label}: ok`);
+  return success(undefined);
 }

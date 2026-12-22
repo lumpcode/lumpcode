@@ -5,55 +5,55 @@ import type { ContextsFn, JsonObject, LumpVariables } from '@lumpcode/cli-utils'
 import { ephemeralContextListFn, listTodoRelativeDirs } from '../../kit';
 
 export function assertProjectRelativeBacklogItemsDir(backlogItemsDir: string): void {
-    if (path.isAbsolute(backlogItemsDir)) {
-        throw new Error(`backlogItemsDir must be project-root-relative, not absolute: ${backlogItemsDir}`);
-    }
+  if (path.isAbsolute(backlogItemsDir)) {
+    throw new Error(`backlogItemsDir must be project-root-relative, not absolute: ${backlogItemsDir}`);
+  }
 }
 
 export function abstractionFinderContextList<V extends LumpVariables = LumpVariables>(input: {
-    projectRoot: string;
-    backlogItemsDir: string;
-    maxPendingAbstractions: number;
+  projectRoot: string;
+  backlogItemsDir: string;
+  maxPendingAbstractions: number;
 }): ContextsFn<JsonObject, V> {
-    const todoDir = path.join(input.projectRoot, input.backlogItemsDir, 'todo');
-    return ephemeralContextListFn<V>({
-        async contextCount() {
-            const pending = (await listTodoRelativeDirs(todoDir)).length;
-            return pending >= input.maxPendingAbstractions ? 0 : 1;
-        },
-        variables: {
-            BACKLOG_ITEMS_DIR: input.backlogItemsDir,
-        },
-    });
+  const todoDir = path.join(input.projectRoot, input.backlogItemsDir, 'todo');
+  return ephemeralContextListFn<V>({
+    async contextCount() {
+      const pending = (await listTodoRelativeDirs(todoDir)).length;
+      return pending >= input.maxPendingAbstractions ? 0 : 1;
+    },
+    variables: {
+      BACKLOG_ITEMS_DIR: input.backlogItemsDir,
+    },
+  });
 }
 
 export function buildFinderPrompt({
-    backlogItemsDir,
-    scanDirectories,
-    utilDir,
-    customPrompt,
+  backlogItemsDir,
+  scanDirectories,
+  utilDir,
+  customPrompt,
 }: {
-    backlogItemsDir: string;
-    scanDirectories?: string[];
-    utilDir?: string;
-    customPrompt?(): string;
+  backlogItemsDir: string;
+  scanDirectories?: string[];
+  utilDir?: string;
+  customPrompt?(): string;
 }): string {
-    if (customPrompt) {
-        return customPrompt();
-    }
+  if (customPrompt) {
+    return customPrompt();
+  }
 
-    const scanLabel = scanDirectories && scanDirectories.length > 0
-        ? scanDirectories.map((dir) => `@${dir}`).join(' and ')
-        : 'the codebase';
-    const materializeDir = utilDir ?? scanDirectories?.[0];
-    const materializeLine = materializeDir
-        ? `- Would materialize as a new util under @${materializeDir}/<utilName>/, following existing conventions there.`
-        : '- Would materialize as a new util in the scanned tree, following existing conventions there.';
-    const refactorScope = scanDirectories && scanDirectories.length > 0
-        ? scanDirectories.join(' and ')
-        : 'the scanned tree';
+  const scanLabel = scanDirectories && scanDirectories.length > 0
+    ? scanDirectories.map((dir) => `@${dir}`).join(' and ')
+    : 'the codebase';
+  const materializeDir = utilDir ?? scanDirectories?.[0];
+  const materializeLine = materializeDir
+    ? `- Would materialize as a new util under @${materializeDir}/<utilName>/, following existing conventions there.`
+    : '- Would materialize as a new util in the scanned tree, following existing conventions there.';
+  const refactorScope = scanDirectories && scanDirectories.length > 0
+    ? scanDirectories.join(' and ')
+    : 'the scanned tree';
 
-    return `
+  return `
 Scan ${scanLabel} for duplicated logic that appears in multiple places (same pattern, not merely similar file structure).
 
 List existing backlog item names under @${backlogItemsDir}/todo/ and @${backlogItemsDir}/completed/. Do not propose abstractions whose util name already appears in either directory.

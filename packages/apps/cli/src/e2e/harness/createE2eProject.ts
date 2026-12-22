@@ -6,89 +6,89 @@ import type { LocalConfig } from '../../types/LocalConfig';
 import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
 import { gitCommitAllAndPush, initLocalGitRepo, writeJsonFile } from '../../utils';
 import {
-    createE2eAgentCommandModule,
-    createE2eMockAgentScript,
-    defaultE2eLumpConfigTs,
-    E2E_MOCK_AGENT_SCRIPT_BASENAME,
+  createE2eAgentCommandModule,
+  createE2eMockAgentScript,
+  defaultE2eLumpConfigTs,
+  E2E_MOCK_AGENT_SCRIPT_BASENAME,
 } from './createE2eAgentCommandModule';
 import {
-    createE2ePathAgentCommandModule,
-    e2ePathAgentCommandModuleName,
-    installE2ePathAgent,
+  createE2ePathAgentCommandModule,
+  e2ePathAgentCommandModuleName,
+  installE2ePathAgent,
 } from './createE2ePathAgent';
 import { git } from './gitHelpers';
 
 export type E2eLumpSpec = {
-    name: string;
-    /** Replaces the default workflow of the generated `config.ts` (a function expression). */
-    workflowSource?: string;
-    configJs?: string;
-    configTs?: string;
-    hookFiles?: Record<string, string>;
-    disabled?: boolean;
-    maximumNumberOfConcurrentBranches?: number;
-    baseBranch?: string;
-    discoveryBranch?: string;
-    useE2eAgent?: boolean;
-    /**
+  name: string;
+  /** Replaces the default workflow of the generated `config.ts` (a function expression). */
+  workflowSource?: string;
+  configJs?: string;
+  configTs?: string;
+  hookFiles?: Record<string, string>;
+  disabled?: boolean;
+  maximumNumberOfConcurrentBranches?: number;
+  baseBranch?: string;
+  discoveryBranch?: string;
+  useE2eAgent?: boolean;
+  /**
      * Use a PATH agent that receives `-p` prompt argv (like presets).
      * Windows: npm-style `.cmd` + sibling `.js` (exercises unwrap).
      * POSIX: chmod +x shebang script with the same basename.
      */
-    usePathAgent?: boolean;
-    /** When set with `configJs` or `configTs`, writes `<name>.js` or `.ts` under `.lumpcode/commands/`. */
-    e2eCommandModule?: string;
-    e2eCommandModuleExt?: 'ts' | 'js';
-    /** When set, the lump's mock-agent script writes `workspace-cwd.txt` (worktree E2E). */
-    e2eMockWriteWorkspaceCwd?: boolean;
+  usePathAgent?: boolean;
+  /** When set with `configJs` or `configTs`, writes `<name>.js` or `.ts` under `.lumpcode/commands/`. */
+  e2eCommandModule?: string;
+  e2eCommandModuleExt?: 'ts' | 'js';
+  /** When set, the lump's mock-agent script writes `workspace-cwd.txt` (worktree E2E). */
+  e2eMockWriteWorkspaceCwd?: boolean;
 };
 
 export type E2eProject = {
-    projectRoot: string;
-    remoteDir: string;
-    homeDir: string;
-    globalConfigFolderPath: string;
-    projectName: string;
-    /** Prepended to PATH for lumpcode subprocesses (e.g. Windows `.cmd` agent shims). */
-    pathPrefix?: string;
+  projectRoot: string;
+  remoteDir: string;
+  homeDir: string;
+  globalConfigFolderPath: string;
+  projectName: string;
+  /** Prepended to PATH for lumpcode subprocesses (e.g. Windows `.cmd` agent shims). */
+  pathPrefix?: string;
 };
 
 /** `e2e-agent` when the project has one agent lump; `e2e-agent-<lumpName>` when several need distinct marker paths. */
 function e2eAgentCommandModuleName(lumpName: string, agentLumpNames: string[]): string {
-    return agentLumpNames.length > 1 && agentLumpNames.includes(lumpName)
-        ? `e2e-agent-${lumpName}`
-        : 'e2e-agent';
+  return agentLumpNames.length > 1 && agentLumpNames.includes(lumpName)
+    ? `e2e-agent-${lumpName}`
+    : 'e2e-agent';
 }
 
 type ResolvedLumpConfig =
-    | { kind: 'ts'; body: string }
-    | { kind: 'js'; body: string };
+  | { kind: 'ts'; body: string }
+  | { kind: 'js'; body: string };
 
 function resolveLumpConfig(lump: E2eLumpSpec, cmd: string): ResolvedLumpConfig {
-    if (lump.configTs) return { kind: 'ts', body: lump.configTs };
-    if (lump.configJs) return { kind: 'js', body: lump.configJs };
-    const command = lump.useE2eAgent !== false ? cmd : undefined;
-    const specFields = {
-        ...(lump.disabled ? { disabled: true } : {}),
-        ...(lump.baseBranch ? { baseBranch: lump.baseBranch } : {}),
-        ...(lump.discoveryBranch ? { discoveryBranch: lump.discoveryBranch } : {}),
-        ...(lump.maximumNumberOfConcurrentBranches !== undefined
-            ? { maximumNumberOfConcurrentBranches: lump.maximumNumberOfConcurrentBranches }
-            : {}),
-    };
-    return {
-        kind: 'ts',
-        body: defaultE2eLumpConfigTs({
-            command,
-            fields: specFields,
-            ...(lump.workflowSource !== undefined ? { workflowSource: lump.workflowSource } : {}),
-        }),
-    };
+  if (lump.configTs) return { kind: 'ts', body: lump.configTs };
+  if (lump.configJs) return { kind: 'js', body: lump.configJs };
+  const command = lump.useE2eAgent !== false ? cmd : undefined;
+  const specFields = {
+    ...(lump.disabled ? { disabled: true } : {}),
+    ...(lump.baseBranch ? { baseBranch: lump.baseBranch } : {}),
+    ...(lump.discoveryBranch ? { discoveryBranch: lump.discoveryBranch } : {}),
+    ...(lump.maximumNumberOfConcurrentBranches !== undefined
+      ? { maximumNumberOfConcurrentBranches: lump.maximumNumberOfConcurrentBranches }
+      : {}),
+  };
+  return {
+    kind: 'ts',
+    body: defaultE2eLumpConfigTs({
+      command,
+      fields: specFields,
+      ...(lump.workflowSource !== undefined ? { workflowSource: lump.workflowSource } : {}),
+    }),
+  };
 }
 
 function commandModuleFilename(moduleName: string, ext: 'ts' | 'js' = 'js'): string {
-    if (moduleName.endsWith('.ts') || moduleName.endsWith('.js')) return moduleName;
-    return `${moduleName}.${ext}`;
+  if (moduleName.endsWith('.ts') || moduleName.endsWith('.js')) return moduleName;
+  return `${moduleName}.${ext}`;
 }
 
 /**
@@ -96,195 +96,195 @@ function commandModuleFilename(moduleName: string, ext: 'ts' | 'js' = 'js'): str
  * lump configs, and optional e2e agent command modules, then pushes `main`.
  */
 export async function createE2eProject(input: {
-    projectName?: string;
-    /** Merged into the default dedicated local.json; accepts the worker keys (`maxDiscoveryWorktrees`, `envFiles`). */
-    localJson?: Partial<LocalConfig> & Partial<Pick<LocalJsonConfig, 'maxDiscoveryWorktrees' | 'envFiles'>>;
-    /** Committed as `.lumpcode/groups/<id>.json` before the first push (a group's `discoveryBranch` defaults to main). */
-    groups?: Record<string, Record<string, unknown>>;
-    /** Merged into default `{ projectName }` (F3 / clean-local-project-json-config). */
-    projectJson?: Record<string, unknown>;
-    lumps: E2eLumpSpec[];
-    useE2eAgent?: boolean;
-    extraFiles?: Record<string, string>;
+  projectName?: string;
+  /** Merged into the default dedicated local.json; accepts the worker keys (`maxDiscoveryWorktrees`, `envFiles`). */
+  localJson?: Partial<LocalConfig> & Partial<Pick<LocalJsonConfig, 'maxDiscoveryWorktrees' | 'envFiles'>>;
+  /** Committed as `.lumpcode/groups/<id>.json` before the first push (a group's `discoveryBranch` defaults to main). */
+  groups?: Record<string, Record<string, unknown>>;
+  /** Merged into default `{ projectName }` (F3 / clean-local-project-json-config). */
+  projectJson?: Record<string, unknown>;
+  lumps: E2eLumpSpec[];
+  useE2eAgent?: boolean;
+  extraFiles?: Record<string, string>;
 }): Promise<E2eProject> {
-    const projectName = input.projectName ?? 'e2e-project';
-    const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-e2e-'));
-    const remoteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-remote-'));
-    const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-home-'));
+  const projectName = input.projectName ?? 'e2e-project';
+  const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-e2e-'));
+  const remoteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-remote-'));
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-home-'));
 
-    git('init --bare', remoteDir);
-    initLocalGitRepo({ cwd: projectRoot, userEmail: 'e2e@t.com', userName: 'E2E' });
-    git('config core.autocrlf false', projectRoot);
-    await fs.writeFile(path.join(projectRoot, 'README.md'), '# e2e\n', 'utf-8');
-    if (input.extraFiles) {
-        for (const [rel, content] of Object.entries(input.extraFiles)) {
-            const p = path.join(projectRoot, rel);
-            await fs.mkdir(path.dirname(p), { recursive: true });
-            await fs.writeFile(p, content, 'utf-8');
-        }
+  git('init --bare', remoteDir);
+  initLocalGitRepo({ cwd: projectRoot, userEmail: 'e2e@t.com', userName: 'E2E' });
+  git('config core.autocrlf false', projectRoot);
+  await fs.writeFile(path.join(projectRoot, 'README.md'), '# e2e\n', 'utf-8');
+  if (input.extraFiles) {
+    for (const [rel, content] of Object.entries(input.extraFiles)) {
+      const p = path.join(projectRoot, rel);
+      await fs.mkdir(path.dirname(p), { recursive: true });
+      await fs.writeFile(p, content, 'utf-8');
     }
-    const lumpcodeDir = path.join(projectRoot, '.lumpcode');
-    await fs.mkdir(path.join(lumpcodeDir, 'lumps'), { recursive: true });
-    for (const [id, group] of Object.entries(input.groups ?? {})) {
-        await writeJsonFile({ filePath: path.join(lumpcodeDir, 'groups', `${id}.json`), data: { discoveryBranch: 'main', ...group }, mkdir: true });
+  }
+  const lumpcodeDir = path.join(projectRoot, '.lumpcode');
+  await fs.mkdir(path.join(lumpcodeDir, 'lumps'), { recursive: true });
+  for (const [id, group] of Object.entries(input.groups ?? {})) {
+    await writeJsonFile({ filePath: path.join(lumpcodeDir, 'groups', `${id}.json`), data: { discoveryBranch: 'main', ...group }, mkdir: true });
+  }
+  await writeJsonFile({
+    filePath: path.join(lumpcodeDir, 'project.json'),
+    data: { projectName, ...input.projectJson },
+  });
+  await writeJsonFile({
+    filePath: path.join(lumpcodeDir, 'local.json'),
+    data: {
+      mode: 'dedicated',
+      primaryBranch: 'main',
+      ...input.localJson,
+    },
+    pretty: true,
+  });
+
+  const agentLumps = input.lumps
+    .filter((l) => l.useE2eAgent !== false && !l.usePathAgent && !l.e2eCommandModule)
+    .map((l) => l.name);
+  const pathAgentLumps = input.lumps
+    .filter((l) => l.usePathAgent && l.useE2eAgent !== false && !l.configJs && !l.configTs)
+    .map((l) => l.name);
+  const configJsCommandModules = input.lumps
+    .filter((l) => (l.configJs || l.configTs) && l.e2eCommandModule)
+    .map((l) => ({
+      lumpName: l.name,
+      moduleName: l.e2eCommandModule!,
+      ext: l.e2eCommandModuleExt ?? 'js',
+    }));
+  if (
+    (input.useE2eAgent ?? true)
+    && (agentLumps.length > 0 || configJsCommandModules.length > 0 || pathAgentLumps.length > 0)
+  ) {
+    await fs.mkdir(path.join(lumpcodeDir, 'commands'), { recursive: true });
+    for (const lumpName of agentLumps) {
+      const cmd = e2eAgentCommandModuleName(lumpName, agentLumps);
+      await fs.writeFile(
+        path.join(lumpcodeDir, 'commands', `${cmd}.js`),
+        createE2eAgentCommandModule({ lumpName }),
+        'utf-8',
+      );
     }
-    await writeJsonFile({
-        filePath: path.join(lumpcodeDir, 'project.json'),
-        data: { projectName, ...input.projectJson },
-    });
-    await writeJsonFile({
-        filePath: path.join(lumpcodeDir, 'local.json'),
-        data: {
-            mode: 'dedicated',
-            primaryBranch: 'main',
-            ...input.localJson,
-        },
-        pretty: true,
-    });
-
-    const agentLumps = input.lumps
-        .filter((l) => l.useE2eAgent !== false && !l.usePathAgent && !l.e2eCommandModule)
-        .map((l) => l.name);
-    const pathAgentLumps = input.lumps
-        .filter((l) => l.usePathAgent && l.useE2eAgent !== false && !l.configJs && !l.configTs)
-        .map((l) => l.name);
-    const configJsCommandModules = input.lumps
-        .filter((l) => (l.configJs || l.configTs) && l.e2eCommandModule)
-        .map((l) => ({
-            lumpName: l.name,
-            moduleName: l.e2eCommandModule!,
-            ext: l.e2eCommandModuleExt ?? 'js',
-        }));
-    if (
-        (input.useE2eAgent ?? true) &&
-        (agentLumps.length > 0 || configJsCommandModules.length > 0 || pathAgentLumps.length > 0)
-    ) {
-        await fs.mkdir(path.join(lumpcodeDir, 'commands'), { recursive: true });
-        for (const lumpName of agentLumps) {
-            const cmd = e2eAgentCommandModuleName(lumpName, agentLumps);
-            await fs.writeFile(
-                path.join(lumpcodeDir, 'commands', `${cmd}.js`),
-                createE2eAgentCommandModule({ lumpName }),
-                'utf-8',
-            );
-        }
-        for (const lumpName of pathAgentLumps) {
-            const moduleName = e2ePathAgentCommandModuleName(lumpName, pathAgentLumps);
-            await fs.writeFile(
-                path.join(lumpcodeDir, 'commands', `${moduleName}.js`),
-                createE2ePathAgentCommandModule({ lumpName, pathAgentLumpNames: pathAgentLumps }),
-                'utf-8',
-            );
-        }
-        for (const { lumpName, moduleName, ext } of configJsCommandModules) {
-            await fs.writeFile(
-                path.join(lumpcodeDir, 'commands', commandModuleFilename(moduleName, ext)),
-                createE2eAgentCommandModule({ lumpName }),
-                'utf-8',
-            );
-        }
+    for (const lumpName of pathAgentLumps) {
+      const moduleName = e2ePathAgentCommandModuleName(lumpName, pathAgentLumps);
+      await fs.writeFile(
+        path.join(lumpcodeDir, 'commands', `${moduleName}.js`),
+        createE2ePathAgentCommandModule({ lumpName, pathAgentLumpNames: pathAgentLumps }),
+        'utf-8',
+      );
     }
-
-    async function writeLumpConfigFile(lumpDir: string, config: ResolvedLumpConfig): Promise<void> {
-        switch (config.kind) {
-            case 'ts':
-                await fs.writeFile(path.join(lumpDir, 'config.ts'), config.body, 'utf-8');
-                break;
-            case 'js':
-                await fs.writeFile(path.join(lumpDir, 'config.js'), config.body, 'utf-8');
-                break;
-            default: {
-                const _exhaustive: never = config;
-                return _exhaustive;
-            }
-        }
+    for (const { lumpName, moduleName, ext } of configJsCommandModules) {
+      await fs.writeFile(
+        path.join(lumpcodeDir, 'commands', commandModuleFilename(moduleName, ext)),
+        createE2eAgentCommandModule({ lumpName }),
+        'utf-8',
+      );
     }
+  }
 
-    async function writeE2eMockAgentScript(lumpDir: string, lump: E2eLumpSpec): Promise<void> {
-        const usesNamedAgent = lump.useE2eAgent !== false && !lump.usePathAgent && !lump.e2eCommandModule
-            && agentLumps.includes(lump.name);
-        const usesInlineMock = Boolean(lump.configJs || lump.configTs) && !usesNamedAgent;
-        if (!usesInlineMock && !usesNamedAgent) return;
-        await fs.writeFile(
-            path.join(lumpDir, E2E_MOCK_AGENT_SCRIPT_BASENAME),
-            createE2eMockAgentScript({
-                lumpName: lump.name,
-                writeWorkspaceCwd: lump.e2eMockWriteWorkspaceCwd,
-            }),
-            'utf-8',
-        );
+  async function writeLumpConfigFile(lumpDir: string, config: ResolvedLumpConfig): Promise<void> {
+    switch (config.kind) {
+      case 'ts':
+        await fs.writeFile(path.join(lumpDir, 'config.ts'), config.body, 'utf-8');
+        break;
+      case 'js':
+        await fs.writeFile(path.join(lumpDir, 'config.js'), config.body, 'utf-8');
+        break;
+      default: {
+        const _exhaustive: never = config;
+        return _exhaustive;
+      }
     }
+  }
 
-    for (const lump of input.lumps) {
-        const lumpDir = path.join(lumpcodeDir, 'lumps', lump.name);
-        await fs.mkdir(lumpDir, { recursive: true });
-        const cmd = lump.usePathAgent
-            ? e2ePathAgentCommandModuleName(lump.name, pathAgentLumps)
-            : e2eAgentCommandModuleName(lump.name, agentLumps);
-        await writeE2eMockAgentScript(lumpDir, lump);
-        if (lump.hookFiles) {
-            for (const [rel, content] of Object.entries(lump.hookFiles)) {
-                const hookPath = path.join(lumpDir, rel);
-                await fs.mkdir(path.dirname(hookPath), { recursive: true });
-                await fs.writeFile(hookPath, content, 'utf-8');
-            }
-        }
-        await writeLumpConfigFile(lumpDir, resolveLumpConfig(lump, cmd));
+  async function writeE2eMockAgentScript(lumpDir: string, lump: E2eLumpSpec): Promise<void> {
+    const usesNamedAgent = lump.useE2eAgent !== false && !lump.usePathAgent && !lump.e2eCommandModule
+      && agentLumps.includes(lump.name);
+    const usesInlineMock = Boolean(lump.configJs || lump.configTs) && !usesNamedAgent;
+    if (!usesInlineMock && !usesNamedAgent) return;
+    await fs.writeFile(
+      path.join(lumpDir, E2E_MOCK_AGENT_SCRIPT_BASENAME),
+      createE2eMockAgentScript({
+        lumpName: lump.name,
+        writeWorkspaceCwd: lump.e2eMockWriteWorkspaceCwd,
+      }),
+      'utf-8',
+    );
+  }
+
+  for (const lump of input.lumps) {
+    const lumpDir = path.join(lumpcodeDir, 'lumps', lump.name);
+    await fs.mkdir(lumpDir, { recursive: true });
+    const cmd = lump.usePathAgent
+      ? e2ePathAgentCommandModuleName(lump.name, pathAgentLumps)
+      : e2eAgentCommandModuleName(lump.name, agentLumps);
+    await writeE2eMockAgentScript(lumpDir, lump);
+    if (lump.hookFiles) {
+      for (const [rel, content] of Object.entries(lump.hookFiles)) {
+        const hookPath = path.join(lumpDir, rel);
+        await fs.mkdir(path.dirname(hookPath), { recursive: true });
+        await fs.writeFile(hookPath, content, 'utf-8');
+      }
     }
+    await writeLumpConfigFile(lumpDir, resolveLumpConfig(lump, cmd));
+  }
 
-    git('add -A', projectRoot);
-    git('commit --amend --no-edit', projectRoot);
-    git(`remote add origin ${remoteDir}`, projectRoot);
-    git('push -u origin main', projectRoot);
+  git('add -A', projectRoot);
+  git('commit --amend --no-edit', projectRoot);
+  git(`remote add origin ${remoteDir}`, projectRoot);
+  git('push -u origin main', projectRoot);
 
-    let pathPrefix: string | undefined;
-    if (pathAgentLumps.length > 0) {
-        const agentBinDir = path.join(homeDir, 'e2e-agent-bin');
-        await fs.mkdir(agentBinDir, { recursive: true });
-        for (const lumpName of pathAgentLumps) {
-            await installE2ePathAgent({
-                agentBinDir,
-                executable: e2ePathAgentCommandModuleName(lumpName, pathAgentLumps),
-                lumpName,
-            });
-        }
-        pathPrefix = agentBinDir;
+  let pathPrefix: string | undefined;
+  if (pathAgentLumps.length > 0) {
+    const agentBinDir = path.join(homeDir, 'e2e-agent-bin');
+    await fs.mkdir(agentBinDir, { recursive: true });
+    for (const lumpName of pathAgentLumps) {
+      await installE2ePathAgent({
+        agentBinDir,
+        executable: e2ePathAgentCommandModuleName(lumpName, pathAgentLumps),
+        lumpName,
+      });
     }
+    pathPrefix = agentBinDir;
+  }
 
-    return {
-        projectRoot,
-        remoteDir,
-        homeDir,
-        globalConfigFolderPath: path.join(homeDir, '.lumpcode'),
-        projectName,
-        pathPrefix,
-    };
+  return {
+    projectRoot,
+    remoteDir,
+    homeDir,
+    globalConfigFolderPath: path.join(homeDir, '.lumpcode'),
+    projectName,
+    pathPrefix,
+  };
 }
 
 /** Deletes the temp directories created by `createE2eProject`. */
 export async function destroyE2eProject(p: E2eProject): Promise<void> {
-    await rmWithRetry(p.projectRoot);
-    await rmWithRetry(p.remoteDir);
-    await rmWithRetry(p.homeDir);
+  await rmWithRetry(p.projectRoot);
+  await rmWithRetry(p.remoteDir);
+  await rmWithRetry(p.homeDir);
 }
 
 async function rmWithRetry(dir: string, attempts = 6): Promise<void> {
-    for (let attempt = 0; attempt < attempts; attempt++) {
-        try {
-            await fs.rm(dir, { recursive: true, force: true });
-            return;
-        } catch (err) {
-            const code = (err as NodeJS.ErrnoException).code;
-            const retryable = code === 'EBUSY' || code === 'EPERM' || code === 'ENOTEMPTY';
-            if (!retryable || attempt === attempts - 1) throw err;
-            await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
-        }
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      await fs.rm(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const retryable = code === 'EBUSY' || code === 'EPERM' || code === 'ENOTEMPTY';
+      if (!retryable || attempt === attempts - 1) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
     }
+  }
 }
 
 /** Absolute path to the e2e completion marker on disk under a project or copy root. */
 export function e2eMarkerPath(root: string, lumpName: string, contextName: string): string {
-    return path.join(root, '.lumpcode', 'e2e-markers', lumpName, `${contextName}.done`);
+  return path.join(root, '.lumpcode', 'e2e-markers', lumpName, `${contextName}.done`);
 }
 
 /**
@@ -292,7 +292,7 @@ export function e2eMarkerPath(root: string, lumpName: string, contextName: strin
  * executes in the fixture repo; tests assert this directory is not created.
  */
 export function sharedModeCopyPath(globalConfigFolderPath: string, projectName: string): string {
-    return path.join(globalConfigFolderPath, 'project-copies', projectName);
+  return path.join(globalConfigFolderPath, 'project-copies', projectName);
 }
 
 /**
@@ -300,44 +300,47 @@ export function sharedModeCopyPath(globalConfigFolderPath: string, projectName: 
  * `commands/e2e-agent-<lumpName>.js`) under an existing project checkout.
  */
 export async function writeE2eLumpFixture(input: {
-    projectRoot: string;
-    lumpName: string;
-    configOverrides?: Record<string, unknown>;
+  projectRoot: string;
+  lumpName: string;
+  configOverrides?: Record<string, unknown>;
 }): Promise<void> {
-    const { projectRoot, lumpName, configOverrides = {} } = input;
-    const commandName = `e2e-agent-${lumpName}`;
-    const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', lumpName);
-    const commandsDir = path.join(projectRoot, '.lumpcode', 'commands');
-    await fs.mkdir(lumpDir, { recursive: true });
-    await fs.mkdir(commandsDir, { recursive: true });
-    await fs.writeFile(
-        path.join(lumpDir, 'config.ts'),
-        defaultE2eLumpConfigTs({ command: commandName, fields: configOverrides }),
-        'utf-8',
-    );
-    await fs.writeFile(
-        path.join(lumpDir, E2E_MOCK_AGENT_SCRIPT_BASENAME),
-        createE2eMockAgentScript({ lumpName }),
-        'utf-8',
-    );
-    await fs.writeFile(
-        path.join(commandsDir, `${commandName}.js`),
-        createE2eAgentCommandModule({ lumpName }),
-        'utf-8',
-    );
+  const { projectRoot, lumpName, configOverrides = {} } = input;
+  const commandName = `e2e-agent-${lumpName}`;
+  const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', lumpName);
+  const commandsDir = path.join(projectRoot, '.lumpcode', 'commands');
+  await fs.mkdir(lumpDir, { recursive: true });
+  await fs.mkdir(commandsDir, { recursive: true });
+  await fs.writeFile(
+    path.join(lumpDir, 'config.ts'),
+    defaultE2eLumpConfigTs({ command: commandName, fields: configOverrides }),
+    'utf-8',
+  );
+  await fs.writeFile(
+    path.join(lumpDir, E2E_MOCK_AGENT_SCRIPT_BASENAME),
+    createE2eMockAgentScript({ lumpName }),
+    'utf-8',
+  );
+  await fs.writeFile(
+    path.join(commandsDir, `${commandName}.js`),
+    createE2eAgentCommandModule({ lumpName }),
+    'utf-8',
+  );
 }
 
 /** Creates/pushes an integration branch from `main`, runs `mutateFn`, returns to `main`. */
 export async function pushIntegrationBranch(
-    project: E2eProject,
-    branchName: string,
-    mutateFn: (projectRoot: string) => Promise<void>,
+  project: E2eProject,
+  branchName: string,
+  mutateFn: (projectRoot: string) => Promise<void>,
 ): Promise<void> {
-    git(`fetch origin main`, project.projectRoot);
-    git(`checkout -b ${branchName} origin/main`, project.projectRoot);
-    await mutateFn(project.projectRoot);
-    gitCommitAllAndPush({
-        cwd: project.projectRoot, message: `integration ${branchName}`, branch: branchName, setUpstream: true,
-    });
-    git('checkout main', project.projectRoot);
+  git(`fetch origin main`, project.projectRoot);
+  git(`checkout -b ${branchName} origin/main`, project.projectRoot);
+  await mutateFn(project.projectRoot);
+  gitCommitAllAndPush({
+    cwd: project.projectRoot,
+    message: `integration ${branchName}`,
+    branch: branchName,
+    setUpstream: true,
+  });
+  git('checkout main', project.projectRoot);
 }

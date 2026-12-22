@@ -109,6 +109,7 @@ function reviewPrompt(input: BacklogPromptInput): string {
 const validateCommand = [
     'npm run build',
     'npm run check-types',
+    'npm run lint',
     'npm run test -w=@lumpcode/cli',
     // The unit tests run the TypeScript source; only E2E runs the ncc bundle and the bins.
     'npm run test:e2e:ci -w=@lumpcode/cli',

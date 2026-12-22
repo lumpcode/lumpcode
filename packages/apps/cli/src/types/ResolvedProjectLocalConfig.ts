@@ -4,24 +4,24 @@
  * `z.infer<typeof resolvedProjectLocalConfigSchema>`.
  */
 export type ResolvedProjectLocalConfig = {
-    projectName: string;
-    mode: 'shared' | 'dedicated';
-    disabled?: boolean | undefined;
-    maxParallelRun?: number | undefined;
-    maxDiscoveryWorktrees?: number | undefined;
-    primaryBranch?: string | undefined;
-    projectBaseBranch?: string | undefined;
-    primaryBranches?: string[] | undefined;
-    command?: string | undefined;
-    maximumNumberOfConcurrentBranches?: number | undefined;
-    keepHistory?: boolean | undefined;
-    writeTranscripts?: boolean | undefined;
-    refreshCommand?: string | undefined;
-    envFiles?: string[] | undefined;
-    verbose?: boolean | undefined;
-    logRetention?:
-        | {
-              maxAgeDays: number;
-          }
-        | undefined;
+  projectName: string;
+  mode: 'shared' | 'dedicated';
+  disabled?: boolean | undefined;
+  maxParallelRun?: number | undefined;
+  maxDiscoveryWorktrees?: number | undefined;
+  primaryBranch?: string | undefined;
+  projectBaseBranch?: string | undefined;
+  primaryBranches?: string[] | undefined;
+  command?: string | undefined;
+  maximumNumberOfConcurrentBranches?: number | undefined;
+  keepHistory?: boolean | undefined;
+  writeTranscripts?: boolean | undefined;
+  refreshCommand?: string | undefined;
+  envFiles?: string[] | undefined;
+  verbose?: boolean | undefined;
+  logRetention?:
+    | {
+      maxAgeDays: number;
+    }
+    | undefined;
 };

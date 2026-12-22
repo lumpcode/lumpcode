@@ -3,11 +3,11 @@
  * Package must remain importable; signatures match cli-utils.
  * defineCommand / defineCommandModule are in defineCommandOptions.types.test.ts.
  */
-import { describe, it, expectTypeOf } from 'vitest';
 import {
   defineConfig,
   type LumpJsConfig,
 } from '@lumpcode/cli-types';
+import { describe, expectTypeOf, it } from 'vitest';
 
 type V = { model?: string; myHookFlag: boolean };
 type RV = { model?: string; newChat?: boolean; stepOnly: number };

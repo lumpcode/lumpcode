@@ -9,8 +9,8 @@ export const WORKER_NOT_RUNNING_WARNING = 'Warning: the worker should run but do
  * an unreadable state). Nothing is launched: only `start` and `restart` launch the worker.
  */
 export async function workerNotRunningWarning(input: { globalConfigFolderPath: string; projectName: string }): Promise<string | undefined> {
-    const state = await readWorkerState(input);
-    if (!state.success || state.data?.desired !== 'running') return undefined;
-    const holders = await listLiveWorkerProcessLockHolders({ ...input, process: 'supervisor' });
-    return holders.length === 0 ? WORKER_NOT_RUNNING_WARNING : undefined;
+  const state = await readWorkerState(input);
+  if (!state.success || state.data?.desired !== 'running') return undefined;
+  const holders = await listLiveWorkerProcessLockHolders({ ...input, process: 'supervisor' });
+  return holders.length === 0 ? WORKER_NOT_RUNNING_WARNING : undefined;
 }

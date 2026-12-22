@@ -1,11 +1,11 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
 
 import type { Context } from '@lumpcode/core';
+import { describe, expect, it } from 'vitest';
 
 import type { LumpJsConfig } from '../../types';
-import { agentCommandOf, seedGlobalConfigFixture, stubWorkflow } from './testing/testHelpers';
 import { jsConfigToRunLumpInput } from './main';
+import { agentCommandOf, seedGlobalConfigFixture, stubWorkflow } from './testing/testHelpers';
 
 const FIXTURES_DIR = path.resolve(__dirname, '__fixtures__');
 const LOCAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'local-config');
@@ -15,47 +15,46 @@ const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 const stubContexts: Context[] = [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 
 const commandFnCallArgs = {
-    context: { name: 'ctx', variables: {} },
-    prompt: 'test',
-    stepIndex: 0,
-    lumpVariables: {},
-    projectRoot: '/tmp',
-    workspacePath: '/tmp',
+  context: { name: 'ctx', variables: {} },
+  prompt: 'test',
+  stepIndex: 0,
+  lumpVariables: {},
+  projectRoot: '/tmp',
+  workspacePath: '/tmp',
 } as const;
 
 function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
-    return {
-        contexts: stubContexts,
-        workflow: stubWorkflow,
-        ...overrides,
-    } as LumpJsConfig;
+  return {
+    contexts: stubContexts,
+    workflow: stubWorkflow,
+    ...overrides,
+  } as LumpJsConfig;
 }
 
 async function resolveWithFixtures(
-    configOverrides: Partial<LumpJsConfig>,
-    opts: { lumpName?: string } = {},
+  configOverrides: Partial<LumpJsConfig>,
+  opts: { lumpName?: string } = {},
 ) {
-    return jsConfigToRunLumpInput({
-        config: makeConfig(configOverrides),
-        lumpName: opts.lumpName ?? 'my-lump',
-        localConfigFolderPath: LOCAL_CONFIG_PATH,
-        globalConfigFolderPath: await seedGlobalConfigFixture(),
-        projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
-        executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
-    });
+  return jsConfigToRunLumpInput({
+    config: makeConfig(configOverrides),
+    lumpName: opts.lumpName ?? 'my-lump',
+    localConfigFolderPath: LOCAL_CONFIG_PATH,
+    globalConfigFolderPath: await seedGlobalConfigFixture(),
+    projectBaseBranch: DEFAULT_TEST_PROJECT_BASE_BRANCH,
+    executionWorkspacePath: DEFAULT_TEST_WORKSPACE,
+  });
 }
 
 function assertSuccess<T>(result: { success: true; data: T } | { success: false; data: string }): T {
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
-    return result.data;
+  expect(result.success).toBe(true);
+  if (!result.success) throw new Error('unreachable');
+  return result.data;
 }
 
 describe('jsConfigToRunLumpInput TypeScript file-backed hooks', () => {
-    it('J5 should load command module backed by local .ts command file through a workflow', async () => {
-        const data = assertSuccess(await resolveWithFixtures({ agent: { command: 'test-agent' } }));
-        const commandFn = await agentCommandOf(data);
-        expect((await commandFn(commandFnCallArgs))?.executable).toBe('local-agent');
-    });
-
+  it('J5 should load command module backed by local .ts command file through a workflow', async () => {
+    const data = assertSuccess(await resolveWithFixtures({ agent: { command: 'test-agent' } }));
+    const commandFn = await agentCommandOf(data);
+    expect((await commandFn(commandFnCallArgs))?.executable).toBe('local-agent');
+  });
 });

@@ -3,6 +3,7 @@
  * is typed by the preset tag or the imported module, and the top-level `command` is gone.
  */
 import * as path from 'node:path';
+
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -24,7 +25,7 @@ function semanticErrors(source: string): string[] {
       '@lumpcode/cli-types': ['./cli-types/src/index.ts'],
       '@lumpcode/core': ['../../core/src/index.ts'],
       '@lumpcode/recipes': ['../../recipes/src/index.ts'],
-      lumpcode: ['../cli-meta/src/index.ts'],
+      'lumpcode': ['../cli-meta/src/index.ts'],
     },
   };
   const host = ts.createCompilerHost(options);

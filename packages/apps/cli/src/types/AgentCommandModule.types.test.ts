@@ -4,42 +4,43 @@
  * setup / teardown is a type error since 0.12.0: checked at run time in typedVariables.types.test.ts.
  * A module as the lump's agent.command (agent-config): LumpAgentConfig.types.test.ts.
  */
-import { describe, it, expectTypeOf } from 'vitest';
-import type { AgentCommandFn, JsonObject } from '@lumpcode/core';
+import type { AgentCommandFn, JsonObject, SessionId } from '@lumpcode/core';
+import { describe, expectTypeOf, it } from 'vitest';
+
 import type { AgentCommandModule } from './AgentCommandModule';
 
 type TierOptions = { tier: string; outputDetail?: 'loud' | 'quiet' };
 
 describe('AgentCommandModule<Options> (A4)', () => {
-    it('A4: command input.options is typed by Options', () => {
-        const mod: AgentCommandModule<TierOptions> = {
-            command: (input) => {
-                expectTypeOf(input.options).toEqualTypeOf<Partial<TierOptions>>();
-                expectTypeOf(input.sessionId).toEqualTypeOf<string>();
-                expectTypeOf(input.model).toEqualTypeOf<string | undefined>();
-                return { executable: 'echo', args: [input.options.tier ?? ''] };
-            },
-            createSession: async () => 'chat-1',
-            presentOutput: (start) => {
-                expectTypeOf(start.options.tier).toEqualTypeOf<string | undefined>();
-                return (input) => input.chunk;
-            },
-        };
-        expectTypeOf(mod.command).toEqualTypeOf<AgentCommandFn<TierOptions>>();
-    });
+  it('A4: command input.options is typed by Options', () => {
+    const mod: AgentCommandModule<TierOptions> = {
+      command: (input) => {
+        expectTypeOf(input.options).toEqualTypeOf<Partial<TierOptions>>();
+        expectTypeOf(input.sessionId).toEqualTypeOf<SessionId>();
+        expectTypeOf(input.model).toEqualTypeOf<string | undefined>();
+        return { executable: 'echo', args: [input.options.tier ?? ''] };
+      },
+      createSession: async () => 'chat-1',
+      presentOutput: (start) => {
+        expectTypeOf(start.options.tier).toEqualTypeOf<string | undefined>();
+        return (input) => input.chunk;
+      },
+    };
+    expectTypeOf(mod.command).toEqualTypeOf<AgentCommandFn<TierOptions>>();
+  });
 
-    it('rejects a command that reads an option the module does not declare', () => {
-        const mod: AgentCommandModule<TierOptions> = {
-            command: (input) => {
-                // @ts-expect-error effort is not a TierOptions key
-                void input.options.effort;
-                return null;
-            },
-        };
-        void mod;
-    });
+  it('rejects a command that reads an option the module does not declare', () => {
+    const mod: AgentCommandModule<TierOptions> = {
+      command: (input) => {
+        // @ts-expect-error effort is not a TierOptions key
+        void input.options.effort;
+        return null;
+      },
+    };
+    void mod;
+  });
 
-    it('defaults Options to JsonObject', () => {
-        expectTypeOf<AgentCommandModule['command']>().toEqualTypeOf<AgentCommandFn<JsonObject>>();
-    });
+  it('defaults Options to JsonObject', () => {
+    expectTypeOf<AgentCommandModule['command']>().toEqualTypeOf<AgentCommandFn<JsonObject>>();
+  });
 });

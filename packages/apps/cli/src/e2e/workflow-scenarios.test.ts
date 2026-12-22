@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    expectCliOk,
-    expectLumpMarkerCommit,
-    expectMarkerOnRemote,
-    lumpBranchName,
-    remoteHasBranch,
-    runE2eCli,
-    runWorkerUntilMarkers,
-    useE2eProjects,
+  expectCliOk,
+  expectLumpMarkerCommit,
+  expectMarkerOnRemote,
+  lumpBranchName,
+  remoteHasBranch,
+  runE2eCli,
+  runWorkerUntilMarkers,
+  useE2eProjects,
 } from './harness';
 
 function workflowConfigTs(lumpName: string): string {
-    const marker = JSON.stringify(`.lumpcode/e2e-markers/${lumpName}/`);
-    return `export default {
+  const marker = JSON.stringify(`.lumpcode/e2e-markers/${lumpName}/`);
+  return `export default {
   baseBranch: 'main',
   contexts: [{ name: 'README', variables: {} }],
   numberOfContextsPerBranch: 1,
@@ -29,36 +29,36 @@ function workflowConfigTs(lumpName: string): string {
 }
 
 describe('E2E workflow lump', () => {
-    const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
+  const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 
-    function lump(name: string) {
-        return {
-            name,
-            useE2eAgent: false,
-            configTs: workflowConfigTs(name),
-        };
-    }
+  function lump(name: string) {
+    return {
+      name,
+      useE2eAgent: false,
+      configTs: workflowConfigTs(name),
+    };
+  }
 
-    it('WF-E1 run pushes the workflow branch', async () => {
-        const lumpName = 'wfLump';
-        const ctx = 'README';
-        const project = await createProject({ lumps: [lump(lumpName)] });
-        expectCliOk(await runE2eCli({ project, args: ['run', lumpName, '--json'] }), 'run');
-        expect(remoteHasBranch({ remoteDir: project.remoteDir, branch: lumpBranchName(lumpName, ctx) })).toBe(true);
-        expectLumpMarkerCommit({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
-        expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
+  it('WF-E1 run pushes the workflow branch', async () => {
+    const lumpName = 'wfLump';
+    const ctx = 'README';
+    const project = await createProject({ lumps: [lump(lumpName)] });
+    expectCliOk(await runE2eCli({ project, args: ['run', lumpName, '--json'] }), 'run');
+    expect(remoteHasBranch({ remoteDir: project.remoteDir, branch: lumpBranchName(lumpName, ctx) })).toBe(true);
+    expectLumpMarkerCommit({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
+    expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
+  });
+
+  it('WF-E2 the detached worker pushes the workflow branch', async () => {
+    const lumpName = 'wfWorker';
+    const ctx = 'README';
+    const project = await createProject({ lumps: [lump(lumpName)] });
+    await runWorkerUntilMarkers({
+      project,
+      include: lumpName,
+      waitFor: [{ lumpName, contextName: ctx }],
     });
-
-    it('WF-E2 the detached worker pushes the workflow branch', async () => {
-        const lumpName = 'wfWorker';
-        const ctx = 'README';
-        const project = await createProject({ lumps: [lump(lumpName)] });
-        await runWorkerUntilMarkers({
-            project,
-            include: lumpName,
-            waitFor: [{ lumpName, contextName: ctx }],
-        });
-        expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
-        expectLumpMarkerCommit({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
-    });
+    expectMarkerOnRemote({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
+    expectLumpMarkerCommit({ remoteDir: project.remoteDir, lumpName, contextName: ctx });
+  });
 });

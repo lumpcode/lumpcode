@@ -16,6 +16,7 @@ export default defineLump(featureBacklog<
     implValidateCommand: [
         'npm run build',
         'npm run check-types',
+        'npm run lint',
         'npm run test -w=@lumpcode/cli',
     ].join(' && '),
     prompts: learningsPrompts(),

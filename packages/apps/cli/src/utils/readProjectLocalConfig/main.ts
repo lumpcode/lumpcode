@@ -1,16 +1,16 @@
 import * as path from 'node:path';
 
-import { failure, type Failure, type Logger, success, type Success } from '@lumpcode/core';
+import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
 import type { ProjectJsonConfig } from '../../types/ProjectJsonConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import {
-    formatZodIssues,
-    resolvedProjectLocalConfigSchema,
+  formatZodIssues,
+  resolvedProjectLocalConfigSchema,
 } from '../projectLocalConfigSchema';
-import { readLocalConfig } from '../readLocalConfig';
 import { readCommittedProjectJson } from '../readCommittedProjectJson';
+import { readLocalConfig } from '../readLocalConfig';
 import { readProjectJson } from '../readProjectJson';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { MIGRATE_0_12_DOCS_URL } from '../validateLumpJsConfigFields';
@@ -18,19 +18,19 @@ import { MIGRATE_0_12_DOCS_URL } from '../validateLumpJsConfigFields';
 export { resolvedProjectLocalConfigSchema } from '../projectLocalConfigSchema';
 
 const SHARED_KEYS = [
-    'primaryBranch',
-    'primaryBranches',
-    'projectBaseBranch',
-    'command',
-    'maximumNumberOfConcurrentBranches',
-    'keepHistory',
-    'writeTranscripts',
-    'refreshCommand',
-    'envFiles',
+  'primaryBranch',
+  'primaryBranches',
+  'projectBaseBranch',
+  'command',
+  'maximumNumberOfConcurrentBranches',
+  'keepHistory',
+  'writeTranscripts',
+  'refreshCommand',
+  'envFiles',
 ] as const satisfies ReadonlyArray<keyof ProjectJsonConfig & keyof LocalJsonConfig>;
 
 export const WORKSPACE_STRATEGY_REMOVED_WARNING =
-    `local.json workspaceStrategy was removed in 0.12.0 and is ignored: on a worker every LumpExecution has its own execution worktree. Delete the key. See ${MIGRATE_0_12_DOCS_URL}`;
+  `local.json workspaceStrategy was removed in 0.12.0 and is ignored: on a worker every LumpExecution has its own execution worktree. Delete the key. See ${MIGRATE_0_12_DOCS_URL}`;
 
 /** Config folders already warned about `workspaceStrategy` in this process. */
 const warnedWorkspaceStrategy = new Set<string>();
@@ -44,13 +44,13 @@ let warnOnStderr = true;
  * `workspaceStrategy` warning is then dropped; the orchestrator logs it once with its logger.
  */
 export function silenceConfigWarningsOnStderr(): void {
-    warnOnStderr = false;
+  warnOnStderr = false;
 }
 
 /** Test-only: forget which config folders were warned, and warn on stderr again. */
 export function resetWorkspaceStrategyWarnings(): void {
-    warnedWorkspaceStrategy.clear();
-    warnOnStderr = true;
+  warnedWorkspaceStrategy.clear();
+  warnOnStderr = true;
 }
 
 /**
@@ -58,36 +58,36 @@ export function resetWorkspaceStrategyWarnings(): void {
  * Keys only on one layer use that layer.
  */
 export function mergeProjectAndLocalConfig(input: {
-    project: ProjectJsonConfig;
-    local: LocalJsonConfig;
+  project: ProjectJsonConfig;
+  local: LocalJsonConfig;
 }): Success<ResolvedProjectLocalConfig> | Failure<string> {
-    const { project, local } = input;
+  const { project, local } = input;
 
-    const merged: Record<string, unknown> = {
-        projectName: project.projectName,
-        mode: local.mode,
-    };
+  const merged: Record<string, unknown> = {
+    projectName: project.projectName,
+    mode: local.mode,
+  };
 
-    if (local.disabled !== undefined) merged.disabled = local.disabled;
-    if (local.maxParallelRun !== undefined) merged.maxParallelRun = local.maxParallelRun;
-    if (local.maxDiscoveryWorktrees !== undefined) merged.maxDiscoveryWorktrees = local.maxDiscoveryWorktrees;
-    if (local.verbose !== undefined) merged.verbose = local.verbose;
-    if (local.logRetention !== undefined) merged.logRetention = local.logRetention;
+  if (local.disabled !== undefined) merged.disabled = local.disabled;
+  if (local.maxParallelRun !== undefined) merged.maxParallelRun = local.maxParallelRun;
+  if (local.maxDiscoveryWorktrees !== undefined) merged.maxDiscoveryWorktrees = local.maxDiscoveryWorktrees;
+  if (local.verbose !== undefined) merged.verbose = local.verbose;
+  if (local.logRetention !== undefined) merged.logRetention = local.logRetention;
 
-    for (const key of SHARED_KEYS) {
-        if (local[key] !== undefined) {
-            merged[key] = local[key];
-        } else if (project[key] !== undefined) {
-            merged[key] = project[key];
-        }
+  for (const key of SHARED_KEYS) {
+    if (local[key] !== undefined) {
+      merged[key] = local[key];
+    } else if (project[key] !== undefined) {
+      merged[key] = project[key];
     }
+  }
 
-    const validated = resolvedProjectLocalConfigSchema.safeParse(merged);
-    if (!validated.success) {
-        return failure(`Invalid merged project/local config: ${formatZodIssues(validated.error)}`);
-    }
+  const validated = resolvedProjectLocalConfigSchema.safeParse(merged);
+  if (!validated.success) {
+    return failure(`Invalid merged project/local config: ${formatZodIssues(validated.error)}`);
+  }
 
-    return success(validated.data);
+  return success(validated.data);
 }
 
 /**
@@ -101,52 +101,52 @@ export function mergeProjectAndLocalConfig(input: {
  * `local.json`, so the branch the main worktree holds never changes the committed config.
  */
 export async function readProjectLocalConfig(input: {
-    localConfigFolderPath: string;
-    projectJsonSource?: 'disk' | 'originPrimary';
-    logger?: Logger;
+  localConfigFolderPath: string;
+  projectJsonSource?: 'disk' | 'originPrimary';
+  logger?: Logger;
 }): Promise<Success<ResolvedProjectLocalConfig> | Failure<string>> {
-    const projectResult = await readProjectJson({
-        localConfigFolderPath: input.localConfigFolderPath,
-    });
-    if (!projectResult.success) {
-        return projectResult;
-    }
+  const projectResult = await readProjectJson({
+    localConfigFolderPath: input.localConfigFolderPath,
+  });
+  if (!projectResult.success) {
+    return projectResult;
+  }
 
-    const localResult = await readLocalConfig({
-        localConfigFolderPath: input.localConfigFolderPath,
-        onIgnoredKey: () => {
-            const key = path.resolve(input.localConfigFolderPath);
-            if (warnedWorkspaceStrategy.has(key)) return;
-            if (input.logger) {
-                input.logger.warn(WORKSPACE_STRATEGY_REMOVED_WARNING);
-            } else if (!warnOnStderr) {
-                return;
-            } else {
-                process.stderr.write(`Warning: ${WORKSPACE_STRATEGY_REMOVED_WARNING}\n`);
-            }
-            warnedWorkspaceStrategy.add(key);
-        },
-    });
-    if (!localResult.success) {
-        return localResult;
-    }
+  const localResult = await readLocalConfig({
+    localConfigFolderPath: input.localConfigFolderPath,
+    onIgnoredKey: () => {
+      const key = path.resolve(input.localConfigFolderPath);
+      if (warnedWorkspaceStrategy.has(key)) return;
+      if (input.logger) {
+        input.logger.warn(WORKSPACE_STRATEGY_REMOVED_WARNING);
+      } else if (!warnOnStderr) {
+        return;
+      } else {
+        process.stderr.write(`Warning: ${WORKSPACE_STRATEGY_REMOVED_WARNING}\n`);
+      }
+      warnedWorkspaceStrategy.add(key);
+    },
+  });
+  if (!localResult.success) {
+    return localResult;
+  }
 
-    const fromDisk = mergeProjectAndLocalConfig({
-        project: projectResult.data,
-        local: localResult.data,
-    });
-    if (!fromDisk.success || input.projectJsonSource !== 'originPrimary') return fromDisk;
+  const fromDisk = mergeProjectAndLocalConfig({
+    project: projectResult.data,
+    local: localResult.data,
+  });
+  if (!fromDisk.success || input.projectJsonSource !== 'originPrimary') return fromDisk;
 
-    let primaryBranch: string;
-    try {
-        primaryBranch = resolvePrimaryBranch(fromDisk.data);
-    } catch (error) {
-        return failure(error instanceof Error ? error.message : String(error));
-    }
-    const committed = await readCommittedProjectJson({
-        projectRoot: path.dirname(input.localConfigFolderPath),
-        primaryBranch,
-    });
-    if (!committed.success) return committed;
-    return mergeProjectAndLocalConfig({ project: committed.data, local: localResult.data });
+  let primaryBranch: string;
+  try {
+    primaryBranch = resolvePrimaryBranch(fromDisk.data);
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : String(error));
+  }
+  const committed = await readCommittedProjectJson({
+    projectRoot: path.dirname(input.localConfigFolderPath),
+    primaryBranch,
+  });
+  if (!committed.success) return committed;
+  return mergeProjectAndLocalConfig({ project: committed.data, local: localResult.data });
 }

@@ -1,64 +1,64 @@
-import type { Contexts, LumpVariables, MaybePromise, RunLumpInput, JsonObject, WorkflowFn } from "@lumpcode/core";
+import type { Contexts, JsonObject, LumpVariables, MaybePromise, RunLumpInput, WorkflowFn } from '@lumpcode/core';
 
-import type { AgentOptionsOf } from "./AgentOptionsOf";
-import type { BaseBranchFn } from "./BaseBranchFn";
-import type { LumpAgentCommand, LumpAgentConfig } from "./LumpAgentConfig";
-import { MergeObjs } from "./MergeObjs";
-import type { PostTeardownWorkspaceFn } from "./PostTeardownWorkspaceFn";
+import type { AgentOptionsOf } from './AgentOptionsOf';
+import type { BaseBranchFn } from './BaseBranchFn';
+import type { LumpAgentCommand, LumpAgentConfig } from './LumpAgentConfig';
+import type { MergeObjs } from './MergeObjs';
+import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
 export type LumpJsConfig<
-    V extends LumpVariables = LumpVariables,
-    RV extends JsonObject = JsonObject,
-    CV extends JsonObject = JsonObject,
-    C extends LumpAgentCommand = LumpAgentCommand,
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
+  CV extends JsonObject = JsonObject,
+  C extends LumpAgentCommand = LumpAgentCommand,
 > = MergeObjs<Omit<{
-    [K in keyof RunLumpInput<V, RV>]?: RunLumpInput<V, RV>[K];
-}, 
-    | 'gitCommitMessageFn' 
-    | 'projectRoot' 
-    | 'branchFn' 
-    | 'baseBranch' 
-    | 'setupWorkspaceFn' 
-    | 'teardownWorkspaceFn'
-    | 'gitAddCommitFn'
-    | 'gitPushFn'
-    | 'gitDiscardFn'
-    | 'contexts'
-    | 'discoveryBranch'
-    | 'refreshRemoteTrackingRefsFn'
-    | 'onCommandOutput'
-    | 'workflow'
-    | 'createAgent'
+  [K in keyof RunLumpInput<V, RV>]?: RunLumpInput<V, RV>[K];
+},
+| 'gitCommitMessageFn'
+| 'projectRoot'
+| 'branchFn'
+| 'baseBranch'
+| 'setupWorkspaceFn'
+| 'teardownWorkspaceFn'
+| 'gitAddCommitFn'
+| 'gitPushFn'
+| 'gitDiscardFn'
+| 'contexts'
+| 'discoveryBranch'
+| 'refreshRemoteTrackingRefsFn'
+| 'onCommandOutput'
+| 'workflow'
+| 'createAgent'
 >, {
-    /**
+  /**
      * Execution integration branch. Exact string or `BaseBranchFn`.
      * Omit → concrete effective discovery branch. Pattern strings are rejected at resolve.
      */
-    baseBranch?: string | BaseBranchFn;
-    /** Which integration line this lump is discovered and scheduled on (defaults to primary). Exact or git-glob. */
-    discoveryBranch?: string;
-    /**
+  baseBranch?: string | BaseBranchFn;
+  /** Which integration line this lump is discovered and scheduled on (defaults to primary). Exact or git-glob. */
+  discoveryBranch?: string;
+  /**
      * Discovery rules (exact and/or git-glob). Mutually exclusive with `discoveryBranch`.
      */
-    discoveryBranches?: string[];
-    /** The lump's agent: default command, model, extraArgs and options (typed by the command). */
-    agent?: LumpAgentConfig<C>;
-    /** The lump's contexts: a literal list, or a function of `ContextsInput` (`files()` walks the repo on its first call only). */
-    contexts: Contexts<CV, V>;
-    disabled?: boolean | (() => MaybePromise<boolean>);
-    maximumNumberOfConcurrentBranches?: number;
-    /** The lump's work: one function per context. */
-    workflow: WorkflowFn<V, RV, CV, AgentOptionsOf<C>>;
-    /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
-    timeoutMillis?: number;
-    keepHistory?: boolean;
-    writeTranscripts?: boolean;
-    verbose?: boolean;
-    /**
+  discoveryBranches?: string[];
+  /** The lump's agent: default command, model, extraArgs and options (typed by the command). */
+  agent?: LumpAgentConfig<C>;
+  /** The lump's contexts: a literal list, or a function of `ContextsInput` (`files()` walks the repo on its first call only). */
+  contexts: Contexts<CV, V>;
+  disabled?: boolean | (() => MaybePromise<boolean>);
+  maximumNumberOfConcurrentBranches?: number;
+  /** The lump's work: one function per context. */
+  workflow: WorkflowFn<V, RV, CV, AgentOptionsOf<C>>;
+  /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
+  timeoutMillis?: number;
+  keepHistory?: boolean;
+  writeTranscripts?: boolean;
+  verbose?: boolean;
+  /**
      * Before generated workspace teardown. Mutually exclusive with
      * `postTeardownWorkspaceCommand`.
      */
-    postTeardownWorkspaceFn?: PostTeardownWorkspaceFn<V>;
-    /** Shell fragment in the branch workspace. Mutually exclusive with `postTeardownWorkspaceFn`. */
-    postTeardownWorkspaceCommand?: string;
+  postTeardownWorkspaceFn?: PostTeardownWorkspaceFn<V>;
+  /** Shell fragment in the branch workspace. Mutually exclusive with `postTeardownWorkspaceFn`. */
+  postTeardownWorkspaceCommand?: string;
 }>;

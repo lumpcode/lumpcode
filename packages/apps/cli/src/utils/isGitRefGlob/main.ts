@@ -3,5 +3,5 @@
  * (at least `*` and `?`). Exact branch names return false.
  */
 export function isGitRefGlob(value: string): boolean {
-    return value.includes('*') || value.includes('?');
+  return value.includes('*') || value.includes('?');
 }

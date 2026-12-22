@@ -3,27 +3,28 @@ import type { Context } from './Context';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
+import type { ProjectRoot, WorkspacePath } from './Tagged';
 
 /** An agent command function, or any object with one as `command` (a command module). */
 export type AgentCommandSource<Options extends JsonObject = JsonObject> =
-    | AgentCommandFn<Options>
-    | { command: AgentCommandFn<Options> };
+  | AgentCommandFn<Options>
+  | { command: AgentCommandFn<Options> };
 
-/** A preset tag ('claude-code', 'cursor', a custom preset), a command function or a command module. */
+/** A preset tag ('claude-code', 'grok', a custom preset), a command function or a command module. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AgentCommand = string | AgentCommandSource<any>;
 
 export interface PromptOptions<Options extends JsonObject = JsonObject> {
-    /** Overrides the session's model. */
-    model?: string;
-    /** Overrides the session's extraArgs. */
-    extraArgs?: string[];
-    /** Overrides the session's options, per top-level key. */
-    options?: Partial<Options>;
-    /** This call only. Omitted: the rest of the workflow's time. */
-    timeoutMillis?: number;
-    /** Logs, history, transcript. Default: first prompt line, 60 chars. */
-    label?: string;
+  /** Overrides the session's model. */
+  model?: string;
+  /** Overrides the session's extraArgs. */
+  extraArgs?: string[];
+  /** Overrides the session's options, per top-level key. */
+  options?: Partial<Options>;
+  /** This call only. Omitted: the rest of the workflow's time. */
+  timeoutMillis?: number;
+  /** Logs, history, transcript. Default: first prompt line, 60 chars. */
+  label?: string;
 }
 
 /** How long a session lives. 'global' is reserved for a later version. */
@@ -31,102 +32,102 @@ export type SessionLifespan = 'ephemeral' | 'context';
 
 /** Get or create a session by name. */
 export interface NamedSessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
-    /** Unique per (lump, context). 'default' is the agent.prompt() session. */
-    name: string;
-    /** Used when the session is created. Default 'ephemeral'. Another value than an existing session's fails. */
-    lifespan?: SessionLifespan;
-    /** 'context' only. Default 30. On a resumed session, replaces the recorded value. */
-    maxIdleDays?: number;
-    /** Delete any existing session with this name first. */
-    fresh?: boolean;
+  /** Unique per (lump, context). 'default' is the agent.prompt() session. */
+  name: string;
+  /** Used when the session is created. Default 'ephemeral'. Another value than an existing session's fails. */
+  lifespan?: SessionLifespan;
+  /** 'context' only. Default 30. On a resumed session, replaces the recorded value. */
+  maxIdleDays?: number;
+  /** Delete any existing session with this name first. */
+  fresh?: boolean;
 }
 
 /** A new ephemeral session on every call. */
 export interface AnonymousSessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
-    name?: undefined;
-    lifespan?: never;
-    maxIdleDays?: never;
-    fresh?: never;
+  name?: undefined;
+  lifespan?: never;
+  maxIdleDays?: never;
+  fresh?: never;
 }
 
 export type SessionOptions<Options extends JsonObject = JsonObject> =
-    | NamedSessionOptions<Options>
-    | AnonymousSessionOptions<Options>;
+  | NamedSessionOptions<Options>
+  | AnonymousSessionOptions<Options>;
 
 export interface AgentResult {
-    output: string;
-    succeeded: boolean;
-    exitCode: number | null;
-    timedOut: boolean;
+  output: string;
+  succeeded: boolean;
+  exitCode: number | null;
+  timedOut: boolean;
 }
 
 export interface AgentSession<Options extends JsonObject = JsonObject> {
-    /** Preset tag, or the command function's commandName. */
-    readonly command: string;
-    /** The agent's own id, from createSession: readable, never an input. A getter: a context handle whose session was deleted continues in a new one. */
-    readonly sessionId: SessionId;
-    /** undefined: anonymous. */
-    readonly name: string | undefined;
-    readonly lifespan: SessionLifespan;
-    /** true: a session recorded by an earlier scope was picked up. */
-    readonly resumed: boolean;
-    /**
+  /** Preset tag, or the command function's commandName. */
+  readonly command: string;
+  /** The agent's own id, from createSession: readable, never an input. A getter: a context handle whose session was deleted continues in a new one. */
+  readonly sessionId: SessionId;
+  /** undefined: anonymous. */
+  readonly name: string | undefined;
+  readonly lifespan: SessionLifespan;
+  /** true: a session recorded by an earlier scope was picked up. */
+  readonly resumed: boolean;
+  /**
      * Settings layer: (host lump level →) session → this call.
      * Throws when the context name now belongs to a newer session, or after delete().
      */
-    prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
-    /** Deletes the session now: record and agent data. */
-    delete(): Promise<void>;
+  prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
+  /** Deletes the session now: record and agent data. */
+  delete(): Promise<void>;
 }
 
 /** `Options` types the default command only (`prompt`, `session()` without a command); explicit commands keep their own rule. */
 export interface Agent<Options extends JsonObject = JsonObject> {
-    /** Explicit command function or module; its Options type the session. */
-    session<Options extends JsonObject>(
-        command: AgentCommandSource<Options>,
-        options?: SessionOptions<NoInfer<Options>>,
-    ): Promise<AgentSession<Options>>;
-    /** Explicit tag. Needs a host createAgent. */
-    session<Options extends JsonObject = JsonObject>(
-        command: string,
-        options?: SessionOptions<Options>,
-    ): Promise<AgentSession<Options>>;
-    /** options.command as a function or module. */
-    session<Options extends JsonObject>(
-        options: SessionOptions<NoInfer<Options>> & { command: AgentCommandSource<Options> },
-    ): Promise<AgentSession<Options>>;
-    /** options.command as a tag (or a value that may be undefined): JsonObject unless named. */
-    session<TagOptions extends JsonObject = JsonObject>(
-        options: SessionOptions<TagOptions> & { command: string | undefined },
-    ): Promise<AgentSession<TagOptions>>;
-    /** Default command: typed by the agent's Options. */
-    session(options?: SessionOptions<Options> & { command?: undefined }): Promise<AgentSession<Options>>;
-    /** The default command's default session, typed by the agent's Options. */
-    prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
+  /** Explicit command function or module; its Options type the session. */
+  session<Options extends JsonObject>(
+    command: AgentCommandSource<Options>,
+    options?: SessionOptions<NoInfer<Options>>,
+  ): Promise<AgentSession<Options>>;
+  /** Explicit tag. Needs a host createAgent. */
+  session<Options extends JsonObject = JsonObject>(
+    command: string,
+    options?: SessionOptions<Options>,
+  ): Promise<AgentSession<Options>>;
+  /** options.command as a function or module. */
+  session<Options extends JsonObject>(
+    options: SessionOptions<NoInfer<Options>> & { command: AgentCommandSource<Options> },
+  ): Promise<AgentSession<Options>>;
+  /** options.command as a tag (or a value that may be undefined): JsonObject unless named. */
+  session<TagOptions extends JsonObject = JsonObject>(
+    options: SessionOptions<TagOptions> & { command: string | undefined },
+  ): Promise<AgentSession<TagOptions>>;
+  /** Default command: typed by the agent's Options. */
+  session(options?: SessionOptions<Options> & { command?: undefined }): Promise<AgentSession<Options>>;
+  /** The default command's default session, typed by the agent's Options. */
+  prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
 }
 
 export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
-    context: Context;
-    lumpVariables: V;
-    projectRoot: string;
-    workspacePath: string;
-    /** One agent call through the executor, with settings already layered. */
-    runAgentCall(input: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        commandFn: AgentCommandFn<any>;
-        commandName: string;
-        prompt: string;
-        sessionId: SessionId;
-        model?: string;
-        extraArgs?: string[];
-        options?: JsonObject;
-        timeoutMillis?: number;
-        label?: string;
-    }): Promise<AgentResult>;
-    /**
+  context: Context;
+  lumpVariables: V;
+  projectRoot: ProjectRoot;
+  workspacePath: WorkspacePath;
+  /** One agent call through the executor, with settings already layered. */
+  runAgentCall(input: {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    commandFn: AgentCommandFn<any>;
+    commandName: string;
+    prompt: string;
+    sessionId: SessionId;
+    model?: string;
+    extraArgs?: string[];
+    options?: JsonObject;
+    timeoutMillis?: number;
+    label?: string;
+  }): Promise<AgentResult>;
+  /**
      * Registers a callback run once when the agent's scope ends. Core ends a workflow's scope
      * after the workflow settles (return, throw, abort, timeout), before commit and push;
      * followup defines its own scopes. Errors are logged, never fail the context.
      */
-    onScopeEnd(callback: () => Promise<void>): void;
+  onScopeEnd(callback: () => Promise<void>): void;
 }

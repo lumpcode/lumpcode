@@ -3,9 +3,11 @@
  * Source of truth: backlog typed-lump-and-step-variables testPlan §5.3.
  */
 import * as path from 'node:path';
+
+import type { WorkflowFn, WorkspacePath } from '@lumpcode/core';
 import ts from 'typescript';
-import { describe, expect, it, expectTypeOf } from 'vitest';
-import type { WorkflowFn } from '@lumpcode/core';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
 import type { AgentCommandModule } from './AgentCommandModule';
 import type { LumpJsConfig } from './LumpJsConfig';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
@@ -98,7 +100,7 @@ export const current: AgentCommandModule = { command, createSession: async () =>
   it('postTeardownWorkspaceFn carries V', () => {
     const postTeardown: PostTeardownWorkspaceFn<V> = (input) => {
       expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(input.workspacePath).toEqualTypeOf<string>();
+      expectTypeOf(input.workspacePath).toEqualTypeOf<WorkspacePath>();
       return { command: 'echo done' };
     };
     const config: LumpJsConfig<V, RV> = {

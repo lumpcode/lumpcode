@@ -9,27 +9,27 @@ import { assertHomeIsolated, stopWorkerSafely } from './workerHelpers';
  * Optionally stops the project's worker (`stop --force`) before deleting temp directories.
  */
 export function useE2eProjects(input: { stopWorkerOnTeardown?: boolean } = {}) {
-    const projects: E2eProject[] = [];
+  const projects: E2eProject[] = [];
 
-    afterEach(async () => {
-        for (const project of projects) {
-            if (input.stopWorkerOnTeardown) await stopWorkerSafely(project).catch(() => undefined);
-            await destroyE2eProject(project);
-        }
-        projects.length = 0;
-    });
-
-    /** Registers an existing project for automatic teardown after each test. */
-    function track(project: E2eProject): E2eProject {
-        assertHomeIsolated(project);
-        projects.push(project);
-        return project;
+  afterEach(async () => {
+    for (const project of projects) {
+      if (input.stopWorkerOnTeardown) await stopWorkerSafely(project).catch(() => undefined);
+      await destroyE2eProject(project);
     }
+    projects.length = 0;
+  });
 
-    /** Creates a temporary Lumpcode project and registers it for teardown after each test. */
-    async function createProject(input: Parameters<typeof createE2eProject>[0]): Promise<E2eProject> {
-        return track(await createE2eProject(input));
-    }
+  /** Registers an existing project for automatic teardown after each test. */
+  function track(project: E2eProject): E2eProject {
+    assertHomeIsolated(project);
+    projects.push(project);
+    return project;
+  }
 
-    return { createProject, track };
+  /** Creates a temporary Lumpcode project and registers it for teardown after each test. */
+  async function createProject(input: Parameters<typeof createE2eProject>[0]): Promise<E2eProject> {
+    return track(await createE2eProject(input));
+  }
+
+  return { createProject, track };
 }

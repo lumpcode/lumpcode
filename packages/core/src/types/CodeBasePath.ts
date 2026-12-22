@@ -1,4 +1,4 @@
 export interface CodeBasePath {
-    isDir: boolean;
-    path: string;
+  isDir: boolean;
+  path: string;
 }

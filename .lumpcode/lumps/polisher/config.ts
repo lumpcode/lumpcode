@@ -19,6 +19,6 @@ export default defineLump({
         skill: '.agents/skills/polisher/SKILL.md',
         path: EXPLANATION,
         task: 'make the one change it describes',
-        check: 'npm run build && npm run check-types',
+        check: 'npm run build && npm run check-types && npm run lint',
     }),
 });

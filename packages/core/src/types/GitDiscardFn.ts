@@ -1,9 +1,10 @@
-import { Context } from "./Context";
-import { Failure } from "./Failure";
-import { GitAndWorkspaceFnsInput } from "./GitAndWorkspaceFnsInput";
-import { Maybe } from "./Maybe";
-import { MaybePromise } from "./MaybePromise";
-import { Success } from "./Success";
+import type { Context } from './Context';
+import type { Failure } from './Failure';
+import type { GitAndWorkspaceFnsInput } from './GitAndWorkspaceFnsInput';
+import type { Maybe } from './Maybe';
+import type { MaybePromise } from './MaybePromise';
+import type { Success } from './Success';
+import type { CommitSha } from './Tagged';
 
 /**
  * Called after a context returned `push: false`, where its commit would run,
@@ -16,8 +17,8 @@ import { Success } from "./Success";
  * the workflow made itself is discarded too.
  */
 export type GitDiscardFn = (
-    input: Omit<GitAndWorkspaceFnsInput, 'contextList'> & {
-        context: Context;
-        headBeforeContext?: string;
-    },
+  input: Omit<GitAndWorkspaceFnsInput, 'contextList'> & {
+    context: Context;
+    headBeforeContext?: CommitSha;
+  },
 ) => MaybePromise<Success<Maybe<string>> | Failure<string>>;

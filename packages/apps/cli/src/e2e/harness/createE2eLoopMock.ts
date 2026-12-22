@@ -1,14 +1,14 @@
 /** Lump `config.js` with a workflow: write wrong content, validate per attempt until mocked success, write the attempts marker. */
 export function createE2eLoopLumpConfigJs(input: {
-    lumpName: string;
-    contextName: string;
-    /** Validation failures before mocked success (default 3). */
-    failuresBeforeSuccess?: number;
+  lumpName: string;
+  contextName: string;
+  /** Validation failures before mocked success (default 3). */
+  failuresBeforeSuccess?: number;
 }): string {
-    const { lumpName, contextName, failuresBeforeSuccess = 3 } = input;
-    const successAttempt = failuresBeforeSuccess + 1;
+  const { lumpName, contextName, failuresBeforeSuccess = 3 } = input;
+  const successAttempt = failuresBeforeSuccess + 1;
 
-    return `import fs from 'node:fs';
+  return `import fs from 'node:fs';
 import path from 'node:path';
 
 const LOOP_CONTEXT = '${contextName}';

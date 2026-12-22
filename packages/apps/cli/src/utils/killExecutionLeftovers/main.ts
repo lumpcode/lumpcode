@@ -1,4 +1,4 @@
-import { isProcessAlive, killSystemdScope, nodeErrnoCode, type Logger } from '@lumpcode/core';
+import { isProcessAlive, killSystemdScope, type Logger, nodeErrnoCode } from '@lumpcode/core';
 
 import type { ExecutorLeftovers } from '../../types/LumpExecution';
 import { removeExecutionWorktree } from '../executionWorktree';
@@ -7,12 +7,12 @@ import { readProcessStartId } from '../processStartId';
 
 /** True while any process is left in group `pgid`. */
 function groupExists(pgid: number): boolean {
-    try {
-        process.kill(-pgid, 0);
-        return true;
-    } catch (error) {
-        return nodeErrnoCode(error) === 'EPERM';
-    }
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (error) {
+    return nodeErrnoCode(error) === 'EPERM';
+  }
 }
 
 /**
@@ -21,10 +21,10 @@ function groupExists(pgid: number): boolean {
  * is the recorded group: a pid that is still some group's id is never handed out again.
  */
 async function isRecordedGroup(call: { pgid: number; startId: string }): Promise<boolean> {
-    if (isProcessAlive(call.pgid, { onProbeError: 'alive' })) {
-        return (await readProcessStartId(call.pgid)) === call.startId;
-    }
-    return groupExists(call.pgid);
+  if (isProcessAlive(call.pgid, { onProbeError: 'alive' })) {
+    return (await readProcessStartId(call.pgid)) === call.startId;
+  }
+  return groupExists(call.pgid);
 }
 
 /**
@@ -36,38 +36,38 @@ async function isRecordedGroup(call: { pgid: number; startId: string }): Promise
  * already removed or taken over. Best effort: failures are logged, never returned.
  */
 export async function killExecutionLeftovers(input: {
-    projectRoot: string;
-    lumpExecutionId: string;
-    leftovers: ExecutorLeftovers;
-    gitLock: GitCommonDirLockContext;
-    logger?: Logger;
+  projectRoot: string;
+  lumpExecutionId: string;
+  leftovers: ExecutorLeftovers;
+  gitLock: GitCommonDirLockContext;
+  logger?: Logger;
 }): Promise<void> {
-    const { projectRoot, lumpExecutionId, leftovers, gitLock, logger } = input;
-    for (const call of leftovers.calls) {
-        if ('scope' in call) {
-            const killed = await killSystemdScope({ unitName: call.scope });
-            if (!killed.success) logger?.warn(`${lumpExecutionId}: ${killed.data}`);
-            continue;
-        }
-        if (process.platform === 'win32' || !Number.isInteger(call.pgid) || call.pgid <= 1) continue;
-        if (!(await isRecordedGroup(call))) continue;
-        logger?.info(`${lumpExecutionId}: killing process group ${call.pgid}`);
-        try {
-            process.kill(-call.pgid, 'SIGKILL');
-        } catch (error) {
-            if (nodeErrnoCode(error) !== 'ESRCH') logger?.warn(`${lumpExecutionId}: kill of group ${call.pgid} failed: ${String(error)}`);
-        }
+  const { projectRoot, lumpExecutionId, leftovers, gitLock, logger } = input;
+  for (const call of leftovers.calls) {
+    if ('scope' in call) {
+      const killed = await killSystemdScope({ unitName: call.scope });
+      if (!killed.success) logger?.warn(`${lumpExecutionId}: ${killed.data}`);
+      continue;
     }
+    if (process.platform === 'win32' || !Number.isInteger(call.pgid) || call.pgid <= 1) continue;
+    if (!(await isRecordedGroup(call))) continue;
+    logger?.info(`${lumpExecutionId}: killing process group ${call.pgid}`);
+    try {
+      process.kill(-call.pgid, 'SIGKILL');
+    } catch (error) {
+      if (nodeErrnoCode(error) !== 'ESRCH') logger?.warn(`${lumpExecutionId}: kill of group ${call.pgid} failed: ${String(error)}`);
+    }
+  }
 
-    const removed = await removeExecutionWorktree({
-        projectRoot,
-        worktreePath: leftovers.worktreePath,
-        gitLock,
-        expectedLumpExecutionId: lumpExecutionId,
-    });
-    if (!removed.success) {
-        logger?.warn(`${lumpExecutionId}: worktree ${leftovers.worktreePath} not removed: ${removed.data}`);
-    } else if (removed.data === 'removed') {
-        logger?.info(`${lumpExecutionId}: removed worktree ${leftovers.worktreePath}`);
-    }
+  const removed = await removeExecutionWorktree({
+    projectRoot,
+    worktreePath: leftovers.worktreePath,
+    gitLock,
+    expectedLumpExecutionId: lumpExecutionId,
+  });
+  if (!removed.success) {
+    logger?.warn(`${lumpExecutionId}: worktree ${leftovers.worktreePath} not removed: ${removed.data}`);
+  } else if (removed.data === 'removed') {
+    logger?.info(`${lumpExecutionId}: removed worktree ${leftovers.worktreePath}`);
+  }
 }

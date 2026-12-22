@@ -7,17 +7,17 @@ import type { BaseBacklogItem } from '../../types';
 import type { BacklogItemResolution } from '../backlog';
 
 type AbstractionBacklogContextVariables = {
-    TASK_NAME: string;
-    TASK: string;
-    BACKLOG_ITEMS_DIR: string;
-    BACKLOG_ITEM_DIR: string;
-    REQ_FILE?: string;
+  TASK_NAME: string;
+  TASK: string;
+  BACKLOG_ITEMS_DIR: string;
+  BACKLOG_ITEM_DIR: string;
+  REQ_FILE?: string;
 };
 
 export function abstractionImplementationPrompt(context: { variables: unknown }): string {
-    const vars = context.variables as AbstractionBacklogContextVariables;
-    const { REQ_FILE, TASK_NAME, TASK } = vars;
-    return `
+  const vars = context.variables as AbstractionBacklogContextVariables;
+  const { REQ_FILE, TASK_NAME, TASK } = vars;
+  return `
                         Implement the abstraction described in @${REQ_FILE}.
                         
                         Backlog item: ${TASK_NAME}
@@ -33,21 +33,21 @@ export function abstractionImplementationPrompt(context: { variables: unknown })
 }
 
 export async function resolveAbstractionBacklogItem(input: {
-    item: BaseBacklogItem;
-    paths: BacklogPaths;
-    projectRoot: string;
+  item: BaseBacklogItem;
+  paths: BacklogPaths;
+  projectRoot: string;
 }): Promise<BacklogItemResolution<'implementation'>> {
-    const { item, paths, projectRoot } = input;
-    const itemReqPath = path.join(paths.backlogItemsDir, 'todo', item.name, 'requirements.md');
-    const hasReq = await pathExists(path.join(projectRoot, itemReqPath));
-    if (!hasReq) {
-        return { ignored: true };
-    }
+  const { item, paths, projectRoot } = input;
+  const itemReqPath = path.join(paths.backlogItemsDir, 'todo', item.name, 'requirements.md');
+  const hasReq = await pathExists(path.join(projectRoot, itemReqPath));
+  if (!hasReq) {
+    return { ignored: true };
+  }
 
-    return {
-        stage: 'implementation',
-        variables: {
-            REQ_FILE: itemReqPath,
-        },
-    };
+  return {
+    stage: 'implementation',
+    variables: {
+      REQ_FILE: itemReqPath,
+    },
+  };
 }

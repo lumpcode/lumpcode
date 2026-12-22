@@ -1,4 +1,4 @@
 export interface CommandConfigPaths {
-    localConfigFolderPath: string;
-    globalConfigFolderPath: string;
+  localConfigFolderPath: string;
+  globalConfigFolderPath: string;
 }

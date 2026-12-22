@@ -1,55 +1,54 @@
+import type { AgentSession, Shell, ShellResult } from '@lumpcode/core';
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { AgentSession, Shell, ShellResult } from '@lumpcode/core';
-
 import {
-    mustSucceed,
-    requireArtifact,
-    retryUntilGreen,
-    type RetryUntilGreenInput,
+  mustSucceed,
+  requireArtifact,
+  retryUntilGreen,
+  type RetryUntilGreenInput,
 } from './index';
 
 describe('kit workflow types', () => {
-    it('retryUntilGreen takes session, shell, and check; the steps input is a type error', () => {
-        const session = null as unknown as AgentSession;
-        const shell = null as unknown as Shell;
+  it('retryUntilGreen takes session, shell, and check; the steps input is a type error', () => {
+    const session = null as unknown as AgentSession;
+    const shell = null as unknown as Shell;
 
-        function unused() {
-            // @ts-expect-error workflow retryUntilGreen does not accept the steps input
-            retryUntilGreen({ steps: [], validationCommandFn: () => ({ executable: 'true', args: [] }) });
+    function unused() {
+      // @ts-expect-error workflow retryUntilGreen does not accept the steps input
+      retryUntilGreen({ steps: [], validationCommandFn: () => ({ executable: 'true', args: [] }) });
 
-            expectTypeOf(retryUntilGreen({
-                session,
-                shell,
-                check: 'npm run test',
-            })).toEqualTypeOf<Promise<{ succeeded: boolean; attempts: number; lastCheck: ShellResult }>>();
+      expectTypeOf(retryUntilGreen({
+        session,
+        shell,
+        check: 'npm run test',
+      })).toEqualTypeOf<Promise<{ succeeded: boolean; attempts: number; lastCheck: ShellResult }>>();
 
-            expectTypeOf(retryUntilGreen({
-                session,
-                shell,
-                check: { executable: 'npm', args: ['test'] },
-                prompt: 'go',
-                maxAttempts: 2,
-                fixPrompt: (failed, attempt) => {
-                    expectTypeOf(failed).toEqualTypeOf<ShellResult>();
-                    expectTypeOf(attempt).toEqualTypeOf<number>();
-                    return 'fix';
-                },
-            })).toEqualTypeOf<Promise<{ succeeded: boolean; attempts: number; lastCheck: ShellResult }>>();
+      expectTypeOf(retryUntilGreen({
+        session,
+        shell,
+        check: { executable: 'npm', args: ['test'] },
+        prompt: 'go',
+        maxAttempts: 2,
+        fixPrompt: (failed, attempt) => {
+          expectTypeOf(failed).toEqualTypeOf<ShellResult>();
+          expectTypeOf(attempt).toEqualTypeOf<number>();
+          return 'fix';
+        },
+      })).toEqualTypeOf<Promise<{ succeeded: boolean; attempts: number; lastCheck: ShellResult }>>();
 
-            const shellResult = null as unknown as ShellResult;
-            expectTypeOf(mustSucceed(shellResult, 'lint failed')).toEqualTypeOf<ShellResult>();
+      const shellResult = null as unknown as ShellResult;
+      expectTypeOf(mustSucceed(shellResult, 'lint failed')).toEqualTypeOf<ShellResult>();
 
-            expectTypeOf(requireArtifact({
-                session,
-                workspacePath: '/tmp/ws',
-                path: 'notes/out.md',
-            })).toEqualTypeOf<Promise<{ succeeded: boolean; path: string }>>();
+      expectTypeOf(requireArtifact({
+        session,
+        workspacePath: '/tmp/ws',
+        path: 'notes/out.md',
+      })).toEqualTypeOf<Promise<{ succeeded: boolean; path: string }>>();
 
-            const input = null as unknown as RetryUntilGreenInput;
-            expectTypeOf(input.check).toEqualTypeOf<RetryUntilGreenInput['check']>();
-        }
+      const input = null as unknown as RetryUntilGreenInput;
+      expectTypeOf(input.check).toEqualTypeOf<RetryUntilGreenInput['check']>();
+    }
 
-        void unused;
-    });
+    void unused;
+  });
 });

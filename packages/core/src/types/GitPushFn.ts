@@ -1,8 +1,8 @@
-import { Failure } from "./Failure";
-import { GitAndWorkspaceFnsInput } from "./GitAndWorkspaceFnsInput";
-import { Maybe } from "./Maybe";
-import { MaybePromise } from "./MaybePromise";
-import { Success } from "./Success";
+import type { Failure } from './Failure';
+import type { GitAndWorkspaceFnsInput } from './GitAndWorkspaceFnsInput';
+import type { Maybe } from './Maybe';
+import type { MaybePromise } from './MaybePromise';
+import type { Success } from './Success';
 
 /**
  * Once-per-branch push. Return `success(string)` for core to `execAsync`,
@@ -10,5 +10,5 @@ import { Success } from "./Success";
  * or `failure(msg)` (log-only; run stays success).
  */
 export type GitPushFn = (
-    input: GitAndWorkspaceFnsInput,
+  input: GitAndWorkspaceFnsInput,
 ) => MaybePromise<Success<Maybe<string>> | Failure<string>>;

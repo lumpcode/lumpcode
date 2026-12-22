@@ -1,10 +1,10 @@
 export type BaseBacklogItem = {
-    name: string;
-    task: string;
-    priority: number;
-    dependsOn?: string[];
+  name: string;
+  task: string;
+  priority: number;
+  dependsOn?: string[];
 };
 
 export type DoneBacklogItem<T extends BaseBacklogItem = BaseBacklogItem> = T & {
-    completedAt: string;
+  completedAt: string;
 };

@@ -1,4 +1,4 @@
 export interface Success<RES> {
-    success: true;
-    data: RES;
+  success: true;
+  data: RES;
 }

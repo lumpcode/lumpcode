@@ -5,15 +5,15 @@ import type { ResolvedProjectLocalConfig } from './ResolvedProjectLocalConfig';
  * `projectName` is required on the file schema; other keys optional.
  */
 export type ProjectJsonConfig = Pick<
-    ResolvedProjectLocalConfig,
-    | 'projectName'
-    | 'primaryBranch'
-    | 'primaryBranches'
-    | 'projectBaseBranch'
-    | 'command'
-    | 'maximumNumberOfConcurrentBranches'
-    | 'keepHistory'
-    | 'writeTranscripts'
-    | 'refreshCommand'
-    | 'envFiles'
+  ResolvedProjectLocalConfig,
+  | 'projectName'
+  | 'primaryBranch'
+  | 'primaryBranches'
+  | 'projectBaseBranch'
+  | 'command'
+  | 'maximumNumberOfConcurrentBranches'
+  | 'keepHistory'
+  | 'writeTranscripts'
+  | 'refreshCommand'
+  | 'envFiles'
 >;

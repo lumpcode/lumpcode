@@ -1,230 +1,233 @@
-import * as fs from 'node:fs/promises';
 import * as fsSync from 'node:fs';
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { pathExists } from '@lumpcode/core';
 
-import {
-    appendMissingGitignoreLines,
-    createTempTestDirs,
-    execGit,
-    gitCommitAllAndPush,
-    initBareRemoteAndCheckout as initBareRemoteAndCheckoutUtil,
-    writeJsonFile,
-} from '../utils';
+import { pathExists } from '@lumpcode/core';
 import { expect } from 'vitest';
 
 import type { LocalConfig } from '../types/LocalConfig';
 import type { ProjectJsonConfig } from '../types/ProjectJsonConfig';
+import {
+  appendMissingGitignoreLines,
+  createTempTestDirs,
+  execGit,
+  gitCommitAllAndPush,
+  initBareRemoteAndCheckout as initBareRemoteAndCheckoutUtil,
+  writeJsonFile,
+} from '../utils';
 import { LOCAL_CONFIG_FILE_NAME } from '../utils/readLocalConfig';
 import { PROJECT_JSON_FILE_NAME } from '../utils/readProjectJson';
 import { writeRunnableLumpConfigTs } from './runnableLumpConfigTs';
 
 export type MultiBranchLumpSpec = {
-    name: string;
-    configOverrides?: Record<string, unknown>;
+  name: string;
+  configOverrides?: Record<string, unknown>;
 };
 
 /** Positional testing re-export; delegates git bootstrap to the util. */
 export function initBareRemoteAndCheckout(projectRoot: string, remoteDir: string): void {
-    initBareRemoteAndCheckoutUtil({ projectRoot, remoteDir });
-    // Keep machine-local config out of commits for callers that skip writeLocalJson.
-    const gitignorePath = path.join(projectRoot, '.gitignore');
-    try {
-        const existing = fsSync.readFileSync(gitignorePath, 'utf-8');
-        if (!existing.includes('.lumpcode/local.json')) {
-            fsSync.appendFileSync(
-                gitignorePath,
-                `${existing.endsWith('\n') ? '' : '\n'}.lumpcode/local.json\n`,
-            );
-        }
-    } catch {
-        fsSync.writeFileSync(gitignorePath, '.lumpcode/local.json\n');
+  initBareRemoteAndCheckoutUtil({ projectRoot, remoteDir });
+  // Keep machine-local config out of commits for callers that skip writeLocalJson.
+  const gitignorePath = path.join(projectRoot, '.gitignore');
+  try {
+    const existing = fsSync.readFileSync(gitignorePath, 'utf-8');
+    if (!existing.includes('.lumpcode/local.json')) {
+      fsSync.appendFileSync(
+        gitignorePath,
+        `${existing.endsWith('\n') ? '' : '\n'}.lumpcode/local.json\n`,
+      );
     }
+  } catch {
+    fsSync.writeFileSync(gitignorePath, '.lumpcode/local.json\n');
+  }
 }
 
 export async function writeLocalJson(
-    localConfigFolderPath: string,
-    config: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>,
+  localConfigFolderPath: string,
+  config: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>,
 ): Promise<void> {
-    const projectRoot = path.dirname(localConfigFolderPath);
-    await appendMissingGitignoreLines({ projectRoot, lines: ['.lumpcode/local.json'] });
+  const projectRoot = path.dirname(localConfigFolderPath);
+  await appendMissingGitignoreLines({ projectRoot, lines: ['.lumpcode/local.json'] });
 
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, LOCAL_CONFIG_FILE_NAME), data: config });
+  await writeJsonFile({ filePath: path.join(localConfigFolderPath, LOCAL_CONFIG_FILE_NAME), data: config });
 }
 
 /** Writes `.lumpcode/project.json` (F* fixture helper for clean-local-project-json-config). */
 export async function writeProjectJson(
-    localConfigFolderPath: string,
-    config: Partial<ProjectJsonConfig> & Pick<ProjectJsonConfig, 'projectName'>,
+  localConfigFolderPath: string,
+  config: Partial<ProjectJsonConfig> & Pick<ProjectJsonConfig, 'projectName'>,
 ): Promise<void> {
-    await fs.mkdir(localConfigFolderPath, { recursive: true });
-    await writeJsonFile({
-        filePath: path.join(localConfigFolderPath, PROJECT_JSON_FILE_NAME),
-        data: config,
-    });
+  await fs.mkdir(localConfigFolderPath, { recursive: true });
+  await writeJsonFile({
+    filePath: path.join(localConfigFolderPath, PROJECT_JSON_FILE_NAME),
+    data: config,
+  });
 }
 
 export async function writeMinimalLump(
-    projectRoot: string,
-    lumpName: string,
-    configOverrides: Record<string, unknown> = {},
+  projectRoot: string,
+  lumpName: string,
+  configOverrides: Record<string, unknown> = {},
 ): Promise<void> {
-    await writeRunnableLumpConfigTs({
-        localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
-        lumpName,
-        configOverrides,
-    });
+  await writeRunnableLumpConfigTs({
+    localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+    lumpName,
+    configOverrides,
+  });
 }
 
 export function gitCurrentBranch(cwd: string): string {
-    return execGit('rev-parse --abbrev-ref HEAD', cwd);
+  return execGit('rev-parse --abbrev-ref HEAD', cwd);
 }
 
 export function assertCheckoutBranch(cwd: string, expected: string): void {
-    expect(gitCurrentBranch(cwd)).toBe(expected);
+  expect(gitCurrentBranch(cwd)).toBe(expected);
 }
 
 export async function createIntegrationBranch(input: {
-    projectRoot: string;
-    remoteDir: string;
-    branchName: string;
-    lumpSpecs?: MultiBranchLumpSpec[];
-    extraFiles?: Record<string, string>;
+  projectRoot: string;
+  remoteDir: string;
+  branchName: string;
+  lumpSpecs?: MultiBranchLumpSpec[];
+  extraFiles?: Record<string, string>;
 }): Promise<void> {
-    const { projectRoot, remoteDir, branchName, lumpSpecs = [], extraFiles = {} } = input;
+  const { projectRoot, remoteDir, branchName, lumpSpecs = [], extraFiles = {} } = input;
 
-    const lumpcodeDir = path.join(projectRoot, '.lumpcode');
-    const localJsonPath = path.join(lumpcodeDir, LOCAL_CONFIG_FILE_NAME);
-    const projectJsonPath = path.join(lumpcodeDir, 'project.json');
-    const savedLocalJson = await fs.readFile(localJsonPath, 'utf-8').catch(() => null);
-    const savedProjectJson = await fs.readFile(projectJsonPath, 'utf-8').catch(() => null);
+  const lumpcodeDir = path.join(projectRoot, '.lumpcode');
+  const localJsonPath = path.join(lumpcodeDir, LOCAL_CONFIG_FILE_NAME);
+  const projectJsonPath = path.join(lumpcodeDir, 'project.json');
+  const savedLocalJson = await fs.readFile(localJsonPath, 'utf-8').catch(() => null);
+  const savedProjectJson = await fs.readFile(projectJsonPath, 'utf-8').catch(() => null);
 
-    await commitLumpcodeMetadataOnCurrentBranch(projectRoot);
-    await commitMainLumpsIfPresent(projectRoot);
+  await commitLumpcodeMetadataOnCurrentBranch(projectRoot);
+  await commitMainLumpsIfPresent(projectRoot);
 
-    execGit('fetch origin main', projectRoot);
-    execGit(`checkout -b ${branchName} origin/main`, projectRoot);
+  execGit('fetch origin main', projectRoot);
+  execGit(`checkout -b ${branchName} origin/main`, projectRoot);
 
-    for (const [rel, content] of Object.entries(extraFiles)) {
-        const filePath = path.join(projectRoot, rel);
-        await fs.mkdir(path.dirname(filePath), { recursive: true });
-        await fs.writeFile(filePath, content, 'utf-8');
-    }
+  for (const [rel, content] of Object.entries(extraFiles)) {
+    const filePath = path.join(projectRoot, rel);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, content, 'utf-8');
+  }
 
-    for (const spec of lumpSpecs) {
-        await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
-    }
+  for (const spec of lumpSpecs) {
+    await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
+  }
 
-    const pathsToStage = [
-        ...Object.keys(extraFiles),
-        ...lumpSpecs.map((spec) => `.lumpcode/lumps/${spec.name}`),
-    ];
-    if (pathsToStage.length > 0) {
-        execGit(`add -- ${pathsToStage.join(' ')}`, projectRoot);
-    }
-    gitCommitAllAndPush({
-        cwd: projectRoot, message: `integration branch ${branchName}`,
-        branch: branchName, stageAll: false, setUpstream: true,
-    });
-    execGit('checkout main', projectRoot);
+  const pathsToStage = [
+    ...Object.keys(extraFiles),
+    ...lumpSpecs.map((spec) => `.lumpcode/lumps/${spec.name}`),
+  ];
+  if (pathsToStage.length > 0) {
+    execGit(`add -- ${pathsToStage.join(' ')}`, projectRoot);
+  }
+  gitCommitAllAndPush({
+    cwd: projectRoot,
+    message: `integration branch ${branchName}`,
+    branch: branchName,
+    stageAll: false,
+    setUpstream: true,
+  });
+  execGit('checkout main', projectRoot);
 
-    await fs.mkdir(lumpcodeDir, { recursive: true });
-    if (savedProjectJson !== null) {
-        await fs.writeFile(projectJsonPath, savedProjectJson, 'utf-8');
-    }
-    if (savedLocalJson !== null) {
-        await fs.writeFile(localJsonPath, savedLocalJson, 'utf-8');
-    }
+  await fs.mkdir(lumpcodeDir, { recursive: true });
+  if (savedProjectJson !== null) {
+    await fs.writeFile(projectJsonPath, savedProjectJson, 'utf-8');
+  }
+  if (savedLocalJson !== null) {
+    await fs.writeFile(localJsonPath, savedLocalJson, 'utf-8');
+  }
 
-    void remoteDir;
+  void remoteDir;
 }
 
 async function commitMainLumpsIfPresent(projectRoot: string): Promise<void> {
-    const lumpsDir = path.join(projectRoot, '.lumpcode/lumps');
-    if (!(await pathExists(lumpsDir))) {
-        return;
-    }
-    execGit('add .lumpcode/lumps', projectRoot);
-    const porcelain = execGit('status --porcelain .lumpcode/lumps', projectRoot);
-    if (!porcelain) {
-        return;
-    }
-    execGit('commit -m "lump configs"', projectRoot);
-    const branch = gitCurrentBranch(projectRoot);
-    try {
-        execGit(`push origin ${branch}`, projectRoot);
-    } catch {
-        execGit('push -u origin HEAD', projectRoot);
-    }
+  const lumpsDir = path.join(projectRoot, '.lumpcode/lumps');
+  if (!(await pathExists(lumpsDir))) {
+    return;
+  }
+  execGit('add .lumpcode/lumps', projectRoot);
+  const porcelain = execGit('status --porcelain .lumpcode/lumps', projectRoot);
+  if (!porcelain) {
+    return;
+  }
+  execGit('commit -m "lump configs"', projectRoot);
+  const branch = gitCurrentBranch(projectRoot);
+  try {
+    execGit(`push origin ${branch}`, projectRoot);
+  } catch {
+    execGit('push -u origin HEAD', projectRoot);
+  }
 }
 
 async function commitLumpcodeMetadataOnCurrentBranch(projectRoot: string): Promise<void> {
-    const pathsToAdd: string[] = [];
-    const gitignorePath = path.join(projectRoot, '.gitignore');
-    const projectJsonPath = path.join(projectRoot, '.lumpcode', 'project.json');
+  const pathsToAdd: string[] = [];
+  const gitignorePath = path.join(projectRoot, '.gitignore');
+  const projectJsonPath = path.join(projectRoot, '.lumpcode', 'project.json');
 
-    if (await pathExists(projectJsonPath)) {
-        pathsToAdd.push('.lumpcode/project.json');
-    }
-    if (await pathExists(gitignorePath)) {
-        pathsToAdd.push('.gitignore');
-    }
-    if (pathsToAdd.length === 0) return;
+  if (await pathExists(projectJsonPath)) {
+    pathsToAdd.push('.lumpcode/project.json');
+  }
+  if (await pathExists(gitignorePath)) {
+    pathsToAdd.push('.gitignore');
+  }
+  if (pathsToAdd.length === 0) return;
 
-    execGit(`add ${pathsToAdd.join(' ')}`, projectRoot);
-    const porcelain = execGit('status --porcelain', projectRoot);
-    if (!porcelain) return;
+  execGit(`add ${pathsToAdd.join(' ')}`, projectRoot);
+  const porcelain = execGit('status --porcelain', projectRoot);
+  if (!porcelain) return;
 
-    execGit('commit -m "lumpcode metadata"', projectRoot);
-    const branch = gitCurrentBranch(projectRoot);
-    try {
-        execGit(`push origin ${branch}`, projectRoot);
-    } catch {
-        execGit('push -u origin HEAD', projectRoot);
-    }
+  execGit('commit -m "lumpcode metadata"', projectRoot);
+  const branch = gitCurrentBranch(projectRoot);
+  try {
+    execGit(`push origin ${branch}`, projectRoot);
+  } catch {
+    execGit('push -u origin HEAD', projectRoot);
+  }
 }
 
 export async function scaffoldMultiBranchProject(input: {
-    projectName: string;
-    localConfig: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>;
-    mainLumps?: MultiBranchLumpSpec[];
-    integrationBranches?: Array<{
-        branchName: string;
-        lumpSpecs?: MultiBranchLumpSpec[];
-        extraFiles?: Record<string, string>;
-    }>;
+  projectName: string;
+  localConfig: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>;
+  mainLumps?: MultiBranchLumpSpec[];
+  integrationBranches?: Array<{
+    branchName: string;
+    lumpSpecs?: MultiBranchLumpSpec[];
+    extraFiles?: Record<string, string>;
+  }>;
 }): Promise<{
-    projectRoot: string;
-    remoteDir: string;
-    globalConfigFolderPath: string;
-    localConfigFolderPath: string;
+  projectRoot: string;
+  remoteDir: string;
+  globalConfigFolderPath: string;
+  localConfigFolderPath: string;
 }> {
-    const { projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-mbb-' });
+  const { projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-mbb-' });
 
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: input.projectName } });
-    await writeLocalJson(localConfigFolderPath, input.localConfig);
+  initBareRemoteAndCheckout(projectRoot, remoteDir);
+  await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
+  await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: input.projectName } });
+  await writeLocalJson(localConfigFolderPath, input.localConfig);
 
-    for (const spec of input.mainLumps ?? []) {
-        await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
-    }
+  for (const spec of input.mainLumps ?? []) {
+    await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
+  }
 
-    if ((input.mainLumps ?? []).length > 0 || Object.keys(input.localConfig).length > 0) {
-        execGit('add -A', projectRoot);
-        execGit('commit -m "main lumps"', projectRoot);
-        execGit('push origin main', projectRoot);
-    }
+  if ((input.mainLumps ?? []).length > 0 || Object.keys(input.localConfig).length > 0) {
+    execGit('add -A', projectRoot);
+    execGit('commit -m "main lumps"', projectRoot);
+    execGit('push origin main', projectRoot);
+  }
 
-    for (const branch of input.integrationBranches ?? []) {
-        await createIntegrationBranch({
-            projectRoot,
-            remoteDir,
-            branchName: branch.branchName,
-            lumpSpecs: branch.lumpSpecs,
-            extraFiles: branch.extraFiles,
-        });
-    }
+  for (const branch of input.integrationBranches ?? []) {
+    await createIntegrationBranch({
+      projectRoot,
+      remoteDir,
+      branchName: branch.branchName,
+      lumpSpecs: branch.lumpSpecs,
+      extraFiles: branch.extraFiles,
+    });
+  }
 
-    return { projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath };
+  return { projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath };
 }

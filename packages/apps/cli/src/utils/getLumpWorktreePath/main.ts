@@ -7,14 +7,14 @@ import { executionWorktreePath } from '../executionWorktree';
  * The legacy dedicated path's name for `executionWorktreePath`.
  */
 export function lumpWorktreePath({
-    executionWorkspacePath,
-    branchName,
+  executionWorkspacePath,
+  branchName,
 }: {
-    executionWorkspacePath: string;
-    branchName: string;
+  executionWorkspacePath: string;
+  branchName: string;
 }): string {
-    if (!branchName.startsWith(LUMP_BRANCH_PREFIX)) {
-        throw new Error(`branchName must start with "${LUMP_BRANCH_PREFIX}", got: ${branchName}`);
-    }
-    return executionWorktreePath({ projectRoot: executionWorkspacePath, branch: branchName });
+  if (!branchName.startsWith(LUMP_BRANCH_PREFIX)) {
+    throw new Error(`branchName must start with "${LUMP_BRANCH_PREFIX}", got: ${branchName}`);
+  }
+  return executionWorktreePath({ projectRoot: executionWorkspacePath, branch: branchName });
 }

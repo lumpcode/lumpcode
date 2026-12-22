@@ -4,8 +4,8 @@
  * Unix: `cmd || true`. Windows cmd.exe: `(cmd || cd .)`.
  */
 export function shellBestEffort(command: string): string {
-    if (process.platform === 'win32') {
-        return `(${command} || cd .)`;
-    }
-    return `${command} || true`;
+  if (process.platform === 'win32') {
+    return `(${command} || cd .)`;
+  }
+  return `${command} || true`;
 }

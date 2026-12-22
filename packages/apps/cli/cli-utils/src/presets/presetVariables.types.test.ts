@@ -4,8 +4,7 @@
  * Source files live under cli-utils/src/presets/ (barrel-exported from package root).
  */
 import * as path from 'node:path';
-import ts from 'typescript';
-import { describe, expect, it, expectTypeOf } from 'vitest';
+
 import type {
   AntigravityAgentPermissions,
   AntigravityPresetOptions,
@@ -24,6 +23,8 @@ import type {
   OutputDetail,
 } from '@lumpcode/cli-utils';
 import type { JsonObject } from '@lumpcode/core';
+import ts from 'typescript';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const validGrokPermissions = { sandbox: 'strict', allowedTools: ['Read'] } as const;
 
@@ -93,7 +94,6 @@ describe('preset contracts from @lumpcode/cli-utils (P1–P12)', () => {
     void badDetail;
     void badPermissions;
   });
-
 });
 
 describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
@@ -178,7 +178,6 @@ describe('claude-code / opencode / codex preset contracts (T1–T9)', () => {
     void badAuto;
     void badSandbox;
   });
-
 });
 
 describe('preset options are JSON (AgentCommandModule<Options extends JsonObject>)', () => {
@@ -254,7 +253,7 @@ function semanticErrors(source: string): string[] {
       '@lumpcode/cli-types': ['../cli-types/src/index.ts'],
       '@lumpcode/core': ['../../../core/src/index.ts'],
       '@lumpcode/recipes': ['../../../recipes/src/index.ts'],
-      lumpcode: ['../../cli-meta/src/index.ts'],
+      'lumpcode': ['../../cli-meta/src/index.ts'],
     },
   };
   const host = ts.createCompilerHost(options);
@@ -273,13 +272,20 @@ function semanticErrors(source: string): string[] {
 describe('preset option types move to cli-types (agent-config)', () => {
   it('the lumpcode root, cli-utils and cli-types export the same preset option types and tag map', () => {
     const names = [
-      'AntigravityAgentPermissions', 'AntigravityPresetOptions',
-      'ClaudeCodeAgentPermissions', 'ClaudeCodePresetOptions',
-      'CodexAgentPermissions', 'CodexPresetOptions',
-      'CopilotAgentPermissions', 'CopilotPresetOptions',
-      'DshAgentPermissions', 'DshPresetOptions',
-      'GrokAgentPermissions', 'GrokPresetOptions',
-      'OpenCodeAgentPermissions', 'OpenCodePresetOptions',
+      'AntigravityAgentPermissions',
+      'AntigravityPresetOptions',
+      'ClaudeCodeAgentPermissions',
+      'ClaudeCodePresetOptions',
+      'CodexAgentPermissions',
+      'CodexPresetOptions',
+      'CopilotAgentPermissions',
+      'CopilotPresetOptions',
+      'DshAgentPermissions',
+      'DshPresetOptions',
+      'GrokAgentPermissions',
+      'GrokPresetOptions',
+      'OpenCodeAgentPermissions',
+      'OpenCodePresetOptions',
       'PresetOptionsByTag',
     ];
     const source = [

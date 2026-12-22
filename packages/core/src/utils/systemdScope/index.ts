@@ -1,7 +1,7 @@
 export {
-    detectSystemdScope,
-    killSystemdScope,
-    systemdScopeUnitName,
-    wrapInSystemdScope,
-    type SystemdScopeSupport,
+  detectSystemdScope,
+  killSystemdScope,
+  type SystemdScopeSupport,
+  systemdScopeUnitName,
+  wrapInSystemdScope,
 } from './main';

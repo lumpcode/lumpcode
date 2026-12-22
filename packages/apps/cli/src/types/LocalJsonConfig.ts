@@ -5,20 +5,20 @@ import type { ResolvedProjectLocalConfig } from './ResolvedProjectLocalConfig';
  * `mode` is required on the file schema; other keys optional.
  */
 export type LocalJsonConfig = Pick<
-    ResolvedProjectLocalConfig,
-    | 'mode'
-    | 'disabled'
-    | 'maxParallelRun'
-    | 'maxDiscoveryWorktrees'
-    | 'primaryBranch'
-    | 'primaryBranches'
-    | 'projectBaseBranch'
-    | 'command'
-    | 'maximumNumberOfConcurrentBranches'
-    | 'keepHistory'
-    | 'writeTranscripts'
-    | 'verbose'
-    | 'refreshCommand'
-    | 'logRetention'
-    | 'envFiles'
+  ResolvedProjectLocalConfig,
+  | 'mode'
+  | 'disabled'
+  | 'maxParallelRun'
+  | 'maxDiscoveryWorktrees'
+  | 'primaryBranch'
+  | 'primaryBranches'
+  | 'projectBaseBranch'
+  | 'command'
+  | 'maximumNumberOfConcurrentBranches'
+  | 'keepHistory'
+  | 'writeTranscripts'
+  | 'verbose'
+  | 'refreshCommand'
+  | 'logRetention'
+  | 'envFiles'
 >;

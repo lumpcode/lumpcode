@@ -1,13 +1,18 @@
 /** CLI-side lump config shapes (from `@lumpcode/cli` sources). */
-export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
-export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
 export type { AgentCommandModule } from '../../src/types/AgentCommandModule';
 export type { AgentOptionsOf } from '../../src/types/AgentOptionsOf';
+export type { BaseBranchFn, BaseBranchFnInput } from '../../src/types/BaseBranchFn';
 export type { CommandTag } from '../../src/types/CommandTag';
+export type { ContextsKitFn } from '../../src/types/ContextsKitFn';
+export type { GroupConfig, GroupCron } from '../../src/types/GroupConfig';
 export type { LocalConfig } from '../../src/types/LocalConfig';
+export type { LumpAgentCommand, LumpAgentConfig, LumpAgentOptions } from '../../src/types/LumpAgentConfig';
+export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
+export type { MergeObjs } from '../../src/types/MergeObjs';
 export type { Mode } from '../../src/types/Mode';
 export type { OutputDetail } from '../../src/types/OutputDetail';
-export type { LumpAgentCommand, LumpAgentConfig, LumpAgentOptions } from '../../src/types/LumpAgentConfig';
+export type { PostSetupWorkspaceFnInput } from '../../src/types/PostSetupWorkspaceFnInput';
+export type { PostTeardownWorkspaceFn } from '../../src/types/PostTeardownWorkspaceFn';
 export type {
   AntigravityAgentPermissions,
   AntigravityPresetOptions,
@@ -26,48 +31,51 @@ export type {
   PresetOptionsByTag,
 } from '../../src/types/PresetOptions';
 export type { ProjectConfig } from '../../src/types/ProjectConfig';
-export type { GroupConfig, GroupCron } from '../../src/types/GroupConfig';
-export type { PostSetupWorkspaceFnInput } from '../../src/types/PostSetupWorkspaceFnInput';
-export type { PostTeardownWorkspaceFn } from '../../src/types/PostTeardownWorkspaceFn';
-export type { MergeObjs } from '../../src/types/MergeObjs';
-export type { ContextsKitFn } from '../../src/types/ContextsKitFn';
 
 /** Engine types from `@lumpcode/core`. */
 export type {
-  AsyncFnSuccess,
-  BranchFn,
-  CodeBasePath,
-  Context,
-  ContextList,
-  ContextStatus,
-  Contexts,
-  ContextsFn,
-  ContextsInput,
-  ExtractSuccess,
-  GitAddCommitFn,
-  GitCommitMessageFn,
-  GitPushFn,
-  JsonObject,
-  JsonValue,
-  LumpTrigger,
-  LumpVariables,
-  Maybe,
-  MaybePromise,
   Agent,
   AgentCommand,
   AgentCommandFn,
   AgentCommandInput,
   AgentResult,
   AgentSession,
+  AsyncFnSuccess,
+  BranchFn,
+  BranchName,
+  CodeBasePath,
+  CommitSha,
+  Context,
+  ContextList,
+  ContextName,
   ContextResult,
   ContextResultOutcome,
+  Contexts,
+  ContextsFn,
+  ContextsInput,
+  ContextStatus,
+  ExtractSuccess,
+  GitAddCommitFn,
+  GitCommitMessageFn,
+  GitPushFn,
+  JsonObject,
+  JsonValue,
+  LumpName,
+  LumpTrigger,
+  LumpVariables,
+  Maybe,
+  MaybePromise,
+  ProjectRoot,
   PromptOptions,
-  SessionOptions,
+  SessionId,
   SessionLifespan,
+  SessionOptions,
   Shell,
   ShellOptions,
   ShellResult,
+  Tagged,
   WorkflowFn,
   WorkflowInput,
   WorkflowResult,
+  WorkspacePath,
 } from '@lumpcode/core';

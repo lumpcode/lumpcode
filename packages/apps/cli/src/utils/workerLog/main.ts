@@ -13,39 +13,39 @@ type WorkerLogLevel = 'ERROR' | 'WARN' | 'INFO' | 'VERBOSE';
  * inside a line. Never throws: a log that cannot be written must not stop the work.
  */
 export function appendWorkerLogLine(input: {
-    filePath: string;
-    process: string;
-    level: WorkerLogLevel;
-    message: string;
+  filePath: string;
+  process: string;
+  level: WorkerLogLevel;
+  message: string;
 }): void {
-    const at = new Date().toISOString();
-    const lines = input.message.split(/\r?\n/).map((text) => `${at} [${input.process}] ${input.level} ${text}\n`);
-    try {
-        mkdirSync(path.dirname(input.filePath), { recursive: true });
-        appendFileSync(input.filePath, lines.join(''));
-    } catch {
-        // Best effort.
-    }
+  const at = new Date().toISOString();
+  const lines = input.message.split(/\r?\n/).map((text) => `${at} [${input.process}] ${input.level} ${text}\n`);
+  try {
+    mkdirSync(path.dirname(input.filePath), { recursive: true });
+    appendFileSync(input.filePath, lines.join(''));
+  } catch {
+    return;
+  }
 }
 
 /** A core Logger writing to the project's `worker.log` with the `[<process>]` prefix (`executor <lumpExecutionId>`). */
 export function createWorkerLogLogger(input: {
-    globalConfigFolderPath: string;
-    projectName: string;
-    process: string;
-    verbose?: boolean;
+  globalConfigFolderPath: string;
+  projectName: string;
+  process: string;
+  verbose?: boolean;
 }): Logger {
-    const filePath = workerLogFilePath(input);
-    const make = (prefix: string): Logger => {
-        const write = (level: WorkerLogLevel) => (message: string) =>
-            appendWorkerLogLine({ filePath, process: input.process, level, message: `${prefix}${message}` });
-        return {
-            error: write('ERROR'),
-            warn: write('WARN'),
-            info: write('INFO'),
-            verbose: input.verbose ? write('VERBOSE') : () => undefined,
-            child: (childPrefix) => make(`${prefix}${childPrefix} `),
-        };
+  const filePath = workerLogFilePath(input);
+  const make = (prefix: string): Logger => {
+    const write = (level: WorkerLogLevel) => (message: string) =>
+      appendWorkerLogLine({ filePath, process: input.process, level, message: `${prefix}${message}` });
+    return {
+      error: write('ERROR'),
+      warn: write('WARN'),
+      info: write('INFO'),
+      verbose: input.verbose ? write('VERBOSE') : () => undefined,
+      child: (childPrefix) => make(`${prefix}${childPrefix} `),
     };
-    return make('');
+  };
+  return make('');
 }

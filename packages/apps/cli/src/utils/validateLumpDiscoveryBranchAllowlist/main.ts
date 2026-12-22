@@ -12,44 +12,44 @@ import { isGitRefGlob } from '../isGitRefGlob';
  * - Pattern value: equals some primaryBranches entry (typically the same glob string)
  */
 export function isDiscoveryBranchAllowedByPrimaries(input: {
-    discoveryBranch: string;
-    effectivePrimaryBranches: string[];
+  discoveryBranch: string;
+  effectivePrimaryBranches: string[];
 }): boolean {
-    const { discoveryBranch, effectivePrimaryBranches } = input;
+  const { discoveryBranch, effectivePrimaryBranches } = input;
 
-    if (effectivePrimaryBranches.includes(discoveryBranch)) {
-        return true;
-    }
+  if (effectivePrimaryBranches.includes(discoveryBranch)) {
+    return true;
+  }
 
-    if (isGitRefGlob(discoveryBranch)) {
-        return false;
-    }
+  if (isGitRefGlob(discoveryBranch)) {
+    return false;
+  }
 
-    return effectivePrimaryBranches.some(
-        (primary) =>
-            isGitRefGlob(primary) &&
-            branchMatchesGitGlob({ pattern: primary, branch: discoveryBranch }),
-    );
+  return effectivePrimaryBranches.some(
+    (primary) =>
+      isGitRefGlob(primary)
+      && branchMatchesGitGlob({ pattern: primary, branch: discoveryBranch }),
+  );
 }
 
 export function validateLumpDiscoveryBranchAllowlist(
-    input: ValidateLumpDiscoveryBranchAllowlistInput,
+  input: ValidateLumpDiscoveryBranchAllowlistInput,
 ): Success<void> | Failure<string> {
-    if (input.mode === 'shared') {
-        return success(undefined);
-    }
+  if (input.mode === 'shared') {
+    return success(undefined);
+  }
 
-    if (
-        isDiscoveryBranchAllowedByPrimaries({
-            discoveryBranch: input.resolvedDiscoveryBranch,
-            effectivePrimaryBranches: input.effectivePrimaryBranches,
-        })
-    ) {
-        return success(undefined);
-    }
+  if (
+    isDiscoveryBranchAllowedByPrimaries({
+      discoveryBranch: input.resolvedDiscoveryBranch,
+      effectivePrimaryBranches: input.effectivePrimaryBranches,
+    })
+  ) {
+    return success(undefined);
+  }
 
-    return failure(
-        `Lump "${input.lumpName}" discoveryBranch "${input.resolvedDiscoveryBranch}" is not listed in ` +
-            `local.json primaryBranches (allowed: ${input.effectivePrimaryBranches.join(', ')})`,
-    );
+  return failure(
+    `Lump "${input.lumpName}" discoveryBranch "${input.resolvedDiscoveryBranch}" is not listed in `
+    + `local.json primaryBranches (allowed: ${input.effectivePrimaryBranches.join(', ')})`,
+  );
 }

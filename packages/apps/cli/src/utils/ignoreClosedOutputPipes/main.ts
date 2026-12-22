@@ -4,9 +4,9 @@
  * discovery child relies on it to finish a slot move on its own (decision 4b, 5a).
  */
 export function ignoreClosedOutputPipes(): void {
-    for (const stream of [process.stdout, process.stderr]) {
-        stream.on('error', (error: NodeJS.ErrnoException) => {
-            if (error.code !== 'EPIPE') throw error;
-        });
-    }
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') throw error;
+    });
+  }
 }
