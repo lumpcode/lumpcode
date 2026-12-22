@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Lumpcode is a git-first loop manager: a CLI that runs a coding agent through a long campaign of work (a **lump**), one unit of work (a **context**) at a time, and pushes a branch per run for review by PR merge. Progress is marker commits on the git remote; there is no database. Apache 2.0, open source at `lumpcode/lumpcode`. Commit this file and `.agents/` with repo changes so collaborators and hooks share the same context.
+Lumpcode is a git-first loop manager: a CLI that runs a coding agent through a long campaign of work (a **lump**), one unit of work (a **context**) at a time, and pushes a branch per run for review by PR merge. Progress is marker commits on the git remote; there is no database. Apache 2.0, open source at `lumpcode/lumpcode`. This file, `.agents/memory/`, `.agents/skills/`, and the stage/review prompt builders in `.lumpcode/` are this repo's **steering files**; commit them with repo changes so collaborators and hooks share the same context.
 
 ## Memory
 
