@@ -13,7 +13,9 @@ If a question can be answered by exploring the codebase, explore the codebase in
 
 Do not enact the plan until I confirm we have reached a shared understanding.
 
-## Precise interfaces
+## Minimal, precise interfaces
+
+Start from the naive design: only move past it when a concrete blocker or hole forces it. Before locking a new flag, config key, parameter, or type, test whether deleting it or folding it into an existing primitive enables the same (or more) capability with less surface.
 
 When possible, drive toward the most precise interfaces during grilling and in the final shared understanding. Prefer concrete artifacts over prose:
 
@@ -24,5 +26,7 @@ When possible, drive toward the most precise interfaces during grilling and in t
 - Other formal contracts when they fit the surface (OpenAPI, protobuf, etc.)
 
 Use these to pin down inputs, outputs, invariants, and boundaries. If a decision affects a contract, sketch or refine the relevant artifact in the question or recommendation — not only after agreement.
+
+When a decision, tradeoff, or design hole is not obvious from the signature alone, ground the question in a **2–4 line schematic trace** using short placeholder names on the repo's own entities and ontology (`<Entity> X`, `<Entity> Y`, `<Item> A` — e.g. `Job X` and `Job Y` run together; X finishes first, then Y...), showing what differs under each choice.
 
 When summarizing the final shared understanding, include the agreed interfaces (or deltas from existing ones) alongside behavioral decisions.

@@ -11,8 +11,8 @@ Help me turn a fuzzy problem or idea into a chosen direction. It is fuzzy on pur
 
 1. **Reflect** the idea in one or two sentences: the problem, what is clear, what is fuzzy. If I gave a solution without a problem, ask for the problem first.
 2. **Ground** in the code, the memory and related existing work, so propositions are built from what exists.
-3. **Propose** two or three distinct directions, each concrete enough to picture: its shape (a small table, a sketch, a short example), what it reuses, what it costs, where it breaks. Include one I probably have not considered. Say which one you recommend and why.
-4. **Discuss**: react to my pushback, combine directions, test each one against a concrete scenario (named actors, steps in order). One focused question per message.
+3. **Propose** two or three distinct directions, starting with **the naive direction**: if nothing blocks it and it has no holes, recommend it. Compare directions by **interface surface added vs. capability unlocked**, and check whether unifying existing concepts or removing a special case beats adding a new primitive. For each direction, show its shape (a small table, a sketch, or a short example), what it reuses, what it costs, and the concrete blocker or hole if it breaks. Include one I probably have not considered. Say which one you recommend and why.
+4. **Discuss**: react to my pushback, combine directions, and expose holes or compare tradeoffs with **2–4 line schematic traces** using short placeholder names on the repo's own entities and ontology (`<Entity> X`, `<Entity> Y`, `<Item> A` — e.g. `Job X` / `Job Y`, `User A` / `User B`) showing actors, order, and outcome. One focused question per message.
 5. **Narrow**: restate the sharper version, the tradeoffs, and what is decided vs. still open. Repeat 3–5 on the open parts.
 6. **Stop** when a direction is chosen and its remaining questions are decisions, not open space. Summarize it in a few lines. That is where grilling takes over.
 
@@ -20,5 +20,5 @@ Help me turn a fuzzy problem or idea into a chosen direction. It is fuzzy on pur
 
 - Propositions, not questionnaires: show a candidate answer and let me react.
 - Keep your recommendation separable from my direction.
-- Short exchanges, concrete examples, no walls of text.
+- Short exchanges, crisp schematic examples on the repo's own entities, no walls of text or realistic persona stories.
 - No code and no final plan until I say the direction is chosen.

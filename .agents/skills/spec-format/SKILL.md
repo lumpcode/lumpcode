@@ -94,7 +94,7 @@ Never write the deprecated `workflow` field or a boolean `manualReq`.
 
 ## requirements.md shape
 
-Keep this order and these headings; drop the ones that do not apply.
+Keep this order and these headings; drop the ones that do not apply. Write bullet-oriented, snappy specs: state each fact once (do not echo `Goals` across `Proposed behavior` and `Acceptance criteria`), open each new spec part with 1–2 lines on the problem it solves, and place brief schematic traces inline where they clarify behavior instead of a separate user-stories section.
 
 ```markdown
 # Requirements: <title>
@@ -109,7 +109,6 @@ Keep this order and these headings; drop the ones that do not apply.
 ## Problem statement and motivation
 ## Goals
 ## Non-goals
-## User stories / use cases
 ## Proposed behavior and UX
 ## Technical approach
 ## Testing strategy
@@ -132,4 +131,4 @@ A group's general `requirements.md` (in the umbrella folder) keeps the problem, 
 
 ## Style
 
-Match sibling files in the same lump. Periods and commas over em dashes. Relative links to real files. Commit the items on the current branch when the session ends.
+Match sibling files in the same lump. Periods and commas over em dashes. Relative links to real files. Schematic examples in this repo use `.agents/memory/ontology/` entities with short placeholder labels (e.g. "Lump X and Lump Y run on `dev`; X pushes `context A`, Y pushes `context B` without fetching -> rejected"). Commit the items on the current branch when the session ends.

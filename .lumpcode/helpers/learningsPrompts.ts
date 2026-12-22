@@ -58,6 +58,15 @@ export function withLearnings<V extends LumpVariables = LumpVariables>(
     };
 }
 
+function repoReqPrompt<V extends LumpVariables = LumpVariables>(
+    input: FeatureBacklogPromptInput<V>,
+): string {
+    return [
+        defaultReqPrompt(input),
+        'Follow @.agents/skills/write-requirements/SKILL.md and @.agents/skills/spec-format/SKILL.md for style and structure (naive-first with minimal interface surface, bullet-oriented and concise, contracts not code, problem-before-part framing, inline schematic traces on repo entities when helpful). Keep the Testing strategy section omitted here, and decide without asking the operator.',
+    ].join('\n\n');
+}
+
 /**
  * `featureBacklog` `prompts` where every stage also writes the item's learnings.md.
  * `overrides` replace a stage's default prompt before the learnings instruction is appended.
@@ -66,7 +75,7 @@ export function learningsPrompts<V extends LumpVariables = LumpVariables>(
     overrides: Partial<{ [K in Stage]: NonNullable<FeatureBacklogPrompts<V>[K]> }> = {},
 ): FeatureBacklogPrompts<V> {
     return {
-        req: withLearnings(overrides.req ?? defaultReqPrompt),
+        req: withLearnings(overrides.req ?? repoReqPrompt),
         testPlan: withLearnings(overrides.testPlan ?? defaultTestPlanPrompt),
         testImpl: withLearnings(overrides.testImpl ?? defaultTestImplPrompt),
         impl: withLearnings(overrides.impl ?? defaultImplPrompt),
