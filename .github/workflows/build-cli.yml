@@ -41,7 +41,7 @@ jobs:
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$changed"
           pattern='^(packages/apps/cli/|packages/apps/dashboard/|packages/core/|packages/recipes/|packages/apps/cli-meta/|scripts/|\.lumpcode/.*\.(ts|js|mjs|json)$|package(-lock)?\.json$|tsconfig[^/]*\.json$|eslint\.config\.mjs$)'
-          if echo "$changed" | grep -Eq "$pattern"; then
+          if grep -Eq "$pattern" <<< "$changed"; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
