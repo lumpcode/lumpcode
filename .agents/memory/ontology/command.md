@@ -1,3 +1,7 @@
 # Command (agent)
 
-What a prompt call runs (`agent.prompt()` / `session.prompt()` in a workflow). A lump's `agent.command` is a registered tag (`claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, `deepseek-harness`, or a `.lumpcode/commands/<name>` module) or an imported `AgentCommandModule` (`packages/apps/cli/src/types/AgentCommandModule.ts`), never a path string or a shell line. A module exports `command` (returns `{ executable, args, env? }` or nothing to skip), optional `createSession` (creates every session, the default `agent.prompt()` one included) `presentOutput`, `sessionExists` (without it a context session is never resumed) and `deleteSession`; `setup` / `teardown` exports are rejected (`rejectCommandLifecycleExports`). Shipped presets live in `packages/apps/cli/src/presets/commands/`. Rules: `domain/commands-and-presets.md`.
+What an agent call (`agent.prompt()` / `agent.session()`) executes.
+
+- **`agent.command`**: a registered tag (`claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, `deepseek-harness`, or `.lumpcode/commands/<name>`) or an imported `AgentCommandModule` (`packages/apps/cli/src/types/AgentCommandModule.ts`) — never a path string or shell command line.
+- **Exports**: required `command` (returns `{ executable, args, env? }` or nullish to skip); optional `createSession`, `sessionExists`, `deleteSession`, `presentOutput` (`setup`/`teardown` exports are rejected).
+- **Shipped presets**: `packages/apps/cli/src/presets/commands/`. Behavior & loading rules: `domain/commands-and-presets.md`.

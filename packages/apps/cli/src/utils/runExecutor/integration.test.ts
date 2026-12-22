@@ -24,8 +24,8 @@ afterEach(async () => {
   project = undefined;
 });
 
-async function setup(input: { lumpConfig: string; projectJson?: Record<string, unknown>; gitignore?: string[] }) {
-  project = await createExecutorProject({ prefix: 'executor-run-', projectJson: input.projectJson, gitignore: input.gitignore });
+async function setup(input: { lumpConfig: string; projectJson?: Record<string, unknown>; localJson?: Record<string, unknown>; gitignore?: string[] }) {
+  project = await createExecutorProject({ prefix: 'executor-run-', projectJson: input.projectJson, localJson: input.localJson, gitignore: input.gitignore });
   await project.writeLump(LUMP, input.lumpConfig);
   return project;
 }
@@ -315,6 +315,48 @@ describe('runExecutor', () => {
     expect((await execute(p, 'le-notr0001')).success).toBe(true);
     expect((await doneResult(p, 'le-notr0001'))?.status).toBe('pushed');
     expect(existsSync(path.join(p.projectRoot, '.lumpcode', 'lumps', LUMP, 'transcripts'))).toBe(false);
+  });
+
+  it.each([
+    {
+      label: 'local.json true overrides project.json false',
+      projectJson: { writeTranscripts: false },
+      localJson: { writeTranscripts: true },
+      expected: true,
+    },
+    {
+      label: 'lump false overrides omitted project/local',
+      lumpWriteTranscripts: false,
+      expected: false,
+    },
+    {
+      label: 'lump false overrides project.json and local.json true',
+      projectJson: { writeTranscripts: true },
+      localJson: { writeTranscripts: true },
+      lumpWriteTranscripts: false,
+      expected: false,
+    },
+    {
+      label: 'lump true overrides project.json and local.json false',
+      projectJson: { writeTranscripts: false },
+      localJson: { writeTranscripts: false },
+      lumpWriteTranscripts: true,
+      expected: true,
+    },
+  ])('writeTranscripts precedence ($label)', async ({ projectJson, localJson, lumpWriteTranscripts, expected }) => {
+    const p = await setup({
+      projectJson,
+      localJson,
+      lumpConfig: writingLumpConfig({
+        contexts: [{ name: 'a' }],
+        ...(lumpWriteTranscripts !== undefined ? { extra: `  writeTranscripts: ${lumpWriteTranscripts},\n` } : {}),
+      }),
+    });
+    await enqueue(p, 'le-tr0001', ['a']);
+    expect((await execute(p, 'le-tr0001')).success).toBe(true);
+    expect((await doneResult(p, 'le-tr0001'))?.status).toBe('pushed');
+    expect(existsSync(path.join(p.projectRoot, '.lumpcode', 'lumps', LUMP, 'transcripts', 'main', 'le-tr0001.log'))).toBe(expected);
+    if (!expected) expect(existsSync(path.join(p.projectRoot, '.lumpcode', 'lumps', LUMP, 'transcripts'))).toBe(false);
   });
 
   it('records its calls in the running/ file and ends cancelled on abort before push, worktree gone first', async () => {

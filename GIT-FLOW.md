@@ -67,7 +67,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
-Pushing `v*` triggers the GitHub release workflow (binaries). Publish npm separately with `node scripts/publish-npm.mjs`.
+Pushing `v*` triggers the GitHub release workflow (creates a GitHub Release with generated notes; no binary assets). Publish npm separately with `node scripts/publish-npm.mjs`.
 
 ### 5. Sync `main` back into `dev`
 

@@ -36,11 +36,7 @@ task: >-
 priority: 20
 ```
 
-`name` matches the folder, matches `^[a-zA-Z0-9_-]+$`, and does not end in `_req`, `_testPlan`, or `_testImpl`. Do not reuse the name of an open or completed bugfixes item.
-
-`requirements.md` uses the shape in `.agents/skills/spec-format/SKILL.md` and the rules in `.agents/skills/write-requirements/SKILL.md`. Include the repro, the expected behavior, and the actual behavior. Name the owning module. Do not paste a patch. Priority 20 or higher, unless you are filing something that blocks the worker from running at all, in which case use 5.
-
-`stages` is exactly `[impl]`. Top-level folders only, no `tickets/` children, so the bugfixes lump picks the item up on `dev` after this pull request merges.
+`name`, folder rules, reserved suffixes (`_req`, `_testPlan`, `_testImpl`), and `requirements.md` structure follow `.agents/skills/spec-format/SKILL.md` and `.agents/skills/write-requirements/SKILL.md`. Include repro, expected vs actual behavior, and owning module (no patches). Priority ≥ 20 (or `5` if it blocks the worker from running). Top-level `stages: [impl]` items only (no `tickets/`), and do not reuse completed/open `bugfixes` names.
 
 ## Bounds
 

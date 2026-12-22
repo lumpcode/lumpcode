@@ -233,7 +233,7 @@ async function execute(ctx: {
   if (!jsConfigResult.success) throw new StepFailure('failed', jsConfigResult.data);
   const jsConfig = applyLumpConfigDefaults({ jsConfig: jsConfigResult.data, resolved });
 
-  const transcript = resolved.writeTranscripts === false
+  const transcript = jsConfig.writeTranscripts === false
     ? undefined
     : await prepareLumpTranscriptFile({
         projectRoot,
