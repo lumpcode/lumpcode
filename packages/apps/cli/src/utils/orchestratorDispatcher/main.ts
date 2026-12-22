@@ -122,16 +122,24 @@ export function runDispatcherLoop(input: {
     const delay = Math.min(backoffMs * 2 ** (count - 1), MAX_START_FAILURE_BACKOFF_MS);
     startFailures.set(id, { count, retryAt: Date.now() + delay });
     logger.warn(`LumpExecution ${id}: executor exited before claiming (code ${code}), started again in ${delay} ms (${count}/${maxStartFailures})`);
-    setTimeout(wake, delay).unref();
   }
   let stopped = false;
   let draining = false;
   let pending = true;
   let notify: () => void = () => undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
   const wake = () => {
     pending = true;
     notify();
   };
+  function scheduleRetryWake(targetAt: number): void {
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      wake();
+    }, Math.max(1, targetAt - Date.now()));
+    retryTimer.unref();
+  }
 
   async function pass(): Promise<void> {
     await recoverExecutionOrphans({ queue, projectRoot: input.projectRoot, gitLock, logger, killLeftovers });
@@ -160,6 +168,12 @@ export function runDispatcherLoop(input: {
     draining = false;
     let busy = running.count + unclaimed.size;
     const now = Date.now();
+    const nextRetryAt = queued
+      .filter((item) => !unclaimed.has(item.id) && !running.ids.has(item.id))
+      .map((item) => startFailures.get(item.id)?.retryAt)
+      .filter((retryAt): retryAt is number => retryAt !== undefined && retryAt > now)
+      .reduce<number | undefined>((min, retryAt) => (min === undefined || retryAt < min ? retryAt : min), undefined);
+    if (nextRetryAt !== undefined && !stopped) scheduleRetryWake(nextRetryAt);
     const fifo = queued.filter((item) => !unclaimed.has(item.id) && !running.ids.has(item.id) && (startFailures.get(item.id)?.retryAt ?? 0) <= now).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     for (const item of fifo) {
       if (stopped || busy >= input.maxParallelRun) break;
@@ -207,6 +221,7 @@ export function runDispatcherLoop(input: {
     wake,
     async stop() {
       stopped = true;
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
       unwatch();
       notify();
       await loop;
