@@ -1,13 +1,14 @@
 # Code conventions
 
-How we write, test, build, and release code in this repo. One file per convention family.
+How code is written, tested, built, and released in this repo.
 
 | File | Holds |
 | --- | --- |
-| `agent-skills.md` | Requirements, tickets, `expect.yml`, and how project skills are written and published |
-| `build-and-release.md` | Git flow, CI, E2E, npm publishing, worker VM scripts, and when a breaking change needs mitigation |
-| `cli-conventions.md` | Command shape, flags, and what the CLI may touch on disk |
-| `cli-framework.md` | Commander wiring, logging, `--json` envelopes, and the lump config types the CLI exposes |
-| `code-style.md` | How code is written in this repo: function shape, results, scope, and where helpers live |
-| `monorepo.md` | Packages, what each one publishes, and the stack |
-| `testing.md` | How tests are written and where they live |
+| `agent-skills.md` | Specs, `expect.yml`, project skills, and `PUBLIC_SKILLS` publishing |
+| `build-and-release.md` | Worktrees, CI, E2E, npm/nightly publishing, VM scripts, and breaking-change gates |
+| `cli-conventions.md` | CLI command shape, flags, defaults, and config conventions |
+| `cli-framework.md` | Commander wiring, `--json` envelopes, logger, hooks, and `defineConfig` typing links |
+| `code-style.md` | TypeScript style, ESLint limits, and package directory layouts |
+| `monorepo.md` | Packages, published surfaces, and stack |
+| `testing.md` | Test rules, type-test traps, fixture helpers, and website guards |
+| `website-and-dashboard.md` | Website Nuxt build/deploy, theme tokens, dashboard sync, and SEO generation |

@@ -1,24 +1,23 @@
 # Worker
 
-What each worker entity is. Diagram: `domain/worker.excalidraw`. Code paths below are under `packages/apps/cli/src/`.
+Dedicated-mode background runner (`local.json` `mode: dedicated`), state in `~/.lumpcode/workers/<project>/` (`packages/apps/cli/src/utils/workerPaths/main.ts`). Diagram: `domain/worker.excalidraw`. Paths below are under `packages/apps/cli/src/`.
 
-- **Worker**: one project's fixed set of processes on one dedicated clone (`local.json` `mode: dedicated`): the supervisor, the orchestrator and the executors it starts. State in `~/.lumpcode/workers/<project>/` (`utils/workerPaths`; `state.json` is `utils/workerState`). User-facing word for the machine and its processes. Launched by `utils/startWorker`.
-- **Supervisor** (`utils/runWorkerSupervisor`): long-lived, tiny, no user code, no network. Keeps the orchestrator alive and cleans dead processes' leftovers (`utils/cleanupWorkerLeftovers`).
-- **Orchestrator** (`utils/runOrchestrator`, launched by `utils/launchOrchestrator`): long-lived, one per project, three loops; its state is `OrchestratorStatus` (`utils/orchestratorStatus`).
-  - **Tick** (`utils/orchestratorTick`): every 30 s, `ls-remote`, groups and lump names read with `git show` / `ls-tree`, due groups to the due queue. No user code.
-  - **Planner** (`utils/orchestratorPlanner`): turns due items into LumpExecutions; the only code that reserves contexts (shared with `lumpcode run`, `utils/planIndependentLumpExecution`).
-  - **Dispatcher** (`utils/orchestratorDispatcher`): starts one executor per queued LumpExecution while the worker's running ones are below `maxParallelRun`.
-- **Executor** (`utils/runExecutor`): short-lived, one process per LumpExecution, in its execution worktree; revalidates, runs the workflow, pushes.
-- **Branch discovery child** (`utils/spawnBranchDiscovery`, body `utils/discoverBranch`): a child of the planner or of `lumpcode run` that takes a discovery worktree slot, brings it to one branch's latest sha, loads the lumps there and returns their lines. Also serves `lump-plan`, `lump-status` and `context-status` in dedicated mode.
-- **Session deletion child** (`spawnSessionDeletion`, body `deleteSessionsOutOfProcess` in `utils/deleteSessionData`): detached child of the session sweep (tick, `lumpcode run` start) that loads each taken record's command module and calls its `deleteSession`; `session-delete` runs the same body inline. **Session registry** (`utils/sessionRegistry`): `~/.lumpcode/workers/<project>/sessions.json`, resources to free, not status. Rules: `domain/worker.md` (Sessions).
-- **Internal entry** (`utils/internalEntry`): every worker process is the CLI bundle re-run with `LUMPCODE_INTERNAL_ENTRY=<executor|branch-discovery|orchestrator|supervisor|session-deletion>`, never a command.
-- **Group** (`utils/groupConfig`, `utils/readGroupConfigs`; `GroupConfig` in `types/GroupConfig.ts`, schema `schemas/groupConfig.schema.json`): `.lumpcode/groups/<id>.{json,yml,yaml}`, a config, not a process: lumps (`include` / `exclude`), `weights`, `cron`, `discoveryBranch`, `disabled`. Groups replace 0.11 daemons. A group is committed JSON or YAML, not TypeScript, because it is scheduling data the tick reads with `git show`, without a refresh: a deliberate exception to TypeScript first, not a JSON feature to remove.
-- **Cycle**: what one group fire writes, one due item per lump × weight, interleaved (`utils/orchestratorPlanner/weightedCycle.ts`). **Due item** (`DueItem` in `types/DueItem.ts`): one lump's turn in a cycle, in `queues/due/`; not work yet. Cron state per group: `utils/groupCronState`.
-- **LumpExecution** (`types/LumpExecution.ts`): one lump, one discovery branch, the names of the contexts reserved for it; one file in `queues/execution/`. Both queues are `utils/fileQueue` (`utils/executionQueue` for the execution one).
-- **Line** (`DiscoveredLine` in `types/BranchDiscovery.ts`): one lump on one discovery branch as branch discovery read it, the unit the planner ranks.
-- **Discovery worktree pool and slot** (`utils/ensureDiscoveryWorktreeLatest`): `maxDiscoveryWorktrees` slots; slot 0 is the main worktree, slots 1 and up are `.lumpcode/discovery/<index>/`. Each holds one discovery branch at its latest sha.
-- **Execution worktree** (`utils/executionWorktree`, claimed through `utils/claimExecutionWorktreePath`): `.lumpcode/worktrees/<work branch>/`, one per LumpExecution, removed after the push.
-- **Transcript** (`utils/lumpTranscriptFilePath`): one per LumpExecution, `.lumpcode/lumps/<lump>/transcripts/<discoveryBranch>/<lumpExecutionId>.*` in the main worktree, read with `lumpcode transcript --execution`.
-- **Dashboard** (`packages/apps/dashboard`, `lumpcode dashboard`): the `worker-status` view (`utils/readWorkerStatus`) as a read-only page.
+- **Worker**: one project's processes on a dedicated clone (`utils/startWorker`), containing the supervisor, orchestrator, and executors. ("Daemon" refers only to the deprecated 0.11 scheduler.)
+- **Supervisor** (`utils/runWorkerSupervisor`): long-lived, no user code, no network; keeps the orchestrator alive and cleans dead leftovers.
+- **Orchestrator** (`utils/runOrchestrator`): long-lived, three loops:
+  - **Tick** (`utils/orchestratorTick`): every 30 s, `ls-remote`, reads groups/lumps via `git show`/`ls-tree`, enqueues due items. No user code.
+  - **Planner** (`utils/orchestratorPlanner`): converts due items into `LumpExecution`s; shares reservation logic (`utils/planIndependentLumpExecution`) with `lumpcode run`.
+  - **Dispatcher** (`utils/orchestratorDispatcher`): spawns one executor per queued `LumpExecution` up to `maxParallelRun`.
+- **Executor** (`utils/runExecutor`): short-lived process per `LumpExecution` in its execution worktree; revalidates, runs `workflow`, pushes.
+- **Branch discovery child** (`utils/spawnBranchDiscovery`, `utils/discoverBranch`): updates a discovery slot and loads lumps for planning or inspection (`lump-plan`, `lump-status`, `context-status`).
+- **Session deletion child** (`utils/deleteSessionData`): detached child spawned by session sweeps; deletes agent session files outside the registry lock.
+- **Internal entry** (`utils/internalEntry`): worker processes re-invoke the CLI bundle with `LUMPCODE_INTERNAL_ENTRY` (never user-facing commands).
+- **Group** (`types/GroupConfig.ts`, `schemas/groupConfig.schema.json`): `.lumpcode/groups/<id>.{json,yml,yaml}` scheduling config (lumps `include`/`exclude`, `weights`, `cron`, `discoveryBranch`, `disabled`). Committed JSON/YAML so the tick reads it with `git show`.
+- **Cycle & Due item** (`types/DueItem.ts`): one group fire writes one due item per `lump × weight` (interleaved) into `queues/due/`.
+- **LumpExecution** (`types/LumpExecution.ts`): one queued/running run (`queues/execution/`) naming one lump, one discovery branch, and reserved context names.
+- **Line** (`DiscoveredLine` in `types/BranchDiscovery.ts`): one lump on one discovery branch as read by branch discovery.
+- **Worktrees**: discovery pool slots (`0` = main worktree, `1+` = `.lumpcode/discovery/<index>/`) vs per-run execution worktree (`.lumpcode/worktrees/<work branch>/`, removed after push).
+- **Session registry** (`utils/sessionRegistry`): `~/.lumpcode/workers/<project>/sessions.json` tracks created agent sessions for cleanup (never context status).
+- **Transcript & Dashboard**: transcripts live at `.lumpcode/lumps/<lump>/transcripts/<discoveryBranch>/<lumpExecutionId>.log` (`utils/lumpTranscriptFilePath`); `lumpcode dashboard` (`packages/apps/dashboard`) serves a read-only `worker-status` UI.
 
-Vocabulary: "worker" is the machine and its processes. "Daemon" names only the 0.11 scheduler and its migration (`utils/legacyDaemonConfigWarning`, `utils/legacyDaemonProcesses`). Supervisor, orchestrator and executor are internal processes, never commands. Rules: `domain/worker.md`.
+Rules: `domain/worker.md`.

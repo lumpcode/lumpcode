@@ -16,11 +16,11 @@ A worker runs an umbrella's tickets on `feature/<umbrella>`: each stage pushes a
 
 1. Ask the user once, before starting, and only what blocks: which umbrellas (all PRs into `feature/*` by default), and whether you may merge without asking (the point of the skill; merging into `dev` or `main` is never part of it).
 2. Pick a state folder in the session scratchpad. Write every PR already open or recently merged to `seen-prs.txt` (`gh pr list --state all --limit 5 --json number -q '.[].number'`), so only new ones are reported. Create an empty `pending-prs.txt` and a `watcher-notes.md`.
-3. Run the loop in a fork of the session (the Agent tool with `subagent_type: "fork"`, in the background), so the conversation stays free. The fork inherits these rules; give it the state folder and the rules below in its prompt. The main session keeps everything outside GitHub (the worker host, rebuilds) and talks to the fork with SendMessage.
+3. Run the loop in a background subagent/fork so the main conversation stays free. Give it the state folder and the rules below; the main session handles anything outside GitHub (worker host, rebuilds) and coordinates via agent messaging.
 
 ## The loop
 
-Run `scripts/watch-prs.sh <stateDir> 580` in the foreground (Bash timeout 600000) and act on the line it prints, then run it again. `TIMEOUT` means nothing happened: run it again.
+Run `scripts/watch-prs.sh <stateDir> 580` in the foreground (allow ≥ 600 s command timeout), act on the printed line, and re-run. `TIMEOUT` means nothing happened: run it again.
 
 - **`NEW PR <n>`**: add `n` to `seen-prs.txt`. If the base is not `feature/*`, log it and leave it. Otherwise review it (below). If the review is clean, add `n` to `pending-prs.txt`.
 - **`PR <n> ci: OPEN SUCCESS`**: merge with `gh pr merge <n> --merge`, remove `n` from `pending-prs.txt`, log it.
@@ -52,7 +52,7 @@ Look at the failed job (`gh run view <run> --log-failed`, or the jobs API when t
 
 When a merge is not followed by the next PR within the usual time, read the worker's log (`lumpcode worker-log`, or `tail` its file: `worker-log` follows forever) for the feature branch.
 
-The common cause on a campaign that changes the lump config format: the worker's CLI is older than the config on the feature branch, so the lump fails to load (`Either getContextListFn, contextMatchFn, or contextListJson must be provided`, `There is no default command for this workflow`) and planning finds nothing. The fix is to rebuild the worker's CLI from the feature branch tip and restart the worker (and run `lumpcode reset-presets` on the worker host when the branch changed shipped presets without bumping `package.json` `version`, since `ensurePresetCommandsInstalled` keeps existing files in `~/.lumpcode/commands/presets/<version>/`): ask the user the first time, as it changes a shared machine and makes lumps on other branches fail to load until the feature reaches them. Rebuild only after merges that change product code (impl stages); testImpl, types-only and docs merges need none. Put the CLI back on the integration branch once the feature is merged.
+The common cause on a campaign that changes the lump config format: the worker's CLI is older than the config on the feature branch, so the lump fails to load (`lump-plan` / `worker-log` shows config load errors) and planning finds nothing. The fix is to rebuild the worker's CLI from the feature branch tip and restart the worker (and run `lumpcode reset-presets` on the worker host when the branch changed shipped presets without bumping `package.json` `version`, since `ensurePresetCommandsInstalled` keeps existing files in `~/.lumpcode/commands/presets/<version>/`): ask the user the first time, as it changes a shared machine and makes lumps on other branches fail to load until the feature reaches them. Rebuild only after merges that change product code (impl stages); testImpl, types-only and docs merges need none. Put the CLI back on the integration branch once the feature is merged.
 
 ## Rules
 

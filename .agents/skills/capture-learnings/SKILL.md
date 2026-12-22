@@ -51,6 +51,9 @@ What the commit actually changed. Name the files.
 ## Gap
 Where the landing differs from the expectation. Omit this section when they match.
 
+## Review
+Optional review findings added by a reviewer stage (cause + fix, plus checked items). Omit when none.
+
 ## Adjustments
 What the session discussed and made precise. Omit this section when the session added nothing.
 ```

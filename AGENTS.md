@@ -43,7 +43,9 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 | `packages/apps/website` | Private: lumpcode.com (Nuxt), landing and `/docs` |
 | `.lumpcode/` | This repo's own lumps (`backlog`, `qol`, `bugfixes`, `docs`, `ideasToBacklog`, `autoTriage`, `bugHunter`, `polisher`, `writer`, `trimmer`, `presetSmoke`, abstraction pair). They import from `lumpcode` only, pinned to a nightly in `.lumpcode/package.json` (not the workspace packages they change); `npm run lumps:install`, bump with `npm run lumps:pin-nightly` |
 
-Build order: core → cli-types → cli-utils → recipes → dashboard → cli → lumpcode (`npm run build`, Turborepo; the website and `@lumpcode/ui` stay outside that script). `npm run check-types` typechecks every published package, the dashboard and `.lumpcode` (CI and the code lumps run it). `npm run lint` lints the shipped TypeScript packages (`npm run lint -- --fix` to auto-fix). `npm run test -w=<package>` per package; CLI E2E with `npm run test:e2e:ci -w=@lumpcode/cli` after bundle or worker changes. `npm run website` serves the site. `npm run worktree -- <branch>` creates a dev worktree under `.worktrees/<branch>` (copies `.env` files, runs `npm i`). Git flow: `GIT-FLOW.md` (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
+- Build order: `core → cli-types → cli-utils → recipes → dashboard → cli → lumpcode` (`npm run build` via Turborepo; `website` and `@lumpcode/ui` use their own scripts).
+- Checks: `npm run check-types`, `npm run lint` (`-- --fix` to auto-fix), `npm run test -w=<package>`, and `npm run test:e2e:ci -w=@lumpcode/cli` after bundle or worker changes.
+- Dev helpers: `npm run website` serves the site; `npm run worktree -- <branch>` creates `.worktrees/<branch>` (copies `.env` files, runs `npm i`); see [GIT-FLOW.md](GIT-FLOW.md) (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
 
 ## What not to do
 

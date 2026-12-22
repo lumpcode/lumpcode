@@ -1,25 +1,34 @@
 # Docs and vocabulary
 
-How README, `packages/apps/cli/DOCS/`, schemas, and skills talk about Lumpcode.
+Rules for `README.md`, package READMEs, `packages/apps/cli/DOCS/`, and published JSON schemas.
 
-- Keep user-facing docs (`README`, `DOCS/`) aligned with real CLI behavior; avoid internal implementation detail unless an operator truly needs it. Position Lumpcode with the headline **Stop being the loop. Define the work once.** (root/CLI README intros, npm `@lumpcode/cli` description, GitHub About; see `writing/website.md`), with *"a small software factory, as code"* as secondary/SEO framing rather than the lead (never "fleet of micro software factories"). READMEs and the docs overview also carry: the agent runs inside the repo with its skills/`AGENTS.md`/docs; git is the only state; PRs are opened by you or automatically after the push (never only "you open the PR" on worker paths; the laptop first-PR rehearsal is the exception since nothing is pushed); the worker's best setup is an always-on machine; `@lumpcode/recipes` is described recipes first (plug-and-run factories in one call) then kit. Published packages carry `homepage` (lumpcode.com, or the matching docs page) and the `software-factory` keyword. **Loop engineering** stays in `DOCS/start/terms.md` and as the `loop-engineering` npm keyword on cli/core/cli-types, not in README intros
-- Publishable package READMEs (`@lumpcode/recipes`, `@lumpcode/cli-utils`, …) are operator-facing: no "private monorepo" or "Published …" status framing; point to `lumpcode` (`npm i -g lumpcode`, imports `from 'lumpcode'`) as the main install when the package is a building block. Install commands and imports in user docs use `lumpcode`; `DOCS/reference/packages.md` is the canonical page for where imports come from and editor types
-- **Lump**: a software factory living in the repo (`.lumpcode/lumps/`, `lumpcode run`), defined in code the user commits; technically a long-running agent loop campaign over a body of work too big for one chat — both repetitive edits (migrations, codemods) **and** planned feature roadmaps; avoid "set up once" framing (project setup is followed by recurring per-lump authoring)
-- **LUMP** backronym: Loop Using Multiple Prompts. It is where the name started, not the definition (a lump is a whole factory); it lives only in the root README's Why the name, framed that way, and not on the website
-- Human review via **PR merge**, not vague "human review"
-- Use the canonical workspace terms in `ontology/workspaces.md` (**project workspace**, **execution workspace**, **branch workspace**) consistently across docs
-- **Workflow first** (0.11.0): every public example (DOCS, READMEs, landing, install prompt, `lumpcode` skill) writes a lump as a TypeScript `async workflow({ context, agent, shell })`; workflow kit and recipes use the plain names (`retryUntilGreen`, `featureBacklog`). The canonical page is `DOCS/author/workflows.md` (Write a workflow): other pages link to it instead of re-explaining the agent, shell, return values or kit. `prompt` / `steps` / `registerCommands` / JSON lump configs (removed in 0.12.0) appear only on the migration pages (`DOCS/reference/migrate-0-12.md` owns how to convert them); other pages link there. Code examples are typechecked against the built packages before landing
-- Tutorials (e.g. `DOCS/start/first-pr.md`) must be **self-contained**; links are optional depth only
-- Docs intros are user-facing — definitions go in **Core terms** (`DOCS/start/terms.md`), not writer-only Terminology sections
-- Prefer periods/commas over em dashes in README/DOCS when not necessary
-- Document cross-lump **`dependsOnContexts`** in CLI DOCS only (`<otherLumpName>/<contextName>`; context `name` must not contain `/`); `packages/core/README.md` stays core-only
-- Root `README.md`: no early-development disclaimer (removed once the CLI stabilized); the README opens with the factory pitch and a short "built by its own fleet" proof; the lumpfish blockquote, `assets/lumpfish.jpg` (~240px, landscape; Wikimedia Commons `Merivarblane.jpg` by Tiit Hunt, CC BY-SA 3.0 — keep the credit line under the image), and the LUMP backronym live in a closing **Why the name** section so Quick start stays above the fold; npm package READMEs carry no lumpfish image
-- npm-published `packages/apps/cli/README.md` doc links: absolute GitHub URLs to `packages/apps/cli/DOCS/...` (relative `DOCS/` hrefs 404 on npmjs.com); keep relative links inside `DOCS/` for GitHub browsing
-- When CLI flags change, document only the current spelling — no migration guides unless the user asks
-- Published JSON schemas (`projectConfig`, `localConfig`, `groupConfig`) are part of the user-facing docs surface (editors read them via `$schema`) — keep descriptions, examples, and field coverage aligned with real CLI behavior, same as README/DOCS. Recipe `desc.yml` schemas live in `packages/recipes/schemas/` (`backlogDesc.schema.json`, `featureBacklogDesc.schema.json`); same bar; editors use `# yaml-language-server: $schema=` or `yaml.schemas`
-- Cross-cutting topics (e.g. branch resolution, concurrency/locks) get **one canonical section in `DOCS/start/run.md`**; other pages link there instead of re-explaining — avoid duplicated prose that drifts
-- Lean lump config canonical homes: `contexts` and the kit helpers (`fromPathTemplate`, `matchFiles`) in `DOCS/author/contexts.md`; `agent` and typed prompt options in `DOCS/author/agents.md`; `once` in `DOCS/author/workflows.md#prepare-once-per-branch`; what goes where (`envFiles` / `refreshCommand` versus `once`) in `DOCS/config/project.md#prepare-every-worktree`; per-context `push` in `DOCS/start/run.md#when-a-context-is-not-pushed`; the PR body in `DOCS/author/recipes.md#open-a-pull-request-after-push`; per-version presets in `DOCS/reference/commands.md#lumpcode-reset-presets`. Examples write `contexts` before `workflow` and set `agent: { command }`
-- The removed lean fields (old context sources, top-level `command`, agent keys in `lumpVariables`, lifecycle and preparation hooks, the lump-wide no-push switch, module path strings) appear only in `DOCS/reference/migrate-0-12.md#the-lean-lump-config` (and the historical `migrate-0-11.md`); other pages link there. `branchFn` is a core input, never a lump field
-- `maximumNumberOfConcurrentBranches` caps remote `lump/<name>/*` branches, not pull requests (exact counting rules: `domain/workspaces.md`). `DOCS/start/worker.md` owns that explanation; other pages link to it instead of saying the setting caps open PRs
-- Automated doc & link guards (`npm run test -w=@lumpcode/website`): `packages/apps/website/app/utils/docsLinks.unit.test.ts` verifies every relative `.md` link and heading anchor across `DOCS/*/*.md` (using `renderMarkdown.ts`'s `slugify`), every `lumpcode.com/docs/...` URL in non-test `.ts` files of `packages/apps/cli/src`, `packages/core/src`, and `packages/recipes/src`, and canonical lean-api anchors; `packages/apps/website/seo/installPrompt.unit.test.ts` checks that `install-prompt.md`, `.agents/skills/lumpcode/SKILL.md`, generated `public/llms.txt` header facts, and `app/utils/site.ts` contain no removed 0.12 lump fields. For template/factory positioning, say "everything you can code with your agent can become a factory"
-- `AGENTS.md` continual-learning: capture durable principles and workspace facts, not session change logs or verbatim grilling Q&A outcomes
+### Positioning & vocabulary
+- **Headline & pitch**: lead with **Stop being the loop. Define the work once.** (root/CLI READMEs, npm `@lumpcode/cli` description, GitHub About); use *"a small software factory, as code"* as secondary/SEO framing (never "fleet of micro software factories", never "set up once"). Say *"everything you can code with your agent can become a factory"*.
+- **Core facts to carry**: agent runs inside the repo with existing skills/`AGENTS.md`/docs; git is the only state; PRs are opened by the user or automatically via `openPrPostTeardown` after `git push` (never claim the CLI opens PRs); worker belongs on an always-on machine; `@lumpcode/recipes` is recipes-first, then kit.
+- **Terms**:
+  - **Lump**: committed factory (`.lumpcode/lumps/`, both repetitive sweeps and planned roadmaps).
+  - **LUMP** backronym (*Loop Using Multiple Prompts*): only in root README **Why the name**, never on the website.
+  - **Loop engineering**: allowed in `DOCS/start/terms.md` and `loop-engineering` npm keyword, not README intros.
+  - Use **project workspace**, **execution workspace**, **branch workspace** (`ontology/workspaces.md`), **PR merge** (not vague "human review"), and **resumable** (not "idempotent"). Prefer periods/commas over unnecessary em dashes.
+
+### Structure & canonical pages
+- **Workflow first**: all public examples use TypeScript `async workflow({ context, agent, shell })` with `contexts` written before `workflow` and `agent: { command }` (typechecked against built packages).
+- **One canonical home per topic** (link instead of repeating):
+  - Workflows / `agent` / `shell` / `once` / kit: `DOCS/author/workflows.md`
+  - Contexts & `fromPathTemplate` / `matchFiles`: `DOCS/author/contexts.md`
+  - `agent` & prompt options: `DOCS/author/agents.md`
+  - `envFiles` / `refreshCommand` vs `once`: `DOCS/config/project.md#prepare-every-worktree`
+  - `openPrPostTeardown` PR body: `DOCS/author/recipes.md#open-a-pull-request-after-push`
+  - `reset-presets`: `DOCS/reference/commands.md#lumpcode-reset-presets`
+  - Run lifecycle, locks, branch resolution, `push: false`: `DOCS/start/run.md`
+  - `maximumNumberOfConcurrentBranches` (caps `lump/<name>/*` branches, not PRs): `DOCS/start/worker.md`
+  - Package imports & editor types: `DOCS/reference/packages.md`
+  - Removed 0.12 fields & old lean config: `DOCS/reference/migrate-0-12.md#the-lean-lump-config` only (never mention `branchFn` as a lump field).
+- **Tutorials & flags**: `DOCS/start/first-pr.md` is self-contained; `DOCS/start/terms.md` owns definitions (no writer-only Terminology sections). Document only current CLI flag spellings (no unasked migration guides). Document cross-lump `dependsOnContexts` in CLI DOCS only (not `packages/core/README.md`).
+
+### Packages, READMEs & schemas
+- **Package READMEs**: operator-facing (no "private monorepo" / "Published …" framing); point to `npm i -g lumpcode` and `from 'lumpcode'`; include `homepage` (`lumpcode.com` or matching docs page) and `software-factory` keyword.
+- **Root `README.md`**: no early-dev disclaimer; factory pitch + short fleet proof up front; lumpfish blockquote, `assets/lumpfish.jpg` (~240px, Tiit Hunt CC BY-SA 3.0 credit), and LUMP backronym in closing **Why the name** (no lumpfish image in npm READMEs).
+- **`packages/apps/cli/README.md`**: use absolute GitHub URLs to `packages/apps/cli/DOCS/...` (relative links 404 on npmjs.com); keep relative links inside `DOCS/`.
+- **Schemas**: CLI (`projectConfig`, `localConfig`, `groupConfig`) and recipes (`backlogDesc`, `featureBacklogDesc`) JSON schemas are public docs — keep descriptions and examples aligned with behavior.
+- **Automated link/field checks**: `npm run test -w=@lumpcode/website` (`docsLinks.unit.test.ts`, `installPrompt.unit.test.ts`).
