@@ -34,7 +34,7 @@ Each item:
 - Is at the **Specified** depth, set to go straight to implementation with no test stage.
 - Copies the idea's priority when set. Otherwise use 20 or higher so priority 0 items stay ahead. Later items of a split get the previous one's priority plus 1.
 
-The spec follows `write-requirements`: fill every heading that applies with a decision, contracts not code, a named owner for any shared concern. It is the plan the implementing lump will follow.
+The spec follows `write-requirements`: start from the naive design with the smallest interface surface that covers the need, bullet-oriented and concise with contracts (not code), problem-before-part framing, inline schematic traces where helpful, and a named owner for any shared concern. It is the plan the implementing lump will follow.
 
 ## Caps
 

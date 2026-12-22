@@ -17,6 +17,8 @@ Skills live in `.agents/skills/`. After a ticket lands, `capture-learnings` writ
 
 ## Preferences
 
+- Start from the naive solution; only add abstraction, indirection, or surface area when a concrete blocker or hole forces it.
+- Prefer smaller interface surface that preserves or expands capability (compose or unify existing primitives before adding new flags, options, or concepts).
 - Limit change scope to the packages named in the task; note follow-up work for other packages separately.
 - Write functions as `function` declarations or arrow functions; one destructured object argument for 3+ parameters; return `Success<T>` / `Failure<string>` (`success()` / `failure()` from `@lumpcode/core`) for expected failures.
 - Keep source files under 300 effective lines (`npm run lint`); split by responsibility rather than letting files grow.

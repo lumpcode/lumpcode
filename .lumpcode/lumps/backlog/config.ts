@@ -102,7 +102,8 @@ function reviewPrompt(input: BacklogPromptInput): string {
    - Does each guarantee have a test that attacks it, a race or a crash included? A test must check behavior, not the code's shape.
    - Where is the spec ambiguous or silent, and which choice did the change make? Is it the one the spec's other decisions imply?
    - Does anything the spec asks for miss, or does the change do something the spec does not ask for?
-4. Fix every real problem you find in the working tree, with a test that fails without the fix. Do not rewrite what is correct, and do not commit.
+   - Can any new abstraction, helper, option, or branch be deleted or simplified without weakening a spec guarantee?
+4. Fix every real problem you find in the working tree (with a test that fails without the fix), and simplify or remove any unnecessary abstraction or branch you found. Do not rewrite what is already simple and correct, and do not commit.
 5. Add a "## Review" section to @${dir}/learnings.md (this is the ${stage} stage): each problem found, its cause (spec gap, ambiguous spec, or implementation error) and its fix; then the questions you checked and found sound, one line each.`;
 }
 

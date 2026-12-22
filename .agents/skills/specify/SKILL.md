@@ -56,6 +56,7 @@ End with a map: each item, its path, its depth, its run path, what it depends on
 
 ## Ground rules
 
+- Start from the naive solution and prefer smaller interface surface for equal or more capability; only add complexity when a concrete blocker or hole forces it.
 - Recommend, and keep the recommendation separate from my direction.
-- Short exchanges, concrete examples, no walls of text.
+- Short exchanges, no walls of text. Expose holes and clarify choices with 2–4 line schematic traces on the repo's own entities (`<Entity> X`, `<Entity> Y`, `<Item> A`), not abstract prose or realistic stories.
 - Do not write files before step 5, and do not implement anything.
