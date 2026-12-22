@@ -131,4 +131,10 @@ A group's general `requirements.md` (in the umbrella folder) keeps the problem, 
 
 ## Style
 
-Match sibling files in the same lump. Periods and commas over em dashes. Relative links to real files. Schematic examples in this repo use `.agents/memory/ontology/` entities with short placeholder labels (e.g. "Lump X and Lump Y run on `dev`; X pushes `context A`, Y pushes `context B` without fetching -> rejected"). Commit the items on the current branch when the session ends.
+Match sibling files in the same lump. Periods and commas over em dashes. Relative links to real files. Commit the items on the current branch when the session ends.
+
+Schematic traces in this repo use bullet steps with logic connectors (*Then*, *So*, *If*) and entities from `.agents/memory/ontology/`:
+
+- Lump A and Lump B run together on `dev`
+- Then Lump A pushes `context X`
+- So Lump B's push of `context Y` fails unless it fetches first

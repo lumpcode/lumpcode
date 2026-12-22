@@ -21,7 +21,7 @@ Turn the **full context of the current conversation** into one precise, concise,
 - **Bullet-oriented, snappy, problem-before-part.** Use short bullets for intent and behavior, and types/schemas/signatures for contracts; avoid narrative paragraphs. Open each major spec part with 1–2 crisp lines stating the problem it solves, then give the contract. State every fact once: never echo it across sections.
 - **Naive-first, minimal surface.** Prefer less interface surface that delivers the same or more capability. When the design moves past the naive way or introduces a new concept/option, state in one line the concrete blocker that forced it.
 - **Contracts, not code.** Specify decisions as contracts: signatures, Zod or JSON schemas, config and data shapes, file paths, CLI syntax, exit codes and JSON envelopes. Tables and minimal signature sketches; no function bodies.
-- **Schematic traces when needed.** When ordering, concurrency, or an edge case is not obvious from the types and bullets, add a 2–4 line trace inline right beside that part using short placeholder names on the repo's own entities and ontology (`<Entity> X`, `<Entity> Y`, `<Item> A`). Never write narrative persona stories.
+- **Bulleted schematic traces when needed.** When ordering, concurrency, or an edge case is not obvious from the types and bullets, add a 2–4 bullet trace inline right beside that part — one step per bullet, using logic connectors (*Then*, *So*, *If*) and short placeholder names on the repo's own entities and ontology (`<Entity> X`, `<Entity> Y`, `<Item> A`). Never write narrative persona stories or dense semicolon one-liners.
 - **Ownership.** Name the canonical owner of each shared concern (one util or one command boundary) and state that callers must not reimplement it. Prefer "compat only in `resolveX` / `listY`" to "at the resolve layer".
 - **Pin product shape, leave harmless implementation free.** Pin operator-visible behavior, failure codes, path layouts and public signatures. Do not over-constrain incidental types, algorithms, or internal helper file splits that agents will follow literally: "keyed by `id`", not `ReadonlyMap` vs `Record`; "full-string `*` only", not `RegExp` vs a manual matcher.
 - **Name new utils when reuse is intended**, with a one-line contract, so later stages do not invent a parallel helper.
@@ -44,7 +44,7 @@ Implementation agents treat typed sketches as mandatory, and long prose hides re
 | "Compat read for legacy paths owned by X" | "Companions may fall back" with no single owner |
 | Preferred util name when introducing one | "New kit under `utils/`" with no name |
 | Short bullets + types; open each part with 1–2 lines on the problem it solves | Narrative paragraphs or repeating the same points in Goals, Behavior, and Acceptance criteria |
-| 2–4 line trace on repo entities ("Job X pushes first; Job Y pushes without fetching → rejected") | `"As a user running concurrent jobs, I want..."` or abstract `"Runs must stay isolated"` |
+| 2–4 bullet trace on repo entities with logic connectors (`- Job A and Job B run together` / `- Then Job A deletes X` / `- So Job B cannot call X`) | Dense semicolon one-liners, `"As a user running concurrent jobs, I want..."`, or abstract `"Runs must stay isolated"` |
 | Minimal surface; 1-line "why not naive" when adding a concept or option | Speculative config knobs, wrapper layers, or extra helper files for hypothetical future cases |
 
 If a sketch is illustrative only, say so in one clause, or leave it out.

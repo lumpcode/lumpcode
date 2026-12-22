@@ -27,6 +27,10 @@ When possible, drive toward the most precise interfaces during grilling and in t
 
 Use these to pin down inputs, outputs, invariants, and boundaries. If a decision affects a contract, sketch or refine the relevant artifact in the question or recommendation — not only after agreement.
 
-When a decision, tradeoff, or design hole is not obvious from the signature alone, ground the question in a **2–4 line schematic trace** using short placeholder names on the repo's own entities and ontology (`<Entity> X`, `<Entity> Y`, `<Item> A` — e.g. `Job X` and `Job Y` run together; X finishes first, then Y...), showing what differs under each choice.
+When a decision, tradeoff, or design hole is not obvious from the signature alone, ground the question in a **bulleted schematic trace** (2–4 short bullets, one step per bullet, with logic connectors like *Then*, *So*, *If*) using short placeholder names on the repo's own entities and ontology (`<Entity> X`, `<Entity> Y`, `<Item> A`):
+
+- Job A and Job B run together
+- Then Job A deletes item X
+- So Job B fails when it tries to call X
 
 When summarizing the final shared understanding, include the agreed interfaces (or deltas from existing ones) alongside behavioral decisions.
