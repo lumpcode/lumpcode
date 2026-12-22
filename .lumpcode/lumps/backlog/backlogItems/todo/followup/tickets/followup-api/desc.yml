@@ -1,12 +1,12 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup-api
-stages: [req, testImpl, impl]
+stages: [testImpl, impl]
 task: >-
-  Add `followup` to `LumpJsConfig` and `lump-plan` and implement
-  `FollowupInput` per requirements.md decisions 1, 6 to 14 and 18 to 20,
-  including `branch.isClosed()`, contexts with `ofCommit`, git, once, state,
-  close and onClose. Validate `followup` as a function; decide where
-  followup activity shows.
+  Add `followup` to `LumpJsConfig`, `defineConfig`, config validation, and
+  `lump-plan`, and implement `FollowupInput` per requirements.md (`branch` with
+  `isClosed()`, `contexts` with `ofCommit()`, `lock`, `git`, persistent `once`,
+  `state`, `close`, `onClose`, followup-lifetime ephemeral sessions, shared-mode
+  warning, and transcript appending to `<lumpExecutionId>.log`).
 priority: 31
 dependsOn:
   - followup-host

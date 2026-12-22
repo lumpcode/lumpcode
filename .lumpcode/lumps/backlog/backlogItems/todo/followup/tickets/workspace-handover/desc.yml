@@ -1,11 +1,9 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: workspace-handover
-stages: [req, testImpl, impl]
+stages: [testImpl, impl]
 task: >-
-  Hand a dedicated run's execution worktree over to its followup, keep it
-  locked and preserved by worker cleanup while the followup record exists,
-  recreate it at the same path if missing, and move the teardown hook to
-  just before removal per requirements.md decisions 15 and 16. Sessions live
-  by lifespan: 'context'; decide whether the hook is renamed
-  teardownWorkspace.
+  Hand a dedicated run's execution worktree over to its followup when the lump
+  has `followup` (pushed or not), keep it locked and preserved by worker
+  cleanup and branch pruning while the followup record exists, and recreate a
+  missing worktree at the same path with `copyEnvFiles` and `refreshCommand`.
 priority: 29

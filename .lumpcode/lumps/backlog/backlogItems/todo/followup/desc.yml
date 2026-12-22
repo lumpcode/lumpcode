@@ -6,7 +6,7 @@ task: >-
   and lives until the pushed branch merges or is deleted or it is closed.
   Its input gives branch.isClosed(), the run's contexts, git, lock, once,
   state, close and onClose; shared mode never starts one. The contract is
-  requirements.md (amended 2026-12-22; the first idea is memo-2026-11-28.md)
-  and the work is split into the tickets under tickets/. Keep the pattern in
-  ../../keep/coordinator-lump/pattern.md possible.
+  requirements.md and each implementation ticket under tickets/ has its own
+  requirements.md. Keep the pattern in ../../keep/coordinator-lump/pattern.md
+  possible.
 priority: 32

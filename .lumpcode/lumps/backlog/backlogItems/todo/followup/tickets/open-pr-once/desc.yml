@@ -1,13 +1,11 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: open-pr-once
-stages: [req, testImpl, impl]
+stages: [testImpl, impl]
 task: >-
-  Recipe kit: an idempotent `openPr` for `once` in a followup, and a PR
-  review comment listener giving commit shas for `contexts.ofCommit` and
-  skipping when `branch.isClosed()`; this repo's template opens the PR in the
-  followup when the lump has one and keeps `openPrPostTeardown` otherwise
-  (requirements.md decision 17). Both stay kit helpers; the CLI stays
-  unlinked to any git host.
+  Recipe kit: idempotent `openPr` returning `{ id, url, created }` for `once()`
+  in a followup, and `listenPrComments` polling PR review comments with
+  `commitSha`, `state` deduplication, and automatic stop on `branch.isClosed()`.
+  Both stay kit helpers; the CLI stays unlinked to any git host.
 priority: 32
 dependsOn:
   - followup-api

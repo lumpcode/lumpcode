@@ -1,14 +1,12 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup-host
-stages: [req, testImpl, impl]
+stages: [testImpl, impl]
 task: >-
-  Run followups out of process per requirements.md decisions 2 to 7, 15
-  and 21: the worker record and identity, detached host, config load from the
-  discovery branch, supervisor relaunch/cleanup/backoff, closed detection,
-  worktree ownership, close sequence and Windows skip. Decide the
-  closed-detection interval and how the discovery-branch config tree is
-  obtained; make worker cleanup keep handed-over worktrees; measure host
-  survival across worker restarts (and on a systemd worker once units exist).
+  Run followups out of process per requirements.md: the worker record and lock,
+  detached `followup-host` internal entry, discovery-slot config load,
+  supervisor relaunch/backoff (30 s, no network), orchestrator tick
+  closed-branch sweep (30 s), `closeRequest` + `SIGUSR1` close sequence,
+  transcript retention guard, and Windows skip.
 priority: 30
 dependsOn:
   - workspace-handover

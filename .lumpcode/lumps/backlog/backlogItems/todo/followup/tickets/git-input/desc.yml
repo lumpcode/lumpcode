@@ -1,10 +1,9 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: git-input
-stages: [req, testImpl, impl]
+stages: [testImpl, impl]
 task: >-
-  Add the shared `git` object (`fetch`, `commit`, `push({ to, force })`) to
-  `WorkflowInput` and `followup` per requirements.md decision 10, with types
-  in core and cli-types and docs in the workflow guide. Decide and document
-  its shared-mode behavior so a shared run never mutates the user's checkout;
-  kit helpers take `git` as a parameter instead of running raw git.
+  Add the shared `Git<C>` object (`fetch`, `commit`, `push({ to, force })`) to
+  `WorkflowInput` and reusable for `followup` per requirements.md, with types
+  in core and cli-types, shared-mode dry-run behavior, `- LUMP followup:`
+  commit marker helpers, and workflow guide docs.
 priority: 29
