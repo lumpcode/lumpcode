@@ -1,6 +1,6 @@
-import type { BaseBacklogItem } from '../../types';
+import { isContextName } from '@lumpcode/core';
 
-const CONTEXT_NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
+import type { BaseBacklogItem } from '../../types';
 
 function assertRecord(value: unknown, location: string): asserts value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -37,7 +37,7 @@ export function validateBaseBacklogItem(raw: unknown, location: string): BaseBac
   assertStringField(raw, 'task', location);
   assertNumberField(raw, 'priority', location);
 
-  if (!CONTEXT_NAME_PATTERN.test(raw.name)) {
+  if (!isContextName(raw.name)) {
     throw new Error(
       `Backlog item ${location} has invalid name "${raw.name}" (expected ^[a-zA-Z0-9_-]+$)`,
     );

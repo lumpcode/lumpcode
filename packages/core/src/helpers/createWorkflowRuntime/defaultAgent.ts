@@ -14,6 +14,7 @@ import type {
   SessionLifespan,
   SessionOptions,
 } from '../../types';
+import { isSessionId } from '../../utils';
 
 const PROMPT_LABEL_MAX = 60;
 
@@ -167,10 +168,14 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
         return open;
       }
     }
+    const sessionId = randomUUID();
+    if (!isSessionId(sessionId)) {
+      throw new Error(`Invalid session id generated: ${JSON.stringify(sessionId)}`);
+    }
     const session = makeSession({
       commandFn,
       commandName,
-      sessionId: randomUUID(),
+      sessionId,
       sessionOptions: promptOptionsOnly(options),
       name,
       lifespan: lifespan ?? 'ephemeral',

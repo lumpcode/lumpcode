@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 
-import { type Logger, nodeErrnoCode, type SessionId, type SessionLifespan } from '@lumpcode/core';
+import { isSessionId, type Logger, nodeErrnoCode, type SessionId, type SessionLifespan } from '@lumpcode/core';
 
 import { acquireSessionRegistryLock } from '../workerLocks';
 import { sessionRegistryPath } from '../workerPaths';
@@ -55,7 +55,7 @@ type ReadFile = { extra: Record<string, unknown>; version: number; sessions: Ses
 function isRecord(value: unknown): value is SessionRecord {
   if (typeof value !== 'object' || value === null) return false;
   const record = value as Record<string, unknown>;
-  return typeof record.sessionId === 'string'
+  return isSessionId(record.sessionId)
     && typeof record.lump === 'string'
     && typeof record.context === 'string'
     && typeof record.command === 'string'

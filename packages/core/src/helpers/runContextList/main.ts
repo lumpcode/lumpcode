@@ -10,7 +10,7 @@ import type { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInpu
 import type { GitDiscardFn } from '../../types/GitDiscardFn';
 import type { RunLumpInput } from '../../usages';
 import { defaultGitDiscardFn } from '../../usages/runLump/defaultInjectedFns';
-import { createConsoleLogger, failure, success } from '../../utils';
+import { createConsoleLogger, failure, isBranchName, isProjectRoot, success } from '../../utils';
 import { createOnce } from '../createOnce';
 import { ABORT_MESSAGE, abortedFailure, runContextWorkflow } from './contextWorkflow';
 import {
@@ -82,26 +82,41 @@ export async function runContextList<
   const contextNames = contextList.map((context) => context.name);
   logger.verbose(`contextNames ${JSON.stringify(contextNames)}`);
 
+  if (!isProjectRoot(projectRoot)) {
+    return failure({ message: `Invalid projectRoot: ${JSON.stringify(projectRoot)}` });
+  }
+  if (workflowProjectRoot !== undefined && !isProjectRoot(workflowProjectRoot)) {
+    return failure({ message: `Invalid workflowProjectRoot: ${JSON.stringify(workflowProjectRoot)}` });
+  }
+  if (!isBranchName(baseBranch)) {
+    return failure({ message: `Invalid baseBranch: ${JSON.stringify(baseBranch)}` });
+  }
+
   const branchName = await branchFn({ contextList, lumpVariables });
+  if (!isBranchName(branchName)) {
+    return failure({ message: `Invalid branchName returned by branchFn: ${JSON.stringify(branchName)}` });
+  }
   logger.verbose(`branchName ${branchName}`);
 
-  const injectedGitAndWorkspaceFnsInput: GitAndWorkspaceFnsInput = {
+  const setupFnsInput = {
     baseBranch,
     branchName,
     contextList,
-    workspacePath: '.',
-    contextResults: [],
+    contextResults: [] as GitAndWorkspaceFnsInput['contextResults'],
   };
 
   const setupResult = await setupWorkspace({
     setupWorkspaceFn,
-    fnsInput: injectedGitAndWorkspaceFnsInput,
+    fnsInput: setupFnsInput,
     projectRoot,
     logger,
   });
   if (!setupResult.success) return setupResult;
   const workspacePath = setupResult.data;
-  injectedGitAndWorkspaceFnsInput.workspacePath = workspacePath;
+  const injectedGitAndWorkspaceFnsInput: GitAndWorkspaceFnsInput = {
+    ...setupFnsInput,
+    workspacePath,
+  };
 
   let runFailure: Failure<RunLumpFailureData> | undefined;
   const batchOnceStore = createOnce({ logger });

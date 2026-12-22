@@ -11,10 +11,12 @@ import type {
   Logger,
   LumpVariables,
   Once,
+  ProjectRoot,
   SessionId,
   Shell,
   ShellOptions,
   ShellResult,
+  WorkspacePath,
 } from '../../types';
 import { createOnce } from '../createOnce';
 import { createCallStreamController } from './callStream';
@@ -36,8 +38,8 @@ export type CreateWorkflowRuntimeInput<
 > = {
   context: Context;
   lumpVariables: V;
-  projectRoot: string;
-  workspacePath: string;
+  projectRoot: ProjectRoot;
+  workspacePath: WorkspacePath;
   /** Default command for `agent.session()`: a function or a `{ command }` module. A string tag fails at call time. */
   command?: AgentCommand;
   /** Whole-workflow timeout. Omitted: 2 hours. */
@@ -97,7 +99,7 @@ export function createWorkflowRuntime<
     ? AbortSignal.any([runSignal, timeoutSignal])
     : timeoutSignal;
 
-  const promptsInFlight = new Set<string>();
+  const promptsInFlight = new Set<SessionId>();
   const scopeEndCallbacks: Array<() => Promise<void>> = [];
   let scopeEnded = false;
 

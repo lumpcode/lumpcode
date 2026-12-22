@@ -1,4 +1,4 @@
-import type { AgentCommandFn, JsonObject, LumpVariables, SessionId } from '@lumpcode/core';
+import type { AgentCommandFn, JsonObject, LumpVariables, SessionId, WorkspacePath } from '@lumpcode/core';
 
 import type { PresentOutputFnFactory } from './PresentOutputFn';
 
@@ -6,7 +6,7 @@ import type { PresentOutputFnFactory } from './PresentOutputFn';
 export type SessionRefInput = {
   sessionId: SessionId;
   /** The workspace the session was created in (agents store sessions per cwd). */
-  workspacePath: string;
+  workspacePath: WorkspacePath;
 };
 
 /** An agent adapter: a preset or a `.lumpcode/commands/<name>` module. `Options` types `options` per call. */
@@ -16,8 +16,8 @@ export interface AgentCommandModule<Options extends JsonObject = JsonObject> {
   createSession?: (input: {
     lumpVariables: LumpVariables;
     model?: string;
-    workspacePath: string;
-  }) => Promise<SessionId>;
+    workspacePath: WorkspacePath;
+  }) => Promise<string>;
   /** True only when the session can be resumed. Absent: never resumed. */
   sessionExists?: (input: SessionRefInput) => Promise<boolean>;
   /** Deletes the agent's own data for the session; an unknown id resolves. Absent: data left, logged. */

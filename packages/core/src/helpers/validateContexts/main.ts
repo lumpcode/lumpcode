@@ -1,7 +1,5 @@
 import type { Context, Failure, JsonObject, JsonValue, Success } from '../../types';
-import { failure, success } from '../../utils';
-
-const VALID_CONTEXT_NAME = /^[a-zA-Z0-9_-]+$/;
+import { failure, isContextName, success } from '../../utils';
 
 function kindOf(value: unknown): string {
   if (value === null) return 'null';
@@ -79,7 +77,7 @@ export function validateContexts(contexts: unknown): Success<Context[]> | Failur
   }
   const items = contexts as Array<{ name: string; variables?: unknown; options?: unknown }>;
 
-  const invalidNames = items.filter((context) => !VALID_CONTEXT_NAME.test(context.name)).map((context) => context.name);
+  const invalidNames = items.filter((context) => !isContextName(context.name)).map((context) => context.name);
   if (invalidNames.length > 0) {
     return failure(`Invalid context name(s): ${invalidNames.join(', ')}. Context names must contain only letters, digits, underscores (_), and hyphens (-).`);
   }

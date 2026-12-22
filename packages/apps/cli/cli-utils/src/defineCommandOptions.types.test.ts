@@ -16,6 +16,7 @@ import {
   defineCommand,
   defineCommandModule,
   type JsonObject,
+  type SessionId,
 } from '@lumpcode/cli-utils';
 import { describe, expectTypeOf, it } from 'vitest';
 
@@ -25,7 +26,7 @@ describe('defineCommand / defineCommandModule <Options>', () => {
   it('D4: defineCommand<Options> types options and requires a sessionId', () => {
     const fn = defineCommand<TierOptions>((input) => {
       expectTypeOf(input).toEqualTypeOf<AgentCommandInput<TierOptions>>();
-      expectTypeOf(input.sessionId).toEqualTypeOf<string>();
+      expectTypeOf(input.sessionId).toEqualTypeOf<SessionId>();
       expectTypeOf(input.options.tier).toEqualTypeOf<string | undefined>();
       return { executable: 'echo', args: [] };
     });
@@ -41,7 +42,7 @@ describe('defineCommand / defineCommandModule <Options>', () => {
   it('D6: defineCommandModule<Options> does not erase to a bare AgentCommandModule', () => {
     const mod = defineCommandModule<TierOptions>({
       command: (input) => {
-        expectTypeOf(input.sessionId).toEqualTypeOf<string>();
+        expectTypeOf(input.sessionId).toEqualTypeOf<SessionId>();
         expectTypeOf(input.options.permissions).toEqualTypeOf<{ mode: 'plan' | 'edit' } | undefined>();
         // @ts-expect-error effort is not a TierOptions key
         void input.options.effort;

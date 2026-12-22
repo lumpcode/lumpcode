@@ -2,6 +2,7 @@ import type { Context } from './Context';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
+import type { ProjectRoot } from './Tagged';
 import type { WorkflowResult } from './Workflow';
 
 export type HistoryEntry<
@@ -14,7 +15,7 @@ export type HistoryEntry<
   prompt: string;
   lumpVariables: V;
   variables?: RV;
-  projectRoot: string;
+  projectRoot: ProjectRoot;
   kind: 'prompt' | 'shell' | 'workflow';
   label?: string;
   command?: string;

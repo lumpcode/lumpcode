@@ -29,5 +29,6 @@ export * from './SessionId';
 export * from './SetupWorkspaceFn';
 export * from './Shell';
 export * from './Success';
+export * from './Tagged';
 export * from './TeardownWorkspaceFn';
 export * from './Workflow';

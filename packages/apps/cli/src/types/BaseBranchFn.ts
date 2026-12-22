@@ -1,7 +1,7 @@
-import type { ContextList, MaybePromise } from '@lumpcode/core';
+import type { BranchName, ContextList, MaybePromise } from '@lumpcode/core';
 
 export type BaseBranchFnInput = {
-  effectiveDiscoveryBranch: string;
+  effectiveDiscoveryBranch: BranchName;
   /** Pre-status raw list from the context source (not todo-filtered). */
   contexts: ContextList;
 };

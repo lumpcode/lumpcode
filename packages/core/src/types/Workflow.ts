@@ -4,6 +4,7 @@ import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { MaybePromise } from './MaybePromise';
 import type { Shell } from './Shell';
+import type { ProjectRoot, WorkspacePath } from './Tagged';
 
 /**
  * Runs `fn` on the first call with `key` (default `'default'`) in the batch (one branch)
@@ -18,8 +19,8 @@ export interface WorkflowInput<
 > {
   context: Context<CV>;
   lumpVariables: V;
-  projectRoot: string;
-  workspacePath: string;
+  projectRoot: ProjectRoot;
+  workspacePath: WorkspacePath;
   /** Read-only. For the author's own async work. Never passed to agent or shell. */
   signal: AbortSignal;
   /** `AO` types the default command's options. */

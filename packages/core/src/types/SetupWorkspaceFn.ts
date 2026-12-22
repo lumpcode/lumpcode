@@ -6,6 +6,6 @@ export type SetupWorkspaceAfterExecFn = (input: {
 
 export type SetupWorkspaceFn = (input: Omit<GitAndWorkspaceFnsInput, 'workspacePath'>) => Promise<{
   command: string;
-  workspacePath: GitAndWorkspaceFnsInput['workspacePath'];
+  workspacePath: string;
   afterExec?: SetupWorkspaceAfterExecFn;
 }>;

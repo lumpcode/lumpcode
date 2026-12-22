@@ -150,13 +150,13 @@ describe('dynamic-discovery-branch core type guards (G3t/G4t)', () => {
   // Compiled at run time: ContextsInput replaces GetContextListFnInput in the impl stage.
   // contexts: unskip in the impl stage.
   it('C10, G3t, G5t: ContextsInput carries projectRoot, discoveryBranch, trigger, files() and refines lumpVariables', () => {
-    expect(semanticErrors(`import type { CodeBasePath, ContextsFn, ContextsInput, LumpTrigger } from './index';
+    expect(semanticErrors(`import type { BranchName, CodeBasePath, ContextsFn, ContextsInput, LumpTrigger, ProjectRoot } from './index';
 type V = { model?: string; myHookFlag: boolean };
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Input = ContextsInput<V>;
 export const lumpVariables: Equal<Input['lumpVariables'], V> = true;
-export const projectRoot: Equal<Input['projectRoot'], string> = true;
-export const discoveryBranch: Equal<Input['discoveryBranch'], string> = true;
+export const projectRoot: Equal<Input['projectRoot'], ProjectRoot> = true;
+export const discoveryBranch: Equal<Input['discoveryBranch'], BranchName> = true;
 export const trigger: Equal<Input['trigger'], LumpTrigger> = true;
 export const triggers: Equal<LumpTrigger, 'cron' | 'run'> = true;
 export const files: Equal<Input['files'], () => Promise<CodeBasePath[]>> = true;

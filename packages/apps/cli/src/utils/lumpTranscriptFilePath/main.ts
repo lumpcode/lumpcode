@@ -2,10 +2,10 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { type Failure, failure, nodeErrnoCode, type Success, success } from '@lumpcode/core';
+import { type Failure, failure, isLumpName, nodeErrnoCode, type Success, success } from '@lumpcode/core';
 
 import { appendMissingGitignoreLines } from '../appendMissingGitignoreLines';
-import { assertValidLumpName, isValidLumpName } from '../isValidLumpName';
+import { assertValidLumpName } from '../isValidLumpName';
 
 export const TRANSCRIPTS_GITIGNORE_LINE = '.lumpcode/**/transcripts/';
 
@@ -91,7 +91,7 @@ async function listLumpDirectoryNames(projectRoot: string): Promise<string[]> {
     throw error;
   }
   return entries
-    .filter((ent) => ent.isDirectory() && isValidLumpName(ent.name))
+    .filter((ent) => ent.isDirectory() && isLumpName(ent.name))
     .map((ent) => ent.name);
 }
 

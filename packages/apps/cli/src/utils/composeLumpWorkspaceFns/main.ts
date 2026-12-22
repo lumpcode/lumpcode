@@ -1,5 +1,5 @@
-import type { ContextResult, LumpVariables, SetupWorkspaceFn, TeardownWorkspaceFn } from '@lumpcode/core';
-import { execAsync } from '@lumpcode/core';
+import type { BranchName, ContextResult, LumpVariables, SetupWorkspaceFn, TeardownWorkspaceFn, WorkspacePath } from '@lumpcode/core';
+import { execAsync, isProjectRoot, isWorkspacePath } from '@lumpcode/core';
 
 import type { PostSetupWorkspaceFnInput } from '../../types/PostSetupWorkspaceFnInput';
 import type { PostTeardownWorkspaceFn } from '../../types/PostTeardownWorkspaceFn';
@@ -45,11 +45,18 @@ export function composeLumpWorkspaceFns<V extends LumpVariables = LumpVariables>
     };
   }
 
+  if (!isWorkspacePath(executionWorkspacePath)) {
+    throw new Error(`Invalid executionWorkspacePath: ${JSON.stringify(executionWorkspacePath)}`);
+  }
+  if (!isProjectRoot(projectRoot)) {
+    throw new Error(`Invalid projectRoot: ${JSON.stringify(projectRoot)}`);
+  }
+
   const hookBag = (
-    workspacePath: string,
+    workspacePath: WorkspacePath,
     base: {
-      baseBranch: string;
-      branchName: string;
+      baseBranch: BranchName;
+      branchName: BranchName;
       contextList: PostSetupWorkspaceFnInput['contextList'];
       contextResults?: ContextResult[];
     },

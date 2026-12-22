@@ -6,8 +6,10 @@ import type {
   JsonObject,
   Logger,
   LumpVariables,
+  ProjectRoot,
   RunLumpFailureData,
   WorkflowResult,
+  WorkspacePath,
 } from '../../types';
 import type { RunLumpInput } from '../../usages';
 import { appendHistoryEntry } from '../../utils';
@@ -52,9 +54,9 @@ export async function runContextWorkflow<
 >(input: {
   context: Context;
   lumpVariables: V;
-  projectRoot: string;
-  workflowProjectRoot: string | undefined;
-  workspacePath: string;
+  projectRoot: ProjectRoot;
+  workflowProjectRoot: ProjectRoot | undefined;
+  workspacePath: WorkspacePath;
   workflow: RunLumpInput<V, RV>['workflow'];
   timeoutMillis: number | undefined;
   signal: AbortSignal | undefined;

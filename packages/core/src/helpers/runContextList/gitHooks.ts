@@ -1,4 +1,6 @@
 import type {
+  BranchName,
+  CommitSha,
   Context,
   Failure,
   GitAddCommitFn,
@@ -8,23 +10,26 @@ import type {
   LumpVariables,
   Maybe,
   MaybePromise,
+  ProjectRoot,
   RunLumpFailureData,
   SetupWorkspaceFn,
   Success,
   TeardownWorkspaceFn,
+  WorkspacePath,
 } from '../../types';
 import type { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
 import type { GitDiscardFn } from '../../types/GitDiscardFn';
-import { failure, formatExecFailureMessage, success } from '../../utils';
+import { failure, formatExecFailureMessage, isCommitSha, isWorkspacePath, success } from '../../utils';
 import { execAsync } from '../execAsync';
 
 export type GitHookExecOutcome =
   | { status: 'ok' }
   | { status: 'failed'; detail: string };
 
-export async function readWorkspaceHeadSha(workspacePath: string): Promise<string | undefined> {
+export async function readWorkspaceHeadSha(workspacePath: WorkspacePath): Promise<CommitSha | undefined> {
   const head = await execAsync('git rev-parse HEAD', { cwd: workspacePath });
-  return head.success ? head.data.stdout.trim() || undefined : undefined;
+  const trimmed = head.success ? head.data.stdout.trim() : '';
+  return isCommitSha(trimmed) ? trimmed : undefined;
 }
 
 export async function runGitResultHook(input: {
@@ -60,13 +65,18 @@ export async function runGitResultHook(input: {
 
 export async function setupWorkspace(input: {
   setupWorkspaceFn: SetupWorkspaceFn;
-  fnsInput: GitAndWorkspaceFnsInput;
-  projectRoot: string;
+  fnsInput: Omit<GitAndWorkspaceFnsInput, 'workspacePath'>;
+  projectRoot: ProjectRoot;
   logger: Logger;
-}): Promise<Success<string> | Failure<RunLumpFailureData>> {
+}): Promise<Success<WorkspacePath> | Failure<RunLumpFailureData>> {
   const { setupWorkspaceFn, fnsInput, projectRoot, logger } = input;
   const { command: setupWorkspaceCommand, workspacePath, afterExec } =
     await setupWorkspaceFn(fnsInput);
+  if (!isWorkspacePath(workspacePath)) {
+    return failure({
+      message: `Invalid workspacePath returned by setupWorkspaceFn: ${JSON.stringify(workspacePath)}`,
+    });
+  }
 
   logger.verbose(`setupWorkspaceCommand ${setupWorkspaceCommand}`);
   logger.verbose(`workspacePath ${workspacePath}`);
@@ -97,8 +107,8 @@ export async function discardContextChanges(input: {
   gitDiscardFn: GitDiscardFn;
   fnsInput: GitAndWorkspaceFnsInput;
   context: Context;
-  headShaBeforeContext: string | undefined;
-  workspacePath: string;
+  headShaBeforeContext: CommitSha | undefined;
+  workspacePath: WorkspacePath;
   logger: Logger;
 }): Promise<Failure<RunLumpFailureData> | undefined> {
   const { gitDiscardFn, fnsInput, context, headShaBeforeContext, workspacePath, logger } = input;
@@ -127,8 +137,8 @@ export async function commitContextChanges<V extends LumpVariables>(input: {
   fnsInput: GitAndWorkspaceFnsInput;
   context: Context;
   lumpVariables: V;
-  baseBranch: string;
-  workspacePath: string;
+  baseBranch: BranchName;
+  workspacePath: WorkspacePath;
   logger: Logger;
 }): Promise<Failure<RunLumpFailureData> | undefined> {
   const {
@@ -165,8 +175,8 @@ export async function commitContextChanges<V extends LumpVariables>(input: {
 export async function pushBranchChanges(input: {
   gitPushFn: GitPushFn;
   fnsInput: GitAndWorkspaceFnsInput;
-  branchName: string;
-  workspacePath: string;
+  branchName: BranchName;
+  workspacePath: WorkspacePath;
   logger: Logger;
 }): Promise<void> {
   const { gitPushFn, fnsInput, branchName, workspacePath, logger } = input;
@@ -185,7 +195,7 @@ export async function pushBranchChanges(input: {
 export async function teardownWorkspace(input: {
   teardownWorkspaceFn: TeardownWorkspaceFn;
   fnsInput: GitAndWorkspaceFnsInput;
-  workspacePath: string;
+  workspacePath: WorkspacePath;
   logger: Logger;
   existingFailure: Failure<RunLumpFailureData> | undefined;
 }): Promise<Failure<RunLumpFailureData> | undefined> {

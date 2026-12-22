@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
-import type {
-  Agent,
-  AgentCommand,
-  AgentResult,
-  AgentSession,
-  CreateAgentInput,
-  Logger,
-  LumpVariables,
-  PromptOptions,
-  SessionId,
-  SessionOptions,
+import {
+  type Agent,
+  type AgentCommand,
+  type AgentResult,
+  type AgentSession,
+  type CreateAgentInput,
+  isSessionId,
+  type Logger,
+  type LumpVariables,
+  type PromptOptions,
+  type SessionId,
+  type SessionOptions,
 } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
@@ -131,13 +132,21 @@ export function createCliAgent(factoryInput: {
     }
 
     async function allocateSessionId(prepared: PreparedCommand, options: PromptOptions): Promise<SessionId> {
-      if (prepared.createSession === undefined) return randomUUID();
-      const { model } = resolveAgentCallSettings({ lump, session: options });
-      return prepared.createSession({
-        lumpVariables,
-        ...(model !== undefined ? { model } : {}),
-        workspacePath,
-      });
+      let rawId: string;
+      if (prepared.createSession === undefined) {
+        rawId = randomUUID();
+      } else {
+        const { model } = resolveAgentCallSettings({ lump, session: options });
+        rawId = await prepared.createSession({
+          lumpVariables,
+          ...(model !== undefined ? { model } : {}),
+          workspacePath,
+        });
+      }
+      if (!isSessionId(rawId)) {
+        throw new Error(`Command "${prepared.commandName}" returned an invalid session id.`);
+      }
+      return rawId;
     }
 
     async function prepareNamed(name: string): Promise<PreparedCommand> {

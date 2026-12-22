@@ -1,4 +1,5 @@
 import type { CodeBasePath, Context, Contexts, Failure, JsonObject, LumpTrigger, LumpVariables, Success } from '../../types';
+import { failure, isBranchName, isProjectRoot } from '../../utils';
 import { getCodeBasePaths } from '../getCodeBasePaths';
 import { validateContexts } from '../validateContexts';
 
@@ -38,6 +39,19 @@ export async function sourceContexts<
     return scan;
   };
 
-  const raw: unknown = await contexts({ projectRoot, discoveryBranch, lumpVariables, trigger, files });
+  if (!isProjectRoot(projectRoot)) {
+    return failure(`Invalid projectRoot: ${JSON.stringify(projectRoot)}`);
+  }
+  if (!isBranchName(discoveryBranch)) {
+    return failure(`Invalid discoveryBranch: ${JSON.stringify(discoveryBranch)}`);
+  }
+
+  const raw: unknown = await contexts({
+    projectRoot,
+    discoveryBranch,
+    lumpVariables,
+    trigger,
+    files,
+  });
   return validateContexts(raw) as Success<Context<CV>[]> | Failure<string>;
 }

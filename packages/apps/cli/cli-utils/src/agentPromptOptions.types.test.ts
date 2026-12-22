@@ -268,7 +268,7 @@ export const c = defineConfig({
 
   it('AgentSession has name, lifespan, resumed and delete, and the coordinator pattern type-checks', () => {
     expect(semanticErrors(`${header}
-import type { SessionLifespan } from '@lumpcode/cli-utils';
+import type { SessionId, SessionLifespan } from '@lumpcode/cli-utils';
 export const coordinator = defineConfig({
   agent: { command: 'claude-code' },
   contexts: [{ name: 'umbrella', variables: {} }],
@@ -277,7 +277,7 @@ export const coordinator = defineConfig({
     const name: Equal<typeof session.name, string | undefined> = true;
     const lifespan: Equal<typeof session.lifespan, SessionLifespan> = true;
     const resumed: Equal<typeof session.resumed, boolean> = true;
-    const id: Equal<typeof session.sessionId, string> = true;
+    const id: Equal<typeof session.sessionId, SessionId> = true;
     await session.prompt(session.resumed ? 'Address the review comments.' : 'Implement the item.');
     const again = await agent.session({ name: 'coordinator' });
     await again.delete();

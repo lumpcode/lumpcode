@@ -4,6 +4,7 @@ import type { GitAndWorkspaceFnsInput } from './GitAndWorkspaceFnsInput';
 import type { Maybe } from './Maybe';
 import type { MaybePromise } from './MaybePromise';
 import type { Success } from './Success';
+import type { CommitSha } from './Tagged';
 
 /**
  * Called after a context returned `push: false`, where its commit would run,
@@ -18,6 +19,6 @@ import type { Success } from './Success';
 export type GitDiscardFn = (
   input: Omit<GitAndWorkspaceFnsInput, 'contextList'> & {
     context: Context;
-    headBeforeContext?: string;
+    headBeforeContext?: CommitSha;
   },
 ) => MaybePromise<Success<Maybe<string>> | Failure<string>>;

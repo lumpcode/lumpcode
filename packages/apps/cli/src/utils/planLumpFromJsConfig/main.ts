@@ -3,6 +3,8 @@ import {
   type Failure,
   failure,
   getToDoContextList,
+  isBranchName,
+  isWorkspacePath,
   type JsonObject,
   type Logger,
   sourceContexts,
@@ -271,6 +273,12 @@ export async function planLumpFromJsConfig(input: {
     contextList: batchContexts,
     lumpVariables,
   });
+  if (!isBranchName(baseBranch)) {
+    return failure(`Invalid baseBranch: ${JSON.stringify(baseBranch)}`);
+  }
+  if (!isBranchName(branchName)) {
+    return failure(`Invalid branchName returned by branchFn: ${JSON.stringify(branchName)}`);
+  }
 
   const workspaceSetup = await runLumpInput.setupWorkspaceFn!({
     baseBranch,
@@ -278,6 +286,9 @@ export async function planLumpFromJsConfig(input: {
     contextList: batchContexts,
     contextResults: [],
   });
+  if (!isWorkspacePath(workspaceSetup.workspacePath)) {
+    return failure(`Invalid workspacePath returned by setupWorkspaceFn: ${JSON.stringify(workspaceSetup.workspacePath)}`);
+  }
 
   const teardownWorkspaceCommand = await runLumpInput.teardownWorkspaceFn!({
     baseBranch,

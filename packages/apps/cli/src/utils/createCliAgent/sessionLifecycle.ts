@@ -1,4 +1,4 @@
-import type { AgentCommand, AgentSession, Logger, SessionId, SessionOptions } from '@lumpcode/core';
+import type { AgentCommand, AgentSession, Logger, SessionId, SessionOptions, WorkspacePath } from '@lumpcode/core';
 
 import type { SessionRecord, SessionRegistry } from '../sessionRegistry';
 import { type Handle, type HandleState, type PreparedCommand, promptOptionsOnly } from './helpers';
@@ -6,7 +6,7 @@ import { type Handle, type HandleState, type PreparedCommand, promptOptionsOnly 
 export type SessionLifecycleDeps = {
   lumpName: string;
   contextName: string;
-  workspacePath: string;
+  workspacePath: WorkspacePath;
   registry: SessionRegistry | undefined;
   recording: () => SessionRegistry | undefined;
   logger: Logger;

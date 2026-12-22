@@ -12,7 +12,7 @@ import type {
   Success,
   WorkflowFn,
 } from '@lumpcode/core';
-import { execAsync, failure, pathExists, success } from '@lumpcode/core';
+import { execAsync, failure, isBranchName, pathExists, success } from '@lumpcode/core';
 
 import type {
   AgentCommandModule,
@@ -84,6 +84,10 @@ export async function resolveConcreteBaseBranch(input: {
       );
     }
     return success(lumpBaseBranchOverride);
+  }
+
+  if (!isBranchName(concreteDiscovery)) {
+    return failure(`effectiveDiscoveryBranch must be a concrete branch name (got "${concreteDiscovery}")`);
   }
 
   const resolved = await lumpBaseBranchOverride({

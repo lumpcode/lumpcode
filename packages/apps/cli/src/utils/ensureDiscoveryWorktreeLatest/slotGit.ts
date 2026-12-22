@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
+import { type BranchName, type CommitSha, type Failure, failure, isBranchName, isCommitSha, type Logger, type Success, success } from '@lumpcode/core';
 
 import type { BranchMoveFailure } from '../../types/BranchDiscovery';
 import { copyEnvFiles } from '../copyEnvFiles';
@@ -18,7 +18,7 @@ const EXCLUDE_LINES = ['/.lumpcode/discovery/', '/.lumpcode/worktrees/'] as cons
 /** After a timeout or an abort, how long the move gets to stop (a fetch does not watch the signal). */
 const MOVE_STOP_GRACE_MS = 30_000;
 
-export type RefreshedMarker = { branch: string; sha: string };
+export type RefreshedMarker = { branch: BranchName; sha: CommitSha };
 
 export type DiscoveryWorktree = {
   slot: number;
@@ -82,7 +82,7 @@ export async function readRefreshedMarker(slotPath: string): Promise<RefreshedMa
   if (!gitDir) return undefined;
   try {
     const parsed = JSON.parse(await fs.readFile(path.join(gitDir, REFRESHED_MARKER), 'utf8')) as Partial<RefreshedMarker>;
-    return typeof parsed.branch === 'string' && typeof parsed.sha === 'string' ? { branch: parsed.branch, sha: parsed.sha } : undefined;
+    return isBranchName(parsed.branch) && isCommitSha(parsed.sha) ? { branch: parsed.branch, sha: parsed.sha } : undefined;
   } catch {
     return undefined;
   }

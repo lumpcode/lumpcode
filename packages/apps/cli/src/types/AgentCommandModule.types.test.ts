@@ -4,7 +4,7 @@
  * setup / teardown is a type error since 0.12.0: checked at run time in typedVariables.types.test.ts.
  * A module as the lump's agent.command (agent-config): LumpAgentConfig.types.test.ts.
  */
-import type { AgentCommandFn, JsonObject } from '@lumpcode/core';
+import type { AgentCommandFn, JsonObject, SessionId } from '@lumpcode/core';
 import { describe, expectTypeOf, it } from 'vitest';
 
 import type { AgentCommandModule } from './AgentCommandModule';
@@ -16,7 +16,7 @@ describe('AgentCommandModule<Options> (A4)', () => {
     const mod: AgentCommandModule<TierOptions> = {
       command: (input) => {
         expectTypeOf(input.options).toEqualTypeOf<Partial<TierOptions>>();
-        expectTypeOf(input.sessionId).toEqualTypeOf<string>();
+        expectTypeOf(input.sessionId).toEqualTypeOf<SessionId>();
         expectTypeOf(input.model).toEqualTypeOf<string | undefined>();
         return { executable: 'echo', args: [input.options.tier ?? ''] };
       },

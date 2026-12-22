@@ -3,6 +3,7 @@ import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { MaybePromise } from './MaybePromise';
 import type { SessionId } from './SessionId';
+import type { ProjectRoot, WorkspacePath } from './Tagged';
 
 export type CommandDescriptor = {
   executable: string;
@@ -23,8 +24,8 @@ export interface AgentCommandInput<Options extends JsonObject = JsonObject> {
   options: Partial<Options>;
   context: Context;
   lumpVariables: LumpVariables;
-  projectRoot: string;
-  workspacePath: string;
+  projectRoot: ProjectRoot;
+  workspacePath: WorkspacePath;
 }
 
 /** An agent adapter's `command`: builds the process for one prompt, or null to skip it. */

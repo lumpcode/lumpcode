@@ -13,8 +13,11 @@ import type {
   AgentCommandInput,
   AgentSession,
   JsonObject,
+  ProjectRoot,
   PromptOptions,
+  SessionId,
   SessionOptions,
+  WorkspacePath,
 } from './index';
 
 type TierOptions = { tier: string; permissions?: { mode: 'plan' | 'edit' } };
@@ -60,27 +63,29 @@ describe('agent command types (module-type)', () => {
   });
 
   it('AgentCommandInput requires a sessionId and carries the layered settings', () => {
-    expectTypeOf<AgentCommandInput['sessionId']>().toEqualTypeOf<string>();
+    expectTypeOf<AgentCommandInput['sessionId']>().toEqualTypeOf<SessionId>();
     expectTypeOf<AgentCommandInput['model']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<AgentCommandInput['extraArgs']>().toEqualTypeOf<string[] | undefined>();
     expectTypeOf<AgentCommandInput['options']>().toEqualTypeOf<Partial<JsonObject>>();
     expectTypeOf<AgentCommandInput<TierOptions>['options']>().toEqualTypeOf<Partial<TierOptions>>();
 
+    const projectRoot = null as unknown as ProjectRoot;
+    const workspacePath = null as unknown as WorkspacePath;
     // @ts-expect-error sessionId is required
     const missing: AgentCommandInput = {
       prompt: 'x',
       options: {},
       context: { name: 'c', variables: {} },
       lumpVariables: {},
-      projectRoot: '/project',
-      workspacePath: '/workspace',
+      projectRoot,
+      workspacePath,
     };
     void missing;
   });
 
   it('AgentCommandFn<Options> types input.options', () => {
     const fn: AgentCommandFn<TierOptions> = (input) => {
-      expectTypeOf(input.sessionId).toEqualTypeOf<string>();
+      expectTypeOf(input.sessionId).toEqualTypeOf<SessionId>();
       expectTypeOf(input.options.tier).toEqualTypeOf<string | undefined>();
       expectTypeOf(input.options.permissions).toEqualTypeOf<{ mode: 'plan' | 'edit' } | undefined>();
       return { executable: 'echo', args: [input.options.tier ?? ''] };

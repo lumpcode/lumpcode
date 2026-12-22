@@ -9,6 +9,7 @@ import {
   defaultGitAddCommitFn,
   defaultGitCommitMessageFn,
   defaultGitPushFn,
+  isSessionId,
   runLump,
   shellSingleQuote,
 } from '@lumpcode/core';
@@ -125,9 +126,11 @@ describe('featureBacklog workflow run', () => {
       workflow,
       createAgent: () => ({
         async session() {
+          const sessionId = 's1';
+          if (!isSessionId(sessionId)) throw new Error('invalid test session id');
           return {
             command: 'test-agent',
-            sessionId: 's1',
+            sessionId,
             name: undefined,
             lifespan: 'ephemeral' as const,
             resumed: false,

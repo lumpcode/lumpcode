@@ -3,6 +3,7 @@ import type { Context } from './Context';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { MaybePromise } from './MaybePromise';
+import type { BranchName, ProjectRoot } from './Tagged';
 
 /** What asked for the work: a group's cron or `lumpcode run`. */
 export type LumpTrigger = 'cron' | 'run';
@@ -10,9 +11,9 @@ export type LumpTrigger = 'cron' | 'run';
 /** What a `contexts` function receives. */
 export interface ContextsInput<LV extends LumpVariables = LumpVariables> {
   /** The tree the contexts are sourced from. */
-  projectRoot: string;
+  projectRoot: ProjectRoot;
   /** The concrete discovery branch the contexts are sourced for. */
-  discoveryBranch: string;
+  discoveryBranch: BranchName;
   lumpVariables: LV;
   /** What asked for the work: a group's cron or `lumpcode run`. */
   trigger: LumpTrigger;

@@ -3,6 +3,7 @@ import type { Context } from './Context';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
+import type { ProjectRoot, WorkspacePath } from './Tagged';
 
 /** An agent command function, or any object with one as `command` (a command module). */
 export type AgentCommandSource<Options extends JsonObject = JsonObject> =
@@ -108,8 +109,8 @@ export interface Agent<Options extends JsonObject = JsonObject> {
 export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
   context: Context;
   lumpVariables: V;
-  projectRoot: string;
-  workspacePath: string;
+  projectRoot: ProjectRoot;
+  workspacePath: WorkspacePath;
   /** One agent call through the executor, with settings already layered. */
   runAgentCall(input: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

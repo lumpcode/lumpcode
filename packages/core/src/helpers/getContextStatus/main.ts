@@ -3,6 +3,7 @@ import type { GitCommitMessageFn } from '../../types/GitCommitMessageFn';
 import {
   commitMessageIncludesMarker,
   GIT_LOG_HASH_BODY_FORMAT,
+  isBranchName,
   parseGitLogHashBodyRecords,
   shellSingleQuote,
 } from '../../utils';
@@ -35,6 +36,8 @@ export async function getContextStatus<V extends LumpVariables = LumpVariables>(
     logger,
     skipFetch = false,
   } = params;
+
+  if (!isBranchName(baseBranch)) return 'toDo';
 
   const lumpVariables = (lumpVariablesInput ?? {}) as V;
   const commitMessage = gitCommitMessageFn({

@@ -18,6 +18,7 @@ import type {
   JsonObject,
   Logger,
 } from '../../types';
+import { isProjectRoot, isWorkspacePath } from '../../utils';
 import { createOnce } from '../createOnce';
 import { createWorkflowRuntime, type CreateWorkflowRuntimeInput } from './main';
 
@@ -86,6 +87,9 @@ describe('createWorkflowRuntime', () => {
   const activePids = new Set<number>();
 
   function runtimeInput(extra: Partial<CreateWorkflowRuntimeInput> = {}): CreateWorkflowRuntimeInput {
+    if (!isProjectRoot(projectRoot) || !isWorkspacePath(projectRoot)) {
+      throw new Error(`Invalid test projectRoot: ${projectRoot}`);
+    }
     return {
       context: { name: 'ctx', variables: {} },
       lumpVariables: {},
@@ -615,8 +619,8 @@ describe('createWorkflowRuntime agent command input', () => {
     return {
       context: { name: 'ctx', variables: {} },
       lumpVariables: {},
-      projectRoot,
-      workspacePath: projectRoot,
+      projectRoot: toProjectRoot(projectRoot),
+      workspacePath: toWorkspacePath(projectRoot),
       onCommandOutput: (event) => { events.push(event); },
       onHistoryEntry: (entry) => { history.push(entry); },
       ...extra,

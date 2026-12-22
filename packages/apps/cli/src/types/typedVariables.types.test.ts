@@ -4,7 +4,7 @@
  */
 import * as path from 'node:path';
 
-import type { WorkflowFn } from '@lumpcode/core';
+import type { WorkflowFn, WorkspacePath } from '@lumpcode/core';
 import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
@@ -100,7 +100,7 @@ export const current: AgentCommandModule = { command, createSession: async () =>
   it('postTeardownWorkspaceFn carries V', () => {
     const postTeardown: PostTeardownWorkspaceFn<V> = (input) => {
       expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(input.workspacePath).toEqualTypeOf<string>();
+      expectTypeOf(input.workspacePath).toEqualTypeOf<WorkspacePath>();
       return { command: 'echo done' };
     };
     const config: LumpJsConfig<V, RV> = {

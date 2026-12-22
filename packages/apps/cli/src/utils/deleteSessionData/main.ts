@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import { type Logger, pathExists } from '@lumpcode/core';
+import { isWorkspacePath, type Logger, pathExists } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
 import { ensureDiscoveryWorktreeLatest } from '../ensureDiscoveryWorktreeLatest';
@@ -37,6 +37,8 @@ export async function deleteSessionData(input: {
         reason = 'its command module cannot be loaded';
       } else if (typeof mod.deleteSession !== 'function') {
         reason = 'its command module has no deleteSession';
+      } else if (!isWorkspacePath(record.cwd)) {
+        reason = 'invalid workspace path';
       } else {
         await mod.deleteSession({ sessionId: record.sessionId, workspacePath: record.cwd });
         deleted.push(record);
