@@ -1,19 +1,24 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup-api
+stages: [req, testImpl, impl]
 task: >-
   followup in the lump config and lump-plan, with FollowupInput as in the
-  followup requirements.md: branch (name, baseBranch, closed; undefined when
-  the run pushed nothing), contexts (context, JSON result, pushed, agent
-  bound to the context) with ofCommit(sha), lumpVariables, workspacePath,
-  shell, log, lock (reentrant exclusive section), the shared git from
-  git-input (push to defaults to the pushed branch, commit with the
+  followup requirements.md: branch (name, baseBranch, isClosed(); undefined
+  when the run pushed nothing), contexts (context, JSON result, pushed, agent
+  bound to the context) with ofCommit(sha), lumpVariables, projectRoot,
+  workspacePath, shell, log, lock (reentrant exclusive section), the shared
+  git from git-input (push to defaults to the pushed branch, commit with the
   "- LUMP followup: <lump> - <context>" suffix; a test locks that it never
   matches the LUMP: marker), once(fn, key = 'default') persisted per
-  followup with the different-callback warning, close() and onClose
-  handlers ({ reason: 'merged' | 'branchDeleted' | 'closed' }) run in order
-  after followup resolved. git refuses to push to the pushed branch once it
-  is closed. Decide where followup activity shows and the shared-mode case.
-  See the followup requirements.md, decisions 1, 6 and 8 to 14, 18.
+  followup with the different-callback warning, state (get/set/delete a
+  per-followup JSON key-value map in the record, cleared on close), close()
+  and onClose handlers ({ reason: 'merged' | 'branchDeleted' | 'closed' }) run
+  in order after followup resolved. close() marks closed and resolves
+  immediately; cleanup runs after followup settles; git refuses to commit or
+  push to the pushed branch once it is closed. Validate followup as a
+  function in the lump config; shared mode never starts one. Decide where
+  followup activity shows. See the followup requirements.md, decisions 1, 6,
+  7, 8 to 14, 18, 19 and 20.
 priority: 31
 dependsOn:
   - followup-host

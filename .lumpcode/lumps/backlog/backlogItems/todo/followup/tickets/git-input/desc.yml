@@ -1,13 +1,17 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: git-input
+stages: [req, testImpl, impl]
 task: >-
   A git object in WorkflowInput, the same one followup gets: git.fetch(refs?),
   git.commit({ message, context? }) (add -A, no empty commit, returns
-  { committed }) and git.push({ to, force? }). Each call holds the
-  worker's git lock only while it runs, never across an agent turn; a local
-  merge or rebase stays in shell. push accepts any target branch, refuses
-  the run's own work branch in a workflow (Lumpcode pushes it with the
-  markers), and never forces unless force: true. Kit helpers take git as a
+  { committed }) and git.push({ to, force? }). git.fetch fetches into private
+  mirror refs outside the git lock, then updates tracking refs under it
+  (refreshRemoteTrackingRefs); commit and push hold the worker's git lock
+  only while they run, never across an agent turn; a local merge or rebase
+  stays in shell. push accepts any target branch, refuses the run's own work
+  branch in a workflow (Lumpcode pushes it with the markers), and never
+  forces unless force: true. Decide and document shared-mode behavior for the
+  git input (do not mutate the user's checkout). Kit helpers take git as a
   parameter instead of running raw git. Types in core and cli-types, docs in
   the workflow guide. See the followup requirements.md, decision 10.
 priority: 29

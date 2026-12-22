@@ -1,14 +1,17 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: workspace-handover
+stages: [req, testImpl, impl]
 task: >-
-  When the lump has a followup, the run does not remove its workspace,
-  pushed or not: it is handed over to the followup host and lives until the
-  followup closes; a host that finds it missing recreates it at the same
-  path. Sessions are no longer kept by the hand-over: they live by
-  lifespan: 'context' (lump-sessions). The workspace teardown hook runs once per workspace,
+  When a dedicated run's lump has a followup, the run does not remove its
+  execution worktree, pushed or not: it is handed over to the followup host
+  and lives until the followup closes; a host that finds it missing recreates
+  it at the same path. The hand-over is always an execution worktree (shared
+  mode never starts a followup). The worktree stays locked and owned while
+  its followup record exists: cleanupWorkerLeftovers, killExecutionLeftovers
+  and removeStaleExecutionWorktrees never remove a handed-over worktree.
+  Sessions are no longer kept by the hand-over: they live by
+  lifespan: 'context'. The workspace teardown hook runs once per workspace,
   right before its removal (end of the run without followup, followup close
-  with one). Decide the checkout-strategy case (require worktrees for a
-  followup, or let the host create its own worktree) and whether the hook is
-  renamed teardownWorkspace. See the followup requirements.md, decisions 15
-  and 16, open questions 1 and 4.
+  with one). Decide whether the hook is renamed teardownWorkspace. See the
+  followup requirements.md, decisions 15 and 16.
 priority: 29

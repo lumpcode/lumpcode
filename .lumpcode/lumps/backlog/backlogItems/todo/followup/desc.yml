@@ -1,27 +1,22 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup
-stages: [manualReq, testImpl, impl]
-manual: true
 task: >-
-  The third work function of a lump: followup starts once per run, after
-  every workflow of the run ended and its pushes are done, pushed or not, in
-  a detached host process registered on the worker and relaunched by the
-  supervisor if it dies. It opens the author's listeners (review comments,
-  chat, anything) and lives until the run's pushed branch is merged or
-  deleted, or, when the run pushed nothing, until it is closed (close() from
-  inside, followup-list / followup-close <id> from outside; the id is the
-  run id). Its input gives the run's contexts (each with its workflow
-  result, pushed, and an agent that resumes kept sessions by name), lock for
-  exclusive work on the workspace, the shared git input (fetch, commit with
-  the suffix "- LUMP followup: <lump> - <context>", push({ to })), once(fn,
-  key) persisted per followup, close and onClose handlers. The run's
-  workspace is handed over to the followup; sessions come from lump-sessions
-  and live by lifespan: 'context'. The contract is requirements.md (grilled
-  2026-12-05/07, amended 2026-12-18; the first idea is memo-2026-11-28.md);
-  tickets under tickets/. Keep the pattern in
-  keep/coordinator-lump/pattern.md possible.
+  The third work function of a lump: on a dedicated run, followup starts once
+  after every workflow ended normally (no throw or abort) and its pushes are
+  done, pushed or not, in a detached host process registered on the worker
+  and relaunched by the supervisor if it dies. It opens the author's
+  listeners (review comments, chat, anything) and lives until the run's
+  pushed branch is merged or deleted, or, when the run pushed nothing, until
+  it is closed (close() from inside, followup-list / followup-close <id>
+  from outside; the id is the run id). Its input gives the run's contexts
+  (each with its workflow result, pushed, and an agent that resumes context
+  sessions by name), branch with isClosed(), state, lock for exclusive work
+  on the workspace, the shared git input (fetch, commit with the suffix
+  "- LUMP followup: <lump> - <context>", push({ to })), once(fn, key)
+  persisted per followup, close and onClose handlers. The run's workspace is
+  handed over; sessions come from the worker session registry and live by
+  lifespan: 'context'. Shared mode never starts a followup. The contract is
+  requirements.md (grilled 2026-12-05/07, amended 2026-12-22; the first
+  idea is memo-2026-11-28.md); tickets under tickets/. Keep the pattern in
+  ../../keep/coordinator-lump/pattern.md possible.
 priority: 32
-dependsOn:
-  - lean-api
-  - lump-sessions
-  - orchestration-rearch
