@@ -9,7 +9,7 @@ Build, theming, dashboard token sync, and SEO generation for `packages/apps/webs
 
 ### Theme, dashboard sync & motion
 - **Theme boot**: `data-theme` on `<html>` set pre-paint by `themeBootScript` (`app/utils/site.ts`; key `lumpcode-theme`, default **`light`**, no OS `matchMedia`). `:root` in `app/assets/css/main.css` is dark fallback; `ThemeToggle.vue` syncs on mount. `nuxt.config.ts` sets `meta[name="theme-color"]` (`tagPriority: 40`) ahead of `themeBootScript` (50) so dark mode can rewrite it. Never hardcode colors outside CSS tokens.
-- **Dashboard sync (`packages/apps/dashboard/src/page.ts`)**: dark-only, flat `--bg`, read-only (no `<button>`/`<form>`). `page.unit.test.ts` enforces verbatim `:root` token match with `main.css` and all `Lumpfish.vue` SVG paths in `LUMPFISH_SHAPES` — re-sync `page.ts` whenever `:root` tokens or `Lumpfish.vue` change.
+- **Dashboard sync (`packages/apps/dashboard/src/stylesAndBrand.ts`, `page.ts`)**: dark-only, flat `--bg`, read-only (no `<button>`/`<form>`). `page.unit.test.ts` enforces verbatim `:root` token match (`ROOT_CSS`) with `main.css` and all `Lumpfish.vue` SVG paths in `LUMPFISH_SHAPES` — re-sync `stylesAndBrand.ts` whenever `:root` tokens or `Lumpfish.vue` change.
 - **Landing motion & visuals**: opening lumpfish school (`Aquarium.vue`, 8 teal / 2 ocean / 1 aqua / 1 deep, behind copy, `sessionStorage` `lumpcode-school-seen`, removed ~9 s after load); slow background drifters carry cargo (`FishCargo.vue`: JS/TS/diff files, 6% cake/burger/pizza) and warm colors. Respect `prefers-reduced-motion`; `[data-reveal]` hides only when `html.js` is set. No background grid; header/footer use SVG `BrandMark.vue` (not white PNG). Step visuals animate at ~170 ms/line.
 
 ### Docs rendering, redirects & SEO

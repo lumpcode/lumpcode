@@ -18,6 +18,6 @@ Execution order, failure reasons, history/transcripts, and process isolation in 
 - **Branch & git defaults**: CLI default `lumpBranchName` uses `<contextName>` for 1 context or 8 chars of `lumpExecutionId` for batches. `LumpJsConfig` omits all git injectors (core-only; CLI wires `getGitCommitMessage` + `makeGatedGitFns`).
 
 ### Process execution, isolation & abort
-- **`execBinary`** (`packages/core/src/utils/execBinary/main.ts`): unwraps npm/yarn `.cmd` Node shims to `node <entry.js>` so multiline/backtick prompts avoid `cmd.exe` mangling; resolves on `'close'`; tree-kills on `timeoutMillis` or `AbortSignal`.
+- **`execBinary`** (`packages/core/src/helpers/execBinary/main.ts`): unwraps npm/yarn `.cmd` Node shims to `node <entry.js>` so multiline/backtick prompts avoid `cmd.exe` mangling; resolves on `'close'`; tree-kills on `timeoutMillis` or `AbortSignal`.
 - **Step isolation**: workflow commands run with `stdio: ['inherit', 'pipe', 'pipe']` and per-call isolation (`systemdScope` via `systemd-run --user --scope` on Linux if available, else `processGroup` via `detached: true`), killed on exit/timeout/abort so reparented orphans cannot linger or hold stdout. `trackStepIsolation` SIGKILLs live groups/scopes on `process.on('exit')`; executors also record them in `ExecutorLeftovers`.
 - **Manual `run` interrupt & helpers**: `installRunAbortHandlers` (1st Ctrl-C aborts, 2nd or 5 s grace force-exits `130`, sibling watchdog SIGKILLs blocked loops); `killProcessTree`, `isProcessAlive`, and `nodeErrnoCode` live in `@lumpcode/core` (CLI imports from core).
