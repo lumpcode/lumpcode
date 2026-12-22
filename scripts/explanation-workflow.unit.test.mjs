@@ -16,7 +16,7 @@ const WRITER_NOTE = '.lumpcode/lumps/writer/explanation.md';
 const POLISHER_SKILL = '.agents/skills/polisher/SKILL.md';
 const TRIMMER_SKILL = '.agents/skills/trimmer/SKILL.md';
 const WRITER_SKILL = '.agents/skills/writer/SKILL.md';
-const BUILD_CHECK = 'npm run build && npm run check-types';
+const BUILD_CHECK = 'npm run build && npm run check-types && npm run lint';
 
 afterEach(() => {
     for (const root of roots.splice(0)) {
