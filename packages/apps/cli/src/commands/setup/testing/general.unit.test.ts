@@ -317,21 +317,21 @@ describe('setup command', () => {
             expect(await readStub()).toContain('agent: { command: "copilot" },');
         });
 
-        it('proposes the dsh tag when the dsh binary is on PATH', async () => {
+        it('proposes the deepseek-harness tag when the dsh binary is on PATH', async () => {
             await writeFakeBin(binDir, 'dsh');
             const selects: { message: string; choices: { value: string; label?: string }[] }[] = [];
             const result = await runSetup(
                 defaultPrompter({
                     select: async ({ message, choices }) => {
                         selects.push({ message, choices });
-                        if (/command|agent/i.test(message)) return 'dsh';
+                        if (/command|agent/i.test(message)) return 'deepseek-harness';
                         return choices[0]!.value;
                     },
                 }),
             );
             expect(result.success).toBe(true);
-            expect(selects.some((s) => s.choices.some((c) => c.value === 'dsh'))).toBe(true);
-            expect(await readStub()).toContain('agent: { command: "dsh" },');
+            expect(selects.some((s) => s.choices.some((c) => c.value === 'deepseek-harness'))).toBe(true);
+            expect(await readStub()).toContain('agent: { command: "deepseek-harness" },');
         });
 
         it('warns and continues when skill install fails', async () => {

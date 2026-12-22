@@ -214,7 +214,7 @@ describe('preset options are JSON (AgentCommandModule<Options extends JsonObject
     void badAntigravityOptions;
     void badAntigravityMode;
   });
-  it('dsh preset options and permissions are closed', () => {
+  it('deepseek-harness preset options and permissions are closed', () => {
     expectTypeOf<DshAgentPermissions>().toEqualTypeOf<{
       permissionMode?: string;
       approvalPolicy?: 'ask' | 'never';
@@ -294,7 +294,7 @@ describe('preset option types move to cli-types (agent-config)', () => {
       `export const antigravity: Equal<Types.PresetOptionsByTag['antigravity'], Types.AntigravityPresetOptions> = true;`,
       `export const claude: Equal<Types.PresetOptionsByTag['claude-code'], Types.ClaudeCodePresetOptions> = true;`,
       `export const grok: Equal<Types.PresetOptionsByTag['grok'], Types.GrokPresetOptions> = true;`,
-      `export const dsh: Equal<Types.PresetOptionsByTag['dsh'], Types.DshPresetOptions> = true;`,
+      `export const deepseekHarness: Equal<Types.PresetOptionsByTag['deepseek-harness'], Types.DshPresetOptions> = true;`,
       `export const noCursor: Equal<'cursor' extends keyof Types.PresetOptionsByTag ? true : false, false> = true;`,
       '',
     ].join('\n');

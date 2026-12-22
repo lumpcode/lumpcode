@@ -62,7 +62,7 @@ export default defineConfig({
 })
 ```
 
-Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. In `agent`, use `'grok'`, `'copilot'`, `'codex'`, `'opencode'`, `'antigravity'`, or `'dsh'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
+Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. In `agent`, use `'grok'`, `'copilot'`, `'codex'`, `'opencode'`, `'antigravity'`, or `'deepseek-harness'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
 
 Not sure yet? Keep the stub setup wrote. It is already a `workflow`: one context per file with the suffix you confirmed (`.ts` by default), and one prompt asking the agent to improve that file. A run handles one file, which is a cheap first run.
 

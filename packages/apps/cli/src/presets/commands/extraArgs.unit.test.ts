@@ -4,7 +4,7 @@ import { command as antigravity } from './antigravity.js';
 import { command as claudeCode } from './claude-code.js';
 import { command as codex } from './codex.js';
 import { command as copilot } from './copilot.js';
-import { command as dsh } from './dsh.js';
+import { command as deepseekHarness } from './deepseek-harness.js';
 import { command as grok } from './grok.js';
 import { command as opencode } from './opencode.js';
 
@@ -116,8 +116,8 @@ const presets = [
         ],
     },
     {
-        name: 'dsh',
-        command: dsh,
+        name: 'deepseek-harness',
+        command: deepseekHarness,
         executable: 'dsh',
         args: [
             'headless',
@@ -139,7 +139,7 @@ function argsWithExtra(name: string, baseline: readonly string[], extra: string[
         const resumeAt = baseline.indexOf('resume');
         return [...baseline.slice(0, resumeAt), ...extra, ...baseline.slice(resumeAt)];
     }
-    if (name === 'dsh') {
+    if (name === 'deepseek-harness') {
         const endOfOptions = baseline.indexOf('--');
         return [...baseline.slice(0, endOfOptions), ...extra, ...baseline.slice(endOfOptions)];
     }
@@ -186,7 +186,7 @@ describe('preset extraArgs from the command input', () => {
             expect(args.indexOf('v')).toBeLessThan(args.indexOf('resume'));
             expect(args.indexOf('resume')).toBeLessThan(args.indexOf(chatId));
         }
-        if (preset.name === 'dsh') {
+        if (preset.name === 'deepseek-harness') {
             expect(args.indexOf('v')).toBeLessThan(args.indexOf('--'));
             expect(args.at(-1)).toBe(prompt);
         }

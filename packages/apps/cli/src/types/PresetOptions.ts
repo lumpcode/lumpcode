@@ -104,7 +104,7 @@ export type PresetOptionsByTag = {
     'claude-code': ClaudeCodePresetOptions;
     codex: CodexPresetOptions;
     copilot: CopilotPresetOptions;
-    dsh: DshPresetOptions;
+    'deepseek-harness': DshPresetOptions;
     grok: GrokPresetOptions;
     opencode: OpenCodePresetOptions;
 };

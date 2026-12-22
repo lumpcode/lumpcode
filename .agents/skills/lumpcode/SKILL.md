@@ -100,7 +100,7 @@ Before writing config, get these from the user (ask only what you can't infer):
 1. **Lump name**: camelCase, e.g. `reactToVue`, `addTests`.
 2. **The repeated task**: what should the agent do on each unit of work?
 3. **What defines a unit of work**: a file? a folder or component? a fixed list of tickets? a scan with skip logic? This picks the context source (Step 4).
-4. **Which agent**: `agent.command`. Presets (`claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, `dsh`) need their CLI on `PATH`.
+4. **Which agent**: `agent.command`. Presets (`claude-code`, `grok`, `copilot`, `opencode`, `codex`, `antigravity`, `deepseek-harness`) need their CLI on `PATH`.
 5. **How to prove the result**: one command (`npm test`, `npm run build`, …) or a file the context must produce. This shapes the workflow (Step 5).
 6. **Ordering / dependencies** (optional): must some units finish before others?
 

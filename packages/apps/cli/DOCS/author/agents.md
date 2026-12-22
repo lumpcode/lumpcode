@@ -21,7 +21,7 @@ A preset loads the first time a workflow uses it, so a second agent needs nothin
 
 `agent.command` is not a shell line. It is one of:
 
-1. **Tag**: `"claude-code"`, `"grok"`, `"copilot"`, `"opencode"`, `"codex"`, `"antigravity"`, `"dsh"`, or your module name.
+1. **Tag**: `"claude-code"`, `"grok"`, `"copilot"`, `"opencode"`, `"codex"`, `"antigravity"`, `"deepseek-harness"`, or your module name.
 2. **Imported module**: an `AgentCommandModule` you import in `config.ts` (`import * as myAgent from './agents/my-agent.ts'`). A file path string fails to load.
 
 `agent.session()` takes a tag, a module, or a module's `command` function alone. A command returns `{ executable, args, env? }` to run, or `null` / `undefined` / nothing to skip (no process).
@@ -40,7 +40,7 @@ Agent flags belong in `executable` + `args`. Resolve order for a tag: project `.
 | `opencode` | `opencode` | omitted when unset |
 | `codex` | `codex` | omitted when unset |
 | `antigravity` | `agy` | omitted when unset |
-| `dsh` | `dsh` | never passed; the model comes from the dsh profile |
+| `deepseek-harness` | `dsh` | never passed; the model comes from the dsh profile |
 
 Claude Code, ChatGPT Codex, and Antigravity reject `auto`. Leave `model` unset for those unless you have a real model id. DeepSeek Harness (`dsh`) ignores `model`: its headless mode has no model flag, so set the model and provider in your dsh profile.
 
@@ -60,7 +60,7 @@ Every preset can tell whether a session still exists and delete it, so its `'con
 | `opencode` | its database, found by id from any folder (`opencode export <id>`, or `opencode session export <id>` in 2.x) | `opencode session delete <id>` | Yes, verified |
 | `grok` | `<GROK_HOME or ~/.grok>/agent-host/sessions/<id>` or `sessions/<folder>/<id>` | removing both | Yes, verified |
 | `antigravity` | listed by `agy conversations list` in the workspace | `agy conversations clean --yes <id>` | Yes, verified |
-| `dsh` | `<DSH_HOME or ~/.dsh>/sessions/<workspace folder>/<id>/`, holding a `session*.jsonl` log | removing that folder | Yes, verified |
+| `deepseek-harness` | `<DSH_HOME or ~/.dsh>/sessions/<workspace folder>/<id>/`, holding a `session*.jsonl` log | removing that folder | Yes, verified |
 
 The agents' storage comes from their own environment variables, never from prompt options. When `agy` cannot list the conversation (its workspace is gone) or `clean` skips it (open in another process), the data is left and the run logs it.
 
@@ -97,7 +97,7 @@ export default defineConfig({
 | `claude-code` | `permissionMode` (default `acceptEdits`), `allowedTools`, `disallowedTools`, `addDirs`, `bare` |
 | `opencode` | `auto` (default on), `agent` |
 | `codex` | `sandbox` (default `workspace-write`), `addDirs`; `dangerouslyBypassApprovalsAndSandbox` only when `true` |
-| `dsh` | `permissionMode` (default `workspace-write`; any dsh preset name), `approvalPolicy` (`ask` or `never`, default `never`), `addDirs` (absolute paths, one `--add-dir` each) |
+| `deepseek-harness` | `permissionMode` (default `workspace-write`; any dsh preset name), `approvalPolicy` (`ask` or `never`, default `never`), `addDirs` (absolute paths, one `--add-dir` each) |
 | `antigravity` | `mode` (default `accept-edits`), `sandbox` (default `true`, with `toolPermission: "proceed-in-sandbox"`), `dangerouslySkipPermissions` (only when `true`), `allow`, `deny` (preset already denies `command(git commit)` / `command(git push)` via `--settings`), `ask`, `addDirs`, `agent`, `disableSlashCommands` |
 
 `extraArgs` is a string list passed to the harness as is. A session or call list replaces the lump list, and `[]` clears it. Each preset appends the list after its own arguments. Codex places the list before `resume`, where the strings are `codex exec` options. dsh places it before `--` and the prompt, where the strings are `dsh headless` options.
@@ -128,7 +128,7 @@ DeepSeek Harness runs each prompt as `dsh headless --json` and always passes `--
 
 ```ts config.ts
 agent: {
-  command: 'dsh',
+  command: 'deepseek-harness',
   options: { permissions: { permissionMode: 'workspace-write', addDirs: ['/repo/.git'] } },
 },
 ```

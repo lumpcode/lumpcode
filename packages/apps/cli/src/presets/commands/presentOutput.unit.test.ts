@@ -7,7 +7,7 @@ import { presentOutput as presentAntigravity } from './antigravity.js';
 import { presentOutput as presentClaude } from './claude-code.js';
 import { presentOutput as presentCodex } from './codex.js';
 import { presentOutput as presentCopilot } from './copilot.js';
-import { presentOutput as presentDsh } from './dsh.js';
+import { presentOutput as presentDsh } from './deepseek-harness.js';
 import { presentOutput as presentGrok } from './grok.js';
 import { presentOutput as presentOpenCode } from './opencode.js';
 
@@ -173,7 +173,7 @@ describe('preset presentOutput', () => {
         expect(quiet).not.toContain('{"event"');
     });
 
-    describe('dsh', () => {
+    describe('deepseek-harness', () => {
         // `dsh headless --json` 0.2.2-rc.5 event shapes.
         const chunks = [
             '{"type":"session","sessionId":"session-1","cwd":"/workspace"}\n',

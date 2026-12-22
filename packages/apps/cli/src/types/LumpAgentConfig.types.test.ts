@@ -80,9 +80,9 @@ export const antigravity = defineConfig({
   contexts: [],
   workflow,
 });
-export const dsh = defineConfig({
+export const deepseekHarness = defineConfig({
   agent: {
-    command: 'dsh',
+    command: 'deepseek-harness',
     options: { permissions: { permissionMode: 'danger-full-access', approvalPolicy: 'never', addDirs: ['/repo/.git'] }, outputDetail: 'quiet' },
   },
   contexts: [],
@@ -125,12 +125,12 @@ export const noAgent = defineConfig({ contexts: [], workflow });
   workflow,
 });`, /bogus/);
     expectTypeError(`export const c = defineConfig({
-  agent: { command: 'dsh', options: { permissions: { approvalPolicy: 'always' } } },
+  agent: { command: 'deepseek-harness', options: { permissions: { approvalPolicy: 'always' } } },
   contexts: [],
   workflow,
 });`, /always/);
     expectTypeError(`export const c = defineConfig({
-  agent: { command: 'dsh', options: { permissions: { sandbox: 'strict' } } },
+  agent: { command: 'deepseek-harness', options: { permissions: { sandbox: 'strict' } } },
   contexts: [],
   workflow,
 });`, /sandbox/);

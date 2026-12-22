@@ -177,7 +177,7 @@ describe('installPresetCommands', () => {
         expect(names).toContain('codex.js');
         expect(names).toContain('grok.js');
         expect(names).toContain('copilot.js');
-        expect(names).toContain('dsh.js');
+        expect(names).toContain('deepseek-harness.js');
     });
 
     it('does not list utils helpers when new presets are present (I2)', async () => {

@@ -57,7 +57,7 @@ export const claude: Equal<AgentOptionsOf<'claude-code'>, ClaudeCodePresetOption
 export const codex: Equal<AgentOptionsOf<'codex'>, CodexPresetOptions> = true;
 export const copilot: Equal<AgentOptionsOf<'copilot'>, CopilotPresetOptions> = true;
 export const grok: Equal<AgentOptionsOf<'grok'>, GrokPresetOptions> = true;
-export const dsh: Equal<AgentOptionsOf<'dsh'>, DshPresetOptions> = true;
+export const deepseekHarness: Equal<AgentOptionsOf<'deepseek-harness'>, DshPresetOptions> = true;
 export const opencode: Equal<AgentOptionsOf<'opencode'>, OpenCodePresetOptions> = true;
 export const module: Equal<AgentOptionsOf<AgentCommandModule<Tier>>, Tier> = true;
 declare const namespace: { readonly command: AgentCommandFn<Tier>; readonly other: string };

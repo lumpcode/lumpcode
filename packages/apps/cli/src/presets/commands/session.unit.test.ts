@@ -8,7 +8,7 @@ import * as antigravity from './antigravity.js';
 import * as claudeCode from './claude-code.js';
 import * as codex from './codex.js';
 import * as copilot from './copilot.js';
-import * as dsh from './dsh.js';
+import * as deepseekHarness from './deepseek-harness.js';
 import * as grok from './grok.js';
 import * as opencode from './opencode.js';
 import { projectKey } from './utils/dshSession.js';
@@ -173,8 +173,8 @@ const presets = [
         },
     },
     {
-        name: 'dsh',
-        mod: dsh,
+        name: 'deepseek-harness',
+        mod: deepseekHarness,
         executable: 'dsh',
         createdId: 'session-dsh-chat',
         args(id: string) {
@@ -551,7 +551,7 @@ describe('antigravity conversations scoped to their workspace', () => {
     }));
 });
 
-describe('dsh session exports', () => {
+describe('deepseek-harness session exports', () => {
     it('finds a session by its realpath\'d workspace, deletes only it, and resolves for an unknown id', async () => {
         const root = await mkdtemp(join(tmpdir(), 'dsh-preset-'));
         const home = join(root, 'home');
@@ -568,11 +568,11 @@ describe('dsh session exports', () => {
             await writeFile(join(projectDir, 'session-other', 'session.jsonl'), '{}\n');
             const ref = { sessionId: id, workspacePath: workspace };
 
-            expect(await dsh.sessionExists(ref)).toBe(true);
-            await dsh.deleteSession(ref);
-            expect(await dsh.sessionExists(ref)).toBe(false);
+            expect(await deepseekHarness.sessionExists(ref)).toBe(true);
+            await deepseekHarness.deleteSession(ref);
+            expect(await deepseekHarness.sessionExists(ref)).toBe(false);
             expect(await readdir(projectDir)).toEqual(['session-other']);
-            await expect(dsh.deleteSession({ sessionId: 'unknown-id', workspacePath: workspace })).resolves.toBeUndefined();
+            await expect(deepseekHarness.deleteSession({ sessionId: 'unknown-id', workspacePath: workspace })).resolves.toBeUndefined();
         } finally {
             vi.unstubAllEnvs();
             await rm(root, { recursive: true, force: true });
