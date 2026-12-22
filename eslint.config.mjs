@@ -19,15 +19,6 @@ const TEST_FILES = [
   'packages/apps/cli/src/e2e/**/*.ts',
 ];
 
-// Temporary max-lines allowlist for files that predated the cap; remove each entry as it is split.
-const OVERSIZED_SOURCE_FILES = [
-  'packages/apps/cli/src/utils/orchestratorPlanner/main.ts',
-  'packages/apps/cli/src/utils/createCliAgent/main.ts',
-  'packages/apps/cli/src/utils/ensureDiscoveryWorktreeLatest/main.ts',
-  'packages/apps/cli/src/utils/internalEntry/main.ts',
-  'packages/apps/cli/src/utils/orchestratorTick/main.ts',
-];
-
 const OVERSIZED_TEST_FILES = [
   'packages/apps/cli/src/presets/commands/session.unit.test.ts',
   'packages/apps/cli/src/utils/createCliAgent/unit.test.ts',
@@ -104,7 +95,7 @@ export default defineConfig([
     },
   },
   {
-    files: [...OVERSIZED_SOURCE_FILES, ...OVERSIZED_TEST_FILES],
+    files: OVERSIZED_TEST_FILES,
     rules: {
       'max-lines': 'off',
     },

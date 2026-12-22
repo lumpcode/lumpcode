@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import type {
   Agent,
   AgentCommand,
-  AgentCommandFn,
   AgentResult,
   AgentSession,
   CreateAgentInput,
@@ -11,7 +10,6 @@ import type {
   LumpVariables,
   PromptOptions,
   SessionId,
-  SessionLifespan,
   SessionOptions,
 } from '@lumpcode/core';
 
@@ -22,126 +20,24 @@ import { readOwnStartId } from '../processStartId';
 import { rejectCommandLifecycleExports } from '../rejectCommandLifecycleExports';
 import { type AgentCallSettingsLayer, resolveAgentCallSettings } from '../resolveAgentCallSettings';
 import { openSessionRegistry, type SessionRecord, type SessionRegistry } from '../sessionRegistry';
+import {
+  commandNameOf,
+  DEFAULT_MAX_IDLE_DAYS,
+  type Handle,
+  type HandleState,
+  type LoadCliCommandModule,
+  moduleOf,
+  type PreparedCommand,
+  preparedFrom,
+  promptOptionsOnly,
+  readSessionArgs,
+  resolvePromptLabel,
+  type SessionArgs,
+  validateSessionOptions,
+} from './helpers';
+import { openNamedSession, reopenSession, type SessionLifecycleDeps } from './sessionLifecycle';
 
-export type LoadCliCommandModule = (commandName: string) => Promise<AgentCommandModule>;
-
-const PROMPT_LABEL_MAX = 60;
-const DEFAULT_MAX_IDLE_DAYS = 30;
-const LIFESPANS: readonly SessionLifespan[] = ['ephemeral', 'context'];
-
-type PreparedCommand = {
-  commandFn: AgentCommandFn;
-  commandName: string;
-  /** A tag (preset or `.lumpcode/commands` module): a later process can load it. */
-  loadable: boolean;
-  createSession?: AgentCommandModule['createSession'];
-  sessionExists?: AgentCommandModule['sessionExists'];
-  deleteSession?: AgentCommandModule['deleteSession'];
-};
-
-/** What a session handle knows; `sessionId` changes when a deleted context session continues in a new one. */
-type HandleState = {
-  prepared: PreparedCommand;
-  sessionId: SessionId;
-  name: string | undefined;
-  lifespan: SessionLifespan;
-  maxIdleDays?: number;
-  sessionOptions: PromptOptions;
-  deleted: boolean;
-};
-
-type Handle = { session: AgentSession; state: HandleState };
-
-type SessionArgs = SessionOptions & { command?: AgentCommand };
-
-function commandNameOf(commandFn: AgentCommandFn): string {
-  return typeof commandFn.commandName === 'string' && commandFn.commandName.length > 0
-    ? commandFn.commandName
-    : 'command';
-}
-
-function preparedFrom(mod: AgentCommandModule, commandName: string, loadable: boolean): PreparedCommand {
-  return {
-    commandFn: mod.command,
-    commandName,
-    loadable,
-    ...(mod.createSession !== undefined ? { createSession: mod.createSession } : {}),
-    ...(mod.sessionExists !== undefined ? { sessionExists: mod.sessionExists } : {}),
-    ...(mod.deleteSession !== undefined ? { deleteSession: mod.deleteSession } : {}),
-  };
-}
-
-function moduleOf(prepared: PreparedCommand): AgentCommandModule {
-  return {
-    command: prepared.commandFn,
-    ...(prepared.deleteSession !== undefined ? { deleteSession: prepared.deleteSession } : {}),
-  };
-}
-
-function defaultPromptLabel(text: string): string {
-  const firstLine = text.split('\n')[0] ?? '';
-  return firstLine.slice(0, PROMPT_LABEL_MAX);
-}
-
-function readSessionArgs(
-  commandOrOptions?: AgentCommand | SessionArgs,
-  maybeOptions?: SessionArgs,
-): { command?: AgentCommand; options: SessionOptions } {
-  // A module passed first with options second; alone, an object whose command is a function is the module.
-  const commandFirst = typeof commandOrOptions === 'string'
-    || typeof commandOrOptions === 'function'
-    || (maybeOptions !== undefined && commandOrOptions !== undefined);
-  if (commandFirst) {
-    if (maybeOptions?.command !== undefined) {
-      throw new Error('Pass the command once: as the first argument or as options.command.');
-    }
-    return { command: commandOrOptions as AgentCommand, options: maybeOptions ?? {} };
-  }
-  const { command, ...options } = (commandOrOptions ?? {}) as SessionArgs;
-  // A lone object with a command function is the module itself (its createSession, its exports).
-  if (typeof command === 'function') return { command: commandOrOptions as AgentCommand, options };
-  return { command, options };
-}
-
-/** The mixes the types forbid, from untyped code: one message per rule. */
-function validateSessionOptions(options: SessionOptions): void {
-  const { name, lifespan, maxIdleDays, fresh } = options as {
-    name?: unknown;
-    lifespan?: unknown;
-    maxIdleDays?: unknown;
-    fresh?: unknown;
-  };
-  if (name === undefined) {
-    if (lifespan !== undefined || maxIdleDays !== undefined || fresh !== undefined) {
-      throw new Error('lifespan, maxIdleDays and fresh need a name: agent.session({ name, ... }).');
-    }
-    return;
-  }
-  if (typeof name !== 'string' || name.length === 0) {
-    throw new Error('A session name must be a non-empty string.');
-  }
-  if (lifespan !== undefined && !LIFESPANS.includes(lifespan as SessionLifespan)) {
-    throw new Error(`A session lifespan is 'ephemeral' or 'context' (got ${JSON.stringify(lifespan)}).`);
-  }
-  if (maxIdleDays !== undefined) {
-    if (typeof maxIdleDays !== 'number' || !Number.isFinite(maxIdleDays) || maxIdleDays <= 0) {
-      throw new Error(`maxIdleDays must be a positive number (got ${JSON.stringify(maxIdleDays)}).`);
-    }
-    if (lifespan === 'ephemeral') {
-      throw new Error("maxIdleDays applies to 'context' sessions only, not 'ephemeral' ones.");
-    }
-  }
-}
-
-function promptOptionsOnly(options: SessionOptions): PromptOptions {
-  return {
-    ...(options.model !== undefined ? { model: options.model } : {}),
-    ...(options.options !== undefined ? { options: options.options } : {}),
-    ...(options.extraArgs !== undefined ? { extraArgs: options.extraArgs } : {}),
-    ...(options.timeoutMillis !== undefined ? { timeoutMillis: options.timeoutMillis } : {}),
-    ...(options.label !== undefined ? { label: options.label } : {}),
-  };
-}
+export type { LoadCliCommandModule };
 
 /** One instance per workflow: each call of the returned factory is one scope. */
 export function createCliAgent(factoryInput: {
@@ -232,16 +128,6 @@ export function createCliAgent(factoryInput: {
     async function put(state: HandleState): Promise<void> {
       const replaced = await recording()?.put(await recordOf(state));
       if (replaced !== undefined) await deleteData([replaced], state.prepared);
-    }
-
-    function resolvePromptLabel(
-      text: string,
-      sessionOptions: PromptOptions,
-      callOptions?: PromptOptions,
-    ): string {
-      if (callOptions?.label !== undefined) return callOptions.label;
-      if (sessionOptions.label !== undefined) return sessionOptions.label;
-      return defaultPromptLabel(text);
     }
 
     async function allocateSessionId(prepared: PreparedCommand, options: PromptOptions): Promise<SessionId> {
@@ -343,12 +229,12 @@ export function createCliAgent(factoryInput: {
     }
 
     /** Creates a session through the command's createSession and records it. */
-    async function create(input: {
+    async function create(createInput: {
       prepared: PreparedCommand;
       options: SessionOptions;
       name: string | undefined;
     }): Promise<Handle> {
-      const { prepared, options, name } = input;
+      const { prepared, options, name } = createInput;
       const lifespan = options.lifespan ?? 'ephemeral';
       if (lifespan === 'ephemeral' && options.maxIdleDays !== undefined) {
         throw new Error(`maxIdleDays applies to 'context' sessions only; session "${name}" is ephemeral.`);
@@ -368,111 +254,21 @@ export function createCliAgent(factoryInput: {
       return makeSession(state, false);
     }
 
-    /** Why a recorded context session cannot be resumed here; undefined: it can. */
-    async function notResumableReason(input: {
-      record: SessionRecord;
-      prepared: PreparedCommand;
-      explicitCommand: boolean;
-      name: string;
-    }): Promise<string | undefined> {
-      const { record, prepared, explicitCommand, name } = input;
-      if (record.cwd !== workspacePath) return 'other workspace path';
-      if (record.command !== prepared.commandName) {
-        if (explicitCommand) {
-          throw new Error(
-            `Session "${name}" of ${context.name} runs ${record.command}; it cannot be opened with ${prepared.commandName}.`,
-          );
-        }
-        return 'other command';
-      }
-      const exists = await prepared.sessionExists?.({ sessionId: record.sessionId, workspacePath }) ?? false;
-      return exists ? undefined : 'session not found by the agent';
-    }
-
-    async function openNamed(input: {
-      name: string;
-      command: AgentCommand | undefined;
-      options: SessionOptions;
-      previous: Promise<Handle> | undefined;
-    }): Promise<Handle> {
-      const { name, command, options, previous } = input;
-      const prepared = await resolvePrepared(command);
-
-      if (options.fresh === true) {
-        const old = await previous?.catch(() => undefined);
-        if (old !== undefined && !old.state.deleted) {
-          old.state.deleted = true;
-          ephemeral.delete(old.state.sessionId);
-          await deleteSession(old.state);
-        }
-        const taken = await recording()?.take((record) => record.lifespan === 'context'
-          && record.lump === lumpName && record.context === context.name && record.name === name) ?? [];
-        await deleteData(taken, prepared);
-        return create({ prepared, options, name });
-      }
-
-      const recorded = registry === undefined
-        ? undefined
-        : (await registry.list({ lump: lumpName, context: context.name, name, lifespan: 'context' }))[0];
-      if (recorded === undefined) return create({ prepared, options, name });
-
-      if (options.lifespan !== undefined && options.lifespan !== 'context') {
-        throw new Error(`Session "${name}" is context; it cannot be opened as '${options.lifespan}'.`);
-      }
-      const reason = await notResumableReason({ record: recorded, prepared, explicitCommand: command !== undefined, name });
-      if (reason === undefined) {
-        const maxIdleDays = options.maxIdleDays ?? recorded.maxIdleDays;
-        await recording()?.update(recorded.sessionId, {
-          owner: await owner(),
-          ...(options.maxIdleDays !== undefined ? { maxIdleDays: options.maxIdleDays } : {}),
-        });
-        const state: HandleState = {
-          prepared,
-          sessionId: recorded.sessionId,
-          name,
-          lifespan: 'context',
-          ...(maxIdleDays !== undefined ? { maxIdleDays } : {}),
-          sessionOptions: promptOptionsOnly(options),
-          deleted: false,
-        };
-        return makeSession(state, true);
-      }
-
-      const taken = await recording()?.take((record) => record.sessionId === recorded.sessionId) ?? [];
-      await deleteData(taken, prepared);
-      logger.info(`Session "${name}" of ${context.name} replaced (${reason}).`);
-      // The name stays a context session (an explicit 'ephemeral' threw above), with the recorded idle limit.
-      const maxIdleDays = options.maxIdleDays ?? recorded.maxIdleDays;
-      return create({
-        prepared,
-        options: { ...options, name, lifespan: 'context', ...(maxIdleDays !== undefined ? { maxIdleDays } : {}) },
-        name,
-      });
-    }
-
-    /** The session already open under this name in this scope. */
-    async function reopen(handle: Handle, command: AgentCommand | undefined, options: SessionOptions): Promise<AgentSession> {
-      const { state } = handle;
-      if (options.lifespan !== undefined && options.lifespan !== state.lifespan) {
-        throw new Error(`Session "${state.name}" is ${state.lifespan}; it cannot be opened as '${options.lifespan}'.`);
-      }
-      if (command !== undefined) {
-        const prepared = await resolvePrepared(command);
-        if (prepared.commandName !== state.prepared.commandName) {
-          throw new Error(
-            `Session "${state.name}" runs ${state.prepared.commandName}; it cannot be opened with ${prepared.commandName}.`,
-          );
-        }
-      }
-      if (options.maxIdleDays !== undefined) {
-        if (state.lifespan !== 'context') {
-          throw new Error(`maxIdleDays applies to 'context' sessions only; session "${state.name}" is ephemeral.`);
-        }
-        state.maxIdleDays = options.maxIdleDays;
-        await recording()?.update(state.sessionId, { maxIdleDays: options.maxIdleDays });
-      }
-      return handle.session;
-    }
+    const lifecycleDeps: SessionLifecycleDeps = {
+      lumpName,
+      contextName: context.name,
+      workspacePath,
+      registry,
+      recording,
+      logger,
+      owner,
+      ephemeral,
+      resolvePrepared,
+      deleteSession,
+      deleteData,
+      create,
+      makeSession,
+    };
 
     async function openSession(
       commandOrOptions?: AgentCommand | SessionArgs,
@@ -489,11 +285,11 @@ export function createCliAgent(factoryInput: {
 
       const open = named.get(name);
       if (open !== undefined && options.fresh !== true) {
-        return reopen(await open.promise, command, options);
+        return reopenSession({ deps: lifecycleDeps, handle: await open.promise, command, options });
       }
       // Set before any await, so concurrent first calls share one promise.
       const entry: { promise: Promise<Handle>; state?: HandleState } = {
-        promise: openNamed({ name, command, options, previous: open?.promise }),
+        promise: openNamedSession({ deps: lifecycleDeps, name, command, options, previous: open?.promise }),
       };
       named.set(name, entry);
       try {
