@@ -27,13 +27,13 @@ Working tree, no marker commit yet.
 
 ## Gap
 
-- Not done: the real smoke test (acceptance criterion 5). `dsh` is not installed on this machine, so there was no bootstrap, no two-prompt run, no resume after recreating the worktree, and no `presetSmoke` run. In the docs resume table, the `dsh` row says "Expected …; not yet verified in a real run" rather than "Yes, verified". Someone with `dsh` 0.2.2-rc.5 still has to run it and update that row.
+- The initial lump run did not run the real smoke test (acceptance criterion 5; `dsh` was not installed there). Verified afterwards on a machine with `dsh` 0.2.2-rc.5: a real `presetSmoke` run through the built CLI passed (two prompts in one session, loud feed showed tool lines and text, `OVERVIEW.md` was written with the follow-up summary, the branch was pushed, and the ephemeral session was deleted), and a direct preset check confirmed `sessionExists` / `deleteSession` plus resume after removing and recreating the worktree at the same path (the resumed prompt remembered a codeword from the earlier prompt). The docs resume row now says "Yes, verified".
 - dsh's behavior was checked against its published npm packages (`@deepseek-ai/dsh-session-persistence-jsonl`, `dsh-home-paths`, `dsh-headless`, all at 0.2.2-rc.5), not against a running binary. Those packages confirmed:
   - the `projectKey` / `encodeSegment` code
   - the `--json` event shapes (`session`, `status`, `thinking`, `text`, `tool_call`, `tool_result`, `final`)
   - the headless flags
   - the `DSH_HOME` rules
-- The headless help names the profile as `dsh --profile headless`. The preset uses `dsh headless` as the requirements say, and only a real run can confirm it.
+- The headless help names the profile as `dsh --profile headless`. The preset uses `dsh headless` as the requirements say; the real smoke run confirmed it works.
 
 ## Adjustments
 

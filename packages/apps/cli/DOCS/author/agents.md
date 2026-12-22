@@ -60,7 +60,7 @@ Every preset can tell whether a session still exists and delete it, so its `'con
 | `opencode` | its database, found by id from any folder (`opencode export <id>`, or `opencode session export <id>` in 2.x) | `opencode session delete <id>` | Yes, verified |
 | `grok` | `<GROK_HOME or ~/.grok>/agent-host/sessions/<id>` or `sessions/<folder>/<id>` | removing both | Yes, verified |
 | `antigravity` | listed by `agy conversations list` in the workspace | `agy conversations clean --yes <id>` | Yes, verified |
-| `dsh` | `<DSH_HOME or ~/.dsh>/sessions/<workspace folder>/<id>/`, holding a `session*.jsonl` log | removing that folder | Expected (dsh keys a session by the workspace path); not yet verified in a real run |
+| `dsh` | `<DSH_HOME or ~/.dsh>/sessions/<workspace folder>/<id>/`, holding a `session*.jsonl` log | removing that folder | Yes, verified |
 
 The agents' storage comes from their own environment variables, never from prompt options. When `agy` cannot list the conversation (its workspace is gone) or `clean` skips it (open in another process), the data is left and the run logs it.
 
