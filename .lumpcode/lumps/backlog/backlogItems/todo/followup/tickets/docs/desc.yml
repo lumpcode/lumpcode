@@ -2,19 +2,14 @@
 name: docs
 stages: [directImpl]
 task: >-
-  A "Follow up on a run" author guide (followup, pushed and not pushed
-  runs, listeners, lock, git, once, state, branch.isClosed(), close and
-  onClose, followup-list and followup-close, sessions with lifespan:
-  'context', what survives a restart and what must be safe to run again,
-  host lifecycle and identity), the coordinator lump as an example of what
-  the bricks allow (keep/coordinator-lump/pattern.md; where it lives in the
-  docs is decided here), the config reference entry, the worker docs
-  (followups, their sessions and workspaces stay on the worker that ran
-  them; not on Windows; shared mode starts none; stop/restart leave hosts
-  running; config changes do not stop running hosts; config is loaded from
-  the discovery branch), the session naming rules in the workflow guide,
-  and .agents/memory (ontology lump, context-status and workspaces, domain
-  worker, engine-lifecycle and workspaces).
+  Write the follow-up author guide (listeners, lock, git, once, state,
+  `branch.isClosed()`, close and onClose, followup-list and followup-close,
+  context sessions, host lifecycle and identity, what survives a restart),
+  add the config reference entry, update the worker docs and `.agents/memory`,
+  and update/align the existing followup and session wording in the workflow
+  guide instead of duplicating it. Use the coordinator lump as the example
+  (../../../../keep/coordinator-lump/pattern.md); where it lives in the docs
+  is decided here.
 priority: 33
 dependsOn:
   - git-input

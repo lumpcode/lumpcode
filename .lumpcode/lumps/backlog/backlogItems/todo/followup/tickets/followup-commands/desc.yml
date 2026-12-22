@@ -2,16 +2,13 @@
 name: followup-commands
 stages: [req, testImpl, impl]
 task: >-
-  lumpcode followup-list (and --json): the followups alive on the worker, with
-  id (the run's LumpExecution id), lump, contexts, pushed branch if any, host
-  alive or not (pid + startId). lumpcode followup-close <id> closes one like
-  close() from inside (onClose with reason 'closed' when the current config
-  loads, then cleanup; otherwise cleanup without handlers, including a
-  dormant record whose config no longer has followup). A recipe kit helper
-  that reads followup-list --json, so a lump's contexts can skip a context
-  that already has a followup without the recipes package reading the
-  registry's files. See the followup requirements.md, decisions 3, 18 and 21,
-  and keep/coordinator-lump/pattern.md.
+  Add `lumpcode followup-list` (and `--json`) and `lumpcode followup-close
+  <id>` over the worker records per requirements.md decisions 3, 18 and 21,
+  plus a recipe kit helper that reads the list so a lump's contexts can skip
+  a context that already has a followup without reading registry files. A
+  live host closes with its loaded handlers then cleanup; with no live host,
+  current config loads for handlers when available, otherwise cleanup runs
+  without handlers. See ../../../../keep/coordinator-lump/pattern.md.
 priority: 32
 dependsOn:
   - followup-api

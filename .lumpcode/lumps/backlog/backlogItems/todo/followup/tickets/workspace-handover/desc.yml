@@ -2,16 +2,10 @@
 name: workspace-handover
 stages: [req, testImpl, impl]
 task: >-
-  When a dedicated run's lump has a followup, the run does not remove its
-  execution worktree, pushed or not: it is handed over to the followup host
-  and lives until the followup closes; a host that finds it missing recreates
-  it at the same path. The hand-over is always an execution worktree (shared
-  mode never starts a followup). The worktree stays locked and owned while
-  its followup record exists: cleanupWorkerLeftovers, killExecutionLeftovers
-  and removeStaleExecutionWorktrees never remove a handed-over worktree.
-  Sessions are no longer kept by the hand-over: they live by
-  lifespan: 'context'. The workspace teardown hook runs once per workspace,
-  right before its removal (end of the run without followup, followup close
-  with one). Decide whether the hook is renamed teardownWorkspace. See the
-  followup requirements.md, decisions 15 and 16.
+  Hand a dedicated run's execution worktree over to its followup, keep it
+  locked and preserved by worker cleanup while the followup record exists,
+  recreate it at the same path if missing, and move the teardown hook to
+  just before removal per requirements.md decisions 15 and 16. Sessions live
+  by lifespan: 'context'; decide whether the hook is renamed
+  teardownWorkspace.
 priority: 29

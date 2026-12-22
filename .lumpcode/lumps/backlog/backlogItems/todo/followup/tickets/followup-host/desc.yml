@@ -2,29 +2,13 @@
 name: followup-host
 stages: [req, testImpl, impl]
 task: >-
-  Run followups out of process. At the end of a dedicated run of a lump with
-  followup, when at least one context ran and no workflow threw or aborted
-  (every ran context pushed or notPushed), after pushes are done, write one
-  JSON record at ~/.lumpcode/workers/<project>/followups/<id>.json (id is the
-  run's LumpExecution id; record holds lumpName, discoveryBranch, baseBranch,
-  workBranch, pushed, workspacePath, lumpVariables, full contexts with JSON
-  results and pushed, once values, state, host owner { pid, startId } and the
-  host's live tracked calls/scopes) and spawn a detached host in its own
-  process group. Host start and every relaunch load the current lump config
-  from origin/<discoveryBranch>, then call followup. The project supervisor
-  relaunches dead hosts, kills their leftover tracked calls/scopes, and does
-  not remove a handed-over worktree while its record exists; a relaunch with
-  no followup in current config leaves the record dormant; invalid config or
-  a throwing followup retries with capped backoff; stop/restart leave hosts
-  running. Closed detection, pushed branch only: every pushed context
-  finished (merged) or branch gone from the remote (branchDeleted), checked
-  in one pass for all records (interval decided here); nothing pushed closes
-  only explicitly. On close: onClose handlers, context sessions deleted,
-  teardown hook, workspace and local branch removed, record removed last,
-  host process group and tracked calls/scopes killed. Shared mode never
-  starts one; Windows: no followup, a warning. Measure host survival across
-  worker restarts (and on a systemd worker once units exist). See the
-  followup requirements.md, decisions 2 to 5, 7, 15 and 21.
+  Run followups out of process per requirements.md decisions 2 to 7, 15
+  and 21: the worker record and identity, detached host, config load from the
+  discovery branch, supervisor relaunch/cleanup/backoff, closed detection,
+  worktree ownership, close sequence and Windows skip. Decide the
+  closed-detection interval and how the discovery-branch config tree is
+  obtained; make worker cleanup keep handed-over worktrees; measure host
+  survival across worker restarts (and on a systemd worker once units exist).
 priority: 30
 dependsOn:
   - workspace-handover
