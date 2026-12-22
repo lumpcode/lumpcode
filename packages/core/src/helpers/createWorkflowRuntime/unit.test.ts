@@ -616,11 +616,14 @@ describe('createWorkflowRuntime agent command input', () => {
   let history: HistoryEntry[];
 
   function runtimeInput(extra: Partial<CreateWorkflowRuntimeInput> = {}): CreateWorkflowRuntimeInput {
+    if (!isProjectRoot(projectRoot) || !isWorkspacePath(projectRoot)) {
+      throw new Error(`Invalid test projectRoot: ${projectRoot}`);
+    }
     return {
       context: { name: 'ctx', variables: {} },
       lumpVariables: {},
-      projectRoot: toProjectRoot(projectRoot),
-      workspacePath: toWorkspacePath(projectRoot),
+      projectRoot,
+      workspacePath: projectRoot,
       onCommandOutput: (event) => { events.push(event); },
       onHistoryEntry: (entry) => { history.push(entry); },
       ...extra,
