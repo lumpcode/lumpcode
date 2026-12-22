@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import { type Failure, failure, getToDoContextList, type Logger, type LumpTrigger, type Success, success } from '@lumpcode/core';
+import { type Failure, failure, getToDoContextList, isCommitSha, isWorkspacePath, type Logger, type LumpTrigger, type Success, success } from '@lumpcode/core';
 
 import type {
   BranchDiscoveryInput,
@@ -56,6 +56,8 @@ async function readWorkerConfig(ctx: ChildContext): Promise<Success<ResolvedProj
 
 async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig, branch: string, poolSize?: number) {
   if (ctx.tree) {
+    if (!isWorkspacePath(ctx.tree.path)) return failure({ stage: 'reset' as const, error: `invalid tree path: ${ctx.tree.path}` });
+    if (!isCommitSha(ctx.tree.sha)) return failure({ stage: 'reset' as const, error: `invalid tree sha: ${ctx.tree.sha}` });
     return success<DiscoveryWorktree>({ slot: 0, path: ctx.tree.path, sha: ctx.tree.sha, moved: false, release: async () => undefined });
   }
   return ensureDiscoveryWorktreeLatest({

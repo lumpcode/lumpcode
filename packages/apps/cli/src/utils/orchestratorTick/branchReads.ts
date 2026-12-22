@@ -1,7 +1,19 @@
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 
-import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
+import {
+  type BranchName,
+  type CommitSha,
+  type Failure,
+  failure,
+  isBranchName,
+  isCommitSha,
+  isLumpName,
+  type Logger,
+  type LumpName,
+  type Success,
+  success,
+} from '@lumpcode/core';
 
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { branchMatchesGitGlob } from '../branchMatchesGitGlob';
@@ -13,13 +25,13 @@ import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryB
 /** What the tick knows between runs; the planner reads it (groups, lump names, last `ls-remote`). */
 export type TickState = {
   /** Last successful `ls-remote --heads origin`: every head and its sha. */
-  remoteShas: Map<string, string>;
+  remoteShas: Map<BranchName, CommitSha>;
   /** When that `ls-remote` ran (ms): branch counting adds LumpExecutions pushed after it (decision 4). */
   lsRemoteAt?: number;
   /** `primaryBranches`, globs expanded against the last `ls-remote`; the primary first. */
-  watchedBranches: string[];
+  watchedBranches: BranchName[];
   /** Per watched branch, its last successful read: a failed read keeps it. */
-  branchReads: Map<string, { sha: string; groups: BranchGroupsRead; lumpNames: string[] }>;
+  branchReads: Map<BranchName, { sha: CommitSha; groups: BranchGroupsRead; lumpNames: LumpName[] }>;
   groups: WatchedGroup[];
   /**
      * Every watched branch has been read at least once. Until then a group or lump missing from
@@ -53,39 +65,43 @@ function git(cwd: string, args: string[], timeoutMs?: number, signal?: AbortSign
   });
 }
 
-export async function lsRemoteHeads(projectRoot: string, timeoutMs: number, signal?: AbortSignal): Promise<Success<Map<string, string>> | Failure<string>> {
+export async function lsRemoteHeads(projectRoot: string, timeoutMs: number, signal?: AbortSignal): Promise<Success<Map<BranchName, CommitSha>> | Failure<string>> {
   const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin'], timeoutMs, signal);
   if (!listed.success) return listed;
-  const heads = new Map<string, string>();
+  const heads = new Map<BranchName, CommitSha>();
   for (const line of listed.data.split('\n')) {
     const [sha, ref] = line.trim().split(/\s+/);
-    if (sha && ref?.startsWith('refs/heads/') && !heads.has(ref.slice(11))) heads.set(ref.slice(11), sha);
+    if (!ref?.startsWith('refs/heads/')) continue;
+    const branch = ref.slice(11);
+    if (isCommitSha(sha) && isBranchName(branch) && !heads.has(branch)) heads.set(branch, sha);
   }
   return success(heads);
 }
 
 /** Lump folder names under `.lumpcode/lumps/` at `ref` (`git ls-tree`, no worktree). */
-export async function listLumpNamesAt(input: { projectRoot: string; ref: string }): Promise<Success<string[]> | Failure<string>> {
+export async function listLumpNamesAt(input: { projectRoot: string; ref: string }): Promise<Success<LumpName[]> | Failure<string>> {
   const listed = await git(input.projectRoot, ['ls-tree', input.ref, '.lumpcode/lumps/']);
   if (!listed.success) return listed;
-  const names: string[] = [];
+  const names: LumpName[] = [];
   for (const line of listed.data.split('\n')) {
     const match = /^\d+ tree [0-9a-f]+\t(.+)$/.exec(line);
-    if (match) names.push(path.posix.basename(match[1]!));
+    if (!match) continue;
+    const name = path.posix.basename(match[1]!);
+    if (isLumpName(name)) names.push(name);
   }
   return success(names.sort());
 }
 
-export function expandWatchedBranches(localConfig: ResolvedProjectLocalConfig, heads: Map<string, string>): string[] {
+export function expandWatchedBranches(localConfig: ResolvedProjectLocalConfig, heads: Map<BranchName, CommitSha>): BranchName[] {
   const primary = resolvePrimaryBranch(localConfig);
-  const watched: string[] = [];
+  const watched: BranchName[] = [];
   for (const entry of resolvePrimaryBranches(localConfig)) {
     const matches = isGitRefGlob(entry)
       ? [...heads.keys()].filter((branch) => branchMatchesGitGlob({ pattern: entry, branch })).sort()
-      : [entry];
+      : isBranchName(entry) ? [entry] : [];
     for (const branch of matches) if (!watched.includes(branch)) watched.push(branch);
   }
-  return [primary, ...watched.filter((branch) => branch !== primary)];
+  return isBranchName(primary) ? [primary, ...watched.filter((branch) => branch !== primary)] : watched;
 }
 
 /** Whether `branch` matches a `primaryBranches` entry (a name or a glob). */
@@ -94,7 +110,7 @@ function isWatchedBranchName(localConfig: ResolvedProjectLocalConfig, branch: st
 }
 
 /** The branches with a local `refs/remotes/origin/<branch>` tracking ref (`origin/HEAD` aside). */
-async function listTrackedBranches(projectRoot: string): Promise<string[]> {
+async function listTrackedBranches(projectRoot: string): Promise<BranchName[]> {
   const listed = await git(projectRoot, ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/']);
   if (!listed.success) return [];
   const prefix = 'refs/remotes/origin/';
@@ -102,7 +118,7 @@ async function listTrackedBranches(projectRoot: string): Promise<string[]> {
     .split('\n')
     .filter((ref) => ref.startsWith(prefix))
     .map((ref) => ref.slice(prefix.length))
-    .filter((branch) => branch !== 'HEAD');
+    .filter((branch): branch is BranchName => branch !== 'HEAD' && isBranchName(branch));
 }
 
 /** Refreshes the watched branches whose sha changed, then reads their groups and lump names; no worktree. */
@@ -150,6 +166,10 @@ export async function readChangedBranches(input: {
       continue;
     }
     const at = sha.data.trim();
+    if (!isCommitSha(at)) {
+      logger.warn(`origin/${branch} returned an invalid commit sha (${JSON.stringify(at)}), keeping its last groups`);
+      continue;
+    }
     const groups = await readBranchGroups({ projectRoot, branch, sha: at, logger });
     const lumpNames = await listLumpNamesAt({ projectRoot, ref: at });
     if (!groups.success || !lumpNames.success) {

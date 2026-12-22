@@ -2,7 +2,19 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { type BranchName, type CommitSha, type Failure, failure, isBranchName, isCommitSha, type Logger, type Success, success } from '@lumpcode/core';
+import {
+  type BranchName,
+  type CommitSha,
+  type Failure,
+  failure,
+  isBranchName,
+  isCommitSha,
+  isWorkspacePath,
+  type Logger,
+  type Success,
+  success,
+  type WorkspacePath,
+} from '@lumpcode/core';
 
 import type { BranchMoveFailure } from '../../types/BranchDiscovery';
 import { copyEnvFiles } from '../copyEnvFiles';
@@ -22,8 +34,8 @@ export type RefreshedMarker = { branch: BranchName; sha: CommitSha };
 
 export type DiscoveryWorktree = {
   slot: number;
-  path: string;
-  sha: string;
+  path: WorkspacePath;
+  sha: CommitSha;
   moved: boolean;
   /** Releases the slot lock. Call once, after the read. */
   release: () => Promise<void>;
@@ -33,9 +45,9 @@ export type DiscoveryWorktreeFailure = Pick<BranchMoveFailure, 'stage' | 'error'
 
 export type SlotState = {
   index: number;
-  path: string;
+  path: WorkspacePath;
   exists: boolean;
-  branch?: string;
+  branch?: BranchName;
   lastReadAt: number;
 };
 
@@ -66,9 +78,11 @@ export function runGit(cwd: string, args: string[]): Promise<Success<string> | F
 }
 
 /** Slot 0 is the main worktree; slot n is `.lumpcode/discovery/<n>/`. */
-export function discoverySlotPath(input: { projectRoot: string; index: number }): string {
+export function discoverySlotPath(input: { projectRoot: string; index: number }): WorkspacePath {
   if (!Number.isInteger(input.index) || input.index < 0) throw new Error(`invalid discovery worktree slot ${input.index}`);
-  return input.index === 0 ? input.projectRoot : path.join(input.projectRoot, '.lumpcode', 'discovery', String(input.index));
+  const slotPath = input.index === 0 ? input.projectRoot : path.join(input.projectRoot, '.lumpcode', 'discovery', String(input.index));
+  if (!isWorkspacePath(slotPath)) throw new Error(`invalid discovery worktree path for slot ${input.index}`);
+  return slotPath;
 }
 
 export async function privateGitDir(slotPath: string): Promise<string | undefined> {
@@ -102,11 +116,12 @@ export async function readSlot(projectRoot: string, index: number): Promise<Slot
   const gitDir = await privateGitDir(slotPath);
   const lastRead = gitDir ? await fs.readFile(path.join(gitDir, LAST_READ_MARKER), 'utf8').catch(() => '') : '';
   const lastReadAt = Date.parse(lastRead.trim());
+  const headBranch = head.success ? head.data.trim() : '';
   return {
     index,
     path: slotPath,
     exists,
-    ...(head.success && head.data.trim() ? { branch: head.data.trim() } : {}),
+    ...(isBranchName(headBranch) ? { branch: headBranch } : {}),
     lastReadAt: Number.isNaN(lastReadAt) ? 0 : lastReadAt,
   };
 }
@@ -161,13 +176,14 @@ export async function moveSlot(input: {
   gitLock: GitCommonDirLockContext;
   logger: Logger;
   signal: AbortSignal;
-}): Promise<string> {
+}): Promise<CommitSha> {
   const { projectRoot, slot, branch, gitLock, logger, signal } = input;
   const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [branch], gitLock });
   if (!refreshed.success) throw new MoveFailure('fetch', refreshed.data);
   const tip = await runGit(projectRoot, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`]);
   if (!tip.success) throw new MoveFailure('fetch', `origin/${branch} not found`);
   const sha = tip.data.trim();
+  if (!isCommitSha(sha)) throw new MoveFailure('fetch', `origin/${branch} returned an invalid sha: ${sha}`);
   if (signal.aborted) throw new MoveFailure('timeout', 'move stopped');
 
   const moved = await withGitCommonDirLock({
@@ -226,11 +242,11 @@ export async function moveSlot(input: {
  * slot (decision 5a).
  */
 export async function moveWithTimeout(input: {
-  move: (signal: AbortSignal) => Promise<string>;
+  move: (signal: AbortSignal) => Promise<CommitSha>;
   timeoutMs: number;
   label: string;
   signal?: AbortSignal;
-}): Promise<string> {
+}): Promise<CommitSha> {
   const controller = new AbortController();
   let stopReason: string | undefined;
   let onStop: () => void = () => undefined;

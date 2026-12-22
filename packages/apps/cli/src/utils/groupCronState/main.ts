@@ -4,6 +4,8 @@ import { nodeErrnoCode } from '@lumpcode/core';
 import { Cron } from 'croner';
 
 import type { GroupCron } from '../../types/GroupConfig';
+import type { DueItemId } from '../../types/TaggedIds';
+import { isDueItemId } from '../isDueItemId';
 import { groupCronStatePath } from '../workerPaths';
 import { writeJsonFile } from '../writeJsonFile';
 
@@ -95,6 +97,10 @@ export function compactUtcTime(date: Date): string {
 }
 
 /** `cron-<group>-<firedAt as 20261213T100000Z>-<cyclePosition>`: derived from the occurrence, so a re-fire finds it. */
-export function dueItemId(groupId: string, firedAt: Date, cyclePosition: number): string {
-  return `cron-${groupId}-${compactUtcTime(firedAt)}-${cyclePosition}`;
+export function dueItemId(groupId: string, firedAt: Date, cyclePosition: number): DueItemId {
+  const id = `cron-${groupId}-${compactUtcTime(firedAt)}-${cyclePosition}`;
+  if (!isDueItemId(id)) {
+    throw new Error(`Generated an invalid DueItemId: ${id}`);
+  }
+  return id;
 }

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import type { Failure, Logger, Success } from '@lumpcode/core';
+import { type BranchName, type Failure, isLumpName, type Logger, type LumpName, type Success } from '@lumpcode/core';
 
 import { PASS_TWO_READY_DELAY_MS } from '../../consts';
 import type { BranchDiscoveryInput, BranchDiscoveryResult, DiscoveredLine } from '../../types/BranchDiscovery';
@@ -27,7 +27,7 @@ export type BranchDiscoveryRunner = (input: {
 type ChildOutcome = Success<BranchDiscoveryResult> | Failure<string>;
 
 /** One branch discovery child; a late one outlives its batch (decision 4b). `startedAt` (ms) tells whether its read is fresh. */
-type Child = { lumps: Set<string>; startedAt: number; promise: Promise<ChildOutcome>; outcome?: ChildOutcome };
+type Child = { lumps: Set<LumpName>; startedAt: number; promise: Promise<ChildOutcome>; outcome?: ChildOutcome };
 
 /**
  * Planner state kept across batches: children by branch, late ones included, and the lumps a
@@ -35,14 +35,14 @@ type Child = { lumps: Set<string>; startedAt: number; promise: Promise<ChildOutc
  * config hash, so that branch is not read again for them until it moves.
  */
 export type PlannerState = {
-  children: Map<string, Child>;
+  children: Map<BranchName, Child>;
   noLine: Set<string>;
   /**
      * Per branch, the lumps a running child does not read: their due items stay in queued/
      * (not claimed, so they hold no capacity) until that child ends; the next batch (at most
      * the queue watch period later) claims them.
      */
-  waiting: Map<string, Set<string>>;
+  waiting: Map<BranchName, Set<LumpName>>;
 };
 
 export type BranchDiscoveryContext = {
@@ -65,7 +65,7 @@ export function createPlannerState(): PlannerState {
 }
 
 /** True while a running child of some branch does not read this lump: its items wait unclaimed. */
-export function waitsForRunningChild(state: PlannerState, lumpName: string): boolean {
+export function waitsForRunningChild(state: PlannerState, lumpName: LumpName): boolean {
   for (const [branch, lumps] of state.waiting) {
     if (state.children.get(branch)?.outcome !== undefined || !state.children.has(branch)) {
       state.waiting.delete(branch);
@@ -136,21 +136,21 @@ async function refreshSlotStatuses(ctx: BranchDiscoveryContext, poolSize: number
  */
 export async function discoverBranches(
   ctx: BranchDiscoveryContext,
-  needs: Map<string, Set<string>>,
-): Promise<{ lines: DiscoveredLine[]; notReady: string[]; unread: Map<string, Set<string>> }> {
+  needs: Map<BranchName, Set<LumpName>>,
+): Promise<{ lines: DiscoveredLine[]; notReady: BranchName[]; unread: Map<BranchName, Set<LumpName>> }> {
   const { state, logger } = ctx;
   const readyDelayMs = ctx.readyDelayMs ?? PASS_TWO_READY_DELAY_MS;
   const poolSize = Math.max(1, Math.floor(ctx.localConfig.maxDiscoveryWorktrees ?? ctx.maxParallelRun));
   const runner = ctx.runBranchDiscovery ?? defaultRunner(ctx);
   const batchStart = Date.now();
   const lines: DiscoveredLine[] = [];
-  const notReady: string[] = [];
-  const unread = new Map<string, Set<string>>();
-  const moveErrors = new Map<string, string>();
+  const notReady: BranchName[] = [];
+  const unread = new Map<BranchName, Set<LumpName>>();
+  const moveErrors = new Map<BranchName, string>();
   let wake: () => void = () => undefined;
   const running = () => [...state.children.values()].filter((child) => child.outcome === undefined).length;
 
-  const startChild = (branch: string, lumps: Set<string>): Child => {
+  const startChild = (branch: BranchName, lumps: Set<LumpName>): Child => {
     const child: Child = {
       lumps,
       startedAt: Date.now(),
@@ -172,13 +172,13 @@ export async function discoverBranches(
     return child;
   };
 
-  const isFresh = (branch: string, child: Child, outcome: ChildOutcome): boolean => {
+  const isFresh = (branch: BranchName, child: Child, outcome: ChildOutcome): boolean => {
     const { lsRemoteAt, remoteShas } = ctx.tickState;
     if (lsRemoteAt === undefined || child.startedAt > lsRemoteAt) return true;
     return outcome.success && outcome.data.ok && outcome.data.sha === remoteShas.get(branch);
   };
 
-  const collect = (branch: string, child: Child, outcome: ChildOutcome | undefined, wanted: Set<string>) => {
+  const collect = (branch: BranchName, child: Child, outcome: ChildOutcome | undefined, wanted: Set<LumpName>) => {
     if (!outcome) {
       notReady.push(branch);
       logger.warn(`branch ${branch} not ready after ${Math.round(readyDelayMs / 1000)} s (lumps ${[...wanted].sort().join(', ')}): its lines are skipped this batch`);
@@ -197,17 +197,17 @@ export async function discoverBranches(
       return;
     }
     for (const line of outcome.data.lines) {
-      if (!wanted.has(line.lumpName) || line.trigger !== 'cron') continue;
+      if (!isLumpName(line.lumpName) || !wanted.has(line.lumpName) || line.trigger !== 'cron') continue;
       if (line.error !== undefined) logger.warn(`lump ${line.lumpName} on ${branch}: ${line.error}`);
       else lines.push(line);
     }
     for (const skipped of outcome.data.skipped ?? []) {
       state.noLine.add(noLineKey({ branch, sha: outcome.data.sha, lumpName: skipped.lumpName, localConfig: ctx.localConfig }));
-      if (wanted.has(skipped.lumpName)) logger.verbose(skipped.message);
+      if (isLumpName(skipped.lumpName) && wanted.has(skipped.lumpName)) logger.verbose(skipped.message);
     }
   };
 
-  const markUnread = (branch: string, lumps: string[], runningChild?: Child) => {
+  const markUnread = (branch: BranchName, lumps: LumpName[], runningChild?: Child) => {
     if (lumps.length === 0) return;
     unread.set(branch, new Set([...(unread.get(branch) ?? []), ...lumps]));
     if (runningChild && runningChild.outcome === undefined && state.children.get(branch) === runningChild) {

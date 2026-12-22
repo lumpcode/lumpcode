@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
+import { type CommitSha, type Failure, failure, isCommitSha, type Logger, type Success, success } from '@lumpcode/core';
 
 import { DISCOVERY_SCAN_LOCK_HOLDER, REFRESH_COMMAND_TIMEOUT_MS } from '../../consts';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
@@ -110,10 +110,10 @@ export async function ensureDiscoveryWorktreeLatest(input: {
       const remote = await runGit(projectRoot, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`]);
       if (!remote.success) throw new MoveFailure('fetch', remote.data);
       const target = remote.data.split('\n').map((line) => line.trim().split(/\s+/)).find((parts) => parts[1] === `refs/heads/${branch}`)?.[0];
-      if (!target) throw new MoveFailure('fetch', `branch ${branch} not found on origin`);
+      if (!isCommitSha(target)) throw new MoveFailure('fetch', `branch ${branch} not found on origin`);
 
       const marker = slot.exists ? await readRefreshedMarker(slot.path) : undefined;
-      let sha = target;
+      let sha: CommitSha = target;
       let moved = false;
       if (!(marker?.branch === branch && marker.sha === target && slot.branch === branch)) {
         sha = await moveWithTimeout({

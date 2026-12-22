@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import type { Logger } from '@lumpcode/core';
+import { isLumpName, type Logger, type LumpName } from '@lumpcode/core';
 
 import type { DueItemFile, DueItemResult } from '../../types/DueItem';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
@@ -37,10 +37,10 @@ export function openDueQueue(input: { globalConfigFolderPath: string; projectNam
 }
 
 /** The lumps a group covers: the union of lump folders on every watched branch, filtered by include / exclude. */
-export function groupCoveredLumps(state: TickState, group: Pick<WatchedGroup, 'config'>): string[] {
-  const all = new Set<string>();
+export function groupCoveredLumps(state: TickState, group: Pick<WatchedGroup, 'config'>): LumpName[] {
+  const all = new Set<LumpName>();
   for (const read of state.branchReads.values()) for (const name of read.lumpNames) all.add(name);
-  return filterLumpNames({ names: [...all].sort(), include: group.config?.include, exclude: group.config?.exclude });
+  return filterLumpNames({ names: [...all].sort(), include: group.config?.include, exclude: group.config?.exclude }).filter(isLumpName);
 }
 
 /** Every id in `queued/`, `running/` or `done/`, read from the file names only. */
@@ -193,7 +193,7 @@ export async function runOrchestratorTick(input: {
       logger.info(`group ${group.id}: fire at ${due.toISOString()} coalesced (${priorCyclePendingItems.length} due item(s) of its last cycle still queued or running)`);
     } else {
       for (const name of Object.keys(group.config.weights)) {
-        if (!covered.includes(name)) logger.warn(`group ${group.id}: weight for "${name}", a lump the group does not cover`);
+        if (!isLumpName(name) || !covered.includes(name)) logger.warn(`group ${group.id}: weight for "${name}", a lump the group does not cover`);
       }
       const ids = await write(due);
       logger.info(

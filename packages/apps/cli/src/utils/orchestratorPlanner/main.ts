@@ -1,8 +1,9 @@
-import type { Logger } from '@lumpcode/core';
+import { type BranchName, isLumpName, type Logger, type LumpName } from '@lumpcode/core';
 
 import type { DueItemFile, DueItemResult } from '../../types/DueItem';
 import type { LumpExecutionFile } from '../../types/LumpExecution';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
+import type { LumpExecutionId } from '../../types/TaggedIds';
 import { type ExecutionQueue, newLumpExecutionId } from '../executionQueue';
 import type { ProcessOwner } from '../fileQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
@@ -50,12 +51,12 @@ export type PlannerContext = {
 
 export type PlanBatchResult = {
   claimed: number;
-  planned: string[];
+  planned: LumpExecutionId[];
   nothingToDo: number;
   cancelled: number;
   /** Due items put back in `queued/`: their lump was not read by the branch's running child. */
   waiting: number;
-  notReadyBranches: string[];
+  notReadyBranches: BranchName[];
 };
 
 function nowIso(): string {
@@ -73,7 +74,9 @@ function groupCancellation(tickState: TickState, item: DueItemFile): string | un
   if (!group) return `group ${item.groupId} is gone`;
   if (group.state === 'disabled') return `group ${item.groupId} is disabled`;
   if (group.state !== 'ok') return `group ${item.groupId} is gone (${group.state}${group.error ? `: ${group.error}` : ''})`;
-  if (!groupCoveredLumps(tickState, group).includes(item.lumpName)) return `group ${item.groupId} no longer covers lump ${item.lumpName}`;
+  if (!isLumpName(item.lumpName) || !groupCoveredLumps(tickState, group).includes(item.lumpName)) {
+    return `group ${item.groupId} no longer covers lump ${item.lumpName}`;
+  }
   return undefined;
 }
 
@@ -145,7 +148,7 @@ export async function planBatch(ctx: PlannerContext): Promise<PlanBatchResult> {
     if (batch.length >= n) break;
     const waitingForUnreadBranches = !tickState.readComplete && groupCancellation(tickState, item) !== undefined;
     if (waitingForUnreadBranches) continue;
-    if (waitsForRunningChild(ctx.state, item.lumpName)) continue;
+    if (isLumpName(item.lumpName) && waitsForRunningChild(ctx.state, item.lumpName)) continue;
     if (await dueQueue.claim(item.id, ctx.owner)) batch.push(item);
   }
   result.claimed = batch.length;
@@ -167,9 +170,9 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
 
   const live = batch;
 
-  const needs = new Map<string, Set<string>>();
-  const candidateBranchesByLump = new Map<string, string[]>();
-  for (const lumpName of new Set(live.map((item) => item.lumpName))) {
+  const needs = new Map<BranchName, Set<LumpName>>();
+  const candidateBranchesByLump = new Map<LumpName, BranchName[]>();
+  for (const lumpName of new Set(live.map((item) => item.lumpName).filter(isLumpName))) {
     const branches = tickState.watchedBranches.filter((branch) => {
       const read = tickState.branchReads.get(branch);
       if (!read?.lumpNames.includes(lumpName)) return false;
@@ -204,10 +207,12 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
     await recoverExecutionOrphans({ queue: executionQueue, projectRoot: ctx.projectRoot, gitLock, logger, ...(ctx.killLeftovers ? { killLeftovers: ctx.killLeftovers } : {}) });
     const reservations = await readReservations(executionQueue);
     const reserved = new Map([...reservations.contexts].map(([lumpName, held]) => [lumpName, new Set(held.keys())]));
-    const demand = new Map<string, number>();
-    for (const item of live) demand.set(item.lumpName, (demand.get(item.lumpName) ?? 0) + 1);
+    const demand = new Map<LumpName, number>();
+    for (const item of live) {
+      if (isLumpName(item.lumpName)) demand.set(item.lumpName, (demand.get(item.lumpName) ?? 0) + 1);
+    }
 
-    const openBranches = new Map<string, number>();
+    const openBranches = new Map<LumpName, number>();
     const done = (await executionQueue.list('done')).map(({ item }) => item);
     for (const lumpName of demand.keys()) {
       if (!discovered.lines.some((line) => line.lumpName === lumpName && line.maximumNumberOfConcurrentBranches !== undefined)) continue;
@@ -222,7 +227,7 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
       openBranches.set(lumpName, open.length);
     }
 
-    const capped = new Set<string>();
+    const capped = new Set<LumpName>();
     const queues = buildPlanningQueues({ lines: discovered.lines, reserved, openBranches, demand, onCap: (lumpName) => capped.add(lumpName) });
 
     for (const item of live) {
@@ -237,8 +242,11 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
         logger.info(`due item ${item.id} cancelled: ${reason}`);
         continue;
       }
-      const entry = queues.get(item.lumpName)?.shift();
-      const notReadBy = (candidateBranchesByLump.get(item.lumpName) ?? []).filter((branch) => discovered.unread.get(branch)?.has(item.lumpName));
+      const itemLumpName = isLumpName(item.lumpName) ? item.lumpName : undefined;
+      const entry = itemLumpName !== undefined ? queues.get(itemLumpName)?.shift() : undefined;
+      const notReadBy = itemLumpName !== undefined
+        ? (candidateBranchesByLump.get(itemLumpName) ?? []).filter((branch) => discovered.unread.get(branch)?.has(itemLumpName))
+        : [];
       if (!entry && notReadBy.length > 0) {
         await dueQueue.requeue(item.id, item);
         result.waiting++;
@@ -247,8 +255,10 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
       }
       if (!entry) {
         const lumpLines = discovered.lines.filter((line) => line.lumpName === item.lumpName);
-        const notReady = (candidateBranchesByLump.get(item.lumpName) ?? []).filter((branch) => discovered.notReady.includes(branch));
-        const message = capped.has(item.lumpName)
+        const notReady = itemLumpName !== undefined
+          ? (candidateBranchesByLump.get(itemLumpName) ?? []).filter((branch) => discovered.notReady.includes(branch))
+          : [];
+        const message = itemLumpName !== undefined && capped.has(itemLumpName)
           ? `maximumNumberOfConcurrentBranches reached for lump ${item.lumpName}`
           : lumpLines.length === 0 && notReady.length > 0
             ? `no ready line for lump ${item.lumpName} (${notReady.join(', ')} not ready)`

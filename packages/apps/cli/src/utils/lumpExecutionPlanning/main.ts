@@ -1,11 +1,27 @@
-import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
+import {
+  type BranchName,
+  type CommitSha,
+  type ContextName,
+  type Failure,
+  failure,
+  isBranchName,
+  isCommitSha,
+  isContextName,
+  isLumpName,
+  type Logger,
+  type LumpName,
+  type Success,
+  success,
+} from '@lumpcode/core';
 
 import type { DiscoveredLine } from '../../types/BranchDiscovery';
 import type { PlanningQueue } from '../../types/DueItem';
 import type { LumpExecutionFile } from '../../types/LumpExecution';
+import type { LumpExecutionId } from '../../types/TaggedIds';
 import { listOpenLumpBranches } from '../countOpenLumpBranches';
 import type { ExecutionQueue } from '../executionQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { isLumpExecutionId } from '../isLumpExecutionId';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { listRemoteHeadRefs } from '../listRemoteHeadBranches';
 import { lumpBranchGlob } from '../lumpBranchGlob';
@@ -18,13 +34,13 @@ import { lumpBranchName } from '../lumpBranchName';
  */
 
 /** A context held by a queued or running LumpExecution. */
-export type ContextReservation = { lumpExecutionId: string; queued: boolean };
+export type ContextReservation = { lumpExecutionId: LumpExecutionId; queued: boolean };
 
 export type Reservations = {
   /** By lump, the contexts of every `queued/` and `running/` LumpExecution. */
-  contexts: Map<string, Map<string, ContextReservation>>;
+  contexts: Map<LumpName, Map<ContextName, ContextReservation>>;
   /** By lump, the branches of those LumpExecutions (they count toward the branch cap). */
-  branches: Map<string, string[]>;
+  branches: Map<LumpName, BranchName[]>;
 };
 
 /** Execution queue orphans first, so every `queued/` and `running/` file left reserves (decisions 6, 10). */
@@ -50,14 +66,20 @@ export async function recoverExecutionOrphans(input: {
 }
 
 export async function readReservations(queue: ExecutionQueue): Promise<Reservations> {
-  const contexts = new Map<string, Map<string, ContextReservation>>();
-  const branches = new Map<string, string[]>();
+  const contexts = new Map<LumpName, Map<ContextName, ContextReservation>>();
+  const branches = new Map<LumpName, BranchName[]>();
   for (const folder of ['queued', 'running'] as const) {
     for (const { item } of await queue.list(folder)) {
-      const held = contexts.get(item.lumpName) ?? new Map<string, ContextReservation>();
-      for (const name of item.contextNames) held.set(name, { lumpExecutionId: item.id, queued: folder === 'queued' });
+      if (!isLumpName(item.lumpName) || !isLumpExecutionId(item.id)) continue;
+      const held = contexts.get(item.lumpName) ?? new Map<ContextName, ContextReservation>();
+      for (const name of item.contextNames) {
+        if (isContextName(name)) held.set(name, { lumpExecutionId: item.id, queued: folder === 'queued' });
+      }
       contexts.set(item.lumpName, held);
-      branches.set(item.lumpName, [...(branches.get(item.lumpName) ?? []), lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix })]);
+      const branch = lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix });
+      if (isBranchName(branch)) {
+        branches.set(item.lumpName, [...(branches.get(item.lumpName) ?? []), branch]);
+      }
     }
   }
   return { contexts, branches };
@@ -68,7 +90,7 @@ export async function listLumpRemoteHeads(input: {
   projectRoot: string;
   lumpName: string;
   timeoutMs?: number;
-}): Promise<Success<{ heads: Map<string, string>; listedAt: number }> | Failure<string>> {
+}): Promise<Success<{ heads: Map<BranchName, CommitSha>; listedAt: number }> | Failure<string>> {
   const listedAt = Date.now();
   const listed = await listRemoteHeadRefs({
     cwd: input.projectRoot,
@@ -76,7 +98,13 @@ export async function listLumpRemoteHeads(input: {
     timeoutMillis: input.timeoutMs ?? 60_000,
   });
   if (!listed.success) return failure(`cannot list the remote branches of lump ${input.lumpName}: ${listed.data.message}`);
-  return success({ heads: new Map(listed.data.map((ref) => [ref.branchName, ref.commitHash])), listedAt });
+  const heads = new Map<BranchName, CommitSha>();
+  for (const ref of listed.data) {
+    if (isBranchName(ref.branchName) && isCommitSha(ref.commitHash)) {
+      heads.set(ref.branchName, ref.commitHash);
+    }
+  }
+  return success({ heads, listedAt });
 }
 
 /**
@@ -87,8 +115,8 @@ export async function listLumpRemoteHeads(input: {
  */
 export async function openLumpBranches(input: {
   projectRoot: string;
-  lumpName: string;
-  remoteHeads: ReadonlyMap<string, string>;
+  lumpName: LumpName;
+  remoteHeads: ReadonlyMap<BranchName, CommitSha>;
   listedAt: number;
   reservations: Reservations;
   done: readonly LumpExecutionFile[];
@@ -131,20 +159,20 @@ function compareCandidates(a: Candidate, b: Candidate): number {
  */
 export function buildPlanningQueues(input: {
   lines: DiscoveredLine[];
-  reserved: Map<string, Set<string>>;
-  openBranches?: Map<string, number>;
-  demand?: Map<string, number>;
+  reserved: Map<LumpName, Set<ContextName>>;
+  openBranches?: Map<LumpName, number>;
+  demand?: Map<LumpName, number>;
   /** Called once for a lump whose queue stopped on `maximumNumberOfConcurrentBranches`. */
-  onCap?: (lumpName: string) => void;
-}): Map<string, PlanningQueue> {
-  const byLump = new Map<string, DiscoveredLine[]>();
+  onCap?: (lumpName: LumpName) => void;
+}): Map<LumpName, PlanningQueue> {
+  const byLump = new Map<LumpName, DiscoveredLine[]>();
   for (const line of input.lines) {
-    if (line.error !== undefined) continue;
+    if (line.error !== undefined || !isLumpName(line.lumpName)) continue;
     byLump.set(line.lumpName, [...(byLump.get(line.lumpName) ?? []), line]);
   }
-  const queues = new Map<string, PlanningQueue>();
+  const queues = new Map<LumpName, PlanningQueue>();
   for (const [lumpName, lines] of byLump) {
-    const taken = new Set(input.reserved.get(lumpName) ?? []);
+    const taken = new Set<string>(input.reserved.get(lumpName) ?? []);
     // Per line: a dependency is finished or not on one base, so a context still to do on
     // another line never holds this one back.
     const pendingOn = new Map(lines.map((line) => [line, new Set(line.contexts.map((context) => context.name))]));

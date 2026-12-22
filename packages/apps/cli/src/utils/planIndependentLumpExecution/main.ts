@@ -1,4 +1,4 @@
-import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
+import { type ContextName, type Failure, failure, isContextName, isLumpName, type Logger, type Success, success } from '@lumpcode/core';
 
 import type { DiscoveredLine } from '../../types/BranchDiscovery';
 import type { LumpExecution, LumpExecutionFile } from '../../types/LumpExecution';
@@ -58,6 +58,9 @@ export async function planIndependentLumpExecution(input: {
   lockWaitTimeoutMs?: number;
 }): Promise<Success<PlanIndependentLumpExecutionResult> | Failure<string>> {
   const { projectRoot, globalConfigFolderPath, projectName, lumpName, logger, contextName } = input;
+  if (!isLumpName(lumpName)) {
+    return failure(`Invalid lump name: ${JSON.stringify(lumpName)}`);
+  }
   const queue = input.queue ?? openExecutionQueue({ globalConfigFolderPath, projectName });
   const gitLock: GitCommonDirLockContext = { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait', projectName, logger };
 
@@ -79,14 +82,14 @@ export async function planIndependentLumpExecution(input: {
   try {
     await recoverExecutionOrphans({ queue, projectRoot, gitLock, logger, ...(input.killLeftovers ? { killLeftovers: input.killLeftovers } : {}) });
     const reservations = await readReservations(queue);
-    const reserved = reservations.contexts.get(lumpName) ?? new Map<string, ContextReservation>();
+    const reserved = reservations.contexts.get(lumpName) ?? new Map<ContextName, ContextReservation>();
 
     const notes: string[] = [];
     const nothing = (message: string) => success<PlanIndependentLumpExecutionResult>({ kind: 'nothingToDo', message, notes });
 
     let candidates = scoped;
     if (contextName !== undefined) {
-      const holder = reserved.get(contextName);
+      const holder = isContextName(contextName) ? reserved.get(contextName) : undefined;
       if (holder) {
         notes.push(heldNote(lumpName, contextName, holder));
         return nothing(notes[notes.length - 1]!);
@@ -103,7 +106,7 @@ export async function planIndependentLumpExecution(input: {
     } else {
       for (const line of scoped) {
         for (const context of line.contexts) {
-          const holder = reserved.get(context.name);
+          const holder = isContextName(context.name) ? reserved.get(context.name) : undefined;
           if (holder?.queued) {
             const note = heldNote(lumpName, context.name, holder);
             if (!notes.includes(note)) notes.push(note);

@@ -1,13 +1,8 @@
 import * as z from 'zod';
 
 import { ignoredJsonSchemaKey } from '../ignoredJsonSchemaKey';
+import { isProjectName } from '../isProjectName';
 import { isCommandFileRef } from '../lumpConfigPathRef';
-
-const VALID_PROJECT_NAME = /^[a-zA-Z0-9_-]+$/;
-
-function isValidProjectName(name: string): boolean {
-  return VALID_PROJECT_NAME.test(name);
-}
 
 export const primaryBranchesSchema = z
   .array(z.string().min(1))
@@ -77,7 +72,7 @@ export const projectJsonConfigSchema = ignoredJsonSchemaKey(
         .string()
         .trim()
         .min(1, 'projectName must be a non-empty string')
-        .refine(isValidProjectName, {
+        .refine(isProjectName, {
           message:
             'projectName must use only letters, digits, underscores (_), and hyphens (-), with no spaces',
         }),
@@ -133,7 +128,7 @@ export const resolvedProjectLocalConfigSchema = z
       .string()
       .trim()
       .min(1)
-      .refine(isValidProjectName, {
+      .refine(isProjectName, {
         message:
           'projectName must use only letters, digits, underscores (_), and hyphens (-), with no spaces',
       }),

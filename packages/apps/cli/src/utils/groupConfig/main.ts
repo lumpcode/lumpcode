@@ -7,7 +7,9 @@ import * as z from 'zod';
 
 import { DEFAULT_GROUP_CRON as DEFAULT_GROUP_CRON_EXPRESSION } from '../../consts';
 import type { GroupCron } from '../../types/GroupConfig';
+import type { GroupId } from '../../types/TaggedIds';
 import { isGitRefGlob } from '../isGitRefGlob';
+import { isGroupId } from '../isGroupId';
 
 /** A group id is the file stem: `[a-zA-Z0-9_-]+`. */
 export const GROUP_ID_CHARSET = /^[a-zA-Z0-9_-]+$/;
@@ -90,7 +92,7 @@ export const groupConfigSchema = z
 export type NormalizedGroupConfig = z.output<typeof groupConfigSchema>;
 
 export type ParsedGroupConfigFile = {
-  id: string;
+  id: GroupId;
   config: NormalizedGroupConfig;
   warnings: string[];
 };
@@ -98,11 +100,11 @@ export type ParsedGroupConfigFile = {
 const EXTENSIONS = new Set(['.json', '.yml', '.yaml']);
 
 /** The group id of `.lumpcode/groups/<id>.{json,yml,yaml}`, or `undefined` for any other file. */
-export function groupIdFromPath(filePath: string): string | undefined {
+export function groupIdFromPath(filePath: string): GroupId | undefined {
   const ext = path.posix.extname(filePath);
   if (!EXTENSIONS.has(ext)) return undefined;
   const id = path.posix.basename(filePath, ext);
-  return GROUP_ID_CHARSET.test(id) ? id : undefined;
+  return isGroupId(id) ? id : undefined;
 }
 
 function formatIssues(error: z.ZodError): string {
@@ -117,7 +119,7 @@ export function parseGroupConfigFile(input: { path: string; text: string }): Suc
   const ext = path.posix.extname(input.path);
   if (!EXTENSIONS.has(ext)) return failure(`${input.path}: a group file ends in .json, .yml or .yaml`);
   const stem = path.posix.basename(input.path, ext);
-  if (!GROUP_ID_CHARSET.test(stem)) return failure(`${input.path}: a group id uses [a-zA-Z0-9_-] only (got "${stem}")`);
+  if (!isGroupId(stem)) return failure(`${input.path}: a group id uses [a-zA-Z0-9_-] only (got "${stem}")`);
   let raw: unknown;
   try {
     raw = ext === '.json' ? JSON.parse(input.text) : loadYaml(input.text);
