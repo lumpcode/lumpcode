@@ -37,6 +37,7 @@ Prompts are plain strings. Read the context's variables from `context.variables`
 | `context` | The unit of work: `name` and `variables`. See [Contexts](contexts.md). |
 | `agent` | Opens agent sessions and sends prompts. |
 | `shell` | Runs a command in the branch workspace. |
+| `git` | Fetches, commits and pushes to another branch: [Commit and push to another branch](#commit-and-push-to-another-branch). |
 | `log` | Writes a line to the run log and the transcript. |
 | `workspacePath` | The branch workspace, where the agent and `shell` run. |
 | `projectRoot` | The project workspace. |
@@ -136,6 +137,28 @@ const lint = await shell({ executable: 'npx', args: ['eslint', 'src'] }, { timeo
 ```
 
 `shell` takes a command string (run with `sh -c`) or `{ executable, args }`, and optional `cwd`, `env`, `timeoutMillis` and `label`. It runs in the branch workspace and returns `{ output, succeeded, exitCode, timedOut }`, where `output` holds stdout and stderr together. A red command does not throw.
+
+## Commit and push to another branch
+
+`git` covers the git writes a workflow may need besides the run's own commit and push, such as a coordinator that updates `feature/<name>`. Use it instead of running `git fetch`, `git commit` or `git push` through `shell`: it waits for other runs that write to the same repository, and it never pushes the run's work branch.
+
+```ts
+await git.fetch(['feature/umbrella'])
+const { committed } = await git.commit({ message: 'Update the umbrella plan' })
+if (committed) await git.push({ to: 'feature/umbrella' })
+```
+
+| Method | What it does |
+| --- | --- |
+| `fetch(refs?)` | Updates `origin/*` (only the given branches when `refs` is set) without touching local branches or the working tree. `fetch([])` does nothing. |
+| `commit({ message })` | Stages everything (`git add -A`) and commits when there is something to commit. Returns `{ committed }`. An empty message throws. |
+| `push({ to, force? })` | Pushes `HEAD` to `origin/<to>`. `to` is required and cannot be the run's own work branch: Lumpcode pushes that one when the workflow returns. A rejected push throws; `force: true` overwrites. |
+
+A commit made with `git.commit` stays on the work branch and ships with the run's push. If the context returns `{ push: false }`, the work branch is reset as usual, but what `git.push` already sent to another branch stays there.
+
+In shared mode, `fetch` still updates `origin/*`, while `commit` and `push` only log a warning and change nothing.
+
+Reading commands (`git log`, `git diff`, `git status`) and local rebases or merges stay in `shell`.
 
 ## Decide what happens to the branch
 

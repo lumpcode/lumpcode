@@ -157,7 +157,7 @@ describe('runContextList', () => {
       expect(pwd?.output.trim().endsWith('/ws')).toBe(true);
     });
 
-    it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, log and once', async () => {
+    it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, git, log and once', async () => {
       const keys: string[][] = [];
 
       const result = await runContextList(contextListParams(projectRoot, {
@@ -170,6 +170,7 @@ describe('runContextList', () => {
       expect(keys).toEqual([[
         'agent',
         'context',
+        'git',
         'log',
         'lumpVariables',
         'once',

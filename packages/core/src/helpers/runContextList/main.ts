@@ -49,6 +49,7 @@ export type RunContextListParams<
   onCommandOutput?: RunLumpInput<V, RV>['onCommandOutput'];
   lumpName?: string;
   createAgent?: RunLumpInput<V, RV>['createAgent'];
+  createGit?: RunLumpInput<V, RV>['createGit'];
   /** Runs for a `push: false` context, where its commit would. Omitted: `defaultGitDiscardFn`. */
   gitDiscardFn?: GitDiscardFn;
 };
@@ -77,6 +78,7 @@ export async function runContextList<
   onCommandOutput,
   lumpName,
   createAgent,
+  createGit,
 }: RunContextListParams<V, RV>) {
   const logger = loggerInput ?? createConsoleLogger({});
   const contextNames = contextList.map((context) => context.name);
@@ -158,6 +160,8 @@ export async function runContextList<
             onCommandOutput,
             logger,
             createAgent,
+            createGit,
+            workBranch: branchName,
             lumpName,
             getKeepHistoryFilePathFn,
             batchOnceStore,

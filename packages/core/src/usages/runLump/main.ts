@@ -5,7 +5,7 @@ import {
   type RefreshRemoteTrackingRefsFn,
   runContextList,
 } from '../../helpers';
-import type { Agent, BranchFn, CommandOutputEvent, Context, ContextResult, Contexts, CreateAgentInput, Failure, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, JsonObject, Logger, LumpTrigger, LumpVariables, RunLumpFailureData, SetupWorkspaceFn, Success, TeardownWorkspaceFn, WorkflowFn } from '../../types';
+import type { Agent, BranchFn, CommandOutputEvent, Context, ContextResult, Contexts, CreateAgentInput, CreateGitInput, Failure, Git, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, JsonObject, Logger, LumpTrigger, LumpVariables, RunLumpFailureData, SetupWorkspaceFn, Success, TeardownWorkspaceFn, WorkflowFn } from '../../types';
 import { createConsoleLogger, failure, set, success } from '../../utils';
 import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitDiscardFn, defaultGitPushFn, defaultSetupWorkspaceFn, defaultTeardownWorkspaceFn } from './defaultInjectedFns';
 
@@ -44,6 +44,7 @@ export async function runLump<
     trigger = 'run',
     timeoutMillis,
     createAgent,
+    createGit,
   } = input;
 
   if (typeof workflow !== 'function') {
@@ -123,6 +124,7 @@ export async function runLump<
     workflow: workflow as WorkflowFn<V, RV>,
     timeoutMillis,
     createAgent,
+    createGit,
     setupWorkspaceFn,
     teardownWorkspaceFn,
     logger,
@@ -166,6 +168,8 @@ export interface RunLumpInput<
   workflow: WorkflowFn<V, RV, CV>;
   /** Host-supplied agent. Omitted: core's default agent. */
   createAgent?: (input: CreateAgentInput<V>) => Agent;
+  /** Host-supplied `WorkflowInput.git` (the CLI's locked one). Omitted: core's unlocked fallback. */
+  createGit?: (input: CreateGitInput) => Git<never>;
   /**
      * Workflow deadline per context.
      * Omitted: 2 hours.

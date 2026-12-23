@@ -10,7 +10,6 @@ import { execGit } from '../../execGit';
 import { getContextStatuses } from '../../getContextStatus';
 import { createGitFixture, type GitFixture, LUMP_NAME, makeGit, writeFile } from './testHelpers';
 
-// git-input: unskip in the impl stage.
 describe('followup commit markers vs status and open-branch counting', () => {
   let fx: GitFixture;
 
@@ -46,7 +45,7 @@ describe('followup commit markers vs status and open-branch counting', () => {
     await fx.cleanup();
   });
 
-  it.skip('a followup commit pushed to a feature branch leaves statuses and open count unchanged', async () => {
+  it('a followup commit pushed to a feature branch leaves statuses and open count unchanged', async () => {
     const before = await snapshot();
     execGit('checkout -q -b feature/umbrella', fx.projectRoot);
     await writeFile(fx, 'a.txt');
@@ -57,7 +56,7 @@ describe('followup commit markers vs status and open-branch counting', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it.skip('a followup commit landed on main does not mark its context done', async () => {
+  it('a followup commit landed on main does not mark its context done', async () => {
     const before = await snapshot();
     await writeFile(fx, 'a.txt');
     const git = followupGit('main');
@@ -69,7 +68,7 @@ describe('followup commit markers vs status and open-branch counting', () => {
     expect(after.statuses['other-ctx']).toBe('toDo');
   });
 
-  it.skip('a followup commit on a lump branch does not close it: the branch still counts as open after landing', async () => {
+  it('a followup commit on a lump branch does not close it: the branch still counts as open after landing', async () => {
     const lumpBranch = `lump/${LUMP_NAME}/ctx`;
     execGit(`checkout -q ${lumpBranch}`, fx.projectRoot);
     execGit('commit -q --allow-empty -m "work - LUMP: my-lump - ctx"', fx.projectRoot);

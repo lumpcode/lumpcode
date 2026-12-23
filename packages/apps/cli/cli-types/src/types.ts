@@ -55,6 +55,7 @@ export type {
   ContextsInput,
   ContextStatus,
   ExtractSuccess,
+  Git,
   GitAddCommitFn,
   GitCommitMessageFn,
   GitPushFn,

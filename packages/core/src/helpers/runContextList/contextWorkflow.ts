@@ -1,4 +1,5 @@
 import type {
+  BranchName,
   Context,
   ContextResult,
   Failure,
@@ -13,6 +14,7 @@ import type {
 } from '../../types';
 import type { RunLumpInput } from '../../usages';
 import { appendHistoryEntry } from '../../utils';
+import { createUnlockedGit } from '../createUnlockedGit';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
 
 export const ABORT_MESSAGE = 'Process aborted';
@@ -63,6 +65,8 @@ export async function runContextWorkflow<
   onCommandOutput: RunLumpInput<V, RV>['onCommandOutput'];
   logger: Logger;
   createAgent: RunLumpInput<V, RV>['createAgent'];
+  createGit: RunLumpInput<V, RV>['createGit'];
+  workBranch: BranchName;
   lumpName: string | undefined;
   getKeepHistoryFilePathFn: NonNullable<RunLumpInput<V, RV>['getKeepHistoryFilePathFn']>;
   batchOnceStore: ReturnType<typeof createWorkflowRuntime>['once'];
@@ -82,6 +86,8 @@ export async function runContextWorkflow<
     onCommandOutput,
     logger,
     createAgent,
+    createGit = createUnlockedGit,
+    workBranch,
     lumpName,
     getKeepHistoryFilePathFn,
     batchOnceStore,
@@ -144,6 +150,7 @@ export async function runContextWorkflow<
   });
 
   try {
+    const git = createGit({ projectRoot, workspacePath, workBranch });
     const returned = await workflow({
       context,
       lumpVariables,
@@ -152,6 +159,7 @@ export async function runContextWorkflow<
       signal: runtime.signal,
       agent: runtime.agent,
       shell: runtime.shell,
+      git,
       log: runtime.log,
       once: runtime.once,
     });

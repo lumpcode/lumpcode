@@ -44,9 +44,9 @@ const header = `type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>()
 type FollowupContextShape = { name: string; variables: Record<string, string> };
 `;
 
-// Compiled at run time: WorkflowInput.git lands with the impl. git-input: unskip in the impl stage.
+// Compiled at run time against the sources.
 describe('WorkflowInput.git (git-input)', () => {
-  it.skip('is Git<never> in @lumpcode/core, @lumpcode/cli-types and lumpcode', () => {
+  it('is Git<never> in @lumpcode/core, @lumpcode/cli-types and lumpcode', () => {
     expect(semanticErrors(`${header}
 import type { Git as CoreGit, WorkflowInput as CoreWorkflowInput } from '@lumpcode/core';
 import type { Git as CliTypesGit, WorkflowInput as CliTypesWorkflowInput } from '@lumpcode/cli-types';
@@ -59,7 +59,7 @@ export const sameMeta: Equal<MetaGit, CoreGit> = true;
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('a kit helper taking git: Git accepts WorkflowInput.git and Git<FollowupContextShape>', () => {
+  it('a kit helper taking git: Git accepts WorkflowInput.git and Git<FollowupContextShape>', () => {
     expect(semanticErrors(`${header}
 import type { Git, WorkflowInput } from 'lumpcode';
 declare function kitHelper(input: { git: Git }): Promise<void>;
@@ -70,7 +70,7 @@ export const fromFollowup = kitHelper({ git: followupGit });
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('RunLumpInput.createGit is optional and LumpJsConfig omits it', () => {
+  it('RunLumpInput.createGit is optional and LumpJsConfig omits it', () => {
     expect(semanticErrors(`${header}
 import type { CreateGitInput, Git, RunLumpInput } from '@lumpcode/core';
 import type { LumpJsConfig } from 'lumpcode';
