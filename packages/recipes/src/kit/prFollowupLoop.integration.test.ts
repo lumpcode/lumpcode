@@ -72,8 +72,7 @@ function followupSlice(workspacePath: string, contexts: OpenPrContext[]) {
   };
 }
 
-// open-pr-once: unskip in the impl stage.
-describePosix.skip('openPr + listenPrComments followup loop (fake gh, real git)', () => {
+describePosix('openPr + listenPrComments followup loop (fake gh, real git)', () => {
   let gh: FakeGh;
   let root: string;
   let remote: string;

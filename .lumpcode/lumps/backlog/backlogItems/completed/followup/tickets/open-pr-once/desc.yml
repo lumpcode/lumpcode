@@ -1,6 +1,7 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: open-pr-once
-stages: [testImpl, impl]
+stages:
+  - testImpl
+  - impl
 task: >-
   Recipe kit: idempotent `openPr` returning `{ id, url, created }` for `once()`
   in a followup, and `listenPrComments` polling PR review comments with
@@ -9,3 +10,4 @@ task: >-
 priority: 32
 dependsOn:
   - followup-api
+completedAt: '2026-12-23T06:29:02.393Z'
