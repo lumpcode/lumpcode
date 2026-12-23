@@ -22,7 +22,7 @@ export {
 } from './listFollowups';
 export { lumpPathAndName } from './lumpPathAndName';
 export { mustSucceed } from './mustSucceed';
-export { openPr, type OpenPrContext, type OpenPrInput, type OpenPrResult } from './openPr';
+export { openPr, type OpenPrBranch, type OpenPrContext, type OpenPrInput, type OpenPrResult } from './openPr';
 export {
   OPEN_PR_PROVIDERS,
   openPrPostTeardown,

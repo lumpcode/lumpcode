@@ -129,6 +129,27 @@ describe('runExecutor followup handover', () => {
     expect(p.remoteBranches().filter((branch) => branch.startsWith('lump/'))).toEqual([]);
   });
 
+  it('passes finishResult through handoverFollowup, and a throwing finish still hands over', async () => {
+    const withFinish = await setup(writingLumpConfig({
+      contexts: [{ name: 'alpha', variables: { v: '1' } }],
+      extra: `  async finish({ branch }) { return branch ? { succeeded: true, id: '99' } : undefined; },\n${FOLLOWUP}`,
+    }));
+    const exec1 = await enqueue(withFinish, 'le-handfin1', ['alpha']);
+    const handover1 = handedOver();
+    expect((await execute(withFinish, exec1.id, { handoverFollowup: handover1 })).success).toBe(true);
+    expect(handover1.mock.calls[0]![0]).toMatchObject({ finishResult: { succeeded: true, id: '99' } });
+
+    const throwingFinish = await setup(writingLumpConfig({
+      contexts: [{ name: 'beta', variables: { v: '1' } }],
+      extra: `  async finish() { throw new Error('finish failed'); },\n${FOLLOWUP}`,
+    }));
+    const exec2 = await enqueue(throwingFinish, 'le-handfin2', ['beta']);
+    const handover2 = handedOver();
+    expect((await execute(throwingFinish, exec2.id, { handoverFollowup: handover2 })).success).toBe(true);
+    expect(handover2).toHaveBeenCalledTimes(1);
+    expect(handover2.mock.calls[0]![0].finishResult).toBeUndefined();
+  });
+
   it.each([
     { label: 'handoverFollowup returns handedOver: false', handover: async () => success({ handedOver: false }), logsError: false },
     { label: 'handoverFollowup fails', handover: async () => failure('cannot spawn the host'), logsError: true },

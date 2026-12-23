@@ -4,7 +4,6 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type { Agent, Context, Shell, ShellResult, WorkflowInput } from '@lumpcode/core';
-import { createOnce } from '@lumpcode/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { abstractionBacklog } from './main';
@@ -189,11 +188,11 @@ function fakeRuntime(context: Context, shellResults: ShellResult[]) {
     lumpVariables: {},
     projectRoot: '',
     workspacePath: '',
+    prepareResult: undefined,
     signal: new AbortController().signal,
     agent,
     shell,
     log: () => undefined,
-    once: createOnce(),
   };
   return { input, prompts, shellCalls };
 }

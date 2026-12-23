@@ -1,4 +1,16 @@
-import type { Contexts, FollowupInput, JsonObject, LumpVariables, MaybePromise, RunLumpInput, WorkflowFn } from '@lumpcode/core';
+import type {
+  Contexts,
+  FinishInput,
+  FollowupInput,
+  JsonObject,
+  JsonValue,
+  LumpVariables,
+  MaybePromise,
+  PrepareInput,
+  RunLumpInput,
+  WorkflowInput,
+  WorkflowResult,
+} from '@lumpcode/core';
 
 import type { AgentOptionsOf } from './AgentOptionsOf';
 import type { BaseBranchFn } from './BaseBranchFn';
@@ -7,21 +19,46 @@ import type { MergeObjs } from './MergeObjs';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
 /**
- * `FollowupFn` in method syntax: its input is checked bivariantly, so a config typed by its
- * results (`RV`, read back in `contexts[].result`) is still assignable to `LumpJsConfig`.
+ * Method syntax checks input parameters bivariantly, so a config refined with `<V, RV, CV, C, P, FR>`
+ * stays assignable to `LumpJsConfig`.
  */
+type LumpPrepareFn<
+  V extends LumpVariables,
+  CV extends JsonObject,
+  P,
+> = { prepare(input: PrepareInput<V, CV>): MaybePromise<P> }['prepare'];
+
+type LumpWorkflowFn<
+  V extends LumpVariables,
+  RV extends JsonObject,
+  CV extends JsonObject,
+  AO extends JsonObject,
+  P,
+> = { workflow(input: WorkflowInput<V, CV, AO, P>): Promise<WorkflowResult<RV> | void> }['workflow'];
+
+type LumpFinishFn<
+  V extends LumpVariables,
+  RV extends JsonObject,
+  CV extends JsonObject,
+  P,
+  FR extends JsonValue,
+> = { finish(input: FinishInput<V, RV, CV, P>): MaybePromise<FR | undefined | void> }['finish'];
+
 type LumpFollowupFn<
   V extends LumpVariables,
   RV extends JsonObject,
   CV extends JsonObject,
   AO extends JsonObject,
-> = { followup(input: FollowupInput<V, RV, CV, AO>): Promise<void> }['followup'];
+  FR extends JsonValue,
+> = { followup(input: FollowupInput<V, RV, CV, AO, FR>): Promise<void> }['followup'];
 
 export type LumpJsConfig<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
   C extends LumpAgentCommand = LumpAgentCommand,
+  P = void,
+  FR extends JsonValue = JsonValue,
 > = MergeObjs<Omit<{
   [K in keyof RunLumpInput<V, RV>]?: RunLumpInput<V, RV>[K];
 },
@@ -38,7 +75,9 @@ export type LumpJsConfig<
 | 'discoveryBranch'
 | 'refreshRemoteTrackingRefsFn'
 | 'onCommandOutput'
+| 'prepare'
 | 'workflow'
+| 'finish'
 | 'createAgent'
 | 'createGit'
 >, {
@@ -59,12 +98,18 @@ export type LumpJsConfig<
   contexts: Contexts<CV, V>;
   disabled?: boolean | (() => MaybePromise<boolean>);
   maximumNumberOfConcurrentBranches?: number;
+  /** Runs once per batch after workspace setup and before the workflow loop. Its return value is passed as `prepareResult` to `workflow` and `finish`. */
+  prepare?: LumpPrepareFn<V, CV, P>;
   /** The lump's work: one function per context. */
-  workflow: WorkflowFn<V, RV, CV, AgentOptionsOf<C>>;
+  workflow: LumpWorkflowFn<V, RV, CV, AgentOptionsOf<C>, P>;
+  /** Runs once per batch in `finally` after the workflow loop and push, before teardown / followup handover. */
+  finish?: LumpFinishFn<V, RV, CV, P, FR>;
   /** Runs after a dedicated run, in its own process, until the branch closes. Register listeners and return. */
-  followup?: LumpFollowupFn<V, RV, CV, AgentOptionsOf<C>>;
-  /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
+  followup?: LumpFollowupFn<V, RV, CV, AgentOptionsOf<C>, FR>;
+  /** Limit for the whole workflow (and `prepare`). Omitted: the engine default, 2 hours. */
   timeoutMillis?: number;
+  /** Limit for `finish`. Omitted: 5 minutes. */
+  finishTimeoutMillis?: number;
   keepHistory?: boolean;
   writeTranscripts?: boolean;
   verbose?: boolean;

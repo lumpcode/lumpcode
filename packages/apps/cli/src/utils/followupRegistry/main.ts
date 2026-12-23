@@ -31,6 +31,8 @@ export type FollowupRecord = {
   workspacePath: string;
   lumpVariables: LumpVariables;
   contexts: FollowupRecordContext[];
+  /** JSON value returned by `finish`, if any. */
+  finishResult?: JsonValue;
   startedAt: string;
   once: Record<string, JsonValue>;
   state: Record<string, JsonValue>;

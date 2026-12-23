@@ -117,7 +117,8 @@ describePosix('openPr + listenPrComments followup loop (fake gh, real git)', () 
     const f = followupSlice(workspacePath, contexts);
 
     const pr = await f.once(() => openPr({ provider: 'github', branch, contexts: f.contexts, workspacePath }), 'open-pr');
-    expect(pr).toEqual({ id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
+    expect(pr).toEqual({ succeeded: true, id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
+    if (!pr.succeeded) throw new Error(pr.error);
     expect((await gh.readState()).prs[0]).toMatchObject({ head: BRANCH, base: 'dev', title: 'LUMP: fl - a' });
 
     const markerSha = git(workspacePath, 'rev-parse', 'HEAD');

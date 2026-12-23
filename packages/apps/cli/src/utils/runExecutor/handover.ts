@@ -1,4 +1,4 @@
-import type { ContextResult, Failure, Logger, LumpVariables, Success } from '@lumpcode/core';
+import type { ContextResult, Failure, JsonValue, Logger, LumpVariables, Success } from '@lumpcode/core';
 
 import type { LumpExecution } from '../../types/LumpExecution';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
@@ -16,6 +16,8 @@ export type HandoverFollowupInput = {
   executedSha: string;
   /** The lump config's `lumpVariables`, kept in the followup record. */
   lumpVariables?: LumpVariables;
+  /** JSON value returned by `finish`, kept in the followup record. */
+  finishResult?: JsonValue;
   logger: Logger;
   globalConfigFolderPath: string;
   projectRoot: string;
@@ -25,7 +27,12 @@ export type HandoverFollowupInput = {
 export type HandoverFollowupFn = (input: HandoverFollowupInput) => Promise<Success<{ handedOver: boolean }> | Failure<string>>;
 
 /** What `execute` learned once `runLump` succeeded: whether the lump has a `followup` and how each context ended. */
-export type HandoverCandidate = { hasFollowup: boolean; contextResults: ContextResult[]; lumpVariables?: LumpVariables };
+export type HandoverCandidate = {
+  hasFollowup: boolean;
+  contextResults: ContextResult[];
+  lumpVariables?: LumpVariables;
+  finishResult?: JsonValue;
+};
 
 /** An independent `run` handed over with no live supervisor: nothing relaunches or auto-closes its followup. */
 async function warnWithoutSupervisor(fields: Omit<HandoverFollowupInput, 'contextResults' | 'pushed'>): Promise<void> {
@@ -66,7 +73,14 @@ export async function handoverFollowupBestEffort(input: {
   try {
     const pushed = contextResults.some((entry) => entry.outcome === 'pushed');
     const lumpVariables = candidate.lumpVariables;
-    const handed = await handoverFollowup({ ...fields, contextResults, pushed, ...(lumpVariables ? { lumpVariables } : {}) });
+    const finishResult = candidate.finishResult;
+    const handed = await handoverFollowup({
+      ...fields,
+      contextResults,
+      pushed,
+      ...(lumpVariables ? { lumpVariables } : {}),
+      ...(finishResult !== undefined ? { finishResult } : {}),
+    });
     if (!handed.success) {
       fields.logger.error(`followup handover failed, removing the worktree: ${handed.data}`);
       return false;

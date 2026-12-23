@@ -59,6 +59,12 @@ export const ctxs: Equal<CliTypes.FollowupContexts, Core.FollowupContexts> = tru
 export const branch: Equal<Meta.FollowupBranch, Core.FollowupBranch> = true;
 export const state: Equal<Meta.FollowupState, Core.FollowupState> = true;
 export const reason: Equal<Meta.FollowupCloseReason, 'merged' | 'branchDeleted' | 'closed'> = true;
+export const prepIn: Equal<Meta.PrepareInput, Core.PrepareInput> = true;
+export const prepFn: Equal<Meta.PrepareFn, Core.PrepareFn> = true;
+export const finIn: Equal<Meta.FinishInput, Core.FinishInput> = true;
+export const finFn: Equal<Meta.FinishFn, Core.FinishFn> = true;
+export const finBranch: Equal<Meta.FinishBranch, Core.FinishBranch> = true;
+export const finCtx: Equal<Meta.FinishContext, Core.FinishContext> = true;
 `)).toEqual([]);
   }, 60_000);
 

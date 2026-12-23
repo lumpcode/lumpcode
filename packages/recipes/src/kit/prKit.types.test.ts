@@ -17,7 +17,7 @@ import * as Recipes from '@lumpcode/recipes';
 import * as Meta from 'lumpcode';
 export const openPrSame: Equal<typeof Meta.openPr, typeof Recipes.openPr> = true;
 export const listenSame: Equal<typeof Meta.listenPrComments, typeof Recipes.listenPrComments> = true;
-export const result: Equal<Recipes.OpenPrResult, { id: string; url: string; created: boolean }> = true;
+export const result: Equal<Recipes.OpenPrResult, { succeeded: true; id: string; url: string; created: boolean } | { succeeded: false; error: string }> = true;
 export const resultMeta: Equal<Meta.OpenPrResult, Recipes.OpenPrResult> = true;
 export const input: Equal<Meta.OpenPrInput, Recipes.OpenPrInput> = true;
 export const ctx: Equal<Meta.OpenPrContext, Recipes.OpenPrContext> = true;
@@ -31,17 +31,34 @@ export const keepsOld = Recipes.openPrPostTeardown;
 `)).toEqual([]);
   }, 60_000);
 
-  it('openPr, once and listenPrComments compile in a claude-code preset followup (no AO contravariance error)', () => {
+  it('openPr works in finish (flowing finishResult into followup) and in followup with listenPrComments', () => {
     expect(semanticErrors(`${EQUAL}
 import { defineConfig, listenPrComments, openPr, type OpenPrResult, type PrReviewComment } from 'lumpcode';
 export const config = defineConfig({
   contexts: [{ name: 'a', variables: { FILE: 'src/a.ts' } }],
   agent: { command: 'claude-code' },
-  workflow: async () => ({ variables: { note: 'x' } }),
-  async followup({ branch, contexts, workspacePath, once, state, onClose, log, git }) {
+  async prepare() {
+    return { token: 'ok' };
+  },
+  async workflow({ prepareResult }) {
+    const t: Equal<typeof prepareResult, { token: string }> = true;
+    void t;
+    return { variables: { note: 'x' } };
+  },
+  async finish({ branch, contexts, workspacePath, prepareResult, signal }) {
+    void prepareResult.token;
     if (!branch) return;
-    const pr = await once(() => openPr({ provider: 'github', branch, contexts, workspacePath }), 'open-pr');
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal });
+  },
+  async followup({ branch, contexts, finishResult, workspacePath, once, state, onClose, log, git }) {
+    if (!branch) return;
+    const fromFinish: Equal<typeof finishResult, OpenPrResult | undefined> = true;
+    void fromFinish;
+    const pr = finishResult?.succeeded
+      ? finishResult
+      : await once(() => openPr({ provider: 'github', branch, contexts, workspacePath }), 'open-pr');
     const typed: Equal<typeof pr, OpenPrResult> = true;
+    if (!pr.succeeded) return;
     const custom = await openPr({
       provider: 'github',
       branch,

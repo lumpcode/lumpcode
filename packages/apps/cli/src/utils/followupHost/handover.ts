@@ -27,6 +27,7 @@ export async function handoverToFollowup(input: HandoverFollowupInput & {
     workspacePath: input.worktreePath,
     lumpVariables: input.lumpVariables ?? {},
     contexts: input.contextResults.map((entry) => ({ context: entry.context, result: entry.result, pushed: entry.outcome === 'pushed' })),
+    ...(input.finishResult !== undefined ? { finishResult: input.finishResult } : {}),
     startedAt: new Date().toISOString(),
     once: {},
     state: {},

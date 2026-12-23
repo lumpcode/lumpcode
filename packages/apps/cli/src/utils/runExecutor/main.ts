@@ -317,9 +317,9 @@ async function execute(ctx: {
   });
   if (!runResult.success) throw new StepFailure('failed', runResult.data.message);
 
-  const { contextResults = [], droppedContexts = [], contextNames } = runResult.data.result;
+  const { contextResults = [], droppedContexts = [], contextNames, finishResult } = runResult.data.result;
   const hasFollowup = typeof (jsConfig as { followup?: unknown }).followup === 'function';
-  state.handover = { hasFollowup, contextResults, ...(jsConfig.lumpVariables ? { lumpVariables: jsConfig.lumpVariables } : {}) };
+  state.handover = { hasFollowup, contextResults, ...(jsConfig.lumpVariables ? { lumpVariables: jsConfig.lumpVariables } : {}), ...(finishResult !== undefined ? { finishResult } : {}) };
   const base = {
     finishedAt: nowIso(),
     executedSha: sha,

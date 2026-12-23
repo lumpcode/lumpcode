@@ -11,11 +11,11 @@ Implements umbrella decision 16 and the `.lumpcode/templates/main.ts` portion of
 
 ## Problem statement and motivation
 
-`postSetupWorkspaceFn` and `postSetupWorkspaceCommand` were already removed in `0.12.0`. Once `followup` and kit `openPr` land in a pinned nightly, every post-push action (including opening a PR) lives in `followup`, making `postTeardownWorkspaceFn`, `postTeardownWorkspaceCommand`, `openPrPostTeardown`, and `PostSetupWorkspaceFnInput` / `PostTeardownWorkspaceFn` obsolete. Sequencing this removal as a top-level item after nightly pin keeps `.lumpcode/templates/main.ts` and `repoLumps.unit.test.ts` green throughout `feature/followup`.
+`postSetupWorkspaceFn` and `postSetupWorkspaceCommand` were already removed in `0.12.0`. Once `prepare`, `finish`, `followup`, and kit `openPr` land in a pinned nightly, one-shot post-push actions (including opening a PR) live in `finish` and long-lived branch listeners live in `followup`, making `postTeardownWorkspaceFn`, `postTeardownWorkspaceCommand`, `openPrPostTeardown`, and `PostSetupWorkspaceFnInput` / `PostTeardownWorkspaceFn` obsolete. Sequencing this removal as a top-level item after nightly pin keeps `.lumpcode/templates/main.ts` and `repoLumps.unit.test.ts` green throughout `feature/followup`.
 
 ## Goals
 
-1. Switch `.lumpcode/templates/main.ts` (`defineLump`) to wrap any lump's `followup` in a parent `followup` that opens the PR via `once(..., 'template-open-pr')` and closes immediately if the lump defines no `followup`.
+1. Switch `.lumpcode/templates/main.ts` (`defineLump`) to wrap any lump's `finish` to open the PR via `openPr(...)` (without spawning a `followup` host for lumps that have no `followup`).
 2. Remove `postTeardownWorkspaceFn` and `postTeardownWorkspaceCommand` from `LumpJsConfig` and add both to `REMOVED_IN_0_12` in `validateLumpJsConfigFields`.
 3. Remove `openPrPostTeardown`, `PostSetupWorkspaceFnInput`, `PostTeardownWorkspaceFn`, and `composeLumpWorkspaceFns` from workspace packages.
 4. Update docs, migration guide, and `.agents/memory/` to drop removed hook references.
@@ -29,21 +29,19 @@ Implements umbrella decision 16 and the `.lumpcode/templates/main.ts` portion of
 
 ### `.lumpcode/templates/main.ts` (`defineLump`)
 
-Replaces `openPrPostTeardown` so every repo lump opens its PR in `followup` while allowing lumps to define their own `followup`.
+Replaces `openPrPostTeardown` so every repo lump opens its PR in `finish` while allowing lumps to define their own `finish` and `followup`.
 - Imports `openPr` instead of `openPrPostTeardown` from `'lumpcode'`.
-- When `OPEN_PR` is `true`, wraps `config.followup`:
-  - If `input.branch !== undefined`: calls `await input.once(() => openPr({ provider: 'github', branch: input.branch!, contexts: input.contexts, workspacePath: input.workspacePath }), 'template-open-pr')`.
-  - If `config.followup` is defined: calls `await config.followup(input)`.
-  - Otherwise: calls `await input.close()`.
-- When `OPEN_PR` is `false`: passes `config.followup` through unchanged.
-- Preserves `<V, RV, CV, C>` inference on `defineLump`.
+- When `OPEN_PR` is `true`, wraps `config.finish`:
+  - Runs `config.finish(input)` if present, and when `input.branch !== undefined`, calls `openPr({ provider: 'github', branch: input.branch, contexts: input.contexts, workspacePath: input.workspacePath, signal: input.signal })` (returning the PR result or the lump's own `finish` result).
+- When `OPEN_PR` is `false`: passes `config.finish` through unchanged.
+- Preserves `<V, RV, CV, C, P, FR>` inference on `defineLump`.
 
 ### Config validation (`validateLumpJsConfigFields`)
 
 - Remove `'postTeardownWorkspaceFn'` from `MODULE_PATH_FIELDS`.
 - Add to `REMOVED_IN_0_12`:
-  - `{ field: 'postTeardownWorkspaceFn', replacement: 'move post-push work into followup (using openPr or onClose)' }`
-  - `{ field: 'postTeardownWorkspaceCommand', replacement: 'move post-push work into followup (using shell or onClose)' }`
+  - `{ field: 'postTeardownWorkspaceFn', replacement: 'use finish() in config.ts (or followup() for long-lived listeners)' }`
+  - `{ field: 'postTeardownWorkspaceCommand', replacement: 'use finish() in config.ts (or followup() for long-lived listeners)' }`
 
 ### Removed surfaces
 

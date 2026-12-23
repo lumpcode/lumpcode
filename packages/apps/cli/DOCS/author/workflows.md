@@ -42,7 +42,7 @@ Prompts are plain strings. Read the context's variables from `context.variables`
 | `workspacePath` | The branch workspace, where the agent and `shell` run. |
 | `projectRoot` | The project workspace. |
 | `lumpVariables` | The lump's `lumpVariables`: your own data. |
-| `once` | Runs a function once per branch and returns its value: [Prepare once per branch](#prepare-once-per-branch). |
+| `prepareResult` | The value returned by `prepare` for this branch (`undefined` when `prepare` is omitted): [Prepare and finish a branch](#prepare-and-finish-a-branch). |
 | `signal` | Aborts when the run stops or times out. Pass it to your own `fetch` or child processes. `agent` and `shell` already use it. |
 
 ## Talk to the agent
@@ -184,25 +184,36 @@ if (!tests.succeeded) {
 
 What happens on a worker, in shared mode, and when every context returns `push: false`: [When a context is not pushed](../start/run.md#when-a-context-is-not-pushed). What happens to the branch after the push (review comments, a PR, closing on merge) belongs in the lump's [`followup`](followups.md).
 
-## Prepare once per branch
+## Prepare and finish a branch
 
-`once(fn, key?)` runs `fn` on its first call with that key in the batch (the contexts of one branch) and returns the stored value on every later call, in the same context or a later one. Call it at the start of the workflow for preparation only the work needs: seed a database, start a dev server, build a client.
+`prepare` runs once per branch after workspace setup and before the workflow loop. Its return value (a handle, a client, a dev server, a database connection) is passed as `prepareResult` to every `workflow` in the batch and to `finish`.
+
+`finish` runs once per branch in a `finally` block after the workflow loop and push (whenever `prepare` succeeded, or always when `prepare` is omitted). It receives `prepareResult`, `branch` (defined only when the push succeeded), `contexts` (each with `pushed` and normalized `result`), and `failed`. Any JSON value returned by `finish` is forwarded to `followup` as `finishResult`. Errors or timeouts in `finish` (default 5 minutes, overridable via `finishTimeoutMillis`) are logged and never fail the run or block teardown.
 
 ```ts
-async workflow({ context, agent, shell, once }) {
-  await once(async () => {
-    mustSucceed(await shell('npm run db:seed'), 'seed failed')
-  })
-  const server = await once(() => startDevServer(), 'server')
-  await agent.prompt(`Fix the page at ${server.url}/${context.name}.`)
-}
-```
+import { defineConfig, mustSucceed, openPr } from 'lumpcode'
 
-- `key` defaults to `'default'`. Use one key per thing you prepare.
-- The value can be anything (a handle, a client, a started server). It stays in memory for the batch and is never saved.
-- A throw stores nothing: the next call runs `fn` again.
-- A followup's `once` is kept across restarts instead, and stores JSON only: [once and state](followups.md#once-and-state).
-- Calling a key again with a different function logs a warning naming the key and returns the stored value.
+export default defineConfig({
+  agent: { command: 'claude-code' },
+  contexts,
+  async prepare({ shell }) {
+    mustSucceed(await shell('npm run db:seed'), 'seed failed')
+    const server = await startDevServer()
+    return { server }
+  },
+  async workflow({ context, agent, prepareResult }) {
+    await agent.prompt(`Fix the page at ${prepareResult.server.url}/${context.name}.`)
+  },
+  async finish({ branch, contexts, workspacePath, prepareResult, signal }) {
+    try {
+      if (!branch) return
+      return await openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+    } finally {
+      await prepareResult.server.close()
+    }
+  },
+})
+```
 
 What the config load needs (`.env` files, dependencies) comes from `envFiles` and `refreshCommand` instead: [What goes where](../config/project.md#prepare-every-worktree).
 

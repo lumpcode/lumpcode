@@ -10,7 +10,6 @@ import type {
   JsonObject,
   Logger,
   LumpVariables,
-  Once,
   ProjectRoot,
   SessionId,
   Shell,
@@ -18,7 +17,6 @@ import type {
   ShellResult,
   WorkspacePath,
 } from '../../types';
-import { createOnce } from '../createOnce';
 import { createCallStreamController } from './callStream';
 import { createDefaultAgent, defaultPromptLabel } from './defaultAgent';
 import {
@@ -57,8 +55,6 @@ export type CreateWorkflowRuntimeInput<
   /** Names the per-call systemd scope when one is available. */
   lumpName?: string;
   onHistoryEntry?: (entry: HistoryEntry<V, RV>) => Promise<void> | void;
-  /** The batch's once store. Omitted: a store for this runtime only. */
-  once?: Once;
 };
 
 export type WorkflowRuntime = {
@@ -67,7 +63,6 @@ export type WorkflowRuntime = {
   /** Bound to the run signal and the workflow timeout. */
   signal: AbortSignal;
   log: (message: string) => void;
-  once: Once;
   /** Runs the `onScopeEnd` callbacks once, in registration order; a throw is logged, never rethrown. */
   endScope: () => Promise<void>;
 };
@@ -90,7 +85,6 @@ export function createWorkflowRuntime<
     createTimeoutSignal,
     lumpName,
     onHistoryEntry,
-    once = createOnce({ logger }),
   } = input;
 
   const timeoutSignal = timeoutMillis === null
@@ -302,5 +296,5 @@ export function createWorkflowRuntime<
     emit({ kind: 'log', contextName: context.name, message });
   }
 
-  return { agent, shell, signal, log, once, endScope };
+  return { agent, shell, signal, log, endScope };
 }

@@ -74,7 +74,7 @@ describePosix('openPr (github, fake gh on PATH)', () => {
 
     const pr = await openPr({ provider: 'github', branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath });
 
-    expect(pr).toEqual({ id: '123', url: 'https://github.com/org/repo/pull/123', created: false });
+    expect(pr).toEqual({ succeeded: true, id: '123', url: 'https://github.com/org/repo/pull/123', created: false });
     const calls = await gh.calls();
     expect(calls.some(isCreate)).toBe(false);
     const list = calls.find(isList)!;
@@ -101,7 +101,7 @@ describePosix('openPr (github, fake gh on PATH)', () => {
 
     const pr = await openPr({ provider: 'github', branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath });
 
-    expect(pr).toEqual({ id: '8', url: 'https://github.com/org/repo/pull/8', created: true });
+    expect(pr).toEqual({ succeeded: true, id: '8', url: 'https://github.com/org/repo/pull/8', created: true });
   });
 
   it('creates the PR with the default title and body, in workspacePath, and returns created: true', async () => {
@@ -112,7 +112,7 @@ describePosix('openPr (github, fake gh on PATH)', () => {
       workspacePath,
     });
 
-    expect(pr).toEqual({ id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
+    expect(pr).toEqual({ succeeded: true, id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
     expect(await createdPr()).toEqual({
       base: 'feature/foo',
       head: 'lump/backlog/foo',
@@ -214,46 +214,114 @@ describePosix('openPr (github, fake gh on PATH)', () => {
     const first = await openPr(input);
     const second = await openPr(input);
 
-    expect(first).toEqual({ id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
-    expect(second).toEqual({ id: '1', url: 'https://github.com/org/repo/pull/1', created: false });
+    expect(first).toEqual({ succeeded: true, id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
+    expect(second).toEqual({ succeeded: true, id: '1', url: 'https://github.com/org/repo/pull/1', created: false });
     expect((await gh.calls()).filter(isCreate)).toHaveLength(1);
     expect((await gh.readState()).prs).toHaveLength(1);
   });
 
-  it('throws with gh stderr when gh pr list exits non-zero, and creates nothing', async () => {
+  it('retries transient gh pr list failures and succeeds once gh recovers', async () => {
     await gh.updateState((state) => {
-      state.failures.push({ includes: ['pr', 'list'], stderr: 'HTTP 401: Bad credentials', times: 1 });
+      state.failures.push({ includes: ['pr', 'list'], stderr: 'HTTP 502: Bad Gateway', times: 2 });
     });
 
-    await expect(
-      openPr({ provider: 'github', branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath }),
-    ).rejects.toThrow(/HTTP 401: Bad credentials/);
+    const pr = await openPr({
+      provider: 'github',
+      branch: followupBranch(),
+      contexts: [ctx({ name: 'foo' })],
+      workspacePath,
+      retryDelayMs: 5,
+    });
+
+    expect(pr).toEqual({ succeeded: true, id: '1', url: 'https://github.com/org/repo/pull/1', created: true });
+    expect((await gh.calls()).filter(isList)).toHaveLength(3);
+    expect((await gh.calls()).filter(isCreate)).toHaveLength(1);
+  });
+
+  it('returns { succeeded: false, error } with gh stderr after exhausting retries when gh pr list fails', async () => {
+    await gh.updateState((state) => {
+      state.failures.push({ includes: ['pr', 'list'], stderr: 'HTTP 401: Bad credentials', times: 10 });
+    });
+
+    const pr = await openPr({
+      provider: 'github',
+      branch: followupBranch(),
+      contexts: [ctx({ name: 'foo' })],
+      workspacePath,
+      retries: 2,
+      retryDelayMs: 5,
+    });
+
+    expect(pr.succeeded).toBe(false);
+    if (!pr.succeeded) expect(pr.error).toMatch(/HTTP 401: Bad credentials/);
+    expect((await gh.calls()).filter(isList)).toHaveLength(3);
     expect((await gh.calls()).some(isCreate)).toBe(false);
   });
 
-  it('throws with gh stderr when gh pr create exits non-zero', async () => {
+  it('returns { succeeded: false, error } with gh stderr when gh pr create fails', async () => {
     await gh.updateState((state) => {
-      state.failures.push({ includes: ['pr', 'create'], stderr: 'GraphQL: base branch missing', times: 1 });
+      state.failures.push({ includes: ['pr', 'create'], stderr: 'GraphQL: base branch missing', times: 10 });
     });
 
-    await expect(
-      openPr({ provider: 'github', branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath }),
-    ).rejects.toThrow(/GraphQL: base branch missing/);
+    const pr = await openPr({
+      provider: 'github',
+      branch: followupBranch(),
+      contexts: [ctx({ name: 'foo' })],
+      workspacePath,
+      retries: 1,
+      retryDelayMs: 5,
+    });
+
+    expect(pr.succeeded).toBe(false);
+    if (!pr.succeeded) expect(pr.error).toMatch(/GraphQL: base branch missing/);
   });
 
-  it('throws when gh pr list prints invalid JSON', async () => {
+  it('returns { succeeded: false, error } when gh pr list prints invalid JSON', async () => {
     await gh.updateState((state) => {
       state.rawStdout.push({ includes: ['pr', 'list'], stdout: 'not json' });
     });
 
-    await expect(
-      openPr({ provider: 'github', branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath }),
-    ).rejects.toThrow();
+    const pr = await openPr({
+      provider: 'github',
+      branch: followupBranch(),
+      contexts: [ctx({ name: 'foo' })],
+      workspacePath,
+      retries: 0,
+    });
+
+    expect(pr.succeeded).toBe(false);
     expect((await gh.calls()).some(isCreate)).toBe(false);
   });
 
-  it('throws when gh pr create prints no PR url, and the retry returns the PR through gh pr list', async () => {
-    const input = { provider: 'github' as const, branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath };
+  it('aborts retries early when signal aborts', async () => {
+    await gh.updateState((state) => {
+      state.failures.push({ includes: ['pr', 'list'], stderr: 'HTTP 503', times: 10 });
+    });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+
+    const pr = await openPr({
+      provider: 'github',
+      branch: followupBranch(),
+      contexts: [ctx({ name: 'foo' })],
+      workspacePath,
+      retries: 5,
+      retryDelayMs: 500,
+      signal: controller.signal,
+    });
+
+    expect(pr.succeeded).toBe(false);
+    expect((await gh.calls()).filter(isList).length).toBeLessThanOrEqual(2);
+  });
+
+  it('returns { succeeded: false, error } when gh pr create prints no PR url, and a later call finds it through gh pr list', async () => {
+    const input = {
+      provider: 'github' as const,
+      branch: followupBranch(),
+      contexts: [ctx({ name: 'foo' })],
+      workspacePath,
+      retries: 0,
+    };
     await gh.updateState((state) => {
       state.rawStdout.push({ includes: ['pr', 'create'], stdout: 'Warning: 1 uncommitted change\n' });
       state.prs.push({
@@ -268,13 +336,15 @@ describePosix('openPr (github, fake gh on PATH)', () => {
       });
     });
 
-    await expect(openPr(input)).rejects.toThrow(/printed no PR url/);
+    const first = await openPr(input);
+    expect(first.succeeded).toBe(false);
+    if (!first.succeeded) expect(first.error).toMatch(/printed no PR url/);
     expect((await gh.calls()).some((call) => call.args[0] === 'pr' && call.args[1] === 'view')).toBe(false);
 
     await gh.updateState((state) => {
       state.rawStdout = [];
       state.prs[0]!.state = 'open';
     });
-    expect(await openPr(input)).toEqual({ id: '7', url: 'https://github.com/org/repo/pull/7', created: false });
+    expect(await openPr(input)).toEqual({ succeeded: true, id: '7', url: 'https://github.com/org/repo/pull/7', created: false });
   });
 });

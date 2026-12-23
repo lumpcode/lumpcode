@@ -20,8 +20,8 @@ export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
   { field: 'skipCommitAndPush', replacement: 'return { push: false } from the workflow; mode: "shared" to try a lump' },
   { field: 'setupFn', replacement: 'run that code at the start of workflow and return what it records as variables' },
   { field: 'teardownFn', replacement: 'run it in a finally block in workflow' },
-  { field: 'postSetupWorkspaceFn', replacement: 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree' },
-  { field: 'postSetupWorkspaceCommand', replacement: 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree' },
+  { field: 'postSetupWorkspaceFn', replacement: 'use prepare() in config.ts; envFiles and refreshCommand prepare every worktree' },
+  { field: 'postSetupWorkspaceCommand', replacement: 'use prepare() in config.ts; envFiles and refreshCommand prepare every worktree' },
   { field: 'getContextListFn', replacement: 'contexts (the same function; call files() instead of reading codeBasePaths)' },
   { field: 'contextMatchFn', replacement: 'contexts: matchFiles(...) from lumpcode' },
   { field: 'contextListJson', replacement: 'contexts: a list of contexts, fromPathTemplate(...) from lumpcode, or a function that reads the file' },
@@ -68,7 +68,9 @@ function agentFieldError(agent: unknown): string | undefined {
 
 /** Fields that take a function: a string there is a 0.11 module path. */
 export const MODULE_PATH_FIELDS: readonly string[] = [
+  'prepare',
   'workflow',
+  'finish',
   'contexts',
   'disabled',
   'postTeardownWorkspaceFn',
@@ -108,6 +110,14 @@ export function validateLumpJsConfigFields(input: {
     return typeof value === 'string' ? [{ field, value }] : [];
   });
   if (modulePaths.length > 0) return failure(modulePathFieldsMessage(modulePaths));
+
+  if (fields.prepare !== undefined && typeof fields.prepare !== 'function') {
+    return failure('prepare must be a function.');
+  }
+
+  if (fields.finish !== undefined && typeof fields.finish !== 'function') {
+    return failure('finish must be a function.');
+  }
 
   if (fields.followup !== undefined && typeof fields.followup !== 'function') {
     return failure('followup must be a function.');

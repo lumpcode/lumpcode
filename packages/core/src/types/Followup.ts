@@ -1,18 +1,17 @@
 import type { Agent } from './Agent';
 import type { Context } from './Context';
 import type { ContextResult } from './ContextResult';
+import type { FinishBranch } from './Finish';
 import type { Git } from './Git';
 import type { JsonObject, JsonValue } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { MaybePromise } from './MaybePromise';
 import type { Shell } from './Shell';
-import type { BranchName, ProjectRoot, WorkspacePath } from './Tagged';
+import type { ProjectRoot, WorkspacePath } from './Tagged';
 
 export type FollowupCloseReason = 'merged' | 'branchDeleted' | 'closed';
 
-export interface FollowupBranch {
-  readonly name: BranchName;
-  readonly baseBranch: BranchName;
+export interface FollowupBranch extends FinishBranch {
   /** Live check: true once closure is requested or detected. */
   isClosed(): Promise<boolean>;
 }
@@ -52,10 +51,13 @@ export interface FollowupInput<
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
   AO extends JsonObject = JsonObject,
+  FR extends JsonValue = JsonValue,
 > {
   /** The pushed branch; undefined when the run pushed nothing. */
   branch: FollowupBranch | undefined;
   contexts: FollowupContexts<CV, RV, AO>;
+  /** JSON value returned by `finish`; undefined when `finish` is omitted, returned void, or failed. */
+  finishResult: FR | undefined;
   lumpVariables: V;
   projectRoot: ProjectRoot;
   /** The run's workspace, handed over; recreated at the same path if missing. */
@@ -78,4 +80,5 @@ export type FollowupFn<
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
   AO extends JsonObject = JsonObject,
-> = (input: FollowupInput<V, RV, CV, AO>) => Promise<void>;
+  FR extends JsonValue = JsonValue,
+> = (input: FollowupInput<V, RV, CV, AO, FR>) => Promise<void>;

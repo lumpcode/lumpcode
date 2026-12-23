@@ -16,10 +16,13 @@ export default defineConfig({
     const impl = await agent.session({ name: 'impl', lifespan: 'context' })
     await impl.prompt(`Implement @${context.variables.TICKET}.`)
   },
-  async followup({ branch, contexts, workspacePath, lock, git, once, state, close, onClose, log }) {
-    if (branch === undefined) return close() // nothing was pushed
-    const pr = await once(() => openPr({ provider: 'github', branch, contexts, workspacePath }), 'open-pr')
-    listenPrComments({ provider: 'github', prId: pr.id, branch, workspacePath, state, onClose, log }, async (comment) => {
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch === undefined) return
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
+  async followup({ branch, contexts, finishResult, workspacePath, lock, git, state, close, onClose, log }) {
+    if (branch === undefined || !finishResult?.succeeded) return close() // nothing pushed or no PR
+    listenPrComments({ provider: 'github', prId: finishResult.id, branch, workspacePath, state, onClose, log }, async (comment) => {
       await lock(async () => {
         const target = await contexts.ofCommit(comment.commitSha)
         if (target === undefined) return
@@ -55,6 +58,7 @@ A `lumpcode run` that starts a followup while no worker runs warns that nothing 
 | --- | --- |
 | `branch` | The pushed branch: `name`, `baseBranch`, and `isClosed()`. `undefined` when the run pushed nothing. |
 | `contexts` | Every context that ran, each with `context`, `result` (the workflow's return), `pushed` and an `agent` bound to it. `contexts.ofCommit(sha)` finds the context a commit belongs to. |
+| `finishResult` | The JSON value returned by `finish` (`undefined` when `finish` is omitted, returned nothing, or failed). |
 | `workspacePath` | The run's execution worktree, handed over to the followup at the same path. |
 | `projectRoot` | The project workspace (the clone's main worktree). |
 | `lumpVariables` | The lump's `lumpVariables`. |
@@ -114,7 +118,7 @@ const seen = (await state.get<string[]>('seen')) ?? []
 await state.set('seen', [...seen, commentId])
 ```
 
-`once(fn, key?)` runs `fn` on its first successful call with that key and stores its value in the followup's record. Every later call, in this process or after a restart, returns the stored value without running `fn`. The value must be JSON. A throw stores nothing, so the next call runs `fn` again. `key` defaults to `'default'`. This differs from a workflow's `once`, which keeps any value in memory for one branch.
+`once(fn, key?)` runs `fn` on its first successful call with that key and stores its value in the followup's record. Every later call, in this process or after a restart, returns the stored value without running `fn`. The value must be JSON. A throw stores nothing, so the next call runs `fn` again. `key` defaults to `'default'`.
 
 `state.get(key)`, `state.set(key, value)` and `state.delete(key)` read and write JSON values in the same record. Writes are atomic and kept across restarts. Both are cleared when the followup closes. State shared between followups or lumps is yours to keep, at a path under `projectRoot`.
 
@@ -149,7 +153,7 @@ A host that dies during these steps is relaunched and goes on, so a handler runs
 
 | Helper | What it does |
 | --- | --- |
-| `openPr({ provider, branch, contexts, workspacePath })` | Opens a PR from `branch` into its base, or returns the open one: `{ id, url, created }`. The title is the `LUMP:` line of the pushed contexts, the body their messages and the contexts not pushed. A draft when a pushed context returned `succeeded: false` (`draftOnFailure: false` turns that off). `title` and `body` take functions of `{ branch, contexts }`. Throws when GitHub fails, so `once` tries again later. |
+| `openPr({ provider, branch, contexts, workspacePath, retries?, retryDelayMs?, signal? })` | Opens a PR from `branch` into its base, or returns the open one. Works in both `finish` and `followup`. Retries transient provider failures (4 retries by default, exponential backoff) and never throws: returns `{ succeeded: true, id, url, created }` or `{ succeeded: false, error }`. The title is the `LUMP:` line of the pushed contexts, the body their messages and the contexts not pushed. A draft when a pushed context returned `succeeded: false` (`draftOnFailure: false` turns that off). `title` and `body` take functions of `{ branch, contexts }`. |
 | `listenPrComments({ provider, prId, branch, workspacePath, state, onClose? }, handler)` | Polls the PR's review comments (every minute; `pollIntervalMs` changes it) and calls `handler` once per new comment, oldest first. A comment is marked handled in `state` when `handler` resolves, so a restart skips it and a throwing handler sees it again. Stops when `branch.isClosed()`, on `onClose`, or on the returned `stop()`. Pass `log` to see poll and handler errors. |
 
 Each comment gives `id`, `body`, `commitSha` (for `contexts.ofCommit`), `path`, `line`, `author`, `createdAt` and `url`.

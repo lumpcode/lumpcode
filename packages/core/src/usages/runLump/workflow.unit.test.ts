@@ -529,14 +529,17 @@ describe('runLump workflow', () => {
     expect(events.filter((event) => event === 'gitPush')).toHaveLength(1);
   });
 
-  describe('once across the contexts of one branch', () => {
+  describe('prepare and finish across the contexts of one branch', () => {
     const three = [
       { name: 'one', variables: {} },
       { name: 'two', variables: {} },
       { name: 'three', variables: {} },
     ];
 
-    function runBatch(workflow: WorkflowFn, extra: Record<string, unknown> = {}) {
+    function runBatch<P = void>(
+      workflow: WorkflowFn<Record<string, unknown>, Record<string, never>, Record<string, never>, Record<string, never>, P>,
+      extra: Record<string, unknown> = {},
+    ) {
       return runLump({
         ...common(),
         numberOfContextsPerBranch: 3,
@@ -551,118 +554,174 @@ describe('runLump workflow', () => {
           workspacePath: projectRoot,
         }),
         teardownWorkspaceFn: async () => 'git switch main',
-        workflow,
+        workflow: workflow as WorkflowFn,
         ...extra,
       });
     }
 
-    it('runs fn once for three contexts, and every context gets its value', async () => {
+    it('runs prepare once for three contexts, passes prepareResult to workflows and finish, and returns finishResult', async () => {
       await attachRemote();
-      let calls = 0;
-      const values: Array<{ server: number }> = [];
+      const order: string[] = [];
+      const handle = { destroyed: false };
 
-      const result = await runBatch(async ({ once }) => {
-        values.push(await once(() => ({ server: ++calls })));
-      });
+      const result = await runBatch<typeof handle>(
+        async ({ context, prepareResult }) => {
+          order.push(`workflow:${context.name}:${String(prepareResult === handle)}`);
+        },
+        {
+          prepare: async ({ contexts }: { contexts: readonly { name: string }[] }) => {
+            order.push(`prepare:${contexts.map((c) => c.name).join(',')}`);
+            return handle;
+          },
+          finish: async ({ branch, contexts, prepareResult, failed }: {
+            branch?: { name: string; baseBranch: string };
+            contexts: readonly { context: { name: string }; pushed: boolean }[];
+            prepareResult: typeof handle;
+            failed: boolean;
+          }) => {
+            prepareResult.destroyed = true;
+            order.push(`finish:${branch?.name ?? 'none'}:${contexts.filter((c) => c.pushed).length}:failed=${failed}`);
+            return { pr: '123' };
+          },
+        },
+      );
 
       expect(result.success).toBe(true);
       if (!result.success) return;
-      expect(calls).toBe(1);
-      expect(values).toEqual([{ server: 1 }, { server: 1 }, { server: 1 }]);
-      expect(result.data.result.contextResults?.map((entry) => entry.outcome)).toEqual(['pushed', 'pushed', 'pushed']);
+      expect(handle.destroyed).toBe(true);
+      expect(result.data.result.finishResult).toEqual({ pr: '123' });
+      expect(order).toEqual([
+        'prepare:one,two,three',
+        'workflow:one:true',
+        'workflow:two:true',
+        'workflow:three:true',
+        'finish:lump/test/one-two-three:3:failed=false',
+      ]);
       for (const context of three) expect(await contextStatus(context.name)).toBe('branchPushed');
     });
 
-    it('runs fn again in a new runLump call (a new batch)', async () => {
-      await attachRemote();
-      let calls = 0;
-      const workflow: WorkflowFn = async ({ once, context }) => {
-        await once(async () => ++calls);
-        return { message: context.name };
-      };
-
-      const first = await runBatch(workflow, {
-        numberOfContextsPerBranch: 1,
-        ...listed([three[0]]),
-      });
-      const second = await runBatch(workflow, {
-        numberOfContextsPerBranch: 1,
-        ...listed([three[1]]),
-      });
-
-      expect(first.success).toBe(true);
-      expect(second.success).toBe(true);
-      expect(calls).toBe(2);
-    });
-
-    it('stores nothing when fn throws: a caught throw lets the next context run fn again', async () => {
-      await attachRemote();
-      let calls = 0;
-      const seen: string[] = [];
-
-      const result = await runBatch(async ({ once, context }) => {
-        try {
-          const value = await once(() => {
-            calls += 1;
-            if (calls === 1) throw new Error('not ready');
-            return `ready-${calls}`;
-          });
-          seen.push(`${context.name}:${value}`);
-        } catch (error) {
-          seen.push(`${context.name}:caught ${(error as Error).message}`);
-          return { message: 'skipped' };
-        }
-      });
-
-      expect(result.success).toBe(true);
-      expect(calls).toBe(2);
-      expect(seen).toEqual(['one:caught not ready', 'two:ready-2', 'three:ready-2']);
-    });
-
-    it('treats an uncaught once throw as a workflow throw: the context fails and the branch stops', async () => {
+    it('skips workflows and finish when prepare throws, returning reason prepareThrew', async () => {
       await attachRemote();
       const ran: string[] = [];
 
-      const result = await runBatch(async ({ once, context }) => {
-        ran.push(context.name);
-        await once(() => {
-          throw new Error('prepare failed');
-        });
-      });
+      const result = await runBatch(
+        async ({ context }) => {
+          ran.push(`workflow:${context.name}`);
+        },
+        {
+          prepare: async () => {
+            throw new Error('db boot failed');
+          },
+          finish: async () => {
+            ran.push('finish');
+          },
+        },
+      );
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.data.reason).toBe('prepareThrew');
+      expect(result.data.message).toContain('db boot failed');
+      expect(ran).toEqual([]);
+    });
+
+    it('still runs finish with branch undefined and failed true when a workflow throws', async () => {
+      await attachRemote();
+      const handle = { destroyed: false };
+      let seen: { branch: unknown; failed: boolean; pushed: boolean[] } | undefined;
+
+      const result = await runBatch<typeof handle>(
+        async ({ context }) => {
+          if (context.name === 'two') throw new Error('boom');
+        },
+        {
+          prepare: () => handle,
+          finish: ({ branch, contexts, prepareResult, failed }: {
+            branch: unknown;
+            contexts: readonly { pushed: boolean }[];
+            prepareResult: typeof handle;
+            failed: boolean;
+          }) => {
+            prepareResult.destroyed = true;
+            seen = { branch, failed, pushed: contexts.map((c) => c.pushed) };
+          },
+        },
+      );
 
       expect(result.success).toBe(false);
       if (result.success) return;
       expect(result.data.reason).toBe('workflowThrew');
-      expect(result.data.message).toContain('prepare failed');
-      expect(ran).toEqual(['one']);
-      expect(result.data.contextResults?.[0]).toMatchObject({ context: three[0], outcome: 'failed' });
-      expect(await contextStatus('one')).toBe('toDo');
+      expect(handle.destroyed).toBe(true);
+      expect(seen).toEqual({ branch: undefined, failed: true, pushed: [false, false] });
     });
 
-    it('warns through the run logger when a used key gets a different callback', async () => {
+    it('runs finish with branch undefined and failed false when every context returns push: false', async () => {
       await attachRemote();
+      let seen: { branch: unknown; failed: boolean; pushed: boolean[] } | undefined;
+
+      const result = await runBatch(
+        async () => ({ push: false }),
+        {
+          finish: ({ branch, contexts, failed }: {
+            branch: unknown;
+            contexts: readonly { pushed: boolean }[];
+            failed: boolean;
+          }) => {
+            seen = { branch, failed, pushed: contexts.map((c) => c.pushed) };
+            return { ok: true };
+          },
+        },
+      );
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(seen).toEqual({ branch: undefined, failed: false, pushed: [false, false, false] });
+      expect(result.data.result.finishResult).toEqual({ ok: true });
+    });
+
+    it('logs finish throws and timeouts without failing the run, and ignores non-JSON finishResult', async () => {
+      await attachRemote();
+      const errors: string[] = [];
       const warnings: string[] = [];
       const logger = {
-        error: () => {},
+        error: (message: string) => { errors.push(message); },
         warn: (message: string) => { warnings.push(message); },
         info: () => {},
         verbose: () => {},
         child() { return this; },
       };
 
-      const result = await runBatch(async ({ once, context }) => {
-        const value = context.name === 'one'
-          ? await once(() => 'first', 'server')
-          : await once(() => 'other', 'server');
-        return { message: value };
-      }, { logger });
+      const threw = await runBatch(async () => {}, {
+        numberOfContextsPerBranch: 1,
+        ...listed([three[0]]),
+        logger,
+        finish: async () => {
+          throw new Error('finish boom');
+        },
+      });
+      expect(threw.success).toBe(true);
+      if (threw.success) expect(threw.data.result.finishResult).toBeUndefined();
+      expect(errors.some((e) => e.includes('finish boom'))).toBe(true);
 
-      expect(result.success).toBe(true);
-      if (!result.success) return;
-      expect(result.data.result.contextResults?.map((entry) => entry.result.message)).toEqual(['first', 'first', 'first']);
-      expect(warnings).toEqual([
-        'once: key "server" was first used with a different callback; returning its stored value.',
-      ]);
+      const timedOut = await runBatch(async () => {}, {
+        numberOfContextsPerBranch: 1,
+        ...listed([three[1]]),
+        logger,
+        finishTimeoutMillis: 30,
+        finish: async () => new Promise<void>(() => {}),
+      });
+      expect(timedOut.success).toBe(true);
+      expect(errors.some((e) => e.includes('timed out'))).toBe(true);
+
+      const nonJson = await runBatch(async () => {}, {
+        numberOfContextsPerBranch: 1,
+        ...listed([three[2]]),
+        logger,
+        finish: async () => ({ bad: () => 1 }),
+      });
+      expect(nonJson.success).toBe(true);
+      if (nonJson.success) expect(nonJson.data.result.finishResult).toBeUndefined();
+      expect(warnings.some((w) => w.includes('non-JSON'))).toBe(true);
     });
   });
 });

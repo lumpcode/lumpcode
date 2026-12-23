@@ -29,7 +29,7 @@ export function abortedFailure(): Failure<RunLumpFailureData> {
   };
 }
 
-function isAbortError(error: unknown): boolean {
+export function isAbortError(error: unknown): boolean {
   return (
     typeof error === 'object'
     && error !== null
@@ -69,7 +69,7 @@ export async function runContextWorkflow<
   workBranch: BranchName;
   lumpName: string | undefined;
   getKeepHistoryFilePathFn: NonNullable<RunLumpInput<V, RV>['getKeepHistoryFilePathFn']>;
-  batchOnceStore: ReturnType<typeof createWorkflowRuntime>['once'];
+  prepareResult: unknown;
 }): Promise<{
   record: Pick<ContextResult<RV>, 'outcome' | 'result'>;
   failure: Failure<RunLumpFailureData> | undefined;
@@ -90,7 +90,7 @@ export async function runContextWorkflow<
     workBranch,
     lumpName,
     getKeepHistoryFilePathFn,
-    batchOnceStore,
+    prepareResult,
   } = input;
 
   let record: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
@@ -146,7 +146,6 @@ export async function runContextWorkflow<
     createAgent,
     lumpName,
     onHistoryEntry: writeHistory,
-    once: batchOnceStore,
   });
 
   try {
@@ -156,12 +155,12 @@ export async function runContextWorkflow<
       lumpVariables,
       projectRoot: workflowProjectRoot ?? projectRoot,
       workspacePath,
+      prepareResult: prepareResult as never,
       signal: runtime.signal,
       agent: runtime.agent,
       shell: runtime.shell,
       git,
       log: runtime.log,
-      once: runtime.once,
     });
     const normalized = normalizeWorkflowResult(returned);
     record = {

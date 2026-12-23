@@ -1,18 +1,18 @@
 import { getGitCommitMessage } from '@lumpcode/cli-utils';
-import type { FollowupBranch, FollowupContext, JsonObject, WorkspacePath } from '@lumpcode/core';
+import type { FinishBranch, FollowupContext, JsonObject, WorkspacePath } from '@lumpcode/core';
 
 import type { OpenPrProvider } from '../openPrPostTeardown';
 import { openGithubPrOnce } from './github';
 
 const LUMP_BRANCH_PREFIX = 'lump/';
+const DEFAULT_RETRIES = 4;
+const DEFAULT_RETRY_DELAY_MS = 1_000;
 
-export type OpenPrResult = {
-  /** Provider-neutral PR/MR identifier (stringified PR number on GitHub, e.g. `"123"`). */
-  id: string;
-  url: string;
-  /** true when created by this call; false when an open PR for (head, base) already existed. */
-  created: boolean;
-};
+export type OpenPrBranch = FinishBranch;
+
+export type OpenPrResult =
+  | { succeeded: true; id: string; url: string; created: boolean }
+  | { succeeded: false; error: string };
 
 export type OpenPrContext<
   CV extends JsonObject = JsonObject,
@@ -20,7 +20,7 @@ export type OpenPrContext<
 > = Pick<FollowupContext<CV, RV, never>, 'context' | 'result' | 'pushed'>;
 
 type OpenPrTextInput<CV extends JsonObject, RV extends JsonObject> = {
-  branch: FollowupBranch;
+  branch: OpenPrBranch;
   contexts: ReadonlyArray<OpenPrContext<CV, RV>>;
 };
 
@@ -29,7 +29,7 @@ export type OpenPrInput<
   RV extends JsonObject = JsonObject,
 > = {
   provider: OpenPrProvider;
-  branch: FollowupBranch;
+  branch: OpenPrBranch;
   contexts: ReadonlyArray<OpenPrContext<CV, RV>>;
   workspacePath: WorkspacePath;
   /** Overrides the lump name parsed from `lump/<lumpName>/...` branches. */
@@ -38,17 +38,51 @@ export type OpenPrInput<
   body?: (input: OpenPrTextInput<CV, RV>) => string;
   /** Draft when any pushed context has `result.succeeded === false`. Default `true`. */
   draftOnFailure?: boolean;
+  /** Retries after the first attempt on provider failure. Default `4` (5 attempts total). */
+  retries?: number;
+  /** Initial backoff delay in ms (doubles each retry). Default `1000`. */
+  retryDelayMs?: number;
+  /** Aborts retries early (e.g. pass `finish`'s `signal`). */
+  signal?: AbortSignal;
 };
 
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  if (ms <= 0) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
- * Opens a PR for `branch` into its base, or returns the open one, so it is resumable inside `once()`.
- * Throws on any provider failure so `once()` stores nothing and retries.
+ * Opens a PR for `branch` into its base, or returns the open one. Retries transient provider
+ * failures (`retries` times, default 4) with exponential backoff and never throws: returns
+ * `{ succeeded: true, id, url, created }` or `{ succeeded: false, error }`.
  */
 export async function openPr<
   CV extends JsonObject = JsonObject,
   RV extends JsonObject = JsonObject,
 >(input: OpenPrInput<CV, RV>): Promise<OpenPrResult> {
-  const { provider, branch, contexts, workspacePath, title, body, draftOnFailure = true } = input;
+  const {
+    provider,
+    branch,
+    contexts,
+    workspacePath,
+    title,
+    body,
+    draftOnFailure = true,
+    retries = DEFAULT_RETRIES,
+    retryDelayMs = DEFAULT_RETRY_DELAY_MS,
+    signal,
+  } = input;
   const pushedNames = contexts.filter((c) => c.pushed).map((c) => c.context.name).filter((name) => name.length > 0);
   const label = pushedNames.length > 0 ? pushedNames.join(', ') : branch.name;
   const lumpName = input.lumpName ?? lumpNameFromBranch(branch.name);
@@ -57,21 +91,44 @@ export async function openPr<
   const resolvedBody = body?.(textInput) ?? defaultBody({ label, contexts });
   const draft = draftOnFailure && contexts.some((c) => c.pushed && c.result.succeeded === false);
 
-  switch (provider) {
-    case 'github':
-      return openGithubPrOnce({
-        cwd: workspacePath,
-        head: branch.name,
-        base: branch.baseBranch,
-        title: resolvedTitle,
-        body: resolvedBody,
-        draft,
-      });
-    default: {
-      const _exhaustive: never = provider;
-      throw new Error(`Unhandled PR provider: ${_exhaustive}`);
+  const attemptOnce = async (): Promise<{ id: string; url: string; created: boolean }> => {
+    switch (provider) {
+      case 'github':
+        return openGithubPrOnce({
+          cwd: workspacePath,
+          head: branch.name,
+          base: branch.baseBranch,
+          title: resolvedTitle,
+          body: resolvedBody,
+          draft,
+        });
+      default: {
+        const _exhaustive: never = provider;
+        throw new Error(`Unhandled PR provider: ${_exhaustive}`);
+      }
+    }
+  };
+
+  const maxRetries = Math.max(0, Math.floor(retries));
+  let lastError = 'Unknown error';
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    if (signal?.aborted) {
+      return { succeeded: false, error: 'openPr aborted' };
+    }
+    try {
+      const pr = await attemptOnce();
+      return { succeeded: true, ...pr };
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    if (attempt < maxRetries) {
+      const waited = await sleepWithSignal(retryDelayMs * 2 ** attempt, signal);
+      if (!waited) {
+        return { succeeded: false, error: lastError };
+      }
     }
   }
+  return { succeeded: false, error: lastError };
 }
 
 function defaultBody(input: { label: string; contexts: ReadonlyArray<OpenPrContext<JsonObject, JsonObject>> }): string {

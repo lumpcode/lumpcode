@@ -39,6 +39,7 @@ import {
   makeSharedNoopGitFns,
   resolveConcreteBaseBranch,
   resolveContextsField,
+  resolveFinishField,
   resolveGetKeepHistoryFilePathFn,
   resolvePostWorkspaceHook,
   resolveProjectName,
@@ -102,6 +103,7 @@ export async function jsConfigToRunLumpInput({
     baseBranch: lumpBaseBranchOverride,
     agent,
     timeoutMillis: configTimeoutMillis,
+    finishTimeoutMillis: configFinishTimeoutMillis,
     contexts: contextsField,
     disabled: _disabled,
     keepHistory,
@@ -109,7 +111,10 @@ export async function jsConfigToRunLumpInput({
     postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
     postTeardownWorkspaceCommand,
     verbose: _configVerbose,
+    prepare: rawPrepare,
     workflow: rawWorkflow,
+    finish: rawFinish,
+    followup: _followup,
     ...rest
   } = config;
 
@@ -255,6 +260,9 @@ export async function jsConfigToRunLumpInput({
     : undefined;
   liveStep?.setCommandModules(commandModules);
 
+  const prepare = typeof rawPrepare === 'function' ? rawPrepare : undefined;
+  const finish = resolveFinishField(rawFinish, mode);
+
   const retConf: RunLumpInput = {
     ...rest,
     trigger,
@@ -267,8 +275,11 @@ export async function jsConfigToRunLumpInput({
     gitCommitMessageFn,
     ...(gatedGitFns ?? {}),
     ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
+    ...(prepare ? { prepare: prepare as RunLumpInput['prepare'] } : {}),
     workflow,
+    ...(finish ? { finish: finish as RunLumpInput['finish'] } : {}),
     ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
+    ...(configFinishTimeoutMillis !== undefined ? { finishTimeoutMillis: configFinishTimeoutMillis } : {}),
     createAgent: createCliAgent({
       commandModules,
       agent,

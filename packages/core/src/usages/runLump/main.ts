@@ -5,7 +5,7 @@ import {
   type RefreshRemoteTrackingRefsFn,
   runContextList,
 } from '../../helpers';
-import type { Agent, BranchFn, CommandOutputEvent, Context, ContextResult, Contexts, CreateAgentInput, CreateGitInput, Failure, Git, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, JsonObject, Logger, LumpTrigger, LumpVariables, RunLumpFailureData, SetupWorkspaceFn, Success, TeardownWorkspaceFn, WorkflowFn } from '../../types';
+import type { Agent, BranchFn, CommandOutputEvent, Context, ContextResult, Contexts, CreateAgentInput, CreateGitInput, Failure, FinishFn, Git, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, JsonObject, JsonValue, Logger, LumpTrigger, LumpVariables, PrepareFn, RunLumpFailureData, SetupWorkspaceFn, Success, TeardownWorkspaceFn, WorkflowFn } from '../../types';
 import { createConsoleLogger, failure, set, success } from '../../utils';
 import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitDiscardFn, defaultGitPushFn, defaultSetupWorkspaceFn, defaultTeardownWorkspaceFn } from './defaultInjectedFns';
 
@@ -13,7 +13,9 @@ export async function runLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
->(input: RunLumpInput<V, RV, CV>): Promise<
+  P = void,
+  FR extends JsonValue = JsonValue,
+>(input: RunLumpInput<V, RV, CV, P, FR>): Promise<
   Success<RunLumpOutput>
   | Failure<RunLumpFailureData>
 > {
@@ -30,7 +32,9 @@ export async function runLump<
     numberOfContextsPerBranch = 1,
     projectRoot,
     workflowProjectRoot,
+    prepare,
     workflow,
+    finish,
     setupWorkspaceFn = defaultSetupWorkspaceFn,
     teardownWorkspaceFn = defaultTeardownWorkspaceFn,
     getKeepHistoryFilePathFn = () => undefined,
@@ -43,6 +47,7 @@ export async function runLump<
     contextNames,
     trigger = 'run',
     timeoutMillis,
+    finishTimeoutMillis,
     createAgent,
     createGit,
   } = input;
@@ -121,8 +126,11 @@ export async function runLump<
     gitDiscardFn,
     projectRoot,
     ...(workflowProjectRoot !== undefined ? { workflowProjectRoot } : {}),
-    workflow: workflow as WorkflowFn<V, RV>,
+    ...(prepare ? { prepare } : {}),
+    workflow: workflow as WorkflowFn<V, RV, CV, JsonObject, P>,
+    ...(finish ? { finish } : {}),
     timeoutMillis,
+    ...(finishTimeoutMillis !== undefined ? { finishTimeoutMillis } : {}),
     createAgent,
     createGit,
     setupWorkspaceFn,
@@ -151,6 +159,8 @@ export interface RunLumpInput<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
+  P = void,
+  FR extends JsonValue = JsonValue,
 > {
   projectRoot: string;
   /**
@@ -165,16 +175,25 @@ export interface RunLumpInput<
   contexts: Contexts<CV, V>;
   /** The branch the contexts are sourced for (`ContextsInput.discoveryBranch`). Omitted: `baseBranch`. */
   discoveryBranch?: string;
-  workflow: WorkflowFn<V, RV, CV>;
+  /** Runs once per batch after workspace setup and before the workflow loop. */
+  prepare?: PrepareFn<V, CV, P>;
+  workflow: WorkflowFn<V, RV, CV, JsonObject, P>;
+  /** Runs once per batch in `finally` after the workflow loop and push, before teardown / followup handover. */
+  finish?: FinishFn<V, RV, CV, P, FR>;
   /** Host-supplied agent. Omitted: core's default agent. */
   createAgent?: (input: CreateAgentInput<V>) => Agent;
   /** Host-supplied `WorkflowInput.git` (the CLI's locked one). Omitted: core's unlocked fallback. */
   createGit?: (input: CreateGitInput) => Git<never>;
   /**
-     * Workflow deadline per context.
+     * Workflow deadline per context (and for `prepare`).
      * Omitted: 2 hours.
      */
   timeoutMillis?: number;
+  /**
+     * Deadline for `finish`.
+     * Omitted: 5 minutes.
+     */
+  finishTimeoutMillis?: number;
   numberOfContextsPerBranch?: number;
   lumpVariables?: V;
   gitAddCommitFn?: GitAddCommitFn;
@@ -219,6 +238,8 @@ export interface RunLumpOutput {
     branchName: string;
     contextNames: string[];
     contextResults?: ContextResult[];
+    /** JSON value returned by `finish`, if any. */
+    finishResult?: JsonValue;
     /** Reserved contexts that failed validation (`contextNames` runs only). */
     droppedContexts?: DroppedContext[];
   };

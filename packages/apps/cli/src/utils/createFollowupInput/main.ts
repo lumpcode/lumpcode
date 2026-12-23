@@ -130,6 +130,7 @@ export function createFollowupInput(input: CreateFollowupInputInput): CreatedFol
       ? { name: record.workBranch as BranchName, baseBranch: record.baseBranch as BranchName, isClosed: branchCheck.isClosed }
       : undefined,
     contexts: followupContexts({ entries, record, projectRoot, workspacePath, gitLock, logger }),
+    finishResult: record.finishResult,
     lumpVariables: record.lumpVariables,
     projectRoot,
     workspacePath,

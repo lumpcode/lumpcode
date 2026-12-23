@@ -157,7 +157,7 @@ describe('runContextList', () => {
       expect(pwd?.output.trim().endsWith('/ws')).toBe(true);
     });
 
-    it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, signal, agent, shell, git, log and once', async () => {
+    it('gives the workflow exactly context, lumpVariables, projectRoot, workspacePath, prepareResult, signal, agent, shell, git and log', async () => {
       const keys: string[][] = [];
 
       const result = await runContextList(contextListParams(projectRoot, {
@@ -173,7 +173,7 @@ describe('runContextList', () => {
         'git',
         'log',
         'lumpVariables',
-        'once',
+        'prepareResult',
         'projectRoot',
         'shell',
         'signal',
@@ -181,24 +181,26 @@ describe('runContextList', () => {
       ]]);
     });
 
-    it('gives every context of the call one once store: fn runs once, both contexts get its value', async () => {
-      let calls = 0;
-      const seen: Array<{ context: string; value: { n: number } }> = [];
-
+    it('passes prepareResult to every context and to finish, returning finishResult', async () => {
+      const handle = { id: 'db-1', closed: false };
+      const seen: Array<{ context: string; value: typeof handle }> = [];
+      let inFinish: unknown;
       const result = await runContextList(contextListParams(projectRoot, {
         contextList: twoContexts,
-        workflow: async ({ context, once }) => {
-          seen.push({ context: context.name, value: await once(() => ({ n: ++calls })) });
+        prepare: async () => handle,
+        workflow: async ({ context, prepareResult }) => { seen.push({ context: context.name, value: prepareResult }); },
+        finish: async ({ prepareResult, branch, contexts, failed }) => {
+          prepareResult.closed = true;
+          inFinish = { prepareResult, branch, pushed: contexts.map((c) => c.pushed), failed };
+          return { prId: '42' };
         },
       }));
-
       expect(result.success).toBe(true);
-      expect(calls).toBe(1);
-      expect(seen).toEqual([
-        { context: 'ctx-a', value: { n: 1 } },
-        { context: 'ctx-b', value: { n: 1 } },
-      ]);
-      expect(seen[1]?.value).toBe(seen[0]?.value);
+      if (!result.success) return;
+      expect(seen).toEqual([{ context: 'ctx-a', value: handle }, { context: 'ctx-b', value: handle }]);
+      expect(handle.closed).toBe(true);
+      expect(inFinish).toEqual({ prepareResult: handle, branch: { name: 'lump/test/ctx', baseBranch: 'main' }, pushed: [true, true], failed: false });
+      expect(result.data.finishResult).toEqual({ prId: '42' });
     });
 
     it('calls branchFn with exactly the context list and the lump variables', async () => {
