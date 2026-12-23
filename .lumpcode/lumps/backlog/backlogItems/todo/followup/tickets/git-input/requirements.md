@@ -11,30 +11,26 @@ Implements umbrella decisions 10 and 11 from [../../requirements.md](../../requi
 
 ## Problem statement and motivation
 
-Today, workflow code that needs to fetch remote refs, make an intermediate commit, or push to another branch (such as a coordinator lump pushing to `feature/<umbrella>`) has to invoke raw `git` through `shell`. Raw `git` bypasses `gitCommonDirLock`, risks holding network calls under locks or racing concurrent worker processes, and has no guard against pushing the run's own work branch or mutating a shared-mode checkout. Both `workflow` and `followup` need one shared, locked `git` surface that kit helpers can accept as a parameter.
+Workflow code that fetches remote refs, commits intermediate work, or pushes to another branch (such as a coordinator pushing to `feature/<umbrella>`) currently shells out to raw `git`. Raw `git` bypasses `gitCommonDirLock`, risks holding network calls under locks, and has no guard against pushing the run's own work branch or mutating a shared-mode checkout. Both `workflow` and `followup` need one shared, locked `git` surface that kit helpers can accept as a parameter.
 
 ## Goals
 
-1. Expose `git: Git<never>` on `WorkflowInput` using the exact same `Git<C>` interface that `FollowupInput` will reuse (`Git<FollowupContext<CV, RV, AO>>`).
-2. Route all CLI `git` mutations (`fetch`, `commit`, `push`) through one canonical CLI factory (`createCliGit`) respecting `gitCommonDirLock` and the no-network-under-lock rule.
-3. Make shared-mode `git` safe: never mutate the user's checkout or push to `origin` in `mode: 'shared'`.
-4. Provide canonical helpers for the `- LUMP followup: <lump> - <context>` commit suffix and prove that `lumpcode status` and open-branch counting ignore it.
+1. Expose `git: Git<never>` on `WorkflowInput` using the same `Git<C>` interface `FollowupInput` will reuse (`Git<FollowupContext<CV, RV, AO>>`).
+2. Route all CLI `git` mutations through one canonical owner (`createCliGit`) respecting `gitCommonDirLock`, timeouts, and the no-network-under-lock rule.
+3. Keep shared mode safe (no checkout mutations or pushes to `origin`).
+4. Ship canonical `- LUMP followup: <lump> - <context>` helpers ignored by `lumpcode status` and open-branch counting.
 
 ## Non-goals
 
-- Implementing `followup` itself or `FollowupInput` (handled in `followup-api`).
+- Implementing `followup` or `FollowupInput` (handled in `followup-api`).
 - Wrapping read-only git commands (`git log`, `git diff`, `git status`) or local rebase/merge; those stay in `shell`.
 - Changing how `runLump` commits and pushes the run's own `LUMP:` markers at the end of a workflow.
-
-## User stories / use cases
-
-- As a lump author, I call `await git.fetch(['dev'])`, `await git.commit({ message })`, and `await git.push({ to: 'feature/my-umbrella' })` inside `workflow` without racing other worker processes.
-- As a lump author testing a workflow locally in shared mode, `git.fetch()` refreshes remote-tracking refs while `git.commit()` and `git.push()` warn and do nothing so my checkout stays untouched.
-- As a recipe kit author, I write helpers taking `git: Git` that work identically whether called from `workflow` or `followup`.
 
 ## Proposed behavior and UX
 
 ### Public types (`@lumpcode/core`, re-exported by `@lumpcode/cli-types`)
+
+One shared `Git<C>` lets recipe kit helpers accept `git: Git` and work in both `workflow` and `followup`.
 
 ```ts
 export interface Git<C = never> {
@@ -47,23 +43,20 @@ export interface Git<C = never> {
 }
 ```
 
-- `WorkflowInput<V, CV, AO>` adds `git: Git<never>`. Because `C` appears only in the input position of `commit`, `Git<FollowupContext<...>>` is assignable to `Git<never>`, so kit helpers typed `(git: Git)` accept both `WorkflowInput.git` and `FollowupInput.git`.
-- `RunLumpInput` adds an optional `createGit?: (input: CreateGitInput) => Git<never>` (omitted from `LumpJsConfig`, matching `gitAddCommitFn` / `gitPushFn`).
+- `WorkflowInput<V, CV, AO>` adds `git: Git<never>`. Because `C` is input-only in `commit`, `Git<FollowupContext<...>>` is assignable to `Git<never>`, so `(git: Git)` accepts both `WorkflowInput.git` and `FollowupInput.git`.
+- `RunLumpInput` adds optional `createGit?: (input: CreateGitInput) => Git<never>` (omitted from `LumpJsConfig`).
 
 ### Followup commit marker helpers (`@lumpcode/core`)
 
-Single canonical owner: `packages/core/src/helpers/followupCommitMarker/main.ts` (re-exported from `@lumpcode/core`).
+Followup commits must attribute work back to a context without triggering `LUMP:` marker status or open-branch counting. Single canonical owner: `packages/core/src/helpers/followupCommitMarker/main.ts` (re-exported from `@lumpcode/core`).
 
-- Constant: `LUMP_FOLLOWUP_COMMIT_PREFIX = 'LUMP followup: '`.
-- `formatFollowupCommitMessage({ message, lumpName, contextName }) -> string`:
-  - Appends ` - LUMP followup: <lumpName> - <contextName>` to the **first line** of `message` (trimming trailing whitespace on line 1, preserving any blank line and body lines verbatim).
-  - Never contains `LUMP: `.
-- `parseFollowupCommitContexts({ message, lumpName }) -> string[]`:
-  - Extracts every `<contextName>` after `LUMP followup: <lumpName> - ` anywhere in `message` (end-bounded on `[A-Za-z0-9_-]`, matching `contextNamesAfterLumpPrefix`), so markers survive rebase and squash.
+- `LUMP_FOLLOWUP_COMMIT_PREFIX = 'LUMP followup: '`.
+- `formatFollowupCommitMessage({ message, lumpName, contextName }) -> string`: appends ` - LUMP followup: <lumpName> - <contextName>` to line 1 of `message` (trimming trailing whitespace on line 1, keeping any body lines verbatim); never contains `LUMP: `.
+- `parseFollowupCommitContexts({ message, lumpName }) -> string[]`: extracts every `<contextName>` after `LUMP followup: <lumpName> - ` anywhere in `message` (end-bounded on `[A-Za-z0-9_-]`, matching `contextNamesAfterLumpPrefix`), surviving rebase and squash.
 
-### Method contracts (`createCliGit`, canonical CLI owner)
+### CLI implementation (`createCliGit`, canonical owner)
 
-Single canonical owner: `packages/apps/cli/src/utils/createCliGit/main.ts`. Callers (`jsConfigToRunLumpInput` and later `followup-api`) must use `createCliGit` and never reimplement `Git` methods inline.
+Single canonical CLI owner: `packages/apps/cli/src/utils/createCliGit/main.ts`. Callers (`jsConfigToRunLumpInput` and `followup-api`) must use `createCliGit` and never reimplement `Git` methods inline.
 
 ```ts
 export interface CreateCliGitInput<C = never> {
@@ -87,45 +80,51 @@ export interface CreateCliGitInput<C = never> {
 }
 ```
 
-| Method | Dedicated mode (`role: 'workflow'`) | Dedicated mode (`role: 'followup'`) | Shared mode (`mode: 'shared'`) |
+| Method | Dedicated (`workflow`) | Dedicated (`followup`) | Shared (`mode: 'shared'`) |
 | --- | --- | --- | --- |
-| `fetch(refs?)` | Calls `refreshRemoteTrackingRefs({ projectRoot, branches: refs, gitLock })` (no network under lock). Rejects on git error. Empty `refs: []` is a no-op. | Same as workflow. | Same as dedicated (updates `refs/remotes/origin/*` via mirror refs; never touches working tree or local branches). |
-| `commit({ message, context? })` | Rejects if `message.trim()` is empty. Under `gitCommonDirLock`: `git add -A`, check staged diff (`git diff --cached --quiet`); if clean return `{ committed: false }`, else `git commit -m <message>` and return `{ committed: true }`. | Checks `isClosedLocal` **before** acquiring `gitCommonDirLock` (zero network; rejects `Cannot commit: followup is closed` if true). Formats message with `formatFollowupCommitMessage` when `context` is passed. Then same locked `git add -A` + non-empty `git commit`. | Logs one warning (`git.commit is a no-op in shared mode; working tree left untouched`) and returns `{ committed: false }` without staging or committing. |
-| `push({ to?, force? })` | `to` is required (reject if omitted/empty). Rejects if `!isBranchName(to)`. Rejects if `to === workBranch` (`git.push cannot push the run's own work branch "<workBranch>"`). Under `gitCommonDirLock`: `git push [--force] origin HEAD:refs/heads/<to>` with `DEFAULT_GIT_NETWORK_TIMEOUT_MS` timeout (`--force` only when `force === true`). | Defaults `to` to `pushedBranch`; rejects if both are undefined (`git.push requires "to" when the run pushed nothing`). Validates `isBranchName(to)`. When `to === pushedBranch`: checks `isClosedLocal` first, then runs `isClosedRemote` **outside `gitCommonDirLock`** right before acquiring the lock so a branch merged or deleted mid-turn is never resurrected (rejects `Cannot push to "<to>": followup is closed`). Under `gitCommonDirLock`: `git push [--force] origin HEAD:refs/heads/<to>` with `DEFAULT_GIT_NETWORK_TIMEOUT_MS` timeout. | Logs one warning (`git.push is a no-op in shared mode`) and returns without touching `origin`. |
+| `fetch(refs?)` | `refreshRemoteTrackingRefs({ projectRoot, branches: refs, gitLock })` (no network under lock). Empty `refs: []` is a no-op; rejects on git error. | Same as workflow. | Same as dedicated (updates `refs/remotes/origin/*` via mirror refs; never touches working tree or local branches). |
+| `commit({ message, context? })` | Rejects empty trimmed `message`. Under `gitCommonDirLock`: `git add -A`, check `git diff --cached --quiet`; clean -> `{ committed: false }`, else `git commit -m <message>` -> `{ committed: true }`. | Checks `isClosedLocal` **before** `gitCommonDirLock` (zero network; rejects `Cannot commit: followup is closed`). Formats with `formatFollowupCommitMessage` when `context` is passed. Then same locked add+commit. | Logs warning (`git.commit is a no-op in shared mode; working tree left untouched`) and returns `{ committed: false }`. |
+| `push({ to?, force? })` | `to` required; validates `isBranchName(to)`; refuses `to === workBranch` (`git.push cannot push the run's own work branch "<workBranch>"`). Under `gitCommonDirLock`: `git push [--force] origin HEAD:refs/heads/<to>` with `DEFAULT_GIT_NETWORK_TIMEOUT_MS` timeout (`--force` only when `force === true`). | Defaults `to` to `pushedBranch`; rejects if both undefined (`git.push requires "to" when the run pushed nothing`). Validates `isBranchName(to)`. When `to === pushedBranch`: checks `isClosedLocal`, then `isClosedRemote` **outside `gitCommonDirLock`** right before acquiring the lock (rejects `Cannot push to "<to>": followup is closed`). Then same locked push with `DEFAULT_GIT_NETWORK_TIMEOUT_MS`. | Logs warning (`git.push is a no-op in shared mode`) and returns without touching `origin`. |
 
-- The git lock is acquired only for the duration of `commit` or `push`, never held across agent turns or network fetches.
-- When `workflow` calls `git.commit({ message })` and later returns `push: false`, core's existing `gitDiscardFn` resets the worktree back to `headBeforeContext`, discarding the unpushed local commit as expected. Any earlier `git.push({ to: otherBranch })` remains on `otherBranch`.
-- Core fallback (when `RunLumpInput.createGit` is omitted in direct `@lumpcode/core` callers): provides an unlocked `Git<never>` over `workspacePath` with the same validation and return shapes (`fetch` uses `git fetch origin ...`, `commit` uses `git add -A` + staged check, `push` requires `to`, refuses `branchName`, pushes `HEAD:refs/heads/<to>`).
+Why `isClosedLocal` vs `isClosedRemote` (avoids network storms on `commit` and avoids resurrecting a deleted remote branch on `push`):
+- Agent turn runs in `followup` while PR merges and `origin/<workBranch>` is deleted
+- Then `git.commit` checks `isClosedLocal` only (zero network, no nested git lock)
+- Then `git.push()` targeting `pushedBranch` runs `isClosedRemote` outside `gitCommonDirLock`
+- So the deleted remote branch is detected before `git push` runs and is never recreated on `origin`
+
+Additional rules:
+- `gitCommonDirLock` is held only for `commit` and `push`, never across agent turns or `fetch`.
+- If a workflow calls `git.commit({ message })` and returns `push: false`, core's `gitDiscardFn` resets back to `headBeforeContext`, discarding the unpushed commit while leaving any earlier `git.push({ to: otherBranch })` on `otherBranch`.
+- Core fallback (when `RunLumpInput.createGit` is omitted): unlocked `Git<never>` over `workspacePath` with the same validation and return shapes.
 
 ## Technical approach
 
 1. **`packages/core/src/types/Git.ts`** (new) and **`packages/core/src/types/index.ts`**: define and export `Git<C = never>` and `CreateGitInput`.
-2. **`packages/core/src/types/Workflow.ts`**, **`packages/core/src/usages/runLump/main.ts`**, **`packages/core/src/helpers/createWorkflowRuntime/main.ts`**, **`packages/core/src/helpers/runContextList/contextWorkflow.ts`**: thread `createGit` into `WorkflowInput.git`, with core's unlocked fallback when `createGit` is omitted.
+2. **`packages/core/src/types/Workflow.ts`**, **`packages/core/src/usages/runLump/main.ts`**, **`packages/core/src/helpers/createWorkflowRuntime/main.ts`**, **`packages/core/src/helpers/runContextList/contextWorkflow.ts`**: thread `createGit` into `WorkflowInput.git` with unlocked core fallback.
 3. **`packages/core/src/helpers/followupCommitMarker/main.ts`** (new) and **`packages/core/src/helpers/index.ts`**: implement `LUMP_FOLLOWUP_COMMIT_PREFIX`, `formatFollowupCommitMessage`, and `parseFollowupCommitContexts`.
 4. **`packages/apps/cli/src/utils/createCliGit/main.ts`** (new) and **`packages/apps/cli/src/utils/index.ts`**: implement `createCliGit` using `refreshRemoteTrackingRefs` and `withGitCommonDirLock`.
-5. **`packages/apps/cli/src/types/LumpJsConfig.ts`** and **`packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts`**: omit `createGit` from `LumpJsConfig` and wire `createCliGit` with `role: 'workflow'`, `mode`, `workBranch`, and `gitLock`.
-6. **`packages/apps/cli/cli-types/src/types.ts`**: re-export `Git` from `@lumpcode/core`.
+5. **`packages/apps/cli/src/types/LumpJsConfig.ts`** and **`packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts`**: omit `createGit` from `LumpJsConfig` and wire `createCliGit` with `role: 'workflow'`.
+6. **`packages/apps/cli/cli-types/src/types.ts`**: re-export `Git`.
 
 ## Testing strategy
 
 - **Unit (`packages/core`)**:
-  - `formatFollowupCommitMessage` (single-line and multi-line messages; output never contains `LUMP: `) and `parseFollowupCommitContexts` (end-bounded matching, multiple markers after squash/rebase).
-  - Type-level test verifying `Git<FollowupContextShape>` is assignable to `Git` (`Git<never>`).
+  - `formatFollowupCommitMessage` (single-line, multi-line, never contains `LUMP: `) and `parseFollowupCommitContexts` (end-bounded, multi-marker after squash/rebase).
+  - Type test: `Git<FollowupContextShape>` is assignable to `Git` (`Git<never>`).
 - **Integration with real git fixtures in `os.tmpdir()` (`packages/apps/cli`)**:
-  - `createCliGit` in dedicated `workflow` role: `fetch` updates `refs/remotes/origin/*` via mirror refs; `commit` returns `{ committed: false }` on clean tree and `{ committed: true }` with untracked/modified files (`git add -A`); `push({ to })` pushes `HEAD` to `origin/<to>`, refuses missing `to`, refuses pushing the run's own `workBranch`, rejects non-fast-forward without `force: true` and succeeds with `force: true`.
-  - `createCliGit` in `followup` role: defaults `to` to `pushedBranch`, rejects missing `to` when `pushedBranch` is undefined, appends `- LUMP followup: <lump> - <context>` when `context` is passed, checks `isClosedLocal` with zero network on `commit`, runs `isClosedRemote` outside `gitCommonDirLock` right before pushing `pushedBranch` (preventing resurrection of a deleted remote branch without deadlocking the git lock), and skips `pushedBranch` closure checks when pushing to a different branch `to !== pushedBranch`.
-  - `createCliGit` in `shared` mode: `fetch` refreshes tracking refs; `commit` logs a warning, returns `{ committed: false }`, and leaves the working tree and index untouched; `push` logs a warning and leaves `origin` untouched.
-  - Status & open-branch isolation test: a branch carrying only `- LUMP followup: <lump> - <context>` commits (or additional followup commits on a pushed branch) leaves `getContextStatuses` and `countOpenLumpBranches` unchanged.
-  - End-to-end `runLump` integration: workflow uses `git.commit` + `git.push({ to: otherBranch })` and returns `{ push: false }`; `otherBranch` has the commit and the worktree resets cleanly.
+  - `createCliGit` (`workflow` role): mirror-ref `fetch`; `commit` clean vs dirty (`add -A`); `push` to `origin/<to>`, rejecting missing `to` and own `workBranch`, non-fast-forward without vs with `force: true`.
+  - `createCliGit` (`followup` role): default `to` to `pushedBranch`, reject missing `to` when unpushed, `- LUMP followup:` suffix, zero-network `isClosedLocal` on `commit`, `isClosedRemote` outside `gitCommonDirLock` before pushing `pushedBranch`, and skipping `pushedBranch` closure check when pushing to another branch.
+  - `createCliGit` (`shared` mode): `fetch` updates tracking refs; `commit` returns `{ committed: false }` and `push` no-ops with warnings without touching checkout or `origin`.
+  - Status & open-branch isolation: commits carrying `- LUMP followup: <lump> - <context>` leave `getContextStatuses` and `countOpenLumpBranches` unchanged.
+  - `runLump` integration: `git.commit` + `git.push({ to: otherBranch })` with `{ push: false }` keeps the commit on `otherBranch` and resets the worktree.
 
 ## Docs updates
 
-- Update [packages/apps/cli/DOCS/author/workflows.md](../../../../../../../../packages/apps/cli/DOCS/author/workflows.md) to document `git` on `WorkflowInput` (`fetch`, `commit`, `push`), its dedicated-mode rules (`to` required, refuses the run's own work branch), and its shared-mode behavior (`fetch` works, `commit`/`push` warn and no-op).
+- Update [packages/apps/cli/DOCS/author/workflows.md](../../../../../../../../packages/apps/cli/DOCS/author/workflows.md) to document `WorkflowInput.git` (`fetch`, `commit`, `push`), dedicated-mode rules, and shared-mode dry-run behavior.
 
 ## Acceptance criteria
 
-- `WorkflowInput.git` is available in every workflow and typed as `Git<never>` in `@lumpcode/core`, `@lumpcode/cli-types`, and `lumpcode`; a helper typed `(git: Git)` accepts both `WorkflowInput.git` and `Git<{ context: { name: string } }>`.
-- In dedicated mode, `git.fetch`, `git.commit`, and `git.push` execute under the documented lock rules, reject invalid or forbidden targets, and never create empty commits.
-- In shared mode, `git.fetch` updates remote-tracking refs while `git.commit` returns `{ committed: false }` and `git.push` no-ops with warnings, leaving the checkout and `origin` untouched.
-- A commit formatted with `formatFollowupCommitMessage` ends its first line with `- LUMP followup: <lump> - <context>`, never matches `LUMP: `, and does not change `lumpcode status` or `countOpenLumpBranches`.
-- No duplicate `Git` implementation exists outside `createCliGit` in `@lumpcode/cli` (and core's unlocked default fallback).
+- `WorkflowInput.git` is typed as `Git<never>` across `@lumpcode/core`, `@lumpcode/cli-types`, and `lumpcode`, and accepts `Git<FollowupContextShape>` wherever `Git` is expected.
+- Dedicated `fetch`, `commit`, and `push` honor lock ordering, timeout, validation, and non-empty commit guarantees; shared mode allows `fetch` while warning and no-oping `commit` and `push`.
+- Followup commit messages never match `LUMP: ` and leave `lumpcode status` and `countOpenLumpBranches` unchanged.
+- No duplicate `Git` implementation exists outside `createCliGit` in `@lumpcode/cli` (and core's unlocked fallback).
