@@ -7,10 +7,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
 import { createExecutorProject, writingLumpConfig } from '../../testing/executorProject';
+import { CLI_VERSION } from '../cliVersion';
 import { execGit } from '../execGit';
 import { executionWorktreePath, findExecutionWorktree } from '../executionWorktree';
 import { getGitCommitMessage } from '../getGitCommitMessage';
 import { pollUntil } from '../pollUntil';
+import { acquireWorkerProcessLock } from '../workerLocks';
+import { writeWorkerState } from '../workerState';
 import { runExecutor, type RunExecutorInput } from './main';
 
 type Project = Awaited<ReturnType<typeof createExecutorProject>>;
@@ -143,6 +146,7 @@ describe('runExecutor followup handover', () => {
     expect(logger.error.mock.calls.some(([message]) => message.includes('cannot spawn the host'))).toBe(logsError);
   });
 
+  // followup-host: delete in the impl stage, where `handoverToFollowup` becomes the default `handoverFollowup`.
   it('removes the worktree as today when no handoverFollowup is given', async () => {
     const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }], extra: FOLLOWUP }));
     await enqueue(p, 'le-hand0004', ['alpha']);
@@ -239,4 +243,52 @@ ${FOLLOWUP}};
     expect(handoverFollowup).not.toHaveBeenCalled();
     expectRemoved(p, 'slow');
   }, 90_000);
+
+  // followup-host: unskip in the impl stage.
+  describe.skip('followup supervisor warning on an independent run', () => {
+    const supervisorWarning = (logger: ReturnType<typeof createSpyLogger>, id: string) =>
+      logger.warnings.some((w) => w.includes('lumpcode start') && w.includes(`lumpcode followup-close ${id}`));
+
+    async function handOver(p: Project, id: string, fields: { dueItemId?: string } = {}) {
+      const lumpExecution = p.lumpExecution({ id, lumpName: LUMP, contextNames: ['alpha'], ...fields });
+      await p.queue.enqueue(lumpExecution);
+      const logger = createSpyLogger();
+      expect((await execute(p, id, { handoverFollowup: handedOver(), logger })).success).toBe(true);
+      return logger;
+    }
+
+    const setDesired = (p: Project, desired: 'running' | 'stopped') => writeWorkerState({
+      globalConfigFolderPath: p.globalConfigFolderPath,
+      projectName: 'executor-test',
+      state: { version: 1, desired, projectRoot: p.projectRoot, startedAt: new Date().toISOString(), cliVersion: CLI_VERSION },
+    });
+
+    it('warns when no state.json exists', async () => {
+      const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }], extra: FOLLOWUP }));
+      expect(supervisorWarning(await handOver(p, 'le-warn0001'), 'le-warn0001')).toBe(true);
+    });
+
+    it('warns with desired: stopped, and with desired: running but no live supervisor', async () => {
+      const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }], extra: FOLLOWUP }));
+      await setDesired(p, 'stopped');
+      expect(supervisorWarning(await handOver(p, 'le-warn0002'), 'le-warn0002')).toBe(true);
+    });
+
+    it('does not warn while a live supervisor holds its lock', async () => {
+      const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }], extra: FOLLOWUP }));
+      await setDesired(p, 'running');
+      const supervisor = await acquireWorkerProcessLock({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: 'executor-test', process: 'supervisor' });
+      if (!supervisor.success) throw new Error('expected the supervisor lock');
+      try {
+        expect(supervisorWarning(await handOver(p, 'le-warn0003'), 'le-warn0003')).toBe(false);
+      } finally {
+        await supervisor.data();
+      }
+    });
+
+    it('does not warn for a worker run (dueItemId set)', async () => {
+      const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }], extra: FOLLOWUP }));
+      expect(supervisorWarning(await handOver(p, 'le-warn0004', { dueItemId: 'cron-g-20261223T100000Z-0' }), 'le-warn0004')).toBe(false);
+    });
+  });
 });
