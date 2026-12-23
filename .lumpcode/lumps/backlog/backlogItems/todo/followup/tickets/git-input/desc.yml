@@ -1,9 +1,0 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
-name: git-input
-stages: [testImpl, impl]
-task: >-
-  Add the shared `Git<C>` object (`fetch`, `commit`, `push({ to, force })`) to
-  `WorkflowInput` and reusable for `followup` per requirements.md, with types
-  in core and cli-types, shared-mode dry-run behavior, `- LUMP followup:`
-  commit marker helpers, and workflow guide docs.
-priority: 29

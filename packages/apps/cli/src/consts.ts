@@ -52,3 +52,19 @@ export const PASS_TWO_READY_DELAY_MS = 60_000;
 
 /** How long `stop` waits for a live 0.11 daemon or supervisor after SIGTERM (0.11's wait), then kills it. */
 export const LEGACY_DAEMON_STOP_WAIT_MS = 5000;
+
+/** First wait before the supervisor relaunches a dead followup host; doubles up to the max. */
+export const FOLLOWUP_RESTART_BACKOFF_MS = 5_000;
+export const FOLLOWUP_RESTART_BACKOFF_MAX_MS = 5 * 60_000;
+
+/** A followup host up this long was healthy: the next death waits the first backoff again. */
+export const FOLLOWUP_HEALTHY_AFTER_MS = 10 * 60_000;
+
+/** How long a lump's `followup()` may take to register its listeners and return. */
+export const FOLLOWUP_INIT_TIMEOUT_MS = 5 * 60_000;
+
+/** A followup host's fallback read of its record for a `closeRequest` (SIGUSR1 is the fast path). */
+export const FOLLOWUP_CLOSE_POLL_INTERVAL_MS = 5_000;
+
+/** How long `followup-close` waits for a live host to finish its close before reporting `closing`. */
+export const FOLLOWUP_CLOSE_WAIT_MS = 30_000;

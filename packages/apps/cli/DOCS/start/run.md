@@ -19,7 +19,7 @@ On a worker, and for `lumpcode run` on a worker clone (`mode: "dedicated"`), eac
 4. **Run the workflow** for each context, one after the other.
 5. **Commit** each context with `LUMP: myLump - <context>`, then **push** the branch.
    Anything that must survive has to be done by the workflow.
-6. **Clean up.** Remove the execution worktree and its local branch.
+6. **Clean up.** Remove the execution worktree and its local branch, unless the lump has a [`followup`](../author/followups.md#when-a-followup-starts): then the followup keeps them until it closes.
 
 Both worktrees are described in [The worker's worktrees](#the-workers-worktrees).
 
@@ -37,7 +37,7 @@ The workflow's return value decides what happens to its context, and to that con
 | returns `push: false` | No commit: its changes are discarded and it stays `toDo`. | Run, and are pushed. |
 | throws, or runs past `timeoutMillis` | No commit, stays `toDo`. | Not run, and the branch is **not pushed**. |
 
-On a worker, `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd`), so the next context starts clean. Ignored files survive: the `envFiles`, `node_modules`, and what `once` built. A batch where every context returns `push: false` pushes nothing and ends as `nothingToDo`, not as a failure; those contexts run again on a later run.
+On a worker, `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd`), so the next context starts clean. Ignored files survive: the `envFiles`, `node_modules`, and ignored artifacts built by `prepare`. A batch where every context returns `push: false` pushes nothing and ends as `nothingToDo`, not as a failure; those contexts run again on a later run.
 
 In shared mode (a laptop `run`), `push` is ignored and nothing is ever reset in your tree. Every context of the batch runs, then Lumpcode lists each context with the `message` its workflow returned, and the review prompt (`c` to commit, `e` to leave the tree as is) decides for the batch.
 
@@ -77,7 +77,7 @@ On a worker, committed [groups](../config/groups.md) decide which lumps run and 
 A worker clone belongs to Lumpcode. It uses two kinds of git worktrees:
 
 - **Discovery worktrees** are where the worker reads lumps. Each holds one discovery branch at its latest commit, after the `envFiles` copy and the `refreshCommand`. The clone's own checkout (the **main worktree**) is the first one; the others live in `.lumpcode/discovery/<n>/`. `maxDiscoveryWorktrees` in [local config](../config/local.md) caps how many there are (default `maxParallelRun`; `1` on a small disk uses the main worktree alone). A discovery worktree moves to another branch only when a run needs that branch, and any change in it is discarded, the main worktree included.
-- **Execution worktrees** are where the agent works: one per run, at `.lumpcode/worktrees/<work branch>/`, removed after the push. `maxParallelRun` caps how many runs the worker has at once.
+- **Execution worktrees** are where the agent works: one per run, at `.lumpcode/worktrees/<work branch>/`, removed after the push (or when the run's followup closes). `maxParallelRun` caps how many runs the worker has at once.
 
 `lumpcode lump-plan`, `lump-status` and `context-status` on a worker clone also read through a discovery worktree, never from the files you see in the clone. `project.json` is read from your git remote's primary branch, and `local.json` from the clone.
 

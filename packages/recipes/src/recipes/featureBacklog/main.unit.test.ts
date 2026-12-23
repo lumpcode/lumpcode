@@ -15,7 +15,6 @@ import type {
   ShellResult,
   WorkflowInput,
 } from '@lumpcode/core';
-import { createOnce } from '@lumpcode/core';
 import { describe, expect, it } from 'vitest';
 
 import { defaultReqFixPrompt, defaultTestPlanFixPrompt } from './defaultPrompts';
@@ -403,11 +402,11 @@ function fakeRuntime(
     lumpVariables: extra.lumpVariables ?? {},
     projectRoot,
     workspacePath,
+    prepareResult: undefined,
     signal: new AbortController().signal,
     agent,
     shell,
     log: () => undefined,
-    once: createOnce(),
   };
   return { input, prompts, shellCalls, sessionCalls };
 }

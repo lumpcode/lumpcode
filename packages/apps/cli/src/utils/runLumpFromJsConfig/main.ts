@@ -88,6 +88,10 @@ export async function runLumpFromJsConfig(input: {
     }
     const localConfig = resolvedResult.data;
 
+    if (localConfig.mode === 'shared' && typeof jsConfig.followup === 'function') {
+      logger.warn('Followup is not started in shared mode; continuing without followup.');
+    }
+
     const projectBaseBranch = resolvePrimaryBranch(localConfig, logger);
 
     const projectNameResult = await getProjectName({

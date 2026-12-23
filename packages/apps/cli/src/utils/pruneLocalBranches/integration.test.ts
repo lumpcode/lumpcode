@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
 import { cleanDiscoverySlots } from '../cleanDiscoverySlots';
 import { discoverySlotPath } from '../ensureDiscoveryWorktreeLatest';
@@ -31,6 +32,27 @@ describe('pruneLocalBranches', () => {
     execGit('branch lump/l/killed', project.projectRoot);
     const pruned = await prune();
     expect(pruned).toEqual({ success: true, data: ['lump/l/killed'] });
+    expect(branches()).toEqual(['main']);
+  });
+
+  it('keeps a lump/* branch a followup record names, even with its worktree folder missing; prunes it once the record is gone', async () => {
+    const worker = { globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT };
+    execGit('branch lump/l/handed', project.projectRoot);
+    execGit('branch lump/l/killed', project.projectRoot);
+    await writeFollowupRecord({
+      ...worker,
+      id: 'le-handed',
+      workBranch: 'lump/l/handed',
+      workspacePath: executionWorktreePath({ projectRoot: project.projectRoot, branch: 'lump/l/handed' }),
+    });
+    const pruneWithWorker = () => pruneLocalBranches({ projectRoot: project.projectRoot, gitLock, ...worker });
+
+    expect(await pruneWithWorker()).toEqual({ success: true, data: ['lump/l/killed'] });
+    expect(branches()).toEqual(['lump/l/handed', 'main']);
+
+    await removeFollowupRecord({ ...worker, id: 'le-handed' });
+
+    expect(await pruneWithWorker()).toEqual({ success: true, data: ['lump/l/handed'] });
     expect(branches()).toEqual(['main']);
   });
 

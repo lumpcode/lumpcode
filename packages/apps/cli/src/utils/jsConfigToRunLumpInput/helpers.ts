@@ -238,6 +238,20 @@ export async function resolveProjectName(input: {
   return projectJson.success ? projectJson.data.projectName : undefined;
 }
 
+export function resolveFinishField(
+  rawFinish: unknown,
+  mode: Mode | undefined,
+): RunLumpInput['finish'] {
+  if (typeof rawFinish !== 'function') return undefined;
+  const finish = rawFinish as NonNullable<RunLumpInput['finish']>;
+  if (mode !== 'shared') return finish;
+  return (finishInput) => finish({
+    ...finishInput,
+    branch: undefined,
+    contexts: finishInput.contexts.map((entry) => ({ ...entry, pushed: false })),
+  });
+}
+
 export function resolvePostWorkspaceHook<T extends (...args: never[]) => unknown>({
   fnField,
   commandField,

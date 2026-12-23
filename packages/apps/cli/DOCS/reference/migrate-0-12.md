@@ -11,8 +11,8 @@ Look through .lumpcode/ (lumps, templates, commands, daemons) and project.json, 
 1. A lump config with steps, prompt or registerCommands: write its work as one workflow ("Steps become a workflow"). Keep the agent calls, their order, their models and their sessions.
 2. A lump with only config.json: rewrite it as config.ts ("JSON configs become config.ts").
 3. A custom command module: type it AgentCommandModule and use the 0.12 input ("Command modules become AgentCommandModule"); move permissions to options.permissions.
-4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Move what the workflow alone needs into once() at the start of the workflow.
-5. Every lump and template field removed by "The lean lump config": convert each one as its subsection says (contexts, agent, workflow code, createSession, once, imports, push: false), and write contexts before workflow.
+4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Move what the workflow alone needs into prepare() in config.ts.
+5. Every lump and template field removed by "The lean lump config": convert each one as its subsection says (contexts, agent, workflow code, createSession, prepare, imports, push: false), and write contexts before workflow.
 6. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
 7. A lump, template, project.json or local.json whose command is 'cursor': switch it to 'grok' ("The cursor preset becomes grok"), unless .lumpcode/commands/cursor.ts or .js exists. Replace options.permissions.cursorConfigDir with Grok's sandbox, allowedTools and disallowedTools, and name the old config folder in your summary.
 
@@ -351,9 +351,9 @@ export const teardown = async () => {}
 export const createSession = async () => newChat()
 ```
 
-### `postSetupWorkspaceFn` and `postSetupWorkspaceCommand` become `once` or `project.json`
+### `postSetupWorkspaceFn` and `postSetupWorkspaceCommand` become `prepare` or `project.json`
 
-What the config load needs goes in `envFiles` and `refreshCommand` ([Preparation moves from templates to `project.json`](#preparation-moves-from-templates-to-projectjson)). What only the work needs runs at the start of the workflow, once per branch ([Prepare once per branch](../author/workflows.md#prepare-once-per-branch)).
+What the config load needs goes in `envFiles` and `refreshCommand` ([Preparation moves from templates to `project.json`](#preparation-moves-from-templates-to-projectjson)). What only the work needs runs once per branch in `prepare` ([Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch)).
 
 ```ts config.ts (0.11)
 export default defineConfig({
@@ -363,8 +363,10 @@ export default defineConfig({
 
 ```ts config.ts (0.12)
 export default defineConfig({
-  async workflow({ agent, shell, once }) {
-    await once(async () => mustSucceed(await shell('npm run db:seed'), 'seed failed'))
+  async prepare({ shell }) {
+    mustSucceed(await shell('npm run db:seed'), 'seed failed')
+  },
+  async workflow({ agent }) {
     await agent.prompt('Do the work.')
   },
 })
@@ -551,7 +553,7 @@ Every discovery worktree and execution worktree starts fresh, and the worker loa
 }
 ```
 
-Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, moves into the workflow with [`once`](../author/workflows.md#prepare-once-per-branch).
+Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, moves into [`prepare`](../author/workflows.md#prepare-and-finish-a-branch).
 
 ### A dedicated `lumpcode run` runs in its own worktree
 

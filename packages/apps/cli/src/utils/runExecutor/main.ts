@@ -33,6 +33,9 @@ import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { runRefreshCommand } from '../runRefreshCommand';
 import { type ExecutorLeftoversTracker, trackExecutorLeftovers } from '../trackExecutorLeftovers';
 import { createWorkerLogLogger } from '../workerLog';
+import { type HandoverCandidate, handoverFollowupBestEffort, type HandoverFollowupFn } from './handover';
+
+export type { HandoverFollowupFn, HandoverFollowupInput } from './handover';
 
 export type RunExecutorInput = {
   lumpExecutionId: string;
@@ -48,6 +51,16 @@ export type RunExecutorInput = {
   /** Live agent output, besides the transcript file (`lumpcode run` prints it). */
   liveStepWrite?: (text: string) => void;
   verbose?: boolean;
+  /** Eligible runs of a lump with `followup` hand their worktree over; `handedOver: true` keeps it. Default `handoverToFollowup`. */
+  handoverFollowup?: HandoverFollowupFn;
+};
+
+type ExecutorState = {
+  tracker?: ExecutorLeftoversTracker;
+  worktreeAdded: boolean;
+  executedSha?: string;
+  pushedAt?: string;
+  handover?: HandoverCandidate;
 };
 
 export type RunExecutorOutput = { lumpExecution: LumpExecution; result: LumpExecutionResult };
@@ -69,7 +82,8 @@ function nowIso(): string {
  * sha, copies `envFiles`, runs `refreshCommand`, loads the config there and revalidates the
  * reserved contexts (before the switch), switches to `lump/<lump>/<branchSuffix>` (second
  * `refreshCommand`), runs the workflow and pushes. On every exit path it removes its worktree
- * and local branch before it completes its queue file.
+ * and local branch before it completes its queue file, unless an eligible run of a lump with
+ * `followup` handed the worktree over (`handoverFollowup`).
  */
 export async function runExecutor(input: RunExecutorInput): Promise<Success<RunExecutorOutput> | Failure<string>> {
   const { lumpExecutionId, globalConfigFolderPath, projectRoot } = input;
@@ -106,17 +120,22 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     projectName,
     logger,
   };
-  const state: { tracker?: ExecutorLeftoversTracker; worktreeAdded: boolean; executedSha?: string; pushedAt?: string } = {
-    worktreeAdded: false,
-  };
+  const state: ExecutorState = { worktreeAdded: false };
   let result: LumpExecutionResult;
   let branch: string | undefined;
   let worktreePath: string | undefined;
+  let worktreeHandedOver = false;
   try {
     branch = lumpBranchName({ lumpName: lumpExecution.lumpName, branchSuffix: lumpExecution.branchSuffix });
     worktreePath = executionWorktreePath({ projectRoot, branch });
     logger.info(`started: lump ${lumpExecution.lumpName}, contexts ${lumpExecution.contextNames.join(', ')}, branch ${branch}`);
     result = await execute({ input, lumpExecution, resolved, queue, owner, logger, branch, worktreePath, gitLock, signal, state });
+    worktreeHandedOver = await handoverFollowupBestEffort({
+      handoverFollowup: input.handoverFollowup,
+      candidate: state.handover,
+      signal,
+      fields: { lumpExecution, resolved, branch, worktreePath, executedSha: state.executedSha ?? '', logger, globalConfigFolderPath, projectRoot },
+    });
   } catch (error) {
     const status = error instanceof StepFailure ? error.status : 'failed';
     const message = error instanceof Error ? error.message : String(error);
@@ -132,6 +151,7 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
 
   await cleanupExecutionWorktreeBestEffort({
     state,
+    worktreeHandedOver,
     projectRoot,
     worktreePath,
     gitLock,
@@ -145,7 +165,8 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
 }
 
 async function cleanupExecutionWorktreeBestEffort(input: {
-  state: { tracker?: ExecutorLeftoversTracker; worktreeAdded: boolean };
+  state: ExecutorState;
+  worktreeHandedOver: boolean;
   projectRoot: string;
   worktreePath: string | undefined;
   gitLock: GitCommonDirLockContext;
@@ -153,11 +174,11 @@ async function cleanupExecutionWorktreeBestEffort(input: {
   branch: string | undefined;
   logger: Logger;
 }): Promise<void> {
-  const { state, projectRoot, worktreePath, gitLock, lumpExecutionId, branch, logger } = input;
+  const { state, worktreeHandedOver, projectRoot, worktreePath, gitLock, lumpExecutionId, branch, logger } = input;
   try {
     await state.tracker?.flush();
     state.tracker?.dispose();
-    if (state.worktreeAdded && worktreePath !== undefined) {
+    if (state.worktreeAdded && !worktreeHandedOver && worktreePath !== undefined) {
       const removed = await removeExecutionWorktree({
         projectRoot,
         worktreePath,
@@ -183,7 +204,7 @@ async function execute(ctx: {
   worktreePath: string;
   gitLock: GitCommonDirLockContext;
   signal: AbortSignal;
-  state: { tracker?: ExecutorLeftoversTracker; worktreeAdded: boolean; executedSha?: string; pushedAt?: string };
+  state: ExecutorState;
 }): Promise<LumpExecutionResult> {
   const { input, lumpExecution, resolved, queue, owner, logger, branch, worktreePath, gitLock, signal, state } = ctx;
   const { projectRoot, globalConfigFolderPath } = input;
@@ -296,7 +317,9 @@ async function execute(ctx: {
   });
   if (!runResult.success) throw new StepFailure('failed', runResult.data.message);
 
-  const { contextResults = [], droppedContexts = [], contextNames } = runResult.data.result;
+  const { contextResults = [], droppedContexts = [], contextNames, finishResult } = runResult.data.result;
+  const hasFollowup = typeof (jsConfig as { followup?: unknown }).followup === 'function';
+  state.handover = { hasFollowup, contextResults, ...(jsConfig.lumpVariables ? { lumpVariables: jsConfig.lumpVariables } : {}), ...(finishResult !== undefined ? { finishResult } : {}) };
   const base = {
     finishedAt: nowIso(),
     executedSha: sha,

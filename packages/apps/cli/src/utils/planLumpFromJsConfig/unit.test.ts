@@ -561,11 +561,17 @@ export default {
   });
 
   describe('plan skips post workspace hooks', () => {
-    it('does not invoke postTeardownWorkspaceFn', async () => {
+    it('does not invoke prepare, finish, or postTeardownWorkspaceFn', async () => {
       await fs.writeFile(
         path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
         `export default {
   contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
+  prepare: () => {
+    throw new Error('plan must not invoke prepare');
+  },
+  finish: () => {
+    throw new Error('plan must not invoke finish');
+  },
   postTeardownWorkspaceFn: () => {
     throw new Error('plan must not invoke postTeardownWorkspaceFn');
   },
@@ -590,7 +596,7 @@ export default {
       expect(result.data.plan?.setupWorkspaceCommand).toBeTruthy();
     });
 
-    it('fails a lump with postSetupWorkspaceCommand, naming once', async () => {
+    it('fails a lump with postSetupWorkspaceCommand, naming prepare', async () => {
       await fs.writeFile(
         path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
         `export default {
@@ -611,7 +617,7 @@ export default {
       });
       expect(result.success).toBe(false);
       if (result.success) throw new Error('unreachable');
-      expect(result.data).toContain('postSetupWorkspaceCommand (call once(() => prepare()) at the start of workflow');
+      expect(result.data).toContain('postSetupWorkspaceCommand (use prepare() in config.ts');
     });
   });
 

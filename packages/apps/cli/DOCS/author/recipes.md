@@ -52,6 +52,8 @@ Workflow helpers are async functions you call from a [workflow](workflows.md#the
 | `requireArtifact` | Prompt until a file exists in the workspace. |
 | `mustSucceed` | Return a succeeded shell or agent result, or throw with that result as `cause`. |
 | `openPrPostTeardown` | After push, open a GitHub PR with `gh` on `PATH`. Opt-in, not built into the CLI. |
+| `openPr` / `listenPrComments` | In a [followup](followups.md#open-a-pr-and-answer-review-comments): open the branch's GitHub PR once, then hand each new review comment to your code. |
+| `listFollowups` | The project's followups, from `lumpcode followup-list --json`. Filters out contexts a followup holds: [Lumps that push nothing](followups.md#lumps-that-push-nothing). |
 | `folderBacklogContexts` | Context list from `backlogItems/todo/`. |
 | `setTaskDone` | Move a finished item from `todo/` to the same path under `completed/` and stamp `completedAt`. |
 | `ephemeralContextListFn` | N fresh synthetic contexts per run (hunts, one-off scans). |

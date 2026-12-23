@@ -29,6 +29,7 @@ Behavior of `@lumpcode/recipes` (`packages/recipes/src/`): recipe factories, kit
 - **`retryUntilGreen`** (`src/kit/retryUntilGreen/main.ts`): optional initial `prompt`, runs `check`, prompts `fixPrompt` up to `maxAttempts` (default `3`; `0` = check only); returns `{ succeeded, attempts, lastCheck }`; lets `AbortError` propagate.
 - **`requireArtifact`** (`src/kit/requireArtifact/main.ts`): skips prompt if `path` exists; else prompts up to `maxAttempts` (default `2`).
 - **`mustSucceed`** (`src/kit/mustSucceed/main.ts`): returns result when `succeeded`, else throws `Error` with `cause` and trailing 2,000 chars of output.
+- **Followup kit** (`src/kit/openPr`, `listenPrComments`, `listFollowups`): helpers called inside a lump's `followup`, GitHub via `gh`; semantics in `domain/followup.md`.
 - **`openPrPostTeardown`** (`src/kit/openPrPostTeardown/main.ts`): `{ provider: 'github' }` → `postTeardownWorkspaceFn` (opening PRs stays a kit helper, never a CLI feature). Runs `gh` via `execBinary` after push; skips if branch absent on origin or PR exists; logs create failures without failing teardown. Default title uses pushed context names; body lists pushed + `notPushed` messages; `draftOnFailure` (default `true`) drafts only when a pushed context has `succeeded: false`.
 
 ### `abstractionFinder` & `abstractionBacklog`

@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { isProcessAlive } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { openExecutionQueue } from '../executionQueue';
 import { addLockedExecutionWorktree, executionWorktreePath } from '../executionWorktree';
@@ -13,7 +14,13 @@ import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { pollUntil } from '../pollUntil';
 import { readProcessStartId } from '../processStartId';
 import { workerQueueDirPath } from '../workerPaths';
+import * as killModule from './main';
 import { killExecutionLeftovers } from './main';
+
+/** The shared call killer the `followup-host` impl stage extracts from `killExecutionLeftovers`. */
+const { killTrackedCalls } = killModule as unknown as {
+  killTrackedCalls: (input: { calls: Array<{ pgid: number; startId: string } | { scope: string }>; label: string; logger?: unknown }) => Promise<void>;
+};
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
@@ -109,6 +116,32 @@ describePosix('killExecutionLeftovers', () => {
     expect(existsSync(worktreePath)).toBe(true);
   });
 
+  it('kills the calls but keeps the worktree of a LumpExecution a followup record holds; removes it once the record is gone', async () => {
+    const worker = { globalConfigFolderPath: dirs.globalConfigFolderPath, projectName: 'p' };
+    const group = spawnGroup();
+    children.push(group);
+    const startId = (await readProcessStartId(group.pid!))!;
+    const worktreePath = await lockedWorktree('le-handed');
+    await writeFollowupRecord({ ...worker, id: 'le-handed', workBranch: 'lump/l/a', workspacePath: worktreePath });
+    const kill = () => killExecutionLeftovers({
+      projectRoot: dirs.projectRoot,
+      lumpExecutionId: 'le-handed',
+      leftovers: { worktreePath, calls: [{ pgid: group.pid!, startId }] },
+      gitLock,
+      ...worker,
+    });
+
+    await kill();
+
+    expect(await waitDead(group.pid!)).toBe(true);
+    expect(existsSync(worktreePath)).toBe(true);
+
+    await removeFollowupRecord({ ...worker, id: 'le-handed' });
+    await kill();
+
+    expect(existsSync(worktreePath)).toBe(false);
+  });
+
   it('tolerates a worktree already removed and calls already dead; leaves every queue file unchanged; a second caller is a no-op', async () => {
     const queue = openExecutionQueue({ globalConfigFolderPath: dirs.globalConfigFolderPath, projectName: 'p' });
     await queue.enqueueClaimed(
@@ -140,5 +173,26 @@ describePosix('killExecutionLeftovers', () => {
     expect(await waitDead(group.pid!)).toBe(true);
     expect(existsSync(worktreePath)).toBe(false);
     expect(snapshotQueue(queueDir)).toEqual(before);
+  });
+
+  it('killTrackedCalls kills the recorded groups only (start id re-checked), tolerates dead ones, and touches no worktree', async () => {
+    const matching = spawnGroup();
+    const reused = spawnGroup();
+    children.push(matching, reused);
+    const matchingStartId = (await readProcessStartId(matching.pid!))!;
+    const worktreePath = await lockedWorktree('le-dead');
+
+    await killTrackedCalls({
+      label: 'le-follow',
+      calls: [
+        { pgid: matching.pid!, startId: matchingStartId },
+        { pgid: reused.pid!, startId: 'not-its-start-id' },
+        { pgid: 999_998, startId: 'gone' },
+      ],
+    });
+
+    expect(await waitDead(matching.pid!)).toBe(true);
+    expect(isProcessAlive(reused.pid!)).toBe(true);
+    expect(existsSync(worktreePath)).toBe(true);
   });
 });

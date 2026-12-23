@@ -4,6 +4,7 @@ import type {
   Context,
   Failure,
   Logger,
+  LumpName,
   LumpTrigger,
   RunLumpInput,
   Success,
@@ -19,6 +20,7 @@ import type {
 import type { LocalConfig } from '../../types/LocalConfig';
 import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
 import { createCliAgent } from '../createCliAgent';
+import { createCliGit } from '../createCliGit';
 import { ensurePresetCommandsInstalled } from '../ensurePresetCommandsInstalled';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { isGitRefGlob } from '../isGitRefGlob';
@@ -37,6 +39,7 @@ import {
   makeSharedNoopGitFns,
   resolveConcreteBaseBranch,
   resolveContextsField,
+  resolveFinishField,
   resolveGetKeepHistoryFilePathFn,
   resolvePostWorkspaceHook,
   resolveProjectName,
@@ -100,6 +103,7 @@ export async function jsConfigToRunLumpInput({
     baseBranch: lumpBaseBranchOverride,
     agent,
     timeoutMillis: configTimeoutMillis,
+    finishTimeoutMillis: configFinishTimeoutMillis,
     contexts: contextsField,
     disabled: _disabled,
     keepHistory,
@@ -107,7 +111,10 @@ export async function jsConfigToRunLumpInput({
     postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
     postTeardownWorkspaceCommand,
     verbose: _configVerbose,
+    prepare: rawPrepare,
     workflow: rawWorkflow,
+    finish: rawFinish,
+    followup: _followup,
     ...rest
   } = config;
 
@@ -253,6 +260,9 @@ export async function jsConfigToRunLumpInput({
     : undefined;
   liveStep?.setCommandModules(commandModules);
 
+  const prepare = typeof rawPrepare === 'function' ? rawPrepare : undefined;
+  const finish = resolveFinishField(rawFinish, mode);
+
   const retConf: RunLumpInput = {
     ...rest,
     trigger,
@@ -265,8 +275,11 @@ export async function jsConfigToRunLumpInput({
     gitCommitMessageFn,
     ...(gatedGitFns ?? {}),
     ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
+    ...(prepare ? { prepare: prepare as RunLumpInput['prepare'] } : {}),
     workflow,
+    ...(finish ? { finish: finish as RunLumpInput['finish'] } : {}),
     ...(configTimeoutMillis !== undefined ? { timeoutMillis: configTimeoutMillis } : {}),
+    ...(configFinishTimeoutMillis !== undefined ? { finishTimeoutMillis: configFinishTimeoutMillis } : {}),
     createAgent: createCliAgent({
       commandModules,
       agent,
@@ -277,6 +290,14 @@ export async function jsConfigToRunLumpInput({
       discoveryBranch: concreteDiscovery,
       logger,
       loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
+    }),
+    createGit: (gitInput) => createCliGit({
+      ...gitInput,
+      ...(gitLock ? { gitLock } : {}),
+      lumpName: lumpName as LumpName,
+      ...(mode ? { mode } : {}),
+      logger,
+      role: 'workflow',
     }),
     setupWorkspaceFn,
     teardownWorkspaceFn,

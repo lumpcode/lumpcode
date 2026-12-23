@@ -10,7 +10,6 @@ import type {
   JsonObject,
   Logger,
   LumpVariables,
-  Once,
   ProjectRoot,
   SessionId,
   Shell,
@@ -18,7 +17,6 @@ import type {
   ShellResult,
   WorkspacePath,
 } from '../../types';
-import { createOnce } from '../createOnce';
 import { createCallStreamController } from './callStream';
 import { createDefaultAgent, defaultPromptLabel } from './defaultAgent';
 import {
@@ -42,8 +40,8 @@ export type CreateWorkflowRuntimeInput<
   workspacePath: WorkspacePath;
   /** Default command for `agent.session()`: a function or a `{ command }` module. A string tag fails at call time. */
   command?: AgentCommand;
-  /** Whole-workflow timeout. Omitted: 2 hours. */
-  timeoutMillis?: number;
+  /** Whole-workflow timeout. Omitted: 2 hours. `null`: no runtime-wide deadline (followups). */
+  timeoutMillis?: number | null;
   /** Run abort signal (Ctrl-C, daemon stop, watchdog). */
   signal?: AbortSignal;
   onCommandOutput?: (event: CommandOutputEvent) => void;
@@ -57,8 +55,6 @@ export type CreateWorkflowRuntimeInput<
   /** Names the per-call systemd scope when one is available. */
   lumpName?: string;
   onHistoryEntry?: (entry: HistoryEntry<V, RV>) => Promise<void> | void;
-  /** The batch's once store. Omitted: a store for this runtime only. */
-  once?: Once;
 };
 
 export type WorkflowRuntime = {
@@ -67,7 +63,6 @@ export type WorkflowRuntime = {
   /** Bound to the run signal and the workflow timeout. */
   signal: AbortSignal;
   log: (message: string) => void;
-  once: Once;
   /** Runs the `onScopeEnd` callbacks once, in registration order; a throw is logged, never rethrown. */
   endScope: () => Promise<void>;
 };
@@ -90,14 +85,13 @@ export function createWorkflowRuntime<
     createTimeoutSignal,
     lumpName,
     onHistoryEntry,
-    once = createOnce({ logger }),
   } = input;
 
-  const deadline = timeoutMillis ?? TWO_HOURS_MS;
-  const timeoutSignal = (createTimeoutSignal ?? ((millis: number) => AbortSignal.timeout(millis)))(deadline);
-  const signal = runSignal !== undefined
-    ? AbortSignal.any([runSignal, timeoutSignal])
-    : timeoutSignal;
+  const timeoutSignal = timeoutMillis === null
+    ? undefined
+    : (createTimeoutSignal ?? ((millis: number) => AbortSignal.timeout(millis)))(timeoutMillis ?? TWO_HOURS_MS);
+  const signals = [runSignal, timeoutSignal].filter((s): s is AbortSignal => s !== undefined);
+  const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
 
   const promptsInFlight = new Set<SessionId>();
   const scopeEndCallbacks: Array<() => Promise<void>> = [];
@@ -302,5 +296,5 @@ export function createWorkflowRuntime<
     emit({ kind: 'log', contextName: context.name, message });
   }
 
-  return { agent, shell, signal, log, once, endScope };
+  return { agent, shell, signal, log, endScope };
 }

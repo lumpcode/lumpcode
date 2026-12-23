@@ -228,19 +228,32 @@ export const branch: BranchFn = ({ contextList, lumpVariables }) => String(conte
 `)).toEqual([]);
   }, 60_000);
 
-  // Compiled at run time: checks the once signature.
-  it('WorkflowInput.once returns a promise of the callback value and takes a fn without argument', () => {
-    expect(semanticErrors(`import type { WorkflowInput } from './index';
-declare const input: WorkflowInput;
+  it('WorkflowInput has prepareResult (no once) and PrepareFn / FinishFn / FollowupInput carry P and FR', () => {
+    expect(semanticErrors(`import type { FinishFn, FollowupInput, JsonObject, PrepareFn, WorkflowInput } from './index';
+type V = { flag: boolean };
+type CV = { FILE: string };
+type RV = { count: number };
+type P = { close: () => Promise<void> };
+type FR = { prId: string };
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
-const one = input.once(() => 1);
-export const isNumber: Equal<typeof one, Promise<number>> = true;
-const text = input.once(async () => 'x', 'k');
-export const isString: Equal<typeof text, Promise<string>> = true;
-// @ts-expect-error fn takes no argument
-export const withArg = input.once((value: number) => value);
-// @ts-expect-error the key is a string
-export const numericKey = input.once(() => 1, 2);
+declare const input: WorkflowInput<V, CV, JsonObject, P>;
+export const hasPrepareResult: Equal<typeof input.prepareResult, P> = true;
+// @ts-expect-error once was removed from WorkflowInput in favor of prepare/finish
+export type NoWorkflowOnce = WorkflowInput['once'];
+export const prep: PrepareFn<V, CV, P> = async ({ contexts, lumpVariables }) => {
+  void contexts[0]?.variables.FILE;
+  void lumpVariables.flag;
+  return { close: async () => {} };
+};
+export const fin: FinishFn<V, RV, CV, P, FR> = async ({ branch, contexts, prepareResult, failed }) => {
+  void branch?.name;
+  void contexts[0]?.result.variables?.count;
+  void failed;
+  await prepareResult.close();
+  return { prId: '1' };
+};
+declare const follow: FollowupInput<V, RV, CV, JsonObject, FR>;
+export const hasFinishResult: Equal<typeof follow.finishResult, FR | undefined> = true;
 `)).toEqual([]);
   }, 60_000);
 

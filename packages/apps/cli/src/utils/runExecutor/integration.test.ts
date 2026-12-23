@@ -210,32 +210,39 @@ describe('runExecutor', () => {
     await fs.rm(`${out}.teardown`, { force: true });
   });
 
-  it('runs once once for the three contexts of one LumpExecution, and logs a different callback on a used key to worker.log', async () => {
-    const out = path.join(os.tmpdir(), `executor-once-${process.pid}-${Date.now()}.log`);
+  it('runs prepare once for three contexts, passes prepareResult to workflow and finish, and calls finish after push', async () => {
+    const out = path.join(os.tmpdir(), `executor-hooks-${process.pid}-${Date.now()}.log`);
     const p = await setup({
       lumpConfig: writingLumpConfig({
         contexts: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
-        workflowPrelude: `    await once(() => require('node:fs').appendFileSync(${JSON.stringify(out)}, 'prepared\\n'));
-    if (context.name === 'a') await once(() => 'first', 'server');
-    else await once(() => 'second', 'server');`,
+        workflowPrelude: `    require('node:fs').appendFileSync(${JSON.stringify(out)}, 'wf:' + context.name + ':' + prepareResult.token + '\\n');`,
+        extra: `  async prepare({ contexts }) {
+    require('node:fs').appendFileSync(${JSON.stringify(out)}, 'prepare:' + contexts.map((c) => c.name).join(',') + '\\n');
+    return { token: 'prep-1' };
+  },
+  async finish({ branch, contexts, prepareResult, failed }) {
+    require('node:fs').appendFileSync(${JSON.stringify(out)}, 'finish:' + (branch?.name ?? 'none') + ':' + contexts.filter((c) => c.pushed).length + ':' + prepareResult.token + ':' + failed + '\\n');
+  },`,
       }),
     });
     try {
-      const lumpExecution = await enqueue(p, 'le-once0001', ['a', 'b', 'c']);
+      const lumpExecution = await enqueue(p, 'le-hook0001', ['a', 'b', 'c']);
 
       expect((await execute(p, lumpExecution.id)).success).toBe(true);
 
       const done = await doneResult(p, lumpExecution.id);
       expect(done?.status, done?.message).toBe('pushed');
       expect(done?.ranContexts).toEqual(['a', 'b', 'c']);
-      expect(execGit(`ls-tree -r --name-only lump/${LUMP}/once0001`, p.remoteDir).split('\n')).toEqual(
+      expect(execGit(`ls-tree -r --name-only lump/${LUMP}/hook0001`, p.remoteDir).split('\n')).toEqual(
         expect.arrayContaining(['a.txt', 'b.txt', 'c.txt']),
       );
-      expect(readFileSync(out, 'utf8')).toBe('prepared\n');
-      const log = readFileSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }), 'utf8');
-      const warnings = log.split('\n').filter((line) => line.includes('once: key'));
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain('WARN once: key "server" was first used with a different callback; returning its stored value.');
+      expect(readFileSync(out, 'utf8').trim().split('\n')).toEqual([
+        'prepare:a,b,c',
+        'wf:a:prep-1',
+        'wf:b:prep-1',
+        'wf:c:prep-1',
+        `finish:lump/${LUMP}/hook0001:3:prep-1:false`,
+      ]);
     } finally {
       await fs.rm(out, { force: true });
     }

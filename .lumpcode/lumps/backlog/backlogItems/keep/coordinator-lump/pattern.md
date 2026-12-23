@@ -4,7 +4,7 @@
 | --- | --- |
 | **Status** | Pattern to keep possible, not a feature. Discussed 2026-12-18 |
 | **Linked from** | `../../todo/lump-sessions/requirements.md` and `../../todo/followup/requirements.md` (moved to `completed/` when they land; the relative paths stay valid) |
-| **Becomes** | An example in the followup docs (`todo/followup/tickets/docs`); where it lives in the docs is decided there |
+| **Becomes** | The example [a coordinator per feature branch](../../../../../../packages/apps/cli/DOCS/author/followups.md#example-a-coordinator-per-feature-branch) in the followup guide, type-checked by `packages/recipes/src/kit/followupDocs.types.test.ts`. It uses `listFollowups` alone as the registration check (the followup record exists before the run's reservation ends) |
 
 Every ticket refined from `lump-sessions` or `followup` must keep this pattern buildable with the APIs it ships. When a ticket changes one of the bricks below, update this file in the same change.
 

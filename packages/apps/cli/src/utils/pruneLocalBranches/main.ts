@@ -4,6 +4,7 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { listExecutionWorktrees } from '../executionWorktree';
+import { listProtectedFollowupWorktrees } from '../followupWorktree';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 
 function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
@@ -19,14 +20,23 @@ function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<
  * slot detached this pass frees its branch): deletes every local branch checked out in no
  * worktree that is `lump/*` (left by a killed executor) or whose upstream is gone. Never a
  * branch without upstream (other than `lump/*`), nor one checked out in any worktree (the main
- * worktree, a slot, an execution worktree). Returns the deleted branches.
+ * worktree, a slot, an execution worktree), nor one a followup record names (its worktree may be
+ * awaiting recreation). Returns the deleted branches.
  */
 export async function pruneLocalBranches(input: {
   projectRoot: string;
   gitLock: GitCommonDirLockContext;
+  /** The worker folder whose `followups/` records protect worktrees; default from `gitLock`. */
+  globalConfigFolderPath?: string;
+  projectName?: string;
   logger?: Logger;
 }): Promise<Success<string[]> | Failure<string>> {
   const { projectRoot, logger } = input;
+  const { branches: followupBranches } = await listProtectedFollowupWorktrees({
+    globalConfigFolderPath: input.globalConfigFolderPath ?? input.gitLock.globalConfigFolderPath,
+    projectName: input.projectName ?? input.gitLock.projectName,
+    ...(logger ? { logger } : {}),
+  });
   const locked = await withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<string[]> | Failure<string>> => {
@@ -40,7 +50,7 @@ export async function pruneLocalBranches(input: {
       for (const line of refs.data.split('\n').filter(Boolean)) {
         const [ref = '', upstream = '', track = ''] = line.split('\0');
         const branch = ref.replace(/^refs\/heads\//, '');
-        if (!branch || checkedOut.has(branch)) continue;
+        if (!branch || checkedOut.has(branch) || followupBranches.has(branch)) continue;
         const gone = upstream !== '' && track.trim() === '[gone]';
         if (!branch.startsWith(LUMP_BRANCH_PREFIX) && !gone) continue;
         const removed = await runGit(projectRoot, ['branch', '-D', branch]);

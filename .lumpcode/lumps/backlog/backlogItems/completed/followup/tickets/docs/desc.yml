@@ -1,0 +1,23 @@
+name: docs
+stages:
+  - directImpl
+task: >-
+  Write the follow-up author guide (listeners, `followup()` returning within the
+  5-minute init timeout, `workspacePath`/`projectRoot` vs `import.meta.url`,
+  `push: false` scheduled lumps filtering via `listFollowups`, lock, git, once,
+  state, `branch.isClosed()`, close and onClose, `followup-list`,
+  `followup-close`, `openPr`, `listenPrComments`, context and followup-lifetime
+  ephemeral sessions, host lifecycle, discovery-slot config load, transcript
+  appending, what survives a restart), add the config reference entry, update
+  the worker docs and `.agents/memory`, and align existing followup/session
+  wording in the workflow guide without duplicating it. Include the coordinator
+  lump example (../../../../keep/coordinator-lump/pattern.md).
+priority: 33
+dependsOn:
+  - git-input
+  - workspace-handover
+  - followup-host
+  - followup-api
+  - followup-commands
+  - open-pr-once
+completedAt: '2026-12-23T07:15:28.249Z'

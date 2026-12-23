@@ -7,7 +7,7 @@ import type { Success } from './Success';
 /**
  * Once-per-branch push. Return `success(string)` for core to `execAsync`,
  * `success(null|undefined)` when work is already done / intentional skip,
- * or `failure(msg)` (log-only; run stays success).
+ * or `failure(msg)` (fails the run with `gitPushFailed`).
  */
 export type GitPushFn = (
   input: GitAndWorkspaceFnsInput,

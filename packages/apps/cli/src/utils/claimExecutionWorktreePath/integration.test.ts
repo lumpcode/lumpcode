@@ -5,6 +5,7 @@ import * as fs from 'node:fs/promises';
 import { isProcessAlive } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import type { LumpExecution } from '../../types/LumpExecution';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
@@ -111,6 +112,41 @@ describe('claimExecutionWorktreePath', () => {
 
     expect(result.success && result.data).toEqual({ status: 'free' });
     expect(existsSync(worktreePath)).toBe(false);
+  });
+
+  it('is busy, kills nothing and removes nothing, when a followup record holds a dead owner\'s worktree; free once the record is gone', async () => {
+    const worker = { globalConfigFolderPath: dirs.globalConfigFolderPath, projectName: 'p' };
+    const group = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
+    group.unref();
+    try {
+      const startId = (await readProcessStartId(group.pid!))!;
+      await queue.enqueueClaimed(lumpExecution('le-handed'), DEAD_OWNER);
+      await queue.update('le-handed', DEAD_OWNER, {
+        ...lumpExecution('le-handed'),
+        leftovers: { worktreePath, calls: [{ pgid: group.pid!, startId }] },
+      } as LumpExecution);
+      await lockedBy(DEAD_OWNER, 'le-handed');
+      await writeFollowupRecord({ ...worker, id: 'le-handed', workBranch: 'lump/l/a', workspacePath: worktreePath });
+      const claimWithWorker = () => claimExecutionWorktreePath({ projectRoot: dirs.projectRoot, worktreePath, queue, gitLock, ...worker });
+
+      const held = await claimWithWorker();
+
+      expect(held.success && held.data).toMatchObject({ status: 'busy', message: `worktree busy: ${worktreePath} is held by followup le-handed` });
+      expect(existsSync(worktreePath)).toBe(true);
+      expect(isProcessAlive(group.pid!)).toBe(true);
+
+      await removeFollowupRecord({ ...worker, id: 'le-handed' });
+      const freed = await claimWithWorker();
+
+      expect(freed.success && freed.data).toEqual({ status: 'free' });
+      expect(existsSync(worktreePath)).toBe(false);
+    } finally {
+      try {
+        process.kill(-group.pid!, 'SIGKILL');
+      } catch {
+        // gone
+      }
+    }
   });
 
   it('removes an unlocked worktree at the path', async () => {

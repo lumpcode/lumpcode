@@ -141,14 +141,14 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     describe('postSetupWorkspaceFn and postSetupWorkspaceCommand', () => {
-      const replacement = 'call once(() => prepare()) at the start of workflow; envFiles and refreshCommand prepare every worktree';
+      const replacement = 'use prepare() in config.ts; envFiles and refreshCommand prepare every worktree';
 
       for (const [field, value] of [
         ['postSetupWorkspaceFn', () => undefined],
         ['postSetupWorkspaceFn', './hooks/postSetupWorkspace.ts'],
         ['postSetupWorkspaceCommand', 'npm ci'],
       ] as const) {
-        it(`fails a config with ${field} (${typeof value}), naming it and once`, () => {
+        it(`fails a config with ${field} (${typeof value}), naming it and prepare`, () => {
           expect(validate({ workflow, [field]: value })).toEqual({
             success: false,
             data: `Lump fields removed in 0.12.0: ${field} (${replacement}). See ${MIGRATE_0_12_DOCS_URL}`,
@@ -177,7 +177,9 @@ describe('validateLumpJsConfigFields', () => {
   describe('module paths', () => {
     it('lists the function fields', () => {
       expect(MODULE_PATH_FIELDS).toEqual(expect.arrayContaining([
+        'prepare',
         'workflow',
+        'finish',
         'disabled',
         'postTeardownWorkspaceFn',
       ]));

@@ -40,7 +40,7 @@ A lump is code, so each part of the factory can be swapped for your own:
 - **The workflow**: prompts, plain commands like `npm test`, a second agent that reviews the first, loops and conditions, all in [one function](../author/workflows.md).
 - **The agent**: a shipped preset, or a [command module](../author/agents.md#custom-command-module) for any other CLI.
 - **The config**: a `config.ts` you can split into shared helpers and team templates. See [Write a lump](../author/write-a-lump.md).
-- **Around each run**: [`envFiles` and `refreshCommand`](../config/project.md#prepare-every-worktree) to install dependencies, [`once`](../author/workflows.md#prepare-once-per-branch) to prepare the work, and a [hook](../config/advanced.md#branch-order) to act after the push.
+- **Around each run**: [`envFiles` and `refreshCommand`](../config/project.md#prepare-every-worktree) to install dependencies, [`prepare` and `finish`](../author/workflows.md#prepare-and-finish-a-branch) around the batch, and [`followup`](../author/followups.md) to react after the push.
 - **Ready-made pieces**: [recipes](../author/recipes.md), imported from `lumpcode`, turn a folder of tickets into a whole factory in one call, and its kit adds retry until green or opening a pull request after the push.
 
 ## Compared with other ways to run an agent

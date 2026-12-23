@@ -51,3 +51,8 @@ export function orchestratorStatusPath(input: WorkerDirInput): string {
 export function sessionRegistryPath(input: WorkerDirInput): string {
   return path.join(workerDirPath(input), 'sessions.json');
 }
+
+/** `~/.lumpcode/workers/<project>/followups/`: one `<id>.json` record per handed-over followup. Written only by `followupRegistry`. */
+export function workerFollowupsDirPath(input: WorkerDirInput): string {
+  return path.join(workerDirPath(input), 'followups');
+}

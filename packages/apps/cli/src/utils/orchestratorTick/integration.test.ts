@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { followupRecordForTest, followupsDirForTest } from '../../testing/followupRecordFixtures';
 import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
 import { execGit } from '../execGit';
 import type { ProcessOwner } from '../fileQueue';
@@ -349,5 +350,36 @@ describe('runOrchestratorTick', () => {
     expect(await tick('2026-12-13T10:06:00Z')).toEqual({ written: 0 });
     expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:06:00.000Z' });
     expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 1 });
+  });
+
+  describe('closed followup sweep', () => {
+    const worker = () => ({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT });
+    const recordPath = (id: string) => path.join(followupsDirForTest(worker()), `${id}.json`);
+
+    async function writePushedRecord(id: string, startedAt: string): Promise<void> {
+      await fs.mkdir(followupsDirForTest(worker()), { recursive: true });
+      const record = followupRecordForTest({ id, workspacePath: path.join(os.tmpdir(), `${id}-ws`), workBranch: `lump/l/${id}`, overrides: { startedAt } });
+      await fs.writeFile(recordPath(id), JSON.stringify(record));
+    }
+    const closeRequestOf = async (id: string) => (JSON.parse(await fs.readFile(recordPath(id), 'utf8')) as { closeRequest?: { reason: string } }).closeRequest;
+
+    it('requests close (branchDeleted) for a pushed record whose workBranch is gone, but not for one created after the ls-remote started', async () => {
+      await writePushedRecord('le-gone0001', new Date(Date.now() - 60 * 60_000).toISOString());
+      await writePushedRecord('le-fresh001', new Date(Date.now() + 60 * 60_000).toISOString());
+
+      await tick('2026-12-13T10:02:00Z');
+
+      expect(await closeRequestOf('le-gone0001')).toMatchObject({ reason: 'branchDeleted' });
+      expect(await closeRequestOf('le-fresh001')).toBeUndefined();
+    });
+
+    it('a failed ls-remote closes nothing', async () => {
+      await writePushedRecord('le-gone0001', new Date(Date.now() - 60 * 60_000).toISOString());
+      execGit(`remote set-url origin ${JSON.stringify(path.join(os.tmpdir(), 'no-such-remote-for-tick'))}`, project.projectRoot);
+
+      await tick('2026-12-13T10:02:00Z', 2_000);
+
+      expect(await closeRequestOf('le-gone0001')).toBeUndefined();
+    });
   });
 });

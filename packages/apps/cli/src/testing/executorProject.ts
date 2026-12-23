@@ -88,7 +88,7 @@ export async function createExecutorProject(input: {
 }
 
 /** A lump whose workflow writes `<context>.txt` with its variables, through `shell`. */
-/** `workflowPrelude` is inserted at the start of the workflow body, where `context`, `shell`, `once` and `workspacePath` are in scope. */
+/** `workflowPrelude` is inserted at the start of the workflow body, where `context`, `shell`, `prepareResult` and `workspacePath` are in scope. */
 export function writingLumpConfig(input: { contexts: Array<{ name: string; variables?: Record<string, string>; dependsOnContexts?: string[] }>; extra?: string; workflowPrelude?: string }): string {
   return `export default {
   contexts: ${JSON.stringify(
@@ -98,7 +98,7 @@ export function writingLumpConfig(input: { contexts: Array<{ name: string; varia
       ...(c.dependsOnContexts ? { options: { dependsOnContexts: c.dependsOnContexts } } : {}),
     })),
   )},
-  async workflow({ context, shell, once, workspacePath }) {
+  async workflow({ context, shell, prepareResult, workspacePath }) {
 ${input.workflowPrelude ?? ''}
     const ran = await shell('printf %s ' + JSON.stringify(JSON.stringify(context.variables)) + ' > ' + context.name + '.txt');
     if (!ran.succeeded) return { succeeded: false, push: false, message: ran.output };

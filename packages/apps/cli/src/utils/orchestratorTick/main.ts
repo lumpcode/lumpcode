@@ -7,6 +7,7 @@ import type { DueItemFile, DueItemResult } from '../../types/DueItem';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { createFileQueue, type FileQueue, parseRunningFileName } from '../fileQueue';
 import { filterLumpNames } from '../filterLumpNames';
+import { sweepClosedFollowups } from '../followupHost';
 import { DEFAULT_GROUP_CRON } from '../groupConfig';
 import { dueCronOccurrence, dueItemId, readGroupCronState, writeGroupCronState } from '../groupCronState';
 import { buildWeightedCycle } from '../orchestratorPlanner/weightedCycle';
@@ -108,6 +109,8 @@ export async function runOrchestratorTick(input: {
   const { projectRoot, globalConfigFolderPath, projectName, state, dueQueue, logger } = input;
   const now = input.now ?? new Date();
 
+  // Wall clock, not `now`: compared with the followup records' `startedAt`.
+  const lsRemoteStartedAt = Date.now();
   const heads = await lsRemoteHeads(projectRoot, input.networkTimeoutMs ?? TICK_LS_REMOTE_TIMEOUT_MS, input.signal);
   if (heads.success) {
     state.remoteShas = heads.data;
@@ -123,6 +126,8 @@ export async function runOrchestratorTick(input: {
       ...(input.networkTimeoutMs !== undefined ? { networkTimeoutMs: input.networkTimeoutMs } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
     });
+    await sweepClosedFollowups({ projectRoot, globalConfigFolderPath, projectName, logger, remoteHeads: heads.data, lsRemoteStartedAt })
+      .catch((error: unknown) => logger.warn(`Followup sweep failed: ${error instanceof Error ? error.message : String(error)}`));
   } else {
     logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
   }

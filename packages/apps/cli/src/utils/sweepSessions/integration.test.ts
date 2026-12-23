@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
 import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { followupRecordForTest, followupsDirForTest } from '../../testing/followupRecordFixtures';
 import { execGit } from '../execGit';
 import { getGitCommitMessage } from '../getGitCommitMessage/main';
 import { readOwnStartId, readProcessStartId } from '../processStartId';
@@ -190,5 +191,32 @@ describe('sweepSessions', () => {
     expect(result.taken.map(({ record: r }) => r.sessionId)).toEqual(['dead']);
     expect(await remainingIds()).toEqual([]);
     expect(logger.warnings.some((w) => w.includes('spawn EAGAIN'))).toBe(true);
+  });
+
+  it('keeps a finished context record an active followup holds by (lump, context, normalized cwd); idle past maxIdleDays still applies', async () => {
+    commitMarker('done');
+    execGit('push -q origin main', project.projectRoot);
+    const workspace = path.join(project.projectRoot, '..', path.basename(project.projectRoot) + '-followup-ws');
+    await fs.mkdir(workspace, { recursive: true });
+    const followups = followupsDirForTest({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT });
+    await fs.mkdir(followups, { recursive: true });
+    const followup = followupRecordForTest({ id: 'le-active01', lumpName: 'lump', workspacePath: workspace, contextNames: ['done'] });
+    await fs.writeFile(path.join(followups, 'le-active01.json'), JSON.stringify(followup));
+    // An unnormalized spelling of the same folder still matches.
+    const sameCwd = path.join(workspace, '.');
+    await put(
+      record({ sessionId: 'held', context: 'done', name: 'w', lifespan: 'context', cwd: sameCwd }),
+      record({ sessionId: 'other-cwd', context: 'done', name: 'w2', lifespan: 'context', cwd: project.projectRoot }),
+      record({ sessionId: 'held-idle', context: 'done', name: 'w3', lifespan: 'context', cwd: workspace, maxIdleDays: 30, lastUsedAt: daysAgo(31) }),
+    );
+
+    try {
+      const { taken } = await sweep();
+
+      expect(taken).toEqual({ 'other-cwd': 'contextFinished', 'held-idle': 'idle' });
+      expect(await remainingIds()).toEqual(['held']);
+    } finally {
+      await fs.rm(workspace, { recursive: true, force: true });
+    }
   });
 });

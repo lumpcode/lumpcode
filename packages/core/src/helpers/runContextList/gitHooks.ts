@@ -178,7 +178,7 @@ export async function pushBranchChanges(input: {
   branchName: BranchName;
   workspacePath: WorkspacePath;
   logger: Logger;
-}): Promise<void> {
+}): Promise<Failure<RunLumpFailureData> | undefined> {
   const { gitPushFn, fnsInput, branchName, workspacePath, logger } = input;
   const pushExecLabel = `git push on branch ${branchName}`;
   const pushOutcome = await runGitResultHook({
@@ -188,8 +188,11 @@ export async function pushBranchChanges(input: {
     execLabel: pushExecLabel,
   });
   if (pushOutcome.status === 'failed') {
-    logger.error(`Failed to ${pushExecLabel}: ${pushOutcome.detail}`);
+    const message = `Failed to ${pushExecLabel}: ${pushOutcome.detail}`;
+    logger.error(message);
+    return { success: false, data: { message, reason: 'gitPushFailed' } };
   }
+  return undefined;
 }
 
 export async function teardownWorkspace(input: {

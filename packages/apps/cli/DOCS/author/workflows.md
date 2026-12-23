@@ -37,11 +37,12 @@ Prompts are plain strings. Read the context's variables from `context.variables`
 | `context` | The unit of work: `name` and `variables`. See [Contexts](contexts.md). |
 | `agent` | Opens agent sessions and sends prompts. |
 | `shell` | Runs a command in the branch workspace. |
+| `git` | Fetches, commits and pushes to another branch: [Commit and push to another branch](#commit-and-push-to-another-branch). |
 | `log` | Writes a line to the run log and the transcript. |
 | `workspacePath` | The branch workspace, where the agent and `shell` run. |
 | `projectRoot` | The project workspace. |
 | `lumpVariables` | The lump's `lumpVariables`: your own data. |
-| `once` | Runs a function once per branch and returns its value: [Prepare once per branch](#prepare-once-per-branch). |
+| `prepareResult` | The value returned by `prepare` for this branch (`undefined` when `prepare` is omitted): [Prepare and finish a branch](#prepare-and-finish-a-branch). |
 | `signal` | Aborts when the run stops or times out. Pass it to your own `fetch` or child processes. `agent` and `shell` already use it. |
 
 ## Talk to the agent
@@ -96,7 +97,7 @@ async workflow({ agent }) {
 | Option | Effect |
 | --- | --- |
 | `lifespan: 'ephemeral'` | The default. The session ends with the workflow. |
-| `lifespan: 'context'` | The session is shared by every run of the context and by its followup, until the context ends. |
+| `lifespan: 'context'` | The session is shared by every run of the context and by its [followup](followups.md#sessions), until the context ends. |
 | `maxIdleDays` | `'context'` only. The session is deleted after this many days without a prompt. Default 30. Set a large value to accept the risk of never losing it. Passing it on an existing session replaces the recorded value. |
 | `fresh: true` | Deletes any session with this name, then creates a new one. Use it to start over on purpose. |
 
@@ -109,13 +110,13 @@ A `'context'` session is picked up only in the same workspace path, because agen
 ### What ends a session
 
 - An ephemeral session ends with its workflow, however the workflow ends. If the process was killed, the session is cleaned up soon after.
-- A `'context'` session ends when its context is finished (its `LUMP:` line merged), after `maxIdleDays` without a prompt, when another session takes its name (`fresh: true`, or a run in another workspace path), or when it is deleted: `await session.delete()` in a workflow, or [`lumpcode session-delete`](../reference/commands.md#lumpcode-session-delete).
+- A `'context'` session ends when its context is finished (its `LUMP:` line merged) and no followup holds it, when the followup holding it closes, after `maxIdleDays` without a prompt, when another session takes its name (`fresh: true`, or a run in another workspace path), or when it is deleted: `await session.delete()` in a workflow, or [`lumpcode session-delete`](../reference/commands.md#lumpcode-session-delete).
 
 The sessions of a killed run, idle ones and those of finished contexts are cleaned up by the worker within a minute, and at the start of each `lumpcode run`: without a worker, they wait for your next `lumpcode run`.
 
 A `'context'` session cleaned up while a workflow or followup still holds it continues in a new session on its next prompt, and the run logs `Session "<name>" of <context> was deleted; continuing in a new session.`. When a newer session took its name, the older handle's next prompt throws `Session "<name>" of <context> was replaced by a newer one.`. After `session.delete()`, the handle's `prompt()` throws, and a later `agent.session({ name })` creates a new session.
 
-Ephemeral names belong to their workflow. A followup and a workflow of the same context that both call `agent.prompt()` get two separate `'default'` sessions; only `'context'` sessions are shared.
+Ephemeral names belong to their workflow. A followup and a workflow of the same context that both call `agent.prompt()` get two separate `'default'` sessions; only `'context'` sessions are shared. How a followup's own sessions live: [Write a followup](followups.md#sessions).
 
 ### Resume or fork a session by hand
 
@@ -136,6 +137,28 @@ const lint = await shell({ executable: 'npx', args: ['eslint', 'src'] }, { timeo
 ```
 
 `shell` takes a command string (run with `sh -c`) or `{ executable, args }`, and optional `cwd`, `env`, `timeoutMillis` and `label`. It runs in the branch workspace and returns `{ output, succeeded, exitCode, timedOut }`, where `output` holds stdout and stderr together. A red command does not throw.
+
+## Commit and push to another branch
+
+`git` covers the git writes a workflow may need besides the run's own commit and push, such as a coordinator that updates `feature/<name>`. Use it instead of running `git fetch`, `git commit` or `git push` through `shell`: it waits for other runs that write to the same repository, and it never pushes the run's work branch.
+
+```ts
+await git.fetch(['feature/umbrella'])
+const { committed } = await git.commit({ message: 'Update the umbrella plan' })
+if (committed) await git.push({ to: 'feature/umbrella' })
+```
+
+| Method | What it does |
+| --- | --- |
+| `fetch(refs?)` | Updates `origin/*` (only the given branches when `refs` is set) without touching local branches or the working tree. `fetch([])` does nothing. |
+| `commit({ message })` | Stages everything (`git add -A`) and commits when there is something to commit. Returns `{ committed }`. An empty message throws. |
+| `push({ to, force? })` | Pushes `HEAD` to `origin/<to>`. `to` is required and cannot be the run's own work branch: Lumpcode pushes that one when the workflow returns. A rejected push throws; `force: true` overwrites. |
+
+A commit made with `git.commit` stays on the work branch and ships with the run's push. If the context returns `{ push: false }`, the work branch is reset as usual, but what `git.push` already sent to another branch stays there.
+
+In shared mode, `fetch` still updates `origin/*`, while `commit` and `push` only log a warning and change nothing.
+
+Reading commands (`git log`, `git diff`, `git status`) and local rebases or merges stay in `shell`.
 
 ## Decide what happens to the branch
 
@@ -159,26 +182,38 @@ if (!tests.succeeded) {
 }
 ```
 
-What happens on a worker, in shared mode, and when every context returns `push: false`: [When a context is not pushed](../start/run.md#when-a-context-is-not-pushed).
+What happens on a worker, in shared mode, and when every context returns `push: false`: [When a context is not pushed](../start/run.md#when-a-context-is-not-pushed). What happens to the branch after the push (review comments, a PR, closing on merge) belongs in the lump's [`followup`](followups.md).
 
-## Prepare once per branch
+## Prepare and finish a branch
 
-`once(fn, key?)` runs `fn` on its first call with that key in the batch (the contexts of one branch) and returns the stored value on every later call, in the same context or a later one. Call it at the start of the workflow for preparation only the work needs: seed a database, start a dev server, build a client.
+`prepare` runs once per branch after workspace setup and before the workflow loop. Its return value (a handle, a client, a dev server, a database connection) is passed as `prepareResult` to every `workflow` in the batch and to `finish`.
+
+`finish` runs once per branch in a `finally` block after the workflow loop and push (whenever `prepare` succeeded, or always when `prepare` is omitted). It receives `prepareResult`, `branch` (defined only when the push succeeded), `contexts` (each with `pushed` and normalized `result`), and `failed`. Any JSON value returned by `finish` is forwarded to `followup` as `finishResult`. Errors or timeouts in `finish` (default 5 minutes, overridable via `finishTimeoutMillis`) are logged and never fail the run or block teardown.
 
 ```ts
-async workflow({ context, agent, shell, once }) {
-  await once(async () => {
-    mustSucceed(await shell('npm run db:seed'), 'seed failed')
-  })
-  const server = await once(() => startDevServer(), 'server')
-  await agent.prompt(`Fix the page at ${server.url}/${context.name}.`)
-}
-```
+import { defineConfig, mustSucceed, openPr } from 'lumpcode'
 
-- `key` defaults to `'default'`. Use one key per thing you prepare.
-- The value can be anything (a handle, a client, a started server). It stays in memory for the batch and is never saved.
-- A throw stores nothing: the next call runs `fn` again.
-- Calling a key again with a different function logs a warning naming the key and returns the stored value.
+export default defineConfig({
+  agent: { command: 'claude-code' },
+  contexts,
+  async prepare({ shell }) {
+    mustSucceed(await shell('npm run db:seed'), 'seed failed')
+    const server = await startDevServer()
+    return { server }
+  },
+  async workflow({ context, agent, prepareResult }) {
+    await agent.prompt(`Fix the page at ${prepareResult.server.url}/${context.name}.`)
+  },
+  async finish({ branch, contexts, workspacePath, prepareResult, signal }) {
+    try {
+      if (!branch) return
+      return await openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+    } finally {
+      await prepareResult.server.close()
+    }
+  },
+})
+```
 
 What the config load needs (`.env` files, dependencies) comes from `envFiles` and `refreshCommand` instead: [What goes where](../config/project.md#prepare-every-worktree).
 

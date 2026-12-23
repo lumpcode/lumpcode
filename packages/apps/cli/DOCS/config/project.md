@@ -52,7 +52,7 @@ What goes where:
 | The preparation | Where |
 | --- | --- |
 | What the config load needs: `.env` files, dependencies, a build the config or `contexts` imports | `envFiles` and `refreshCommand` here |
-| What only the work needs: seed a database, start a dev server, generate files | `once(() => prepare())` at the start of the workflow ([Prepare once per branch](../author/workflows.md#prepare-once-per-branch)) |
+| What only the work needs: seed a database, start a dev server, tear it down after the batch | `prepare()` and `finish()` in `config.ts` ([Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch)) |
 
 `contexts` is never a place for setup: it runs in shared discovery worktrees, before the switch to the work branch. A laptop `run` uses neither field: it works in your checkout as it is.
 

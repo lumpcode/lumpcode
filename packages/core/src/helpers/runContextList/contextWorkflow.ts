@@ -1,4 +1,5 @@
 import type {
+  BranchName,
   Context,
   ContextResult,
   Failure,
@@ -13,6 +14,7 @@ import type {
 } from '../../types';
 import type { RunLumpInput } from '../../usages';
 import { appendHistoryEntry } from '../../utils';
+import { createUnlockedGit } from '../createUnlockedGit';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
 
 export const ABORT_MESSAGE = 'Process aborted';
@@ -27,7 +29,7 @@ export function abortedFailure(): Failure<RunLumpFailureData> {
   };
 }
 
-function isAbortError(error: unknown): boolean {
+export function isAbortError(error: unknown): boolean {
   return (
     typeof error === 'object'
     && error !== null
@@ -63,9 +65,11 @@ export async function runContextWorkflow<
   onCommandOutput: RunLumpInput<V, RV>['onCommandOutput'];
   logger: Logger;
   createAgent: RunLumpInput<V, RV>['createAgent'];
+  createGit: RunLumpInput<V, RV>['createGit'];
+  workBranch: BranchName;
   lumpName: string | undefined;
   getKeepHistoryFilePathFn: NonNullable<RunLumpInput<V, RV>['getKeepHistoryFilePathFn']>;
-  batchOnceStore: ReturnType<typeof createWorkflowRuntime>['once'];
+  prepareResult: unknown;
 }): Promise<{
   record: Pick<ContextResult<RV>, 'outcome' | 'result'>;
   failure: Failure<RunLumpFailureData> | undefined;
@@ -82,9 +86,11 @@ export async function runContextWorkflow<
     onCommandOutput,
     logger,
     createAgent,
+    createGit = createUnlockedGit,
+    workBranch,
     lumpName,
     getKeepHistoryFilePathFn,
-    batchOnceStore,
+    prepareResult,
   } = input;
 
   let record: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
@@ -140,20 +146,21 @@ export async function runContextWorkflow<
     createAgent,
     lumpName,
     onHistoryEntry: writeHistory,
-    once: batchOnceStore,
   });
 
   try {
+    const git = createGit({ projectRoot, workspacePath, workBranch });
     const returned = await workflow({
       context,
       lumpVariables,
       projectRoot: workflowProjectRoot ?? projectRoot,
       workspacePath,
+      prepareResult: prepareResult as never,
       signal: runtime.signal,
       agent: runtime.agent,
       shell: runtime.shell,
+      git,
       log: runtime.log,
-      once: runtime.once,
     });
     const normalized = normalizeWorkflowResult(returned);
     record = {

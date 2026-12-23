@@ -1,0 +1,14 @@
+name: followup-host
+stages:
+  - testImpl
+  - impl
+task: >-
+  Run followups out of process per requirements.md: the worker record and lock,
+  detached `followup-host` internal entry, discovery-slot config load,
+  supervisor relaunch/backoff (30 s, no network), orchestrator tick
+  closed-branch sweep (30 s), `closeRequest` + `SIGUSR1` close sequence,
+  transcript retention guard, and Windows skip.
+priority: 30
+dependsOn:
+  - workspace-handover
+completedAt: '2026-12-23T04:23:54.860Z'

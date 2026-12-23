@@ -14,6 +14,7 @@ import {
 import { assertMinimumGitVersion } from '../assertMinimumGitVersion';
 import { cleanupWorkerLeftovers } from '../cleanupWorkerLeftovers';
 import { openExecutionQueue } from '../executionQueue';
+import { superviseFollowups } from '../followupHost';
 import { type LaunchedOrchestrator, launchOrchestrator } from '../launchOrchestrator';
 import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
 import { countWorkerRunningLumpExecutions } from '../orchestratorDispatcher';
@@ -280,6 +281,10 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
           ...(onDisk.data.logRetention ? { logRetentionMaxAgeDays: onDisk.data.logRetention.maxAgeDays } : {}),
           logger,
         }).catch((error: unknown) => logger.error(`cleanup failed: ${errorText(error)}`));
+        if (current?.desired === 'running') {
+          await superviseFollowups({ ...worker, projectRoot, logger, ...(input.entryScript ? { entryScript: input.entryScript } : {}) })
+            .catch((error: unknown) => logger.error(`followup supervision failed: ${errorText(error)}`));
+        }
       }
       if (signal.aborted || pending) continue;
       await new Promise<void>((resolve) => (notify = resolve));

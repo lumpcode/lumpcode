@@ -9,8 +9,20 @@ export {
   type ListTodoRelativeDirsOptions,
   listUmbrellaTicketNames,
 } from './folderBacklogContexts';
+export {
+  listenPrComments,
+  type ListenPrCommentsInput,
+  type PrCommentsListener,
+  type PrReviewComment,
+} from './listenPrComments';
+export {
+  type ListedFollowup,
+  listFollowups,
+  type ListFollowupsInput,
+} from './listFollowups';
 export { lumpPathAndName } from './lumpPathAndName';
 export { mustSucceed } from './mustSucceed';
+export { openPr, type OpenPrBranch, type OpenPrContext, type OpenPrInput, type OpenPrResult } from './openPr';
 export {
   OPEN_PR_PROVIDERS,
   openPrPostTeardown,

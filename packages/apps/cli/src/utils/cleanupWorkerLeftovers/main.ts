@@ -34,7 +34,8 @@ function message(error: unknown): string {
  *    branch gone on the remote, remove slots at or above `poolSize`); 5. local branch pruning;
  * 6. dead holders' files under `locks/`, then `logRetention` trimming of `worker.log`,
  *    transcripts, history and both queues' `done/`.
- * So no worktree is removed while a dead run's agent still runs in it.
+ * So no worktree is removed while a dead run's agent still runs in it. Worktrees and branches a
+ * followup record holds survive every step.
  */
 export async function cleanupWorkerLeftovers(input: {
   projectRoot: string;
@@ -73,13 +74,13 @@ export async function cleanupWorkerLeftovers(input: {
     for (const { item, owner } of await queue.list('running')) {
       if (!owner || !item.leftovers || (await isOwnerProcessLive(owner))) continue;
       logger.info(`LumpExecution ${item.id}: its executor (pid ${owner.pid}) is dead, killing its leftovers`);
-      await killExecutionLeftovers({ projectRoot, lumpExecutionId: item.id, leftovers: item.leftovers, gitLock, logger });
+      await killExecutionLeftovers({ projectRoot, lumpExecutionId: item.id, leftovers: item.leftovers, gitLock, globalConfigFolderPath, projectName, logger });
     }
   });
-  await step('staleWorktrees', () => removeStaleExecutionWorktrees({ projectRoot, gitLock, logger }));
+  await step('staleWorktrees', () => removeStaleExecutionWorktrees({ projectRoot, gitLock, globalConfigFolderPath, projectName, logger }));
   await step('mirrorRefs', () => removeMirrorRefsOfDeadOwners({ projectRoot, gitLock }));
   await step('discoverySlots', () => cleanDiscoverySlots({ projectRoot, globalConfigFolderPath, projectName, poolSize: input.poolSize, gitLock, logger }));
-  await step('localBranches', () => pruneLocalBranches({ projectRoot, gitLock, logger }));
+  await step('localBranches', () => pruneLocalBranches({ projectRoot, gitLock, globalConfigFolderPath, projectName, logger }));
   await step('deadLockFiles', async () => {
     await removeDeadWorkerLockFiles({ globalConfigFolderPath, projectName, logger });
   });
