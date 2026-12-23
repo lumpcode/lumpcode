@@ -4,6 +4,7 @@ import type {
   Context,
   Failure,
   Logger,
+  LumpName,
   LumpTrigger,
   RunLumpInput,
   Success,
@@ -19,6 +20,7 @@ import type {
 import type { LocalConfig } from '../../types/LocalConfig';
 import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
 import { createCliAgent } from '../createCliAgent';
+import { createCliGit } from '../createCliGit';
 import { ensurePresetCommandsInstalled } from '../ensurePresetCommandsInstalled';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { isGitRefGlob } from '../isGitRefGlob';
@@ -277,6 +279,14 @@ export async function jsConfigToRunLumpInput({
       discoveryBranch: concreteDiscovery,
       logger,
       loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
+    }),
+    createGit: (gitInput) => createCliGit({
+      ...gitInput,
+      ...(gitLock ? { gitLock } : {}),
+      lumpName: lumpName as LumpName,
+      ...(mode ? { mode } : {}),
+      logger,
+      role: 'workflow',
     }),
     setupWorkspaceFn,
     teardownWorkspaceFn,

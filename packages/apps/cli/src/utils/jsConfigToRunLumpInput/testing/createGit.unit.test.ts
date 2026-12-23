@@ -17,7 +17,6 @@ const WORK_BRANCH = 'lump/my-lump/ctx';
 /** `RunLumpInput.createGit` lands with the impl; read it through this until then. */
 type WithCreateGit = RunLumpInput & { createGit?: (input: CreateGitInput) => Git };
 
-// git-input: unskip in the impl stage.
 describe('jsConfigToRunLumpInput createGit', () => {
   let projectRoot: string;
   let remoteDir: string;
@@ -56,7 +55,7 @@ describe('jsConfigToRunLumpInput createGit', () => {
     await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
   });
 
-  it.skip('dedicated: commits through createCliGit and refuses pushing the run\'s work branch', async () => {
+  it('dedicated: commits through createCliGit and refuses pushing the run\'s work branch', async () => {
     const git = await createGitFor('dedicated');
     await fs.writeFile(path.join(projectRoot, 'a.txt'), 'a\n');
 
@@ -68,7 +67,7 @@ describe('jsConfigToRunLumpInput createGit', () => {
     expect(execGit('rev-parse refs/heads/feature/umbrella', remoteDir)).toBe(execGit('rev-parse HEAD', projectRoot));
   });
 
-  it.skip('shared: commit and push are dry-run no-ops', async () => {
+  it('shared: commit and push are dry-run no-ops', async () => {
     const git = await createGitFor('shared');
     await fs.writeFile(path.join(projectRoot, 'a.txt'), 'a\n');
     const headBefore = execGit('rev-parse HEAD', projectRoot);

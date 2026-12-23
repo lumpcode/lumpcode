@@ -16,7 +16,6 @@ import {
   writeFile,
 } from './testHelpers';
 
-// git-input: unskip in the impl stage.
 describe('createCliGit (workflow role, dedicated)', () => {
   let fx: GitFixture;
 
@@ -29,7 +28,7 @@ describe('createCliGit (workflow role, dedicated)', () => {
   });
 
   describe('fetch', () => {
-    it.skip('updates refs/remotes/origin/* through mirror refs without touching local branches or the working tree', async () => {
+    it('updates refs/remotes/origin/* through mirror refs without touching local branches or the working tree', async () => {
       const remoteTip = pushFromOther(fx, 'feature/umbrella');
       const headBefore = rev('HEAD', fx.projectRoot);
       await writeFile(fx, 'dirty.txt');
@@ -43,7 +42,7 @@ describe('createCliGit (workflow role, dedicated)', () => {
       expect(execGit("for-each-ref '--format=%(refname)' refs/lumpcode/mirror/", fx.projectRoot)).toBe('');
     });
 
-    it.skip('only refreshes the given refs', async () => {
+    it('only refreshes the given refs', async () => {
       const wantedTip = pushFromOther(fx, 'feature/wanted');
       pushFromOther(fx, 'feature/other');
 
@@ -53,26 +52,26 @@ describe('createCliGit (workflow role, dedicated)', () => {
       expect(rev('refs/remotes/origin/feature/other', fx.projectRoot)).toBeUndefined();
     });
 
-    it.skip('treats refs: [] as a no-op', async () => {
+    it('treats refs: [] as a no-op', async () => {
       pushFromOther(fx, 'feature/ignored');
       await makeGit(fx).fetch([]);
       expect(rev('refs/remotes/origin/feature/ignored', fx.projectRoot)).toBeUndefined();
     });
 
-    it.skip('rejects on git error', async () => {
+    it('rejects on git error', async () => {
       execGit('remote set-url origin /nonexistent/remote.git', fx.projectRoot);
       await expect(makeGit(fx).fetch()).rejects.toThrow();
     });
   });
 
   describe('commit', () => {
-    it.skip('returns { committed: false } on a clean tree and creates no commit', async () => {
+    it('returns { committed: false } on a clean tree and creates no commit', async () => {
       const headBefore = rev('HEAD', fx.projectRoot);
       await expect(makeGit(fx).commit({ message: 'nothing' })).resolves.toEqual({ committed: false });
       expect(rev('HEAD', fx.projectRoot)).toBe(headBefore);
     });
 
-    it.skip('stages everything (add -A, including untracked and deletions) and commits', async () => {
+    it('stages everything (add -A, including untracked and deletions) and commits', async () => {
       await writeFile(fx, 'tracked.txt');
       execGit('add tracked.txt', fx.projectRoot);
       execGit('commit -q -m "add tracked"', fx.projectRoot);
@@ -88,20 +87,20 @@ describe('createCliGit (workflow role, dedicated)', () => {
       expect(changed).toContain('D\ttracked.txt');
     });
 
-    it.skip('commits the message verbatim (no LUMP marker added in workflow role)', async () => {
+    it('commits the message verbatim (no LUMP marker added in workflow role)', async () => {
       await writeFile(fx, 'a.txt');
       await makeGit(fx).commit({ message: 'Coordinator update\n\nbody line' });
       expect(execGit('log -1 --format=%B', fx.projectRoot)).toBe('Coordinator update\n\nbody line');
     });
 
-    it.skip('rejects an empty trimmed message without committing', async () => {
+    it('rejects an empty trimmed message without committing', async () => {
       await writeFile(fx, 'a.txt');
       const headBefore = rev('HEAD', fx.projectRoot);
       await expect(makeGit(fx).commit({ message: '  \n ' })).rejects.toThrow();
       expect(rev('HEAD', fx.projectRoot)).toBe(headBefore);
     });
 
-    it.skip('runs under gitCommonDirLock (times out while another holder keeps it)', async () => {
+    it('runs under gitCommonDirLock (times out while another holder keeps it)', async () => {
       await writeFile(fx, 'a.txt');
       const headBefore = rev('HEAD', fx.projectRoot);
       const release = await holdGitLock(fx);
@@ -116,7 +115,7 @@ describe('createCliGit (workflow role, dedicated)', () => {
   });
 
   describe('push', () => {
-    it.skip('pushes HEAD to origin/<to>', async () => {
+    it('pushes HEAD to origin/<to>', async () => {
       await writeFile(fx, 'a.txt');
       const git = makeGit(fx);
       await git.commit({ message: 'Coordinator update' });
@@ -126,17 +125,17 @@ describe('createCliGit (workflow role, dedicated)', () => {
       expect(rev('refs/heads/feature/umbrella', fx.remoteDir)).toBe(rev('HEAD', fx.projectRoot));
     });
 
-    it.skip('requires "to"', async () => {
+    it('requires "to"', async () => {
       await expect(makeGit(fx).push()).rejects.toThrow();
       await expect(makeGit(fx).push({})).rejects.toThrow();
     });
 
-    it.skip('rejects an invalid branch name', async () => {
+    it('rejects an invalid branch name', async () => {
       await expect(makeGit(fx).push({ to: 'bad..name' })).rejects.toThrow();
       await expect(makeGit(fx).push({ to: 'has space' })).rejects.toThrow();
     });
 
-    it.skip('refuses the run\'s own work branch', async () => {
+    it('refuses the run\'s own work branch', async () => {
       await writeFile(fx, 'a.txt');
       const git = makeGit(fx);
       await git.commit({ message: 'work' });
@@ -148,7 +147,7 @@ describe('createCliGit (workflow role, dedicated)', () => {
       expect(rev(`refs/heads/${WORK_BRANCH}`, fx.remoteDir)).toBe(remoteBefore);
     });
 
-    it.skip('rejects a non-fast-forward push without force and overwrites with force: true', async () => {
+    it('rejects a non-fast-forward push without force and overwrites with force: true', async () => {
       const remoteTip = pushFromOther(fx, 'feature/umbrella');
       await writeFile(fx, 'a.txt');
       const git = makeGit(fx);
@@ -164,7 +163,7 @@ describe('createCliGit (workflow role, dedicated)', () => {
       expect(rev('refs/heads/feature/umbrella', fx.remoteDir)).toBe(rev('HEAD', fx.projectRoot));
     });
 
-    it.skip('runs under gitCommonDirLock (times out while another holder keeps it)', async () => {
+    it('runs under gitCommonDirLock (times out while another holder keeps it)', async () => {
       const release = await holdGitLock(fx);
       try {
         await expect(makeGit(fx).push({ to: 'feature/umbrella' })).rejects.toThrow();

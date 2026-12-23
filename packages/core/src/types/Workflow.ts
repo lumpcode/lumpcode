@@ -1,5 +1,6 @@
 import type { Agent } from './Agent';
 import type { Context } from './Context';
+import type { Git } from './Git';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { MaybePromise } from './MaybePromise';
@@ -26,6 +27,8 @@ export interface WorkflowInput<
   /** `AO` types the default command's options. */
   agent: Agent<AO>;
   shell: Shell;
+  /** Locked `fetch` / `commit` / `push` (pushing the run's own work branch is refused). */
+  git: Git<never>;
   /** Written to the run log and emitted as a `log` event. */
   log: (message: string) => void;
   /** Once per batch (one branch): `once(() => prepare())` at the start of the workflow. */

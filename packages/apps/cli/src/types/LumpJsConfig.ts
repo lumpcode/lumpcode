@@ -29,6 +29,7 @@ export type LumpJsConfig<
 | 'onCommandOutput'
 | 'workflow'
 | 'createAgent'
+| 'createGit'
 >, {
   /**
      * Execution integration branch. Exact string or `BaseBranchFn`.

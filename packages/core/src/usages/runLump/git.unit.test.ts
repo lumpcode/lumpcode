@@ -82,7 +82,7 @@ describe('runLump workflow git (git-input)', () => {
   });
 
   describe('unlocked core fallback (no createGit)', () => {
-    it.skip('exposes git with fetch, commit and push on WorkflowInput', async () => {
+    it('exposes git with fetch, commit and push on WorkflowInput', async () => {
       const seen: string[] = [];
       const { result } = await run(async ({ git: g }) => {
         seen.push(typeof g.fetch, typeof g.commit, typeof g.push);
@@ -92,7 +92,7 @@ describe('runLump workflow git (git-input)', () => {
       expect(seen).toEqual(['function', 'function', 'function']);
     });
 
-    it.skip('commit stages everything and reports committed only when the staged diff is non-empty', async () => {
+    it('commit stages everything and reports committed only when the staged diff is non-empty', async () => {
       const outcomes: boolean[] = [];
       const { result } = await run(async ({ git: g }) => {
         outcomes.push((await g.commit({ message: 'nothing yet' })).committed);
@@ -104,7 +104,7 @@ describe('runLump workflow git (git-input)', () => {
       expect(outcomes).toEqual([false, true]);
     });
 
-    it.skip('commit rejects an empty trimmed message', async () => {
+    it('commit rejects an empty trimmed message', async () => {
       const errors: string[] = [];
       await run(async ({ git: g }) => {
         await writeFile(join(projectRoot, 'x.txt'), 'x\n');
@@ -114,7 +114,7 @@ describe('runLump workflow git (git-input)', () => {
       expect(errors).toHaveLength(1);
     });
 
-    it.skip('push requires "to", validates it, and refuses the run\'s own work branch', async () => {
+    it('push requires "to", validates it, and refuses the run\'s own work branch', async () => {
       const errors: string[] = [];
       await run(async ({ git: g }) => {
         await g.push().catch((error: Error) => errors.push(error.message));
@@ -127,7 +127,7 @@ describe('runLump workflow git (git-input)', () => {
       expect(rev(`refs/heads/${WORK_BRANCH}`, remoteDir)).toBeUndefined();
     });
 
-    it.skip('fetch refreshes origin tracking refs', async () => {
+    it('fetch refreshes origin tracking refs', async () => {
       const other = await mkdtemp(join(tmpdir(), 'workflow-git-other-'));
       try {
         git(`clone -q ${shellSingleQuote(remoteDir)} .`, other);
@@ -151,7 +151,7 @@ describe('runLump workflow git (git-input)', () => {
       }
     });
 
-    it.skip('git.commit + git.push({ to: otherBranch }) with push: false keeps the commit on otherBranch and resets the worktree', async () => {
+    it('git.commit + git.push({ to: otherBranch }) with push: false keeps the commit on otherBranch and resets the worktree', async () => {
       const headBefore = rev('HEAD');
       let pushedSha: string | undefined;
       const { result, teardown } = await run(async ({ git: g }) => {
@@ -182,7 +182,7 @@ describe('runLump workflow git (git-input)', () => {
   });
 
   describe('RunLumpInput.createGit', () => {
-    it.skip('builds WorkflowInput.git from createGit with the workspace and work branch', async () => {
+    it('builds WorkflowInput.git from createGit with the workspace and work branch', async () => {
       const calls: CreateGitInput[] = [];
       const injected: Git = {
         fetch: async () => {},

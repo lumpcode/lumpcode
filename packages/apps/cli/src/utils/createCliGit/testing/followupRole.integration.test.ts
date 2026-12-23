@@ -16,7 +16,6 @@ import {
 
 type FollowupCtx = { name: string };
 
-// git-input: unskip in the impl stage.
 describe('createCliGit (followup role, dedicated)', () => {
   let fx: GitFixture;
   let calls: string[];
@@ -49,7 +48,7 @@ describe('createCliGit (followup role, dedicated)', () => {
   });
 
   describe('push', () => {
-    it.skip('defaults "to" to pushedBranch', async () => {
+    it('defaults "to" to pushedBranch', async () => {
       await writeFile(fx, 'review.txt');
       const git = followupGit();
       await git.commit({ message: 'Address review' });
@@ -59,16 +58,16 @@ describe('createCliGit (followup role, dedicated)', () => {
       expect(rev(`refs/heads/${WORK_BRANCH}`, fx.remoteDir)).toBe(rev('HEAD', fx.projectRoot));
     });
 
-    it.skip('rejects a missing "to" when the run pushed nothing', async () => {
+    it('rejects a missing "to" when the run pushed nothing', async () => {
       const git = followupGit({ pushedBranch: undefined });
       await expect(git.push()).rejects.toThrow('git.push requires "to" when the run pushed nothing');
     });
 
-    it.skip('rejects an invalid branch name', async () => {
+    it('rejects an invalid branch name', async () => {
       await expect(followupGit().push({ to: 'bad..name' })).rejects.toThrow();
     });
 
-    it.skip('checks isClosedLocal, then isClosedRemote outside gitCommonDirLock, before pushing pushedBranch', async () => {
+    it('checks isClosedLocal, then isClosedRemote outside gitCommonDirLock, before pushing pushedBranch', async () => {
       await writeFile(fx, 'a.txt');
       const git = followupGit();
       await git.commit({ message: 'work' });
@@ -79,7 +78,7 @@ describe('createCliGit (followup role, dedicated)', () => {
       expect(calls).toEqual(['local:lockFree=true', 'remote:lockFree=true']);
     });
 
-    it.skip('does not recreate a deleted remote branch once the followup is closed remotely', async () => {
+    it('does not recreate a deleted remote branch once the followup is closed remotely', async () => {
       await writeFile(fx, 'a.txt');
       const git = followupGit({
         isClosedRemote: async () => {
@@ -89,14 +88,15 @@ describe('createCliGit (followup role, dedicated)', () => {
       });
       await git.commit({ message: 'late work' });
       execGit(`push -q origin --delete ${WORK_BRANCH}`, fx.otherClone);
+      calls = [];
 
       await expect(git.push()).rejects.toThrow(`Cannot push to "${WORK_BRANCH}": followup is closed`);
 
-      expect(calls).toEqual(['remote']);
+      expect(calls).toEqual(['local:lockFree=true', 'remote']);
       expect(rev(`refs/heads/${WORK_BRANCH}`, fx.remoteDir)).toBeUndefined();
     });
 
-    it.skip('rejects without asking the remote when isClosedLocal is already true', async () => {
+    it('rejects without asking the remote when isClosedLocal is already true', async () => {
       const git = followupGit({
         isClosedLocal: async () => true,
         isClosedRemote: async () => {
@@ -108,7 +108,7 @@ describe('createCliGit (followup role, dedicated)', () => {
       expect(calls).toEqual([]);
     });
 
-    it.skip('skips the pushedBranch closure checks when pushing to another branch', async () => {
+    it('skips the pushedBranch closure checks when pushing to another branch', async () => {
       await writeFile(fx, 'a.txt');
       const git = followupGit({
         isClosedLocal: async () => {
@@ -129,14 +129,14 @@ describe('createCliGit (followup role, dedicated)', () => {
       expect(rev('refs/heads/feature/umbrella', fx.remoteDir)).toBe(rev('HEAD', fx.projectRoot));
     });
 
-    it.skip('may push the run\'s own work branch (only the workflow role refuses it)', async () => {
+    it('may push the run\'s own work branch (only the workflow role refuses it)', async () => {
       await writeFile(fx, 'a.txt');
       const git = followupGit();
       await git.commit({ message: 'review fix' });
       await expect(git.push({ to: WORK_BRANCH })).resolves.toBeUndefined();
     });
 
-    it.skip('rejects a non-fast-forward push to pushedBranch without force and overwrites with force: true', async () => {
+    it('rejects a non-fast-forward push to pushedBranch without force and overwrites with force: true', async () => {
       execGit(`checkout -q -B ${WORK_BRANCH} origin/main`, fx.otherClone);
       execGit('commit -q --allow-empty -m remote-ahead', fx.otherClone);
       execGit(`push -q -f origin ${WORK_BRANCH}`, fx.otherClone);
@@ -151,7 +151,7 @@ describe('createCliGit (followup role, dedicated)', () => {
   });
 
   describe('commit', () => {
-    it.skip('appends the `- LUMP followup: <lump> - <context>` suffix when context is passed', async () => {
+    it('appends the `- LUMP followup: <lump> - <context>` suffix when context is passed', async () => {
       await writeFile(fx, 'a.txt');
       await followupGit().commit({ message: 'Address review', context: { name: 'ctx-a' } });
 
@@ -159,19 +159,19 @@ describe('createCliGit (followup role, dedicated)', () => {
       expect(execGit('log -1 --format=%B', fx.projectRoot)).not.toContain('LUMP: ');
     });
 
-    it.skip('commits the message verbatim when no context is passed', async () => {
+    it('commits the message verbatim when no context is passed', async () => {
       await writeFile(fx, 'a.txt');
       await followupGit().commit({ message: 'Plain followup' });
       expect(lastSubject(fx.projectRoot)).toBe('Plain followup');
     });
 
-    it.skip('checks isClosedLocal before taking gitCommonDirLock and never asks the remote', async () => {
+    it('checks isClosedLocal before taking gitCommonDirLock and never asks the remote', async () => {
       await writeFile(fx, 'a.txt');
       await followupGit().commit({ message: 'work' });
       expect(calls).toEqual(['local:lockFree=true']);
     });
 
-    it.skip('rejects when the followup is closed locally, leaving the tree uncommitted', async () => {
+    it('rejects when the followup is closed locally, leaving the tree uncommitted', async () => {
       await writeFile(fx, 'a.txt');
       const headBefore = rev('HEAD', fx.projectRoot);
       const git = followupGit({ isClosedLocal: async () => true });
@@ -182,14 +182,14 @@ describe('createCliGit (followup role, dedicated)', () => {
       expect(execGit('status --porcelain', fx.projectRoot)).toContain('a.txt');
     });
 
-    it.skip('returns { committed: false } on a clean tree', async () => {
+    it('returns { committed: false } on a clean tree', async () => {
       await expect(followupGit().commit({ message: 'nothing', context: { name: 'ctx' } })).resolves.toEqual({
         committed: false,
       });
     });
   });
 
-  it.skip('fetch behaves like the workflow role', async () => {
+  it('fetch behaves like the workflow role', async () => {
     execGit('checkout -q -B feature/x origin/main', fx.otherClone);
     execGit('commit -q --allow-empty -m x', fx.otherClone);
     execGit('push -q origin feature/x', fx.otherClone);

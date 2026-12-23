@@ -16,7 +16,6 @@ function remoteHeads(fx: GitFixture): string {
   return execGit("for-each-ref '--format=%(objectname) %(refname)' refs/heads", fx.remoteDir);
 }
 
-// git-input: unskip in the impl stage.
 describe.each(['workflow', 'followup'] as const)('createCliGit (shared mode, %s role)', (role) => {
   let fx: GitFixture;
 
@@ -43,7 +42,7 @@ describe.each(['workflow', 'followup'] as const)('createCliGit (shared mode, %s 
     await fx.cleanup();
   });
 
-  it.skip('fetch updates tracking refs without touching the checkout or local branches', async () => {
+  it('fetch updates tracking refs without touching the checkout or local branches', async () => {
     const remoteTip = pushFromOther(fx, 'feature/umbrella');
     await writeFile(fx, 'user-edit.txt');
     const headBefore = rev('HEAD', fx.projectRoot);
@@ -56,7 +55,7 @@ describe.each(['workflow', 'followup'] as const)('createCliGit (shared mode, %s 
     expect(execGit('status --porcelain', fx.projectRoot)).toBe('?? user-edit.txt');
   });
 
-  it.skip('commit warns, returns { committed: false }, and leaves the working tree untouched', async () => {
+  it('commit warns, returns { committed: false }, and leaves the working tree untouched', async () => {
     await writeFile(fx, 'user-edit.txt');
     const headBefore = rev('HEAD', fx.projectRoot);
 
@@ -71,7 +70,7 @@ describe.each(['workflow', 'followup'] as const)('createCliGit (shared mode, %s 
     ]);
   });
 
-  it.skip('push warns and returns without touching origin', async () => {
+  it('push warns and returns without touching origin', async () => {
     execGit('commit -q --allow-empty -m local-only', fx.projectRoot);
     const before = remoteHeads(fx);
 
