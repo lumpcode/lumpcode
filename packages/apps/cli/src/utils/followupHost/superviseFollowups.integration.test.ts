@@ -30,8 +30,7 @@ const MIN = 60 * S;
 const at = (ms: number) => new Date(T0 + ms);
 const iso = (ms: number) => at(ms).toISOString();
 
-// followup-host: unskip in the impl stage.
-describe.skip('superviseFollowups', () => {
+describe('superviseFollowups', () => {
   let p: FollowupHostProject;
   let mod: FollowupHostModuleForTest;
   let spawned: ReturnType<typeof vi.fn<(input: { followupId: string }) => unknown>>;

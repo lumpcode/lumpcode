@@ -51,7 +51,7 @@ export type RunExecutorInput = {
   /** Live agent output, besides the transcript file (`lumpcode run` prints it). */
   liveStepWrite?: (text: string) => void;
   verbose?: boolean;
-  /** Eligible runs of a lump with `followup` hand their worktree over; `handedOver: true` keeps it. */
+  /** Eligible runs of a lump with `followup` hand their worktree over; `handedOver: true` keeps it. Default `handoverToFollowup`. */
   handoverFollowup?: HandoverFollowupFn;
 };
 
@@ -318,7 +318,8 @@ async function execute(ctx: {
   if (!runResult.success) throw new StepFailure('failed', runResult.data.message);
 
   const { contextResults = [], droppedContexts = [], contextNames } = runResult.data.result;
-  state.handover = { hasFollowup: typeof (jsConfig as { followup?: unknown }).followup === 'function', contextResults };
+  const hasFollowup = typeof (jsConfig as { followup?: unknown }).followup === 'function';
+  state.handover = { hasFollowup, contextResults, ...(jsConfig.lumpVariables ? { lumpVariables: jsConfig.lumpVariables } : {}) };
   const base = {
     finishedAt: nowIso(),
     executedSha: sha,

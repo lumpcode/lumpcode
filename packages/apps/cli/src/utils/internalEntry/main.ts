@@ -5,6 +5,7 @@ import type { Logger } from '@lumpcode/core';
 
 import { deleteSessionsOutOfProcess } from '../deleteSessionData';
 import { discoverBranch, inspectBranch } from '../discoverBranch';
+import { type FollowupHostOutcome, runFollowupHost } from '../followupHost';
 import { ignoreClosedOutputPipes } from '../ignoreClosedOutputPipes';
 import { silenceConfigWarningsOnStderr } from '../readProjectLocalConfig';
 import { runExecutor } from '../runExecutor';
@@ -18,6 +19,7 @@ import {
   BRANCH_DISCOVERY_RESULT_PREFIX,
   type BranchDiscoveryEntryInput,
   type ExecutorEntryInput,
+  type FollowupHostEntryInput,
   INTERNAL_ENTRY_ENV,
   type InternalEntryName,
   type OrchestratorEntryInput,
@@ -33,6 +35,7 @@ export {
   BRANCH_DISCOVERY_RESULT_PREFIX,
   type BranchDiscoveryEntryInput,
   type ExecutorEntryInput,
+  type FollowupHostEntryInput,
   INTERNAL_ENTRY_ENV,
   type InternalEntryName,
   type OrchestratorEntryInput,
@@ -266,12 +269,47 @@ async function sessionDeletionEntry(input: SessionDeletionEntryInput, io: Requir
   return 0;
 }
 
+const FOLLOWUP_HOST_EXIT_CODES: Record<FollowupHostOutcome, number> = { closed: 0, busy: 0, absent: 0, dormant: 0, stopped: 0, failed: 1 };
+
+/**
+ * The detached followup host: the only place that owns its `process.exit` and crash handlers
+ * (an unhandled rejection or exception in a listener is logged to `worker.log` and exits 1, for
+ * the supervisor to relaunch), so `followup-close` can call `runFollowupHost` inline.
+ */
+async function followupHostEntry(input: FollowupHostEntryInput, io: Required<EntryIo>): Promise<number> {
+  if (typeof input?.followupId !== 'string' || typeof input.projectRoot !== 'string'
+    || typeof input.globalConfigFolderPath !== 'string' || typeof input.projectName !== 'string') {
+    io.writeError('followup-host: input needs followupId, projectRoot, globalConfigFolderPath and projectName\n');
+    return 2;
+  }
+  const logger = createWorkerLogLogger({
+    globalConfigFolderPath: input.globalConfigFolderPath,
+    projectName: input.projectName,
+    process: `followup ${input.followupId}`,
+    verbose: input.verbose ?? false,
+  });
+  const crash = (error: unknown) => {
+    logger.error(`followup host crashed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+    io.exit(1);
+  };
+  process.on('unhandledRejection', crash);
+  process.on('uncaughtException', crash);
+  try {
+    const outcome = await runFollowupHost({ ...input, detached: true, logger, signals: io.signals });
+    return FOLLOWUP_HOST_EXIT_CODES[outcome];
+  } finally {
+    process.off('unhandledRejection', crash);
+    process.off('uncaughtException', crash);
+  }
+}
+
 const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) => Promise<number>> = {
   'executor': executorEntry,
   'branch-discovery': branchDiscoveryEntry,
   'orchestrator': orchestratorEntry,
   'supervisor': supervisorEntry,
   'session-deletion': sessionDeletionEntry,
+  'followup-host': followupHostEntry,
 };
 
 /**

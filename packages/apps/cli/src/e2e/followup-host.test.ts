@@ -57,8 +57,7 @@ function followupRecords(project: E2eProject): Array<Record<string, unknown>> {
 const waitFor = <T>(what: string, poll: () => T | undefined | Promise<T | undefined>, timeoutMs = 150_000) =>
   pollUntil({ timeoutMs, intervalMs: 300, timeoutError: what, poll });
 
-// followup-host: unskip in the impl stage.
-describePosix.skip('followup host (detached)', () => {
+describePosix('followup host (detached)', () => {
   const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 
   async function runWithFollowup(followupBody?: string) {

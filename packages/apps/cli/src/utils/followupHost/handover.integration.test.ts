@@ -26,8 +26,7 @@ const contextResult = (name: string, outcome: 'pushed' | 'notPushed') => ({
   result: { succeeded: true, push: outcome === 'pushed', message: `did ${name}` },
 });
 
-// followup-host: unskip in the impl stage.
-describePosix.skip('handoverToFollowup and spawnFollowupHost', () => {
+describePosix('handoverToFollowup and spawnFollowupHost', () => {
   let p: FollowupHostProject;
   let mod: FollowupHostModuleForTest;
 

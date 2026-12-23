@@ -32,8 +32,7 @@ const startedFollowup = (p: FollowupHostProject) => `  async followup() {
     fs.writeFileSync(${JSON.stringify(p.marker('started'))}, 'started');
   },`;
 
-// followup-host: unskip in the impl stage.
-describePosix.skip('runFollowupHost', () => {
+describePosix('runFollowupHost', () => {
   let p: FollowupHostProject;
   let mod: FollowupHostModuleForTest;
 
@@ -240,6 +239,24 @@ describePosix.skip('runFollowupHost', () => {
     expect(await host.outcome).toBe('closed');
     await expectClosedAndCleaned();
     await expectHostLockFree();
+  }, 90_000);
+
+  it('isClosed() turns true as soon as the closeRequest is seen, while followup() still runs', async () => {
+    await p.writeLumpWithFollowup(`  async followup(input) {
+    const fs = await import('node:fs');
+    fs.writeFileSync(${JSON.stringify(p.marker('started'))}, 'started');
+    for (let i = 0; i < 200 && !input.isClosed(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    if (input.isClosed()) fs.writeFileSync(${JSON.stringify(p.marker('sawClosed'))}, 'closed');
+  },`);
+    await p.writeRecord(ID);
+    const host = startHost({ closePollIntervalMs: 100 });
+    await waitForMarker('started');
+
+    const record = await p.readRecord(ID);
+    await p.writeRecord(ID, { ...record, closeRequest: { reason: 'closed', requestedAt: new Date().toISOString() } });
+
+    expect(await host.outcome).toBe('closed');
+    expect(await p.hasMarker('sawClosed')).toBe(true);
   }, 90_000);
 
   it('SIGUSR1 makes the host read the closeRequest at once, without waiting for the poll', async () => {

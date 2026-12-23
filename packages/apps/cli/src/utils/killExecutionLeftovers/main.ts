@@ -29,8 +29,37 @@ async function isRecordedGroup(call: { pgid: number; startId: string }): Promise
 }
 
 /**
- * Cleans up after a LumpExecution whose executor is dead: SIGKILLs each listed call (process
- * group whose start id still matches, systemd scope), then removes its worktree (and local
+ * SIGKILLs each tracked call of a dead process (executor or followup host): a process group whose
+ * start id still matches, or a systemd scope. The only owner of that kill. Tolerates calls already
+ * dead; never throws (failures are logged).
+ */
+export async function killTrackedCalls(input: {
+  calls: ExecutorLeftovers['calls'];
+  /** Prefix of the log lines (a LumpExecution or followup id). */
+  label: string;
+  logger?: Logger;
+}): Promise<void> {
+  const { label, logger } = input;
+  for (const call of input.calls) {
+    if ('scope' in call) {
+      const killed = await killSystemdScope({ unitName: call.scope });
+      if (!killed.success) logger?.warn(`${label}: ${killed.data}`);
+      continue;
+    }
+    if (process.platform === 'win32' || !Number.isInteger(call.pgid) || call.pgid <= 1) continue;
+    if (!(await isRecordedGroup(call))) continue;
+    logger?.info(`${label}: killing process group ${call.pgid}`);
+    try {
+      process.kill(-call.pgid, 'SIGKILL');
+    } catch (error) {
+      if (nodeErrnoCode(error) !== 'ESRCH') logger?.warn(`${label}: kill of group ${call.pgid} failed: ${String(error)}`);
+    }
+  }
+}
+
+/**
+ * Cleans up after a LumpExecution whose executor is dead: kills its calls (`killTrackedCalls`),
+ * then removes its worktree (and local
  * `lump/…` branch) only if the lock reason still names that LumpExecution: the path belongs to
  * a branch and may already hold a new run, and only if no followup record holds it (a handed-over
  * worktree outlives its executor). Changes no queue file. Takes the git lock itself, so
@@ -48,21 +77,7 @@ export async function killExecutionLeftovers(input: {
   logger?: Logger;
 }): Promise<void> {
   const { projectRoot, lumpExecutionId, leftovers, gitLock, logger } = input;
-  for (const call of leftovers.calls) {
-    if ('scope' in call) {
-      const killed = await killSystemdScope({ unitName: call.scope });
-      if (!killed.success) logger?.warn(`${lumpExecutionId}: ${killed.data}`);
-      continue;
-    }
-    if (process.platform === 'win32' || !Number.isInteger(call.pgid) || call.pgid <= 1) continue;
-    if (!(await isRecordedGroup(call))) continue;
-    logger?.info(`${lumpExecutionId}: killing process group ${call.pgid}`);
-    try {
-      process.kill(-call.pgid, 'SIGKILL');
-    } catch (error) {
-      if (nodeErrnoCode(error) !== 'ESRCH') logger?.warn(`${lumpExecutionId}: kill of group ${call.pgid} failed: ${String(error)}`);
-    }
-  }
+  await killTrackedCalls({ calls: leftovers.calls, label: lumpExecutionId, ...(logger ? { logger } : {}) });
 
   const protectedSet = await listProtectedFollowupWorktrees({
     globalConfigFolderPath: input.globalConfigFolderPath ?? gitLock.globalConfigFolderPath,

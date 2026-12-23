@@ -51,8 +51,7 @@ function spawnCallGroup(): ChildProcess {
 const waitDead = async (pid: number) =>
   (await pollUntil({ timeoutMs: 5_000, intervalMs: 20, poll: () => !isProcessAlive(pid) })) === true;
 
-// followup-host: unskip in the impl stage.
-describePosix.skip('followup close helpers', () => {
+describePosix('followup close helpers', () => {
   let p: FollowupHostProject;
   let mod: FollowupHostModuleForTest;
   const groups: number[] = [];

@@ -25,7 +25,7 @@ export type ProtectedFollowupWorktrees = {
 };
 
 /** A folder that may be gone: its real path, else its parent's real path joined with its name, else resolved. */
-async function normalizePath(target: string): Promise<string> {
+export async function normalizeWorktreePath(target: string): Promise<string> {
   try {
     return await fs.realpath(target);
   } catch {
@@ -44,7 +44,7 @@ async function readRecord(filePath: string, logger: Logger | undefined): Promise
     return {
       id: typeof parsed.id === 'string' && parsed.id !== '' ? parsed.id : stem,
       ...(typeof parsed.workBranch === 'string' ? { workBranch: parsed.workBranch } : {}),
-      ...(typeof parsed.workspacePath === 'string' ? { worktreePath: await normalizePath(parsed.workspacePath) } : {}),
+      ...(typeof parsed.workspacePath === 'string' ? { worktreePath: await normalizeWorktreePath(parsed.workspacePath) } : {}),
     };
   } catch (error) {
     // A record being written or corrupt still protects its id: a read race must never destroy a live worktree.
@@ -94,7 +94,7 @@ type ProtectionQuery = {
 /** The id of the followup record matching any supplied key (LumpExecution id, worktree path, branch), if any. */
 export async function protectingFollowupId(input: ProtectionQuery): Promise<string | undefined> {
   const { protectedSet, lumpExecutionId, branch } = input;
-  const worktreePath = input.worktreePath === undefined ? undefined : await normalizePath(input.worktreePath);
+  const worktreePath = input.worktreePath === undefined ? undefined : await normalizeWorktreePath(input.worktreePath);
   const match = protectedSet.followups.find((followup) =>
     (lumpExecutionId !== undefined && followup.id === lumpExecutionId)
     || (branch !== undefined && followup.workBranch === branch)

@@ -175,8 +175,7 @@ describePosix('killExecutionLeftovers', () => {
     expect(snapshotQueue(queueDir)).toEqual(before);
   });
 
-  // followup-host: unskip in the impl stage.
-  it.skip('killTrackedCalls kills the recorded groups only (start id re-checked), tolerates dead ones, and touches no worktree', async () => {
+  it('killTrackedCalls kills the recorded groups only (start id re-checked), tolerates dead ones, and touches no worktree', async () => {
     const matching = spawnGroup();
     const reused = spawnGroup();
     children.push(matching, reused);

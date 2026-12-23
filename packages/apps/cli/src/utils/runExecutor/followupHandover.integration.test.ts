@@ -146,17 +146,6 @@ describe('runExecutor followup handover', () => {
     expect(logger.error.mock.calls.some(([message]) => message.includes('cannot spawn the host'))).toBe(logsError);
   });
 
-  // followup-host: delete in the impl stage, where `handoverToFollowup` becomes the default `handoverFollowup`.
-  it('removes the worktree as today when no handoverFollowup is given', async () => {
-    const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }], extra: FOLLOWUP }));
-    await enqueue(p, 'le-hand0004', ['alpha']);
-
-    expect((await execute(p, 'le-hand0004')).success).toBe(true);
-
-    expect((await doneResult(p, 'le-hand0004'))?.status).toBe('pushed');
-    expectRemoved(p, 'alpha');
-  });
-
   it('never hands over a lump without followup', async () => {
     const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha' }] }));
     await enqueue(p, 'le-hand0005', ['alpha']);
@@ -244,8 +233,7 @@ ${FOLLOWUP}};
     expectRemoved(p, 'slow');
   }, 90_000);
 
-  // followup-host: unskip in the impl stage.
-  describe.skip('followup supervisor warning on an independent run', () => {
+  describe('followup supervisor warning on an independent run', () => {
     const supervisorWarning = (logger: ReturnType<typeof createSpyLogger>, id: string) =>
       logger.warnings.some((w) => w.includes('lumpcode start') && w.includes(`lumpcode followup-close ${id}`));
 

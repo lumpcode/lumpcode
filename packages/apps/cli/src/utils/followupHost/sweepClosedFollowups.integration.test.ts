@@ -18,8 +18,7 @@ const HOUR = 60 * 60_000;
 /** A pushed context record entry as the handover writes it. */
 const contextEntry = (name: string, pushed: boolean) => ({ context: { name, variables: {} }, result: { message: name }, pushed });
 
-// followup-host: unskip in the impl stage.
-describe.skip('sweepClosedFollowups', () => {
+describe('sweepClosedFollowups', () => {
   let p: FollowupHostProject;
   let mod: FollowupHostModuleForTest;
   let logger: SpyLogger;
@@ -61,7 +60,7 @@ describe.skip('sweepClosedFollowups', () => {
   /** Lands the marker of context `name` on origin/main from another clone: the local tracking ref stays behind. */
   function mergeMarkerElsewhere(name: string): void {
     const clone = path.join(p.filesDir, 'clone');
-    execGit(`clone -q ${JSON.stringify(p.remoteDir)} ${JSON.stringify(clone)}`, p.filesDir);
+    execGit(`clone -q -b main ${JSON.stringify(p.remoteDir)} ${JSON.stringify(clone)}`, p.filesDir);
     execGit('config user.email "a@example.com"', clone);
     execGit('config user.name "A"', clone);
     execGit(`commit -q --allow-empty -m ${JSON.stringify(getGitCommitMessage({ lumpName: 'fl', contextName: name }))}`, clone);

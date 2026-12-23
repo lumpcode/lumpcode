@@ -178,8 +178,7 @@ describe('workerLocks', () => {
     await live.data();
   });
 
-  // followup-host: unskip in the impl stage.
-  describe.skip('followup locks', () => {
+  describe('followup locks', () => {
     it('the record lock is per id under locks/followups/<id>/ and waits for release', async () => {
       const first = await followupLocks.acquireFollowupRecordLock({ ...base(), id: 'le-a' });
       if (!first.success) throw new Error('expected the record lock');

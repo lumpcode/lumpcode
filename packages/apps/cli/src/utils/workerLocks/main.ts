@@ -116,13 +116,35 @@ export function acquireSessionRegistryLock(input: WaitableLockInput) {
 }
 
 /**
+ * `locks/followups/<id>/`: every read-modify-write of `followups/<id>.json`. A leaf lock: no
+ * discovery slot, git lock or session registry lock is taken while it is held.
+ */
+export function acquireFollowupRecordLock(input: WaitableLockInput & { id: string }) {
+  const locksDirPath = workerLocksDirPath({ ...input, name: `followups/${input.id}` });
+  const spec = workerLockSpec({ locksDirPath, busyCode: 'followupRecordBusy', label: `Followup record ${input.id}` });
+  return acquireWorkerLock({ ...input, spec });
+}
+
+/** `locks/followupHosts/<id>/`: at most one runner (host or inline close) per followup. Fail mode. */
+export function acquireFollowupHostLock(input: WorkerLockInput & { id: string }) {
+  const locksDirPath = workerLocksDirPath({ ...input, name: `followupHosts/${input.id}` });
+  const spec = workerLockSpec({ locksDirPath, busyCode: 'followupHostBusy', label: `Followup host ${input.id}` });
+  return acquireWorkerLock({ ...input, spec, mode: 'fail' });
+}
+
+/** The per-id lock folder names under `locks/<parent>/` (`followups`, `followupHosts`, `discoveryWorktreeSlots`). */
+async function lockSubfolders(input: WorkerLockInput, parent: string): Promise<string[]> {
+  const names = await fs.readdir(workerLocksDirPath({ ...input, name: parent })).catch(() => [] as string[]);
+  return names.map((name) => `${parent}/${name}`);
+}
+
+/**
  * Deletes every worker lock file owned by `pid` once that owner is no longer live (supervisor
  * cleanup of a dead process), so its locks free at once instead of on the next contender.
  */
 export async function removeWorkerLocksHeldByDeadPid(input: WorkerLockInput & { pid: number }): Promise<void> {
-  const slotsDir = workerLocksDirPath({ ...input, name: 'discoveryWorktreeSlots' });
-  const slots = await fs.readdir(slotsDir).catch(() => [] as string[]);
-  const names = ['supervisor', 'orchestrator', 'contextReservation', 'sessions', ...slots.map((index) => `discoveryWorktreeSlots/${index}`)];
+  const names = ['supervisor', 'orchestrator', 'contextReservation', 'sessions'];
+  for (const parent of ['discoveryWorktreeSlots', 'followups', 'followupHosts']) names.push(...(await lockSubfolders(input, parent)));
   for (const name of names) {
     const locksDirPath = workerLocksDirPath({ ...input, name });
     await removeWorkspaceFileLocksHeldByDeadPid({

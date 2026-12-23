@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { type Failure, failure, type Logger, nodeErrnoCode, type Success, success } from '@lumpcode/core';
 
+import { listProtectedFollowupWorktrees } from '../followupWorktree';
 import { localConfigFolderPath } from '../localConfigFolderPath';
 import { lumpsDirPath } from '../lumpDirPath';
 import { workerLogFilePath, workerQueueDirPath } from '../workerPaths';
@@ -125,9 +126,10 @@ async function rotateWorkerLog(filePath: string, cutoffMs: number): Promise<void
   }
 }
 
-async function deleteOldFilesUnder(dirPath: string, cutoffMs: number): Promise<void> {
+async function deleteOldFilesUnder(dirPath: string, cutoffMs: number, keep?: (filePath: string) => boolean): Promise<void> {
   const files = await walkFiles(dirPath);
   for (const filePath of files) {
+    if (keep?.(filePath)) continue;
     await deleteFileIfOlderThan(filePath, cutoffMs);
   }
 }
@@ -154,13 +156,16 @@ async function retainLumpcodeLogsBody(input: {
     }
   }
 
+  // An active followup appends to its run's `<id>.log` transcript.
+  const { executionIds: activeFollowups } = await listProtectedFollowupWorktrees({ globalConfigFolderPath, projectName });
+  const isActiveTranscript = (filePath: string) => activeFollowups.has(path.basename(filePath, '.log'));
   for (const entry of lumpEntries) {
     if (!entry.isDirectory()) {
       continue;
     }
     const lumpDir = path.join(lumpsDir, entry.name);
     try {
-      await deleteOldFilesUnder(path.join(lumpDir, 'transcripts'), cutoffMs);
+      await deleteOldFilesUnder(path.join(lumpDir, 'transcripts'), cutoffMs, isActiveTranscript);
       await deleteOldFilesUnder(path.join(lumpDir, 'history'), cutoffMs);
     } catch (error: unknown) {
       return failure(
