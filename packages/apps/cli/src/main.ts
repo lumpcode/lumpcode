@@ -167,6 +167,16 @@ export async function main() {
         localConfigFolderPath,
         globalConfigFolderPath,
       },
+      followupList: {
+        projectRoot: process.cwd(),
+        localConfigFolderPath,
+        globalConfigFolderPath,
+      },
+      followupClose: {
+        projectRoot: process.cwd(),
+        localConfigFolderPath,
+        globalConfigFolderPath,
+      },
       sessionDelete: {
         projectRoot: process.cwd(),
         localConfigFolderPath,

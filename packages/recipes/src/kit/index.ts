@@ -15,6 +15,11 @@ export {
   type PrCommentsListener,
   type PrReviewComment,
 } from './listenPrComments';
+export {
+  type ListedFollowup,
+  listFollowups,
+  type ListFollowupsInput,
+} from './listFollowups';
 export { lumpPathAndName } from './lumpPathAndName';
 export { mustSucceed } from './mustSucceed';
 export { openPr, type OpenPrContext, type OpenPrInput, type OpenPrResult } from './openPr';
