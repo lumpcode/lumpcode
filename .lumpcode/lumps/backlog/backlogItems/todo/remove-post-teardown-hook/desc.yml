@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: remove-post-teardown-hook
 stages: [impl]
-manual: true
 task: >-
   After a nightly with `followup` and `openPr` is pinned in
   `.lumpcode/package.json`, switch `.lumpcode/templates/main.ts` to the
