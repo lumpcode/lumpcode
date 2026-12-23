@@ -4,6 +4,6 @@
   "description": "This repo's own lumps load Lumpcode from a pinned nightly, not from the workspace packages they work on.",
   "type": "module",
   "dependencies": {
-    "lumpcode": "0.0.0-nightly.20261219-054705.sha-05e6817"
+    "lumpcode": "0.0.0-nightly.20261223-104455.sha-2952772"
   }
 }
