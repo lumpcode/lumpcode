@@ -18,17 +18,12 @@ import { pollUntil } from '../../utils/pollUntil';
 import { readOwnStartId, readProcessStartId } from '../../utils/processStartId';
 import { openSessionRegistry } from '../../utils/sessionRegistry';
 import { acquireFollowupHostLock } from '../../utils/workerLocks';
+import { command as mainCommand } from './main';
 
 const ID = 'le-fclose001';
 
 type CloseStatus = 'closed' | 'closing' | 'forcedClosed';
 type CloseOutput = { messages: string[]; data: { id: string; status: CloseStatus } };
-
-// followup-commands: replace with a static `import { command } from './main'` in the impl stage.
-async function loadCommand(): Promise<CliCommand> {
-  const modulePath = './main';
-  return ((await import(/* @vite-ignore */ modulePath)) as { command: CliCommand }).command;
-}
 
 /** A hung host stand-in in its own group: ignores SIGUSR1 (records it in `usr1`), never closes, keeps a `sleep` grandchild. */
 function spawnHungHost(filesDir: string): ChildProcess {
@@ -63,13 +58,13 @@ const followupWithOnClose = (p: FollowupHostProject) => `  async followup({ onCl
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
-describePosix.skip('followup-close command (real git fixtures and hosts)', () => {
+describePosix('followup-close command (real git fixtures and hosts)', () => {
   let p: FollowupHostProject;
   let command: CliCommand;
   const groups: number[] = [];
 
   beforeEach(async () => {
-    command = await loadCommand();
+    command = mainCommand;
     p = await createFollowupHostProject({ prefix: 'followup-close-cmd-' });
   });
 
@@ -266,6 +261,27 @@ describePosix.skip('followup-close command (real git fixtures and hosts)', () =>
     expect(resolvedAt).toBeGreaterThanOrEqual(removedAt);
     // The winner closed it, not an inline run: no onClose ran in this process.
     expect(await p.hasMarker('onClose')).toBe(false);
+  }, 90_000);
+
+  it('a busy inline run whose winner dies without closing: retries inline within the same wait and closes', async () => {
+    await p.writeLumpWithFollowup(followupWithOnClose(p));
+    await p.writeRecord(ID);
+    // The winner crashes 300 ms in: its host lock frees, the record (with closeRequest) stays.
+    const held = await acquireFollowupHostLock({ ...p.worker, id: ID });
+    if (!held.success) throw new Error('expected the host lock');
+    const crash = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await held.data();
+    })();
+
+    const started = Date.now();
+    const result = await close({ waitMs: 20_000 });
+    await crash;
+
+    expect(result.data).toEqual({ id: ID, status: 'closed' });
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(await fs.readFile(p.marker('onClose'), 'utf8')).toBe('closed');
+    await expectClosedAndCleaned();
   }, 90_000);
 
   it('a busy inline run whose winner never finishes within the wait returns closing and keeps the record', async () => {

@@ -9,6 +9,11 @@ export {
   type ListTodoRelativeDirsOptions,
   listUmbrellaTicketNames,
 } from './folderBacklogContexts';
+export {
+  type ListedFollowup,
+  listFollowups,
+  type ListFollowupsInput,
+} from './listFollowups';
 export { lumpPathAndName } from './lumpPathAndName';
 export { mustSucceed } from './mustSucceed';
 export {

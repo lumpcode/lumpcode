@@ -4,6 +4,8 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { listFollowups as mainListFollowups } from './main';
+
 /** `ListedFollowup` as `lumpcode followup-list --json` emits it in `data`. */
 type ListedFollowup = {
   id: string;
@@ -21,14 +23,7 @@ type ListedFollowup = {
   workspacePath: string;
 };
 
-type ListFollowupsInput = { projectRoot: string; lumpName?: string; contextName?: string; lumpcodeBin?: string };
-type ListFollowups = (input: ListFollowupsInput) => Promise<ListedFollowup[]>;
-
-// followup-commands: replace with a static `import { listFollowups } from './main'` in the impl stage.
-async function loadListFollowups(): Promise<ListFollowups> {
-  const modulePath = './main';
-  return ((await import(/* @vite-ignore */ modulePath)) as { listFollowups: ListFollowups }).listFollowups;
-}
+type ListFollowups = typeof mainListFollowups;
 
 const FOLLOWUP: ListedFollowup = {
   id: 'le-coord0001',
@@ -47,7 +42,7 @@ const FOLLOWUP: ListedFollowup = {
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
-describePosix.skip('listFollowups', () => {
+describePosix('listFollowups', () => {
   let dir: string;
   let projectRoot: string;
   let bin: string;
@@ -55,7 +50,7 @@ describePosix.skip('listFollowups', () => {
   let listFollowups: ListFollowups;
 
   beforeEach(async () => {
-    listFollowups = await loadListFollowups();
+    listFollowups = mainListFollowups;
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'list-followups-'));
     projectRoot = path.join(dir, 'project');
     await fs.mkdir(projectRoot);

@@ -9,6 +9,7 @@ import { removeTempTestDirs } from '../../utils';
 import { addCommand } from '../../utils/addCommand';
 import { type FollowupRecord, openFollowupRegistry } from '../../utils/followupRegistry';
 import { readOwnStartId } from '../../utils/processStartId';
+import { command as mainCommand } from './main';
 
 /** The `--json` row `followup-list` emits, as the requirements pin it. */
 type ListedFollowup = {
@@ -29,16 +30,10 @@ type ListedFollowup = {
 
 type Injections = { projectRoot: string; localConfigFolderPath: string; globalConfigFolderPath: string };
 
-// followup-commands: replace with a static `import { command } from './main'` in the impl stage.
-async function loadCommand(): Promise<CliCommand> {
-  const modulePath = './main';
-  return ((await import(/* @vite-ignore */ modulePath)) as { command: CliCommand }).command;
-}
-
 const minutesAfter = (base: string, minutes: number) => new Date(Date.parse(base) + minutes * 60_000).toISOString();
 const T0 = '2026-12-20T10:00:00.000Z';
 
-describe.skip('followup-list command', () => {
+describe('followup-list command', () => {
   let projectRoot: string;
   let globalConfigFolderPath: string;
   let localConfigFolderPath: string;
@@ -49,7 +44,7 @@ describe.skip('followup-list command', () => {
   beforeEach(async () => {
     ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-followup-list-', projectName }));
     liveOwner = { pid: process.pid, startId: await readOwnStartId() };
-    command = await loadCommand();
+    command = mainCommand;
   });
 
   afterEach(async () => {

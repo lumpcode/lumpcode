@@ -4,14 +4,9 @@ import * as consts from '../../consts';
 import { createWorkerCommandTestProject } from '../../testing';
 import type { Command as CliCommand } from '../../types';
 import { removeTempTestDirs } from '../../utils';
+import { command as mainCommand } from './main';
 
-// followup-commands: replace with a static `import { command } from './main'` in the impl stage.
-async function loadCommand(): Promise<CliCommand> {
-  const modulePath = './main';
-  return ((await import(/* @vite-ignore */ modulePath)) as { command: CliCommand }).command;
-}
-
-describe.skip('followup-close command', () => {
+describe('followup-close command', () => {
   let projectRoot: string;
   let globalConfigFolderPath: string;
   let localConfigFolderPath: string;
@@ -19,7 +14,7 @@ describe.skip('followup-close command', () => {
 
   beforeEach(async () => {
     ({ projectRoot, globalConfigFolderPath, localConfigFolderPath } = await createWorkerCommandTestProject({ prefix: 'lump-followup-close-', projectName: 'followup-close-project' }));
-    command = await loadCommand();
+    command = mainCommand;
   });
 
   afterEach(async () => {
