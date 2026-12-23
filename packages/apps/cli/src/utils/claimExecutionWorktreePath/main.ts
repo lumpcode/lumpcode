@@ -3,6 +3,7 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 import type { WorktreeLockReason } from '../../types/LumpExecution';
 import type { ExecutionQueue } from '../executionQueue';
 import { findExecutionWorktree, removeExecutionWorktree } from '../executionWorktree';
+import { listProtectedFollowupWorktrees, protectingFollowupId } from '../followupWorktree';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { isOwnerProcessLive } from '../processStartId';
@@ -15,20 +16,42 @@ export type ClaimExecutionWorktreePathResult =
  * The only way to get an execution worktree path. Reads the owner without the git lock: no
  * worktree there: free; locked by a live owner: busy; locked by a dead owner, or unlocked:
  * cleaned through `killExecutionLeftovers` (leftovers from the dead run's `running/` file, or
- * the worktree alone when its file is already in `done/`), then free. Never call it holding the
- * git lock.
+ * the worktree alone when its file is already in `done/`), then free. A path, branch or owner a
+ * followup record holds is busy, even when its owner is dead. Never call it holding the git lock.
  */
 export async function claimExecutionWorktreePath(input: {
   projectRoot: string;
   worktreePath: string;
   queue: ExecutionQueue;
   gitLock: GitCommonDirLockContext;
+  /** The worker folder whose `followups/` records protect worktrees; default from `gitLock`. */
+  globalConfigFolderPath?: string;
+  projectName?: string;
   logger?: Logger;
 }): Promise<Success<ClaimExecutionWorktreePathResult> | Failure<string>> {
   const { projectRoot, worktreePath, queue, gitLock, logger } = input;
   const found = await findExecutionWorktree({ projectRoot, worktreePath });
   if (!found.success) return found;
   const worktree = found.data;
+
+  const protectedSet = await listProtectedFollowupWorktrees({
+    globalConfigFolderPath: input.globalConfigFolderPath ?? gitLock.globalConfigFolderPath,
+    projectName: input.projectName ?? gitLock.projectName,
+    ...(logger ? { logger } : {}),
+  });
+  const followupId = await protectingFollowupId({
+    protectedSet,
+    worktreePath,
+    ...(worktree?.owner ? { lumpExecutionId: worktree.owner.lumpExecutionId } : {}),
+    ...(worktree?.branch ? { branch: worktree.branch } : {}),
+  });
+  if (followupId !== undefined) {
+    return success<ClaimExecutionWorktreePathResult>({
+      status: 'busy',
+      ...(worktree?.owner ? { owner: worktree.owner } : {}),
+      message: `worktree busy: ${worktreePath} is held by followup ${followupId}`,
+    });
+  }
 
   if (worktree === undefined || !worktree.locked) {
     // A folder git does not list, or an unlocked leftover: nobody owns it.
@@ -58,6 +81,8 @@ export async function claimExecutionWorktreePath(input: {
     lumpExecutionId: owner.lumpExecutionId,
     leftovers: { worktreePath, calls: deadRun?.item.leftovers?.calls ?? [] },
     gitLock,
+    ...(input.globalConfigFolderPath ? { globalConfigFolderPath: input.globalConfigFolderPath } : {}),
+    ...(input.projectName ? { projectName: input.projectName } : {}),
     ...(logger ? { logger } : {}),
   });
 

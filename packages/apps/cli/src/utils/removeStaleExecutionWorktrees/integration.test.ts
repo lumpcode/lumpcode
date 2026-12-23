@@ -71,8 +71,7 @@ describe('removeStaleExecutionWorktrees', () => {
     expect(project.localBranches().sort()).toEqual(['lump/l/live', 'main']);
   });
 
-  // workspace-handover: unskip in the impl stage.
-  it.skip('keeps a stale worktree matched by a followup record\'s id, branch or path; removes them once the records are gone', async () => {
+  it('keeps a stale worktree matched by a followup record\'s id, branch or path; removes them once the records are gone', async () => {
     const worker = { globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT };
     const byId = await worktree('lump/l/byid', { pid: 999_999_999, startId: '1', lumpExecutionId: 'le-byid' });
     const byBranch = await worktree('lump/l/bybranch', { pid: 999_999_999, startId: '1', lumpExecutionId: 'le-relocked' });

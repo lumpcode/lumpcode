@@ -98,8 +98,7 @@ describePosix('cleanupWorkerLeftovers', () => {
     expect(await project.queue.list('done')).toEqual([]);
   });
 
-  // workspace-handover: unskip in the impl stage.
-  it.skip('keeps a handed-over worktree and its branch while the followup record exists (agent group still killed), removes them once it is gone', async () => {
+  it('keeps a handed-over worktree and its branch while the followup record exists (agent group still killed), removes them once it is gone', async () => {
     const id = 'le-handover00000000';
     const { group, worktreePath } = await deadRunWithLiveAgent(id);
     // An executor that handed over also leaves a lump/* branch the worktree may not hold (recreation pending).

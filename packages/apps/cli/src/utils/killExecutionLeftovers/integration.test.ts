@@ -110,8 +110,7 @@ describePosix('killExecutionLeftovers', () => {
     expect(existsSync(worktreePath)).toBe(true);
   });
 
-  // workspace-handover: unskip in the impl stage.
-  it.skip('kills the calls but keeps the worktree of a LumpExecution a followup record holds; removes it once the record is gone', async () => {
+  it('kills the calls but keeps the worktree of a LumpExecution a followup record holds; removes it once the record is gone', async () => {
     const worker = { globalConfigFolderPath: dirs.globalConfigFolderPath, projectName: 'p' };
     const group = spawnGroup();
     children.push(group);

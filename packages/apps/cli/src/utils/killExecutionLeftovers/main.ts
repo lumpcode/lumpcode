@@ -2,6 +2,7 @@ import { isProcessAlive, killSystemdScope, type Logger, nodeErrnoCode } from '@l
 
 import type { ExecutorLeftovers } from '../../types/LumpExecution';
 import { removeExecutionWorktree } from '../executionWorktree';
+import { listProtectedFollowupWorktrees, protectingFollowupId } from '../followupWorktree';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { readProcessStartId } from '../processStartId';
 
@@ -31,7 +32,8 @@ async function isRecordedGroup(call: { pgid: number; startId: string }): Promise
  * Cleans up after a LumpExecution whose executor is dead: SIGKILLs each listed call (process
  * group whose start id still matches, systemd scope), then removes its worktree (and local
  * `lump/…` branch) only if the lock reason still names that LumpExecution: the path belongs to
- * a branch and may already hold a new run. Changes no queue file. Takes the git lock itself, so
+ * a branch and may already hold a new run, and only if no followup record holds it (a handed-over
+ * worktree outlives its executor). Changes no queue file. Takes the git lock itself, so
  * never call it holding that lock. Resumable: tolerates calls already dead and a worktree
  * already removed or taken over. Best effort: failures are logged, never returned.
  */
@@ -40,6 +42,9 @@ export async function killExecutionLeftovers(input: {
   lumpExecutionId: string;
   leftovers: ExecutorLeftovers;
   gitLock: GitCommonDirLockContext;
+  /** The worker folder whose `followups/` records protect worktrees; default from `gitLock`. */
+  globalConfigFolderPath?: string;
+  projectName?: string;
   logger?: Logger;
 }): Promise<void> {
   const { projectRoot, lumpExecutionId, leftovers, gitLock, logger } = input;
@@ -59,6 +64,16 @@ export async function killExecutionLeftovers(input: {
     }
   }
 
+  const protectedSet = await listProtectedFollowupWorktrees({
+    globalConfigFolderPath: input.globalConfigFolderPath ?? gitLock.globalConfigFolderPath,
+    projectName: input.projectName ?? gitLock.projectName,
+    ...(logger ? { logger } : {}),
+  });
+  const followupId = await protectingFollowupId({ protectedSet, lumpExecutionId, worktreePath: leftovers.worktreePath });
+  if (followupId !== undefined) {
+    logger?.info(`${lumpExecutionId}: worktree ${leftovers.worktreePath} kept, held by followup ${followupId}`);
+    return;
+  }
   const removed = await removeExecutionWorktree({
     projectRoot,
     worktreePath: leftovers.worktreePath,

@@ -430,8 +430,7 @@ exit 0
     expect(gitCurrentBranch(projectRoot)).toBe(branchBefore);
   });
 
-  // workspace-handover: unskip in the impl stage.
-  it.skip('skips a branch and worktree a followup record holds, pointing to followup-close; cleans them once the record is gone', async () => {
+  it('skips a branch and worktree a followup record holds, pointing to followup-close; cleans them once the record is gone', async () => {
     const worker = { globalConfigFolderPath, projectName: 'clean-test' };
     const handed = createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'button', useMarkerMessage: true });
     const other = createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'form', useMarkerMessage: true });

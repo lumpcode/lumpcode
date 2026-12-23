@@ -203,7 +203,7 @@ export async function runContextList<
     const anyPushed = injectedGitAndWorkspaceFnsInput.contextResults
       .some((entry) => entry.outcome === 'pushed');
     if (!runFailure && anyPushed) {
-      await pushBranchChanges({
+      runFailure = await pushBranchChanges({
         gitPushFn,
         fnsInput: injectedGitAndWorkspaceFnsInput,
         branchName,

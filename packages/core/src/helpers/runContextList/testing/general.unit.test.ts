@@ -376,8 +376,7 @@ describe('runContextList', () => {
       expect(seenCommitMessage).toBe('CUSTOM:ctx');
     });
 
-    // workspace-handover: unskip in the impl stage (replaces "logs a push failure and stays successful").
-    it.skip.each([
+    it.each([
       { label: 'a failing command', gitPushFn: () => success('git push && exit 1') },
       { label: 'Failure', gitPushFn: () => failure('push lock busy') },
       { label: 'success("")', gitPushFn: () => success('') },
