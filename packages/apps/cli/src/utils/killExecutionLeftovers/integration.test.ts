@@ -14,7 +14,13 @@ import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { pollUntil } from '../pollUntil';
 import { readProcessStartId } from '../processStartId';
 import { workerQueueDirPath } from '../workerPaths';
+import * as killModule from './main';
 import { killExecutionLeftovers } from './main';
+
+/** The shared call killer the `followup-host` impl stage extracts from `killExecutionLeftovers`. */
+const { killTrackedCalls } = killModule as unknown as {
+  killTrackedCalls: (input: { calls: Array<{ pgid: number; startId: string } | { scope: string }>; label: string; logger?: unknown }) => Promise<void>;
+};
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
@@ -167,5 +173,27 @@ describePosix('killExecutionLeftovers', () => {
     expect(await waitDead(group.pid!)).toBe(true);
     expect(existsSync(worktreePath)).toBe(false);
     expect(snapshotQueue(queueDir)).toEqual(before);
+  });
+
+  // followup-host: unskip in the impl stage.
+  it.skip('killTrackedCalls kills the recorded groups only (start id re-checked), tolerates dead ones, and touches no worktree', async () => {
+    const matching = spawnGroup();
+    const reused = spawnGroup();
+    children.push(matching, reused);
+    const matchingStartId = (await readProcessStartId(matching.pid!))!;
+    const worktreePath = await lockedWorktree('le-dead');
+
+    await killTrackedCalls({
+      label: 'le-follow',
+      calls: [
+        { pgid: matching.pid!, startId: matchingStartId },
+        { pgid: reused.pid!, startId: 'not-its-start-id' },
+        { pgid: 999_998, startId: 'gone' },
+      ],
+    });
+
+    expect(await waitDead(matching.pid!)).toBe(true);
+    expect(isProcessAlive(reused.pid!)).toBe(true);
+    expect(existsSync(worktreePath)).toBe(true);
   });
 });

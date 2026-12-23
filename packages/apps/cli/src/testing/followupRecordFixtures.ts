@@ -46,3 +46,47 @@ export async function writeFollowupRecord(input: {
 export async function removeFollowupRecord(input: { globalConfigFolderPath: string; projectName: string; id: string }): Promise<void> {
   await fs.rm(path.join(followupsDirForTest(input), `${input.id}.json`), { force: true });
 }
+
+/** A process owner that never was live: a pid past `pid_max`, unique per `n` so each "crash" is a new owner. */
+export function deadOwnerForTest(n = 0): { pid: number; startId: string } {
+  return { pid: 999_999_000 + n, startId: `dead-${n}` };
+}
+
+/**
+ * A complete `version: 1` followup record as `followupRegistry` stores it (the full shape of the
+ * `followup-host` ticket), with a dead owner. `overrides` replace top-level fields.
+ */
+export function followupRecordForTest(input: {
+  id: string;
+  workspacePath: string;
+  lumpName?: string;
+  workBranch?: string;
+  pushed?: boolean;
+  contextNames?: string[];
+  overrides?: Record<string, unknown>;
+}): Record<string, unknown> {
+  const lumpName = input.lumpName ?? 'l';
+  const pushed = input.pushed ?? true;
+  return {
+    version: 1,
+    id: input.id,
+    lumpName,
+    discoveryBranch: 'main',
+    baseBranch: 'main',
+    workBranch: input.workBranch ?? `lump/${lumpName}/a`,
+    pushed,
+    workspacePath: input.workspacePath,
+    lumpVariables: {},
+    contexts: (input.contextNames ?? ['a']).map((name) => ({
+      context: { name, variables: {} },
+      result: { message: `did ${name}` },
+      pushed,
+    })),
+    startedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+    once: {},
+    state: {},
+    owner: deadOwnerForTest(),
+    calls: [],
+    ...input.overrides,
+  };
+}

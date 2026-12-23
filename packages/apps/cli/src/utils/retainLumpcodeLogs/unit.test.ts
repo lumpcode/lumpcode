@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { followupRecordForTest, followupsDirForTest } from '../../testing/followupRecordFixtures';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
 import { lumpTranscriptFilePath } from '../lumpTranscriptFilePath';
@@ -196,5 +197,31 @@ describe('retainLumpcodeLogs', () => {
     const result = await retainLumpcodeLogs({ ...input({ maxAgeDays: 1 }), worker: true });
     expect(result.success).toBe(true);
     expect(await fs.readFile(daemonLog, 'utf8')).toBe(contents);
+  });
+
+  // followup-host: unskip in the impl stage.
+  it.skip('keeps an old <id>.log transcript whose id is an active followup, and deletes it once the record is gone', async () => {
+    const transcriptOf = async (lumpExecutionId: string) => {
+      const pathResult = lumpTranscriptFilePath({ projectRoot, lumpName: 'alpha', discoveryBranch: 'main', lumpExecutionId });
+      if (!pathResult.success) throw new Error('unreachable');
+      await fs.mkdir(path.dirname(pathResult.data), { recursive: true });
+      await fs.writeFile(pathResult.data, 'session\n', 'utf8');
+      await setMtime(pathResult.data, 30);
+      return pathResult.data;
+    };
+    const active = await transcriptOf('le-active00000001');
+    const ended = await transcriptOf('le-ended000000001');
+    const followups = followupsDirForTest({ globalConfigFolderPath, projectName: PROJECT_NAME });
+    await fs.mkdir(followups, { recursive: true });
+    const recordPath = path.join(followups, 'le-active00000001.json');
+    await fs.writeFile(recordPath, JSON.stringify(followupRecordForTest({ id: 'le-active00000001', lumpName: 'alpha', workspacePath: '/tmp/ws' })));
+
+    expect((await retainLumpcodeLogs(input())).success).toBe(true);
+    await expect(fs.access(active)).resolves.toBeUndefined();
+    await expect(fs.access(ended)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    await fs.rm(recordPath);
+    expect((await retainLumpcodeLogs(input())).success).toBe(true);
+    await expect(fs.access(active)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
