@@ -44,7 +44,7 @@ const EQUAL = 'type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() 
 
 // Compiled at run time: `followup` and the `Followup*` types land with the impl. followup-api: unskip in the impl stage.
 describe('followup types (followup-api)', () => {
-  it.skip('exports every Followup* type from core, cli-types, cli-utils and lumpcode, the same types', () => {
+  it('exports every Followup* type from core, cli-types, cli-utils and lumpcode, the same types', () => {
     expect(semanticErrors(`${EQUAL}
 import type * as Core from '@lumpcode/core';
 import type * as CliTypes from '@lumpcode/cli-types';
@@ -62,7 +62,7 @@ export const reason: Equal<Meta.FollowupCloseReason, 'merged' | 'branchDeleted' 
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('pins the FollowupInput shape of the umbrella Interfaces section', () => {
+  it('pins the FollowupInput shape of the umbrella Interfaces section', () => {
     expect(semanticErrors(`${EQUAL}
 import type {
   BranchName, FollowupBranch, FollowupContext, FollowupInput, Git, JsonValue, ProjectRoot, Shell, WorkspacePath,
@@ -91,7 +91,7 @@ void i.once(() => new Date());
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('defineConfig infers V, CV, RV and the preset options inside followup (CLI defineConfig)', () => {
+  it('defineConfig infers V, CV, RV and the preset options inside followup (CLI defineConfig)', () => {
     expect(semanticErrors(`${EQUAL}
 import type { Git } from '@lumpcode/core';
 import { defineConfig } from '../utils/defineConfig';
@@ -106,7 +106,7 @@ export const config = defineConfig({
     if (!target) return;
     const file: Equal<typeof target.context.variables.FILE, string> = true;
     const kept: Git = git;
-    const session = await target.agent.session({ name: 'impl', options: { permissionMode: 'acceptEdits' } });
+    const session = await target.agent.session({ name: 'impl', options: { outputDetail: 'quiet' } });
     // @ts-expect-error an option the claude-code preset does not take
     await target.agent.session({ name: 'impl', options: { notAnOption: true } });
     // @ts-expect-error a key absent from the context variables
@@ -118,7 +118,7 @@ export const config = defineConfig({
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('RV types the context results; a non-function followup is rejected', () => {
+  it('RV types the context results; a non-function followup is rejected', () => {
     expect(semanticErrors(`${EQUAL}
 import { defineConfig } from '../utils/defineConfig';
 type RV = { prNumber: number };
@@ -141,7 +141,7 @@ export const bad = defineConfig({
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('the cli-types defineConfig types followup identically', () => {
+  it('the cli-types defineConfig types followup identically', () => {
     expect(semanticErrors(`${EQUAL}
 import { defineConfig } from '@lumpcode/cli-types';
 import { defineConfig as fromUtils } from '@lumpcode/cli-utils';

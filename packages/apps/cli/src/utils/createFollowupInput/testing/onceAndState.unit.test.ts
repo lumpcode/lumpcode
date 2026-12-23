@@ -18,14 +18,14 @@ describe('createFollowupInput: once and state', () => {
   });
 
   describe('once', () => {
-    it.skip('persists the value under record.once[key] (default key "default")', async () => {
+    it('persists the value under record.once[key] (default key "default")', async () => {
       const { input } = await buildFollowupInput(f);
       expect(await input.once(() => ({ prId: 7, url: 'u' }))).toEqual({ prId: 7, url: 'u' });
       expect(await input.once(async () => ['x'], 'labels')).toEqual(['x']);
       expect((await f.readRecord())?.once).toEqual({ default: { prId: 7, url: 'u' }, labels: ['x'] });
     });
 
-    it.skip('concurrent callers on one key share one call', async () => {
+    it('concurrent callers on one key share one call', async () => {
       const { input } = await buildFollowupInput(f);
       const gate = deferred();
       const fn = vi.fn(async () => {
@@ -38,7 +38,7 @@ describe('createFollowupInput: once and state', () => {
       expect(fn).toHaveBeenCalledTimes(1);
     });
 
-    it.skip('later calls, and calls after a relaunch, return a clone without calling fn', async () => {
+    it('later calls, and calls after a relaunch, return a clone without calling fn', async () => {
       const first = await buildFollowupInput(f);
       await first.input.once(() => ({ list: [1] }), 'k');
 
@@ -52,7 +52,7 @@ describe('createFollowupInput: once and state', () => {
       expect(again).not.toHaveBeenCalled();
     });
 
-    it.skip('a throw or rejection stores nothing, and the next call runs fn again', async () => {
+    it('a throw or rejection stores nothing, and the next call runs fn again', async () => {
       const { input } = await buildFollowupInput(f);
       await expect(input.once(() => {
         throw new Error('sync boom');
@@ -65,7 +65,7 @@ describe('createFollowupInput: once and state', () => {
       expect((await f.readRecord())?.once).toEqual({ k: 'ok' });
     });
 
-    it.skip('rejects a value that is not JSON and stores nothing', async () => {
+    it('rejects a value that is not JSON and stores nothing', async () => {
       const { input } = await buildFollowupInput(f);
       for (const value of NOT_JSON) {
         await expect(input.once(() => value as never, 'k')).rejects.toThrow();
@@ -74,7 +74,7 @@ describe('createFollowupInput: once and state', () => {
       expect(await input.once(() => null, 'k')).toBeNull();
     });
 
-    it.skip('warns once, naming the key, when another callback source uses a key seen in this process', async () => {
+    it('warns once, naming the key, when another callback source uses a key seen in this process', async () => {
       const { input, logger } = await buildFollowupInput(f);
       await input.once(() => 1, 'open-pr-key');
       await input.once(() => 2, 'open-pr-key');
@@ -82,7 +82,7 @@ describe('createFollowupInput: once and state', () => {
       expect(logger.warnings.filter((message) => message.includes('open-pr-key'))).toHaveLength(1);
     });
 
-    it.skip('does not warn when the same callback source runs again', async () => {
+    it('does not warn when the same callback source runs again', async () => {
       const { input, logger } = await buildFollowupInput(f);
       const make = () => () => 1;
       await input.once(make(), 'open-pr-key');
@@ -92,7 +92,7 @@ describe('createFollowupInput: once and state', () => {
   });
 
   describe('state', () => {
-    it.skip('get returns undefined for a missing key; set then get returns a clone', async () => {
+    it('get returns undefined for a missing key; set then get returns a clone', async () => {
       const { input } = await buildFollowupInput(f);
       expect(await input.state.get('seen')).toBeUndefined();
       await input.state.set('seen', { ids: [1] });
@@ -102,7 +102,7 @@ describe('createFollowupInput: once and state', () => {
       expect((await f.readRecord())?.state).toEqual({ seen: { ids: [1] } });
     });
 
-    it.skip('set overwrites, delete removes, both persisted across a relaunch', async () => {
+    it('set overwrites, delete removes, both persisted across a relaunch', async () => {
       const first = await buildFollowupInput(f);
       await first.input.state.set('a', 1);
       await first.input.state.set('a', 2);
@@ -116,7 +116,7 @@ describe('createFollowupInput: once and state', () => {
       expect((await f.readRecord())?.state).toEqual({ a: 2 });
     });
 
-    it.skip('rejects a value that is not JSON and keeps the stored one', async () => {
+    it('rejects a value that is not JSON and keeps the stored one', async () => {
       const { input } = await buildFollowupInput(f);
       await input.state.set('k', 'kept');
       for (const value of NOT_JSON) {
@@ -125,13 +125,13 @@ describe('createFollowupInput: once and state', () => {
       expect(await input.state.get('k')).toBe('kept');
     });
 
-    it.skip('concurrent sets on different keys all land (atomic read-modify-write)', async () => {
+    it('concurrent sets on different keys all land (atomic read-modify-write)', async () => {
       const { input } = await buildFollowupInput(f);
       await Promise.all(Array.from({ length: 10 }, (_, i) => input.state.set(`k${i}`, i)));
       expect(Object.keys((await f.readRecord())?.state ?? {}).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `k${i}`).sort());
     });
 
-    it.skip('is stored apart from once: the same key does not collide', async () => {
+    it('is stored apart from once: the same key does not collide', async () => {
       const { input } = await buildFollowupInput(f);
       await input.state.set('default', 'from state');
       expect(await input.once(() => 'from once')).toBe('from once');

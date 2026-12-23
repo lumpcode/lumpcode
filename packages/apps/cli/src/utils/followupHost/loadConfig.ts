@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 
-import { type Logger, pathExists } from '@lumpcode/core';
+import { type FollowupInput, type Logger, pathExists } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
 import type { LumpJsConfig } from '../../types/LumpJsConfig';
@@ -14,7 +14,7 @@ import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { resolveImportable } from '../resolveImportable';
 import { readWorkerState, resolveWorkerCapacity } from '../workerState';
 
-export type FollowupFn = (input: Record<string, unknown>) => unknown;
+export type FollowupFn = (input: FollowupInput) => unknown;
 
 /** A loaded lump config: its `followup` (absent: the record goes dormant), the discovery sha, the default command module. */
 export type LoadedFollowupConfig = {

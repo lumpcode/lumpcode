@@ -32,19 +32,19 @@ describe('createWorkflowRuntime with timeoutMillis: null (followup-api)', () => 
     } as unknown as CreateWorkflowRuntimeInput;
   }
 
-  it.skip('is exported from the core helpers', async () => {
+  it('is exported from the core helpers', async () => {
     const helpers = await import('../index');
     expect((helpers as Record<string, unknown>).createWorkflowRuntime).toBe(createWorkflowRuntime);
   });
 
-  it.skip('creates no deadline signal at all', () => {
+  it('creates no deadline signal at all', () => {
     const createTimeoutSignal = vi.fn(() => AbortSignal.timeout(60_000));
     const runtime = createWorkflowRuntime(input({ timeoutMillis: null, createTimeoutSignal }));
     expect(createTimeoutSignal).not.toHaveBeenCalled();
     expect(runtime.signal.aborted).toBe(false);
   });
 
-  it.skip('still aborts on the run signal: a running shell call rejects', async () => {
+  it('still aborts on the run signal: a running shell call rejects', async () => {
     const controller = new AbortController();
     const runtime = createWorkflowRuntime(input({ timeoutMillis: null, signal: controller.signal }));
     const call = runtime.shell({ executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'] });
@@ -53,7 +53,7 @@ describe('createWorkflowRuntime with timeoutMillis: null (followup-api)', () => 
     expect(runtime.signal.aborted).toBe(true);
   }, 20_000);
 
-  it.skip('still honors a per-call timeoutMillis', async () => {
+  it('still honors a per-call timeoutMillis', async () => {
     const runtime = createWorkflowRuntime(input({ timeoutMillis: null }));
     const result = await runtime.shell(
       { executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'] },
@@ -63,7 +63,7 @@ describe('createWorkflowRuntime with timeoutMillis: null (followup-api)', () => 
     expect(runtime.signal.aborted).toBe(false);
   }, 20_000);
 
-  it.skip('a numeric timeoutMillis keeps its deadline', () => {
+  it('a numeric timeoutMillis keeps its deadline', () => {
     const seen: number[] = [];
     createWorkflowRuntime(input({
       timeoutMillis: 1500,

@@ -53,6 +53,8 @@ export type PlanLumpOutput = {
   baseBranch: string;
   executionWorkspacePath: string;
   mode: string;
+  /** The lump sets `followup`. */
+  followup: boolean;
   contexts?: PlanLumpContextEntry[];
   todoContextNames?: string[];
   plan?: {
@@ -165,6 +167,7 @@ export async function planLumpFromJsConfig(input: {
     baseBranch,
     executionWorkspacePath,
     mode,
+    followup: typeof jsConfig.followup === 'function',
   };
 
   if (depth === 'validate') {
