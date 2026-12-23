@@ -20,19 +20,19 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     await f.cleanup();
   });
 
-  it.skip('branch is undefined when the run pushed nothing', async () => {
+  it('branch is undefined when the run pushed nothing', async () => {
     await f.writeRecord({ pushed: false });
     const { input } = await buildFollowupInput(f);
     expect(input.branch).toBeUndefined();
   });
 
-  it.skip('branch names the work branch and the base branch', async () => {
+  it('branch names the work branch and the base branch', async () => {
     await f.writeRecord();
     const { input } = await buildFollowupInput(f);
     expect(input.branch).toMatchObject({ name: WORK_BRANCH, baseBranch: 'main' });
   });
 
-  it.skip('isClosed: false while the branch is open, with one ls-remote for both heads', async () => {
+  it('isClosed: false while the branch is open, with one ls-remote for both heads', async () => {
     await f.writeRecord();
     const { input, scheduleClose } = await buildFollowupInput(f);
     f.gitSpy.start();
@@ -45,7 +45,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect((await f.readRecord())?.closeRequest).toBeUndefined();
   });
 
-  it.skip('isClosed: concurrent calls share one ls-remote, and calls within 10 s reuse its answer', async () => {
+  it('isClosed: concurrent calls share one ls-remote, and calls within 10 s reuse its answer', async () => {
     await f.writeRecord();
     const { input } = await buildFollowupInput(f);
     f.gitSpy.start();
@@ -55,7 +55,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect(await f.gitSpy.calls('ls-remote')).toHaveLength(1);
   });
 
-  it.skip('isClosed: after the 10 s TTL a deleted branch closes the followup (branchDeleted)', async () => {
+  it('isClosed: after the 10 s TTL a deleted branch closes the followup (branchDeleted)', async () => {
     await f.writeRecord();
     const { input, scheduleClose } = await buildFollowupInput(f);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
@@ -69,7 +69,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     await expect(input.lock(async () => 'x')).rejects.toThrow('Followup is closed');
   });
 
-  it.skip('isClosed: every pushed context finished on the base closes the followup (merged), refreshing origin/<base>', async () => {
+  it('isClosed: every pushed context finished on the base closes the followup (merged), refreshing origin/<base>', async () => {
     await f.writeRecord();
     const { input, scheduleClose } = await buildFollowupInput(f);
     f.pushFromOther('main', `merge - LUMP: ${LUMP} - a`);
@@ -81,7 +81,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect(execGit('rev-parse refs/remotes/origin/main', f.projectRoot)).toBe(mergedSha);
   });
 
-  it.skip('isClosed: a context not pushed plays no part in the merged check', async () => {
+  it('isClosed: a context not pushed plays no part in the merged check', async () => {
     await f.writeRecord({
       contexts: [
         { context: { name: 'a', variables: {} }, result: { message: 'did a' }, pushed: true },
@@ -94,7 +94,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect((await f.readRecord())?.closeRequest).toMatchObject({ reason: 'merged' });
   });
 
-  it.skip('isClosed: one finished context of two keeps it open', async () => {
+  it('isClosed: one finished context of two keeps it open', async () => {
     await f.writeRecord();
     const { input, scheduleClose } = await buildFollowupInput(f);
     f.pushFromOther('main', `merge - LUMP: ${LUMP} - a`);
@@ -102,7 +102,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect(scheduleClose).not.toHaveBeenCalled();
   });
 
-  it.skip('isClosed: does not refresh origin/<base> when its remote sha matches the local tracking ref', async () => {
+  it('isClosed: does not refresh origin/<base> when its remote sha matches the local tracking ref', async () => {
     await f.writeRecord();
     const { input } = await buildFollowupInput(f);
     f.gitSpy.start();
@@ -110,7 +110,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect(await f.gitSpy.calls('fetch')).toEqual([]);
   });
 
-  it.skip('isClosed: a git or network error warns and returns false', async () => {
+  it('isClosed: a git or network error warns and returns false', async () => {
     await f.writeRecord();
     const { input, logger, scheduleClose } = await buildFollowupInput(f);
     execGit('remote set-url origin /nonexistent/remote.git', f.projectRoot);
@@ -119,7 +119,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
     expect(scheduleClose).not.toHaveBeenCalled();
   });
 
-  it.skip('isClosed: a closeRequest written by another process answers true with no network', async () => {
+  it('isClosed: a closeRequest written by another process answers true with no network', async () => {
     await f.writeRecord();
     const { input } = await buildFollowupInput(f);
     await requestFollowupClose({ ...f.worker, id: ID, reason: 'closed' });
@@ -129,7 +129,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
   });
 
   describe('git', () => {
-    it.skip('commit appends the followup marker of the given context and refuses once closed, with no network', async () => {
+    it('commit appends the followup marker of the given context and refuses once closed, with no network', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
       await import('node:fs/promises').then((fs) => fs.writeFile(`${f.workspacePath}/fix.txt`, 'fix'));
@@ -142,7 +142,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
       expect(await f.gitSpy.calls('ls-remote')).toEqual([]);
     });
 
-    it.skip('push defaults to the pushed branch and checks the remote fresh, outside the git lock', async () => {
+    it('push defaults to the pushed branch and checks the remote fresh, outside the git lock', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
       const sha = f.commitInWorkspace('followup work');
@@ -160,7 +160,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
       expect(execGit(`rev-parse refs/heads/${WORK_BRANCH}`, f.remoteDir)).toBe(sha);
     });
 
-    it.skip('push bypasses the 10 s TTL: a branch deleted since the last isClosed() refuses the push and closes', async () => {
+    it('push bypasses the 10 s TTL: a branch deleted since the last isClosed() refuses the push and closes', async () => {
       await f.writeRecord();
       const { input, scheduleClose } = await buildFollowupInput(f);
       expect(await input.branch!.isClosed()).toBe(false);
@@ -173,7 +173,21 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
       expect(scheduleClose).toHaveBeenCalledTimes(1);
     });
 
-    it.skip('push needs "to" when the run pushed nothing', async () => {
+    it('commit and push, failed ones included, reach the transcript writer', async () => {
+      await f.writeRecord({ pushed: false });
+      const chunks: string[] = [];
+      const { input } = await buildFollowupInput(f, { liveStepWrite: (chunk) => chunks.push(chunk) });
+      await import('node:fs/promises').then((fs) => fs.writeFile(`${f.workspacePath}/fix.txt`, 'fix'));
+      await input.git.commit({ message: 'fix: transcript' });
+      await input.git.push({ to: 'lump/fl/other' });
+      await expect(input.git.push()).rejects.toThrow('requires "to"');
+      const transcript = chunks.join('');
+      expect(transcript).toContain('git commit: fix: transcript');
+      expect(transcript).toContain('git push lump/fl/other');
+      expect(transcript).toContain('git push failed: git.push requires "to"');
+    });
+
+    it('push needs "to" when the run pushed nothing', async () => {
       await f.writeRecord({ pushed: false });
       const { input } = await buildFollowupInput(f);
       await expect(input.git.push()).rejects.toThrow('requires "to"');

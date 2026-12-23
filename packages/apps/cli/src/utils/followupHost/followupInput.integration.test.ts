@@ -53,7 +53,7 @@ describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
   const readMarker = (name: string) => fs.readFile(p.marker(name), 'utf8');
   const transcriptPath = () => path.join(p.projectRoot, '.lumpcode', 'lumps', 'fl', 'transcripts', 'main', `${ID}.log`);
 
-  it.skip('hands the record fields: branch undefined when nothing was pushed, contexts, lumpVariables, both paths', async () => {
+  it('hands the record fields: branch undefined when nothing was pushed, contexts, lumpVariables, both paths', async () => {
     await p.writeLumpWithFollowup(`  async followup({ branch, contexts, lumpVariables, projectRoot, workspacePath }) {
     const fs = await import('node:fs');
     fs.writeFileSync(${JSON.stringify(p.marker('input.json'))}, JSON.stringify({
@@ -79,19 +79,22 @@ describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
     expect(await host.outcome).toBe('stopped');
   }, 90_000);
 
-  it.skip('close() inside lock(): the section drains, new lock() entries are refused, then onClose runs and the followup is cleaned up', async () => {
+  it('close() inside lock(): the section drains, new lock() entries are refused, then onClose runs and the followup is cleaned up', async () => {
     const order = p.marker('order.log');
     await p.writeLumpWithFollowup(`  async followup({ lock, close, onClose, workspacePath }) {
     const fs = await import('node:fs');
     const log = (line) => fs.appendFileSync(${JSON.stringify(order)}, line + '\\n');
     onClose(({ reason }) => log('onClose:' + reason + ':workspace=' + fs.existsSync(workspacePath)));
-    setTimeout(() => {
+    let closeResolved;
+    // Registered here, outside the section: a top-level entry once close() resolved.
+    void new Promise((resolve) => (closeResolved = resolve)).then(() => {
       lock(async () => log('late entry ran')).catch((error) => log('refused: ' + error.message));
-    }, 150);
+    });
     setTimeout(() => {
       void lock(async () => {
         await close();
         log('close resolved');
+        closeResolved();
         await new Promise((resolve) => setTimeout(resolve, 400));
         log('section end');
       });
@@ -111,7 +114,7 @@ describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
     expect(existsSync(p.workspacePath)).toBe(false);
   }, 90_000);
 
-  it.skip('a followup closing itself on its first line leaves no record and no workspace', async () => {
+  it('a followup closing itself on its first line leaves no record and no workspace', async () => {
     await p.writeLumpWithFollowup(`  async followup({ close }) {
     await close();
   },`);
@@ -121,7 +124,7 @@ describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
     expect(existsSync(p.workspacePath)).toBe(false);
   }, 90_000);
 
-  it.skip('once and state survive a relaunch', async () => {
+  it('once and state survive a relaunch', async () => {
     await p.writeLumpWithFollowup(`  async followup({ once, state }) {
     const fs = await import('node:fs');
     const runs = (await state.get('runs')) ?? 0;
@@ -145,7 +148,7 @@ describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
   }, 120_000);
 
   describe('transcript', () => {
-    it.skip('appends a start line, log and shell output to the run transcript <id>.log, on every launch', async () => {
+    it('appends a start line, log and shell output to the run transcript <id>.log, on every launch', async () => {
       await fs.mkdir(path.dirname(transcriptPath()), { recursive: true });
       await fs.writeFile(transcriptPath(), 'workflow output\n');
       await p.writeLumpWithFollowup(`  async followup({ log, shell }) {
@@ -172,7 +175,7 @@ describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
       expect(text).toContain('shell-out-marker');
     }, 120_000);
 
-    it.skip('writes no transcript with writeTranscripts: false', async () => {
+    it('writes no transcript with writeTranscripts: false', async () => {
       await p.writeLumpWithFollowup(`  writeTranscripts: false,
   async followup({ log }) {
     const fs = await import('node:fs');
@@ -228,7 +231,7 @@ export async function deleteSession({ sessionId }) {
       });
     }
 
-    it.skip("resumes the workflow's context session by name; ephemeral sessions live across callbacks and end on close, after onClose", async () => {
+    it("resumes the workflow's context session by name; ephemeral sessions live across callbacks and end on close, after onClose", async () => {
       await writeFakeCommand();
       await p.writeLumpWithFollowup(`  agent: { command: 'fake' },
   async followup({ contexts, onClose }) {

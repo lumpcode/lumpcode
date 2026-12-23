@@ -241,12 +241,13 @@ describePosix('runFollowupHost', () => {
     await expectHostLockFree();
   }, 90_000);
 
-  it('isClosed() turns true as soon as the closeRequest is seen, while followup() still runs', async () => {
-    await p.writeLumpWithFollowup(`  async followup(input) {
+  it('the followup is marked closed (lock() refused) as soon as the closeRequest is seen, while followup() still runs', async () => {
+    await p.writeLumpWithFollowup(`  async followup({ lock }) {
     const fs = await import('node:fs');
+    const isClosed = () => lock(async () => false).catch(() => true);
     fs.writeFileSync(${JSON.stringify(p.marker('started'))}, 'started');
-    for (let i = 0; i < 200 && !input.isClosed(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    if (input.isClosed()) fs.writeFileSync(${JSON.stringify(p.marker('sawClosed'))}, 'closed');
+    for (let i = 0; i < 200 && !(await isClosed()); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    if (await isClosed()) fs.writeFileSync(${JSON.stringify(p.marker('sawClosed'))}, 'closed');
   },`);
     await p.writeRecord(ID);
     const host = startHost({ closePollIntervalMs: 100 });

@@ -4,15 +4,17 @@ import type { Logger } from '@lumpcode/core';
 
 import { FOLLOWUP_CLOSE_POLL_INTERVAL_MS, FOLLOWUP_INIT_TIMEOUT_MS } from '../../consts';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
+import { createFollowupInput } from '../createFollowupInput';
 import { type FollowupRecord, type FollowupRegistry, openFollowupRegistry } from '../followupRegistry';
 import { ensureFollowupWorktree } from '../followupWorktree';
 import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { acquireFollowupHostLock } from '../workerLocks';
 import { createWorkerLogLogger } from '../workerLog';
-import { closeFollowupCleanup, type OnCloseHandler, pruneFollowupHostLockDir, requestFollowupClose } from './close';
-import { type FollowupFn, loadFollowupConfig } from './loadConfig';
+import { closeFollowupCleanup, pruneFollowupHostLockDir } from './close';
+import { type FollowupFn, type LoadedFollowupConfig, loadFollowupConfig } from './loadConfig';
 import { trackFollowupCalls } from './trackCalls';
+import { openFollowupTranscript } from './transcript';
 
 export type FollowupHostOutcome = 'closed' | 'busy' | 'absent' | 'dormant' | 'stopped' | 'failed';
 
@@ -169,36 +171,36 @@ async function host(ctx: HostContext): Promise<FollowupHostOutcome> {
     await tracker.flush();
     tracker.dispose();
   });
-  return runFollowup({ ctx, record, followup: loaded.config.followup, close });
+  return runFollowup({ ctx, record, config: { ...loaded.config, followup: loaded.config.followup }, close });
 }
 
 async function runFollowup(input: {
   ctx: HostContext;
   record: FollowupRecord;
-  followup: FollowupFn;
+  config: LoadedFollowupConfig & { followup: FollowupFn };
   close: (hooks?: Parameters<typeof closeFollowupCleanup>[0]['hooks']) => Promise<'closed'>;
 }): Promise<FollowupHostOutcome> {
-  const { ctx, record, followup } = input;
+  const { ctx, record, config } = input;
   const { followupId: id, logger, registry } = ctx;
-  let closed = false;
-  const onClose: OnCloseHandler[] = [];
-  const hooks = {
-    markClosed: () => (closed = true),
-    drain: async () => undefined,
-    onClose,
-    scopeEnds: [] as Array<() => unknown>,
-  };
-  void ctx.closeRequested.then(hooks.markClosed);
-  const followupInput = {
-    workspacePath: record.workspacePath,
+  const scopeEnds: Array<() => unknown> = [];
+  const liveStepWrite = await openFollowupTranscript({ projectRoot: ctx.projectRoot, record, jsConfig: config.jsConfig, logger });
+  const created = createFollowupInput({
+    record,
+    registry,
+    projectRoot: ctx.projectRoot,
+    ...ctx.worker,
+    jsConfig: config.jsConfig,
+    ...(config.defaultCommandModule ? { defaultCommandModule: config.defaultCommandModule } : {}),
+    logger,
     signal: ctx.controller.signal,
-    isClosed: () => closed,
-    onClose: (handler: OnCloseHandler) => void onClose.push(handler),
-    close: async () => {
-      await requestFollowupClose({ ...ctx.worker, id, reason: 'closed', logger });
-      await ctx.checkClose();
-    },
-  };
+    scopeEnds,
+    scheduleClose: () => void ctx.checkClose(),
+    ...(liveStepWrite ? { liveStepWrite } : {}),
+  });
+  const hooks = { markClosed: created.markClosed, drain: created.drain, onClose: created.onClose, scopeEnds };
+  void ctx.closeRequested.then(hooks.markClosed);
+  const followup = config.followup;
+  const followupInput = created.input;
 
   const timeoutMs = ctx.followupInitTimeoutMs ?? FOLLOWUP_INIT_TIMEOUT_MS;
   let timer: NodeJS.Timeout | undefined;

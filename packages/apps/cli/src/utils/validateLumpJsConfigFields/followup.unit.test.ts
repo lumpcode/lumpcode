@@ -16,17 +16,17 @@ function validate(config: Record<string, unknown>) {
 
 // followup-api: unskip in the impl stage.
 describe('validateLumpJsConfigFields: followup', () => {
-  it.skip('passes a function followup through unchanged', () => {
+  it('passes a function followup through unchanged', () => {
     const followup = async () => undefined;
     const config = { workflow, contexts, followup };
     expect(validate(config)).toEqual({ success: true, data: config });
   });
 
-  it.skip('passes a config without followup', () => {
+  it('passes a config without followup', () => {
     expect(validate({ workflow, contexts }).success).toBe(true);
   });
 
-  it.skip('lists followup with the function fields: a string is a 0.12 module path', () => {
+  it('lists followup with the function fields: a string is a 0.12 module path', () => {
     expect(MODULE_PATH_FIELDS).toContain('followup');
     expect(validate({ workflow, contexts, followup: './followup.ts' })).toEqual({
       success: false,
@@ -36,7 +36,7 @@ describe('validateLumpJsConfigFields: followup', () => {
     });
   });
 
-  it.skip('fails a followup that is neither a function nor a string', () => {
+  it('fails a followup that is neither a function nor a string', () => {
     for (const value of [{}, 1, true, null, ['x']]) {
       expect(validate({ workflow, contexts, followup: value })).toEqual({
         success: false,
@@ -45,7 +45,7 @@ describe('validateLumpJsConfigFields: followup', () => {
     }
   });
 
-  it.skip('a followup set to undefined counts as absent', () => {
+  it('a followup set to undefined counts as absent', () => {
     expect(validate({ workflow, contexts, followup: undefined }).success).toBe(true);
   });
 });

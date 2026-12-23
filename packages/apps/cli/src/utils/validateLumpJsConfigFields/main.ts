@@ -72,6 +72,7 @@ export const MODULE_PATH_FIELDS: readonly string[] = [
   'contexts',
   'disabled',
   'postTeardownWorkspaceFn',
+  'followup',
 ];
 
 /** One line naming every function field given a module path, with an import example for the first. */
@@ -85,7 +86,7 @@ export function modulePathFieldsMessage(found: readonly { field: string; value: 
 
 /**
  * Fails, first failure wins, on removed fields, then a bad `agent`, then module path strings in function fields,
- * then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list
+ * then a non-function `followup`, then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list
  * nor a function. Unknown keys and `lumpVariables` keys are never checked.
  */
 export function validateLumpJsConfigFields(input: {
@@ -107,6 +108,10 @@ export function validateLumpJsConfigFields(input: {
     return typeof value === 'string' ? [{ field, value }] : [];
   });
   if (modulePaths.length > 0) return failure(modulePathFieldsMessage(modulePaths));
+
+  if (fields.followup !== undefined && typeof fields.followup !== 'function') {
+    return failure('followup must be a function.');
+  }
 
   if (config.workflow === undefined) {
     return failure(WORKFLOW_REQUIRED);

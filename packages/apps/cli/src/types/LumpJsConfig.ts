@@ -1,10 +1,21 @@
-import type { Contexts, JsonObject, LumpVariables, MaybePromise, RunLumpInput, WorkflowFn } from '@lumpcode/core';
+import type { Contexts, FollowupInput, JsonObject, LumpVariables, MaybePromise, RunLumpInput, WorkflowFn } from '@lumpcode/core';
 
 import type { AgentOptionsOf } from './AgentOptionsOf';
 import type { BaseBranchFn } from './BaseBranchFn';
 import type { LumpAgentCommand, LumpAgentConfig } from './LumpAgentConfig';
 import type { MergeObjs } from './MergeObjs';
 import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
+
+/**
+ * `FollowupFn` in method syntax: its input is checked bivariantly, so a config typed by its
+ * results (`RV`, read back in `contexts[].result`) is still assignable to `LumpJsConfig`.
+ */
+type LumpFollowupFn<
+  V extends LumpVariables,
+  RV extends JsonObject,
+  CV extends JsonObject,
+  AO extends JsonObject,
+> = { followup(input: FollowupInput<V, RV, CV, AO>): Promise<void> }['followup'];
 
 export type LumpJsConfig<
   V extends LumpVariables = LumpVariables,
@@ -50,6 +61,8 @@ export type LumpJsConfig<
   maximumNumberOfConcurrentBranches?: number;
   /** The lump's work: one function per context. */
   workflow: WorkflowFn<V, RV, CV, AgentOptionsOf<C>>;
+  /** Runs after a dedicated run, in its own process, until the branch closes. Register listeners and return. */
+  followup?: LumpFollowupFn<V, RV, CV, AgentOptionsOf<C>>;
   /** Limit for the whole workflow. Omitted: the engine default, 2 hours. */
   timeoutMillis?: number;
   keepHistory?: boolean;

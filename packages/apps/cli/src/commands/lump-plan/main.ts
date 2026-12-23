@@ -95,6 +95,7 @@ function formatHumanPlan(data: PlanLumpOutput, todoOnly?: boolean): string[] {
     const model = data.agent.model !== undefined ? ` (model ${data.agent.model})` : '';
     lines.push(`agent: ${command}${model}`);
   }
+  if (data.followup) lines.push('followup: yes');
 
   if (data.contexts) {
     lines.push(`contexts (${data.contexts.length}):`);

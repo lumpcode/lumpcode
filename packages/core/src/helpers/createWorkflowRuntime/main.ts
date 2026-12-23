@@ -42,8 +42,8 @@ export type CreateWorkflowRuntimeInput<
   workspacePath: WorkspacePath;
   /** Default command for `agent.session()`: a function or a `{ command }` module. A string tag fails at call time. */
   command?: AgentCommand;
-  /** Whole-workflow timeout. Omitted: 2 hours. */
-  timeoutMillis?: number;
+  /** Whole-workflow timeout. Omitted: 2 hours. `null`: no runtime-wide deadline (followups). */
+  timeoutMillis?: number | null;
   /** Run abort signal (Ctrl-C, daemon stop, watchdog). */
   signal?: AbortSignal;
   onCommandOutput?: (event: CommandOutputEvent) => void;
@@ -93,11 +93,11 @@ export function createWorkflowRuntime<
     once = createOnce({ logger }),
   } = input;
 
-  const deadline = timeoutMillis ?? TWO_HOURS_MS;
-  const timeoutSignal = (createTimeoutSignal ?? ((millis: number) => AbortSignal.timeout(millis)))(deadline);
-  const signal = runSignal !== undefined
-    ? AbortSignal.any([runSignal, timeoutSignal])
-    : timeoutSignal;
+  const timeoutSignal = timeoutMillis === null
+    ? undefined
+    : (createTimeoutSignal ?? ((millis: number) => AbortSignal.timeout(millis)))(timeoutMillis ?? TWO_HOURS_MS);
+  const signals = [runSignal, timeoutSignal].filter((s): s is AbortSignal => s !== undefined);
+  const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
 
   const promptsInFlight = new Set<SessionId>();
   const scopeEndCallbacks: Array<() => Promise<void>> = [];

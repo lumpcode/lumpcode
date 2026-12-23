@@ -18,7 +18,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
   });
 
   describe('lock', () => {
-    it.skip('returns the callback value and is reentrant: a nested lock does not deadlock', async () => {
+    it('returns the callback value and is reentrant: a nested lock does not deadlock', async () => {
       const { input } = await buildFollowupInput(f);
       const value = await input.lock(async () => {
         const inner = await input.lock(async () => input.lock(async () => 'deep'));
@@ -27,7 +27,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
       expect(value).toBe('outer:deep');
     });
 
-    it.skip('is exclusive: concurrent top-level callers run one at a time, in FIFO order', async () => {
+    it('is exclusive: concurrent top-level callers run one at a time, in FIFO order', async () => {
       const { input } = await buildFollowupInput(f);
       const events: string[] = [];
       const gate = deferred();
@@ -51,7 +51,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
       expect(events).toEqual(['1:start', '1:end', '2:start', '2:end', '3:start', '3:end']);
     });
 
-    it.skip('releases on a throw: the error propagates and the next caller runs', async () => {
+    it('releases on a throw: the error propagates and the next caller runs', async () => {
       const { input } = await buildFollowupInput(f);
       await expect(input.lock(async () => {
         throw new Error('boom');
@@ -59,7 +59,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
       expect(await input.lock(async () => 'next')).toBe('next');
     });
 
-    it.skip('a nested lock does not take the slot of a queued top-level caller', async () => {
+    it('a nested lock does not take the slot of a queued top-level caller', async () => {
       const { input } = await buildFollowupInput(f);
       const events: string[] = [];
       const gate = deferred();
@@ -78,10 +78,44 @@ describe('createFollowupInput: lock, close and onClose', () => {
       await Promise.all([outer, queued]);
       expect(events).toEqual(['nested', 'outer:end', 'queued']);
     });
+
+    it('work a section left behind (a timer, a listener) queues once the section ended, it is not reentrant', async () => {
+      const { input } = await buildFollowupInput(f);
+      const events: string[] = [];
+      // Wrapped: resolving with the promise itself would adopt it.
+      const leftover = deferred<{ call: Promise<unknown> }>();
+      await input.lock(async () => {
+        setTimeout(() => leftover.resolve({ call: input.lock(async () => events.push('leftover')) }), 50);
+      });
+      const gate = deferred();
+      const holder = input.lock(async () => {
+        events.push('holder:start');
+        await gate.promise;
+        events.push('holder:end');
+      });
+      const { call: late } = await leftover.promise;
+      await tick();
+      expect(events).toEqual(['holder:start']);
+      gate.resolve();
+      await Promise.all([holder, late]);
+      expect(events).toEqual(['holder:start', 'holder:end', 'leftover']);
+    });
+
+    it('work a section left behind is refused once the followup is closed', async () => {
+      const { input, markClosed } = await buildFollowupInput(f);
+      const fire = deferred();
+      const late = deferred<{ call: Promise<unknown> }>();
+      await input.lock(async () => {
+        void fire.promise.then(() => late.resolve({ call: input.lock(async () => 'late') }));
+      });
+      markClosed();
+      fire.resolve();
+      await expect((await late.promise).call).rejects.toThrow('Followup is closed');
+    });
   });
 
   describe('close', () => {
-    it.skip('marks closed synchronously, persists closeRequest once, schedules the close once, resolves without waiting', async () => {
+    it('marks closed synchronously, persists closeRequest once, schedules the close once, resolves without waiting', async () => {
       const { input, scheduleClose } = await buildFollowupInput(f);
       const closing = input.close();
       await expect(input.lock(async () => 'late')).rejects.toThrow('Followup is closed');
@@ -94,14 +128,14 @@ describe('createFollowupInput: lock, close and onClose', () => {
       expect(await input.branch?.isClosed()).toBe(true);
     });
 
-    it.skip('keeps an existing closeRequest (the first reason wins)', async () => {
+    it('keeps an existing closeRequest (the first reason wins)', async () => {
       await f.writeRecord({ closeRequest: { reason: 'merged', requestedAt: '2026-01-01T00:00:00.000Z' } });
       const { input } = await buildFollowupInput(f);
       await input.close();
       expect((await f.readRecord())?.closeRequest).toEqual({ reason: 'merged', requestedAt: '2026-01-01T00:00:00.000Z' });
     });
 
-    it.skip('close() inside lock(): the close runs outside the lock, drains the section, then refuses new entries', async () => {
+    it('close() inside lock(): the close runs outside the lock, drains the section, then refuses new entries', async () => {
       const created = await buildFollowupInput(f);
       const { input, drain, scheduleClose } = created;
       const events: string[] = [];
@@ -123,7 +157,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
       await expect(input.lock(async () => 'new')).rejects.toThrow('Followup is closed');
     });
 
-    it.skip('drain waits for every queued section that entered before the close', async () => {
+    it('drain waits for every queued section that entered before the close', async () => {
       const { input, drain, markClosed } = await buildFollowupInput(f);
       const gate = deferred();
       const events: string[] = [];
@@ -141,7 +175,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
       expect(events).toEqual(['active end', 'drained']);
     });
 
-    it.skip('drain resolves at once when nothing runs', async () => {
+    it('drain resolves at once when nothing runs', async () => {
       const { drain, markClosed } = await buildFollowupInput(f);
       markClosed();
       await expect(drain()).resolves.toBeUndefined();
@@ -149,7 +183,7 @@ describe('createFollowupInput: lock, close and onClose', () => {
   });
 
   describe('onClose', () => {
-    it.skip('keeps the handlers in registration order, also those added after close()', async () => {
+    it('keeps the handlers in registration order, also those added after close()', async () => {
       const { input, onClose } = await buildFollowupInput(f);
       const first = vi.fn();
       const second = vi.fn();

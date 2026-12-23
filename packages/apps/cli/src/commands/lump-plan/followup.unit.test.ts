@@ -52,7 +52,7 @@ describe('lump-plan command: followup', () => {
     })({ options, arguments: { lumpName: 'my-lump' } });
   }
 
-  it.skip('reports followup: true in --json and prints followup: yes', async () => {
+  it('reports followup: true in --json and prints followup: yes', async () => {
     const line = '  async followup({ onClose }) { onClose(() => undefined); },';
     const json = await plan(line, { json: true });
     expect(json.success).toBe(true);
@@ -65,7 +65,7 @@ describe('lump-plan command: followup', () => {
     expect(human.data.messages).toContain('followup: yes');
   });
 
-  it.skip('reports followup: false in --json and prints no followup line without followup', async () => {
+  it('reports followup: false in --json and prints no followup line without followup', async () => {
     const json = await plan('', { json: true });
     expect(json.success).toBe(true);
     if (!json.success) throw new Error('unreachable');
@@ -77,14 +77,14 @@ describe('lump-plan command: followup', () => {
     expect(human.data.messages.some((message) => message.startsWith('followup'))).toBe(false);
   });
 
-  it.skip('fails a followup module path with the 0.12 import hint', async () => {
+  it('fails a followup module path with the 0.12 import hint', async () => {
     const result = await plan("  followup: './followup.ts',");
     expect(result.success).toBe(false);
     if (result.success) throw new Error('unreachable');
     expect(result.data.messages.join('\n')).toContain('not a module path: followup (\'./followup.ts\')');
   });
 
-  it.skip('fails a followup that is not a function', async () => {
+  it('fails a followup that is not a function', async () => {
     const result = await plan('  followup: { onClose: true },');
     expect(result.success).toBe(false);
     if (result.success) throw new Error('unreachable');

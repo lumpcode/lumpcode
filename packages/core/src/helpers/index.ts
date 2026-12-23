@@ -1,5 +1,6 @@
 export * from './createOnce';
 export * from './createUnlockedGit';
+export * from './createWorkflowRuntime';
 export * from './execAsync';
 export * from './execBinary';
 export * from './followupCommitMarker';

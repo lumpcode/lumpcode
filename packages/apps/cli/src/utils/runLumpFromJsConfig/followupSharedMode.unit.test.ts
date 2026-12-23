@@ -59,7 +59,7 @@ describe('runLumpFromJsConfig: followup in shared mode', () => {
     return { result, logger };
   }
 
-  it.skip('warns once, never calls followup, and still runs the lump', async () => {
+  it('warns once, never calls followup, and still runs the lump', async () => {
     const followup = vi.fn(async () => undefined);
     const { result, logger } = await run(followup);
 
@@ -71,7 +71,7 @@ describe('runLumpFromJsConfig: followup in shared mode', () => {
     expect(await fs.readdir(followupsDir).catch(() => [])).toEqual([]);
   });
 
-  it.skip('does not warn without followup', async () => {
+  it('does not warn without followup', async () => {
     const { result, logger } = await run(undefined);
     expect(result.success).toBe(true);
     expect(logger.warnings).not.toContain(SHARED_WARNING);

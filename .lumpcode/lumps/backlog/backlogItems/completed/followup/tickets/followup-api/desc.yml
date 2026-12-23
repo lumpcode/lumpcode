@@ -1,6 +1,7 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup-api
-stages: [testImpl, impl]
+stages:
+  - testImpl
+  - impl
 task: >-
   Add `followup` to `LumpJsConfig`, `defineConfig`, config validation, and
   `lump-plan`, and implement `FollowupInput` per requirements.md (`branch` with
@@ -11,3 +12,4 @@ priority: 31
 dependsOn:
   - followup-host
   - git-input
+completedAt: '2026-12-23T05:32:49.796Z'
