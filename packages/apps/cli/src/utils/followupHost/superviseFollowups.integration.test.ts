@@ -135,9 +135,13 @@ describe('superviseFollowups', () => {
     expect((await p.readRecord(ID))?.dormant).toBeUndefined();
   });
 
-  it('a dormant record without discoverySha relaunches', async () => {
-    await p.writeRecord(ID, { dormant: { since: iso(-MIN) } });
+  it('a dormant record without discoverySha relaunches when origin/<discoveryBranch> exists, but stays dormant when it is deleted', async () => {
+    await p.writeRecord(ID, { discoveryBranch: 'feature/gone', dormant: { since: iso(-MIN) } });
     await supervise(0);
+    expect(spawned).not.toHaveBeenCalled();
+
+    await p.writeRecord(ID, { discoveryBranch: 'main', dormant: { since: iso(-MIN) } });
+    await supervise(S);
     expect(spawned).toHaveBeenCalledTimes(1);
   });
 
@@ -151,7 +155,7 @@ describe('superviseFollowups', () => {
   });
 
   it('skips a record with a live owner, and one whose host lock has a live holder', async () => {
-    await p.writeRecord(ID, { owner: { pid: process.pid, startId: await readOwnStartId(), detached: true } });
+    await p.writeRecord(ID, { owner: { pid: process.pid, startId: await readOwnStartId() } });
     await supervise(0);
     expect(spawned).not.toHaveBeenCalled();
     expect((await p.readRecord(ID))?.backoff).toBeUndefined();

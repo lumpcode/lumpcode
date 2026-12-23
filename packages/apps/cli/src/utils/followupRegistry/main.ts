@@ -36,10 +36,7 @@ export type FollowupRecord = {
   startedAt: string;
   once: Record<string, JsonValue>;
   state: Record<string, JsonValue>;
-  owner?: ProcessOwner & {
-    /** `true` for detached `followup-host` (own process group); `false` for inline `followup-close`. */
-    detached?: boolean;
-  };
+  owner?: ProcessOwner;
   /** Written by host on start; read by `superviseFollowups` to compute uptime and backoff. */
   lastStartedAt?: string;
   calls: ExecutorLeftovers['calls'];

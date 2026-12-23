@@ -85,6 +85,8 @@ describePosix('followup-close command (real git fixtures and hosts)', () => {
     localConfigFolderPath: p.localConfigFolderPath,
     globalConfigFolderPath: p.globalConfigFolderPath,
     ...(followupCloseWaitMs !== undefined ? { followupCloseWaitMs } : {}),
+    spawnFollowupHost: (spawnInput: { globalConfigFolderPath: string; projectName: string; followupId: string; projectRoot: string }) =>
+      runFollowupHost({ ...spawnInput, logger: createSpyLogger() }).then((outcome) => (outcome === 'failed' ? 1 : 0)),
   });
 
   async function close(options: { force?: boolean; waitMs?: number } = {}): Promise<CloseOutput> {
@@ -152,7 +154,7 @@ describePosix('followup-close command (real git fixtures and hosts)', () => {
     await p.writeLumpWithFollowup(followupWithOnClose(p));
     const owner = await startHungHost();
     await lockedWorktree();
-    await p.writeRecord(ID, { owner: { pid: owner.pid, startId: owner.startId, detached: true } });
+    await p.writeRecord(ID, { owner: { pid: owner.pid, startId: owner.startId } });
     const sessions = openSessionRegistry({ ...p.worker, logger: createSpyLogger() });
     await sessions.put({
       sessionId: 'coord-session' as SessionId,

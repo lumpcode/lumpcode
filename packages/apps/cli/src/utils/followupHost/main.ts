@@ -23,8 +23,6 @@ export type RunFollowupHostInput = {
   projectRoot: string;
   globalConfigFolderPath: string;
   projectName: string;
-  /** `true` for the detached `followup-host` entry (own process group). */
-  detached?: boolean;
   verbose?: boolean;
   /** Default: `worker.log` with the prefix `followup <id>`. */
   logger?: Logger;
@@ -122,7 +120,7 @@ async function readResolvedConfig(projectRoot: string, logger: Logger): Promise<
 
 async function host(ctx: HostContext): Promise<FollowupHostOutcome> {
   const { followupId: id, registry, logger, projectRoot } = ctx;
-  const owner = { pid: process.pid, startId: await readOwnStartId(), detached: ctx.detached === true };
+  const owner = { pid: process.pid, startId: await readOwnStartId() };
   const record = await registry.update(id, (current) => ({ ...current, owner, lastStartedAt: new Date().toISOString(), calls: [] }));
   if (!record) return 'absent';
   const resolved = await readResolvedConfig(projectRoot, logger);

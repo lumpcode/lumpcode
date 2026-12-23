@@ -37,7 +37,7 @@ export default defineConfig({
 })
 ```
 
-The run pushes `lump/tickets/<ticket>`. Its followup opens the PR once, then polls its review comments every minute. Each comment goes to the context whose commit it is on, in the `impl` session the workflow created, and the fix is pushed to the same branch. When the PR is merged, the followup ends: `onClose` runs, then the sessions, the worktree and the local branch are removed.
+The run pushes `lump/tickets/<ticket>` and `finish` opens the PR. Its followup receives the PR in `finishResult` and polls its review comments every minute. Each comment goes to the context whose commit it is on, in the `impl` session the workflow created, and the fix is pushed to the same branch. When the PR is merged, the followup ends: `onClose` runs, then the sessions, the worktree and the local branch are removed.
 
 ## When a followup starts
 
@@ -113,7 +113,7 @@ Once the followup is closed, `git.commit` throws, and so does `git.push` to the 
 ## once and state
 
 ```ts
-const pr = await once(() => openPr({ provider: 'github', branch, contexts, workspacePath }), 'open-pr')
+const threadId = await once(() => createChatThread(branch.name), 'chat-thread')
 const seen = (await state.get<string[]>('seen')) ?? []
 await state.set('seen', [...seen, commentId])
 ```
@@ -153,7 +153,7 @@ A host that dies during these steps is relaunched and goes on, so a handler runs
 
 | Helper | What it does |
 | --- | --- |
-| `openPr({ provider, branch, contexts, workspacePath, retries?, retryDelayMs?, signal? })` | Opens a PR from `branch` into its base, or returns the open one. Works in both `finish` and `followup`. Retries transient provider failures (4 retries by default, exponential backoff) and never throws: returns `{ succeeded: true, id, url, created }` or `{ succeeded: false, error }`. The title is the `LUMP:` line of the pushed contexts, the body their messages and the contexts not pushed. A draft when a pushed context returned `succeeded: false` (`draftOnFailure: false` turns that off). `title` and `body` take functions of `{ branch, contexts }`. |
+| `openPr({ provider, branch, contexts, workspacePath, retries?, retryDelayMs?, signal? })` | Call from `finish` to open a PR from `branch` into its base (or return the open one), and return its result to `followup` as `finishResult`. Retries transient provider failures (4 retries by default, exponential backoff) and never throws: returns `{ succeeded: true, id, url, created }` or `{ succeeded: false, error }`. The title is the `LUMP:` line of the pushed contexts, the body their messages and the contexts not pushed. A draft when a pushed context returned `succeeded: false` (`draftOnFailure: false` turns that off). `title` and `body` take functions of `{ branch, contexts }`. |
 | `listenPrComments({ provider, prId, branch, workspacePath, state, onClose? }, handler)` | Polls the PR's review comments (every minute; `pollIntervalMs` changes it) and calls `handler` once per new comment, oldest first. A comment is marked handled in `state` when `handler` resolves, so a restart skips it and a throwing handler sees it again. Stops when `branch.isClosed()`, on `onClose`, or on the returned `stop()`. Pass `log` to see poll and handler errors. |
 
 Each comment gives `id`, `body`, `commitSha` (for `contexts.ofCommit`), `path`, `line`, `author`, `createdAt` and `url`.

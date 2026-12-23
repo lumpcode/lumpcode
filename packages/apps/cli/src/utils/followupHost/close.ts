@@ -127,15 +127,15 @@ async function killOwner(owner: NonNullable<FollowupRecord['owner']>, logger: Lo
       // already gone
     }
   };
-  if (owner.detached === true) kill(-owner.pid);
+  kill(-owner.pid);
   kill(owner.pid);
   for (let i = 0; i < 250 && isProcessAlive(owner.pid); i++) await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 /**
- * `followup-close --force`: writes `closeRequest`, kills a live owner (its whole group only when
- * `detached`), kills its calls, clears its dead lock files, takes the host lock and runs the
- * close without `onClose` handlers.
+ * `followup-close --force`: writes `closeRequest`, kills a live owner and its process group,
+ * kills its calls, clears its dead lock files, takes the host lock and runs the close without
+ * `onClose` handlers.
  */
 export async function forceCloseFollowup(input: Worker & {
   projectRoot: string;

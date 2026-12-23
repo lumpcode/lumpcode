@@ -74,7 +74,7 @@ async function superviseOne(input: Worker & {
   }
   if (record.dormant) {
     const sha = await localTrackingSha(input.projectRoot, record.discoveryBranch);
-    if (record.dormant.discoverySha !== undefined && sha === record.dormant.discoverySha) return;
+    if (sha === record.dormant.discoverySha) return;
     await registry.update(id, ({ dormant: _dormant, ...current }) => current as FollowupRecord);
     logger.info(`followup ${id}: origin/${record.discoveryBranch} moved, relaunching its dormant host`);
     spawn(id);

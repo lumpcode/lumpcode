@@ -56,10 +56,12 @@ async function raceWithSignal<T>(signal: AbortSignal, fn: () => Promise<T>): Pro
     onAbort = () => reject(abortError());
     signal.addEventListener('abort', onAbort, { once: true });
   });
-  const work = fn();
-  // Prevent an unhandled rejection if `work` rejects after `aborted` already won the race.
-  work.catch(() => undefined);
+  // Never leave `aborted` unhandled if `work` settles or throws first and `signal` aborts later.
+  aborted.catch(() => undefined);
   try {
+    const work = Promise.resolve().then(fn);
+    // Prevent an unhandled rejection if `work` rejects after `aborted` already won the race.
+    work.catch(() => undefined);
     return await Promise.race([work, aborted]);
   } finally {
     if (onAbort) signal.removeEventListener('abort', onAbort);

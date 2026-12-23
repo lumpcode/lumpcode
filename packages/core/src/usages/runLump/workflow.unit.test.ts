@@ -723,5 +723,42 @@ describe('runLump workflow', () => {
       if (nonJson.success) expect(nonJson.data.result.finishResult).toBeUndefined();
       expect(warnings.some((w) => w.includes('non-JSON'))).toBe(true);
     });
+
+    it('handles synchronous throws in prepare and finish without leaking abort listeners or unhandled rejections', async () => {
+      await attachRemote();
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => {
+        unhandled.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        const controller = new AbortController();
+        const prepThrew = await runBatch(async () => {}, {
+          numberOfContextsPerBranch: 1,
+          ...listed([three[0]]),
+          signal: controller.signal,
+          prepare: () => {
+            throw new Error('sync prepare boom');
+          },
+        });
+        expect(prepThrew.success).toBe(false);
+        if (!prepThrew.success) expect(prepThrew.data.reason).toBe('prepareThrew');
+        controller.abort();
+
+        const finThrew = await runBatch(async () => {}, {
+          numberOfContextsPerBranch: 1,
+          ...listed([three[0]]),
+          finishTimeoutMillis: 25,
+          finish: () => {
+            throw new Error('sync finish boom');
+          },
+        });
+        expect(finThrew.success).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
   });
 });

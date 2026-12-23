@@ -85,7 +85,7 @@ describePosix('followup close helpers', () => {
   describe('requestFollowupClose', () => {
     it('writes closeRequest and sends SIGUSR1 to a live owner', async () => {
       const owner = await startOwner();
-      await p.writeRecord(ID, { owner: { pid: owner.pid, startId: owner.startId, detached: true } });
+      await p.writeRecord(ID, { owner: { pid: owner.pid, startId: owner.startId } });
 
       await mod.requestFollowupClose({ ...p.worker, id: ID, reason: 'merged' });
 
@@ -107,7 +107,7 @@ describePosix('followup close helpers', () => {
 
     it('signals nobody when the owner pid was reused (start id differs)', async () => {
       const owner = await startOwner();
-      await p.writeRecord(ID, { owner: { pid: owner.pid, startId: 'not-its-start-id', detached: true } });
+      await p.writeRecord(ID, { owner: { pid: owner.pid, startId: 'not-its-start-id' } });
 
       await mod.requestFollowupClose({ ...p.worker, id: ID, reason: 'closed' });
 
@@ -129,14 +129,14 @@ describePosix('followup close helpers', () => {
       expect(added.success).toBe(true);
     }
 
-    it('kills a detached owner\'s whole group and the tracked calls, clears its host lock file, then cleans up and removes the record', async () => {
+    it('kills the owner\'s whole group and the tracked calls, clears its host lock file, then cleans up and removes the record', async () => {
       const owner = await startOwner();
       const call = spawnCallGroup();
       groups.push(call.pid!);
       const callStartId = (await readProcessStartId(call.pid!))!;
       await lockedWorktree();
       await p.writeRecord(ID, {
-        owner: { pid: owner.pid, startId: owner.startId, detached: true },
+        owner: { pid: owner.pid, startId: owner.startId },
         calls: [{ pgid: call.pid!, startId: callStartId }],
       });
       const hostLockDir = workerLocksDirPath({ ...p.worker, name: `followupHosts/${ID}` });
@@ -151,17 +151,6 @@ describePosix('followup close helpers', () => {
       expect(await p.readRecord(ID)).toBeUndefined();
       expect(existsSync(p.workspacePath)).toBe(false);
       expect(existsSync(hostLockDir) ? (await fs.readdir(hostLockDir)).filter((f) => f.endsWith('.lock')) : []).toEqual([]);
-    });
-
-    it('kills only the owner pid, never its group, when owner.detached is not true', async () => {
-      const owner = await startOwner();
-      await p.writeRecord(ID, { owner: { pid: owner.pid, startId: owner.startId, detached: false } });
-
-      await mod.forceCloseFollowup({ ...p.worker, projectRoot: p.projectRoot, id: ID, logger: createSpyLogger() });
-
-      expect(await waitDead(owner.pid)).toBe(true);
-      expect(isProcessAlive(owner.grandchild)).toBe(true);
-      expect(await p.readRecord(ID)).toBeUndefined();
     });
 
     it('converges with a dead owner and no worktree', async () => {

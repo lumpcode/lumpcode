@@ -37,7 +37,7 @@ The workflow's return value decides what happens to its context, and to that con
 | returns `push: false` | No commit: its changes are discarded and it stays `toDo`. | Run, and are pushed. |
 | throws, or runs past `timeoutMillis` | No commit, stays `toDo`. | Not run, and the branch is **not pushed**. |
 
-On a worker, `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd`), so the next context starts clean. Ignored files survive: the `envFiles`, `node_modules`, and what `once` built. A batch where every context returns `push: false` pushes nothing and ends as `nothingToDo`, not as a failure; those contexts run again on a later run.
+On a worker, `push: false` resets the workspace to the previous context's commit (`git reset --hard`, then `git clean -fd`), so the next context starts clean. Ignored files survive: the `envFiles`, `node_modules`, and ignored artifacts built by `prepare`. A batch where every context returns `push: false` pushes nothing and ends as `nothingToDo`, not as a failure; those contexts run again on a later run.
 
 In shared mode (a laptop `run`), `push` is ignored and nothing is ever reset in your tree. Every context of the batch runs, then Lumpcode lists each context with the `message` its workflow returned, and the review prompt (`c` to commit, `e` to leave the tree as is) decides for the batch.
 

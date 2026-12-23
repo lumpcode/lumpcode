@@ -77,7 +77,7 @@ describePosix('followup host (detached)', () => {
     expect(isAlive(pid!)).toBe(true);
     expect(Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).trim())).toBe(pid);
     const [record] = followupRecords(project);
-    expect(record).toMatchObject({ lumpName: 'fl', pushed: true, owner: { pid, detached: true } });
+    expect(record).toMatchObject({ lumpName: 'fl', pushed: true, owner: { pid } });
     expect(listLocalWorktreesAndLumpBranches(project.projectRoot).lumpBranches).toContain(record!.workBranch);
 
     git(`branch -D ${String(record!.workBranch)}`, project.remoteDir);
@@ -113,5 +113,18 @@ describePosix('followup host (detached)', () => {
     await waitFor('the host never exited', () => (!isAlive(pid!) ? true : undefined), 30_000);
     expect(readWorkerLog(project)).toContain('listener boom');
     expect(followupRecords(project)).toHaveLength(1);
+  }, TEST_TIMEOUT_MS);
+
+  it('FOLLOWUP-H4 followup-close on a dead host whose followup starts a refd timer spawns a host and exits cleanly', async () => {
+    const { project } = await runWithFollowup('setInterval(() => undefined, 1000);');
+    const [pid] = await waitFor('the host never ran followup', () => (hostPids(project).length > 0 ? hostPids(project) : undefined));
+    const [record] = followupRecords(project);
+    process.kill(pid!, 'SIGKILL');
+    await waitFor('the host never died', () => (!isAlive(pid!) ? true : undefined), 10_000);
+
+    const closed = await runE2eCli({ project, args: ['followup-close', String(record!.id), '--json'] });
+    expectCliOk(closed, 'followup-close');
+    expect(closed.json.data).toEqual({ id: record!.id, status: 'closed' });
+    expect(followupRecords(project)).toEqual([]);
   }, TEST_TIMEOUT_MS);
 });

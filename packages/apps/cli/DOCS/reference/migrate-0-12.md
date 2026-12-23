@@ -553,7 +553,7 @@ Every discovery worktree and execution worktree starts fresh, and the worker loa
 }
 ```
 
-Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, moves into the workflow with [`once`](../author/workflows.md#prepare-once-per-branch).
+Then delete the copy and the install from your template. Work that only the workflow needs, such as seeding a database or generating files, moves into [`prepare`](../author/workflows.md#prepare-and-finish-a-branch).
 
 ### A dedicated `lumpcode run` runs in its own worktree
 

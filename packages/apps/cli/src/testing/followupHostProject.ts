@@ -20,7 +20,6 @@ export type FollowupHostModuleForTest = {
   runFollowupHost: (input: Worker & {
     followupId: string;
     projectRoot: string;
-    detached?: boolean;
     logger?: Logger;
     /** Where SIGTERM / SIGINT / SIGHUP / SIGUSR1 arrive. Default: `process`. */
     signals?: Pick<NodeJS.Process, 'on' | 'off'>;

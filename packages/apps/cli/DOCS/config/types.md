@@ -53,21 +53,63 @@ type Contexts<CV extends JsonObject = JsonObject, V = LumpVariables> = Context<C
 ## Workflow
 
 ```ts workflow.ts
-type WorkflowFn<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject> = (
-  input: WorkflowInput<V, CV>,
+type PrepareFn<V = LumpVariables, CV extends JsonObject = JsonObject, P = void> = (
+  input: PrepareInput<V, CV>,
+) => MaybePromise<P>
+
+interface PrepareInput<V = LumpVariables, CV extends JsonObject = JsonObject> {
+  contexts: readonly Context<CV>[]
+  lumpVariables: V
+  projectRoot: string
+  workspacePath: string // the branch workspace
+  shell: Shell
+  log: (message: string) => void
+  signal: AbortSignal // bound to run signal and timeoutMillis
+}
+
+type WorkflowFn<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject, AO extends JsonObject = JsonObject, P = void> = (
+  input: WorkflowInput<V, CV, AO, P>,
 ) => Promise<WorkflowResult<RV> | void>
 
-interface WorkflowInput<V = LumpVariables, CV extends JsonObject = JsonObject> {
+interface WorkflowInput<V = LumpVariables, CV extends JsonObject = JsonObject, AO extends JsonObject = JsonObject, P = void> {
   context: Context<CV>
   lumpVariables: V
   projectRoot: string
   workspacePath: string // the branch workspace
+  prepareResult: P // value returned by prepare() for this batch
   signal: AbortSignal // read-only; aborts on stop or timeout
-  agent: Agent
+  agent: Agent<AO>
   shell: Shell
   log: (message: string) => void // run log and transcript
   git: Git // fetch, commit, and push to another branch
-  once<T>(fn: () => MaybePromise<T>, key?: string): Promise<T> // once per batch (branch), in memory
+}
+
+type FinishFn<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject, P = void, FR extends JsonValue = JsonValue> = (
+  input: FinishInput<V, RV, CV, P>,
+) => MaybePromise<FR | undefined | void>
+
+interface FinishBranch {
+  readonly name: string
+  readonly baseBranch: string
+}
+
+interface FinishContext<CV extends JsonObject = JsonObject, RV extends JsonObject = JsonObject> {
+  context: Context<CV>
+  result: { succeeded: boolean; push: boolean; message?: string; variables?: RV }
+  pushed: boolean // true when this context committed and the branch push succeeded
+}
+
+interface FinishInput<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject, P = void> {
+  branch: FinishBranch | undefined // undefined when nothing pushed, push failed, or shared mode
+  contexts: readonly FinishContext<CV, RV>[]
+  prepareResult: P
+  failed: boolean // true when any context threw/aborted or commit/discard/push failed
+  lumpVariables: V
+  projectRoot: string
+  workspacePath: string
+  shell: Shell
+  log: (message: string) => void
+  signal: AbortSignal // bound to finishTimeoutMillis (default 5 min), independent of run abort
 }
 
 interface WorkflowResult<RV extends JsonObject = JsonObject> {
@@ -146,29 +188,28 @@ Options layer: the lump's `agent`, then the session, then the call. A string `co
 ## Followup
 
 ```ts followup.ts
-type FollowupFn<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject> = (
-  input: FollowupInput<V, RV, CV>,
+type FollowupFn<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject, AO extends JsonObject = JsonObject, FR extends JsonValue = JsonValue> = (
+  input: FollowupInput<V, RV, CV, AO, FR>,
 ) => Promise<void> // register listeners, then return within 5 minutes
 
-interface FollowupInput<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject> {
+interface FollowupInput<V = LumpVariables, RV extends JsonObject = JsonObject, CV extends JsonObject = JsonObject, AO extends JsonObject = JsonObject, FR extends JsonValue = JsonValue> {
   branch: FollowupBranch | undefined // undefined when the run pushed nothing
-  contexts: FollowupContexts<CV, RV>
+  contexts: FollowupContexts<CV, RV, AO>
+  finishResult: FR | undefined // JSON value returned by finish(); undefined when omitted or failed
   lumpVariables: V
   projectRoot: string
   workspacePath: string // the run's worktree, handed over
   shell: Shell
   log: (message: string) => void // appended to the run's transcript
   lock<T>(fn: () => Promise<T>): Promise<T> // exclusive, reentrant
-  git: Git<FollowupContext<CV, RV>> // push() defaults to the pushed branch
+  git: Git<FollowupContext<CV, RV, AO>> // push() defaults to the pushed branch
   once<T extends JsonValue>(fn: () => MaybePromise<T>, key?: string): Promise<T> // kept across restarts
   state: FollowupState
   close(): Promise<void> // resolves at once; cleanup runs after followup returns
   onClose(handler: (input: { reason: 'merged' | 'branchDeleted' | 'closed' }) => MaybePromise<void>): void
 }
 
-interface FollowupBranch {
-  readonly name: string
-  readonly baseBranch: string
+interface FollowupBranch extends FinishBranch {
   isClosed(): Promise<boolean> // true once a close is requested or detected
 }
 

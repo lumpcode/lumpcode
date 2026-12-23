@@ -105,7 +105,7 @@ describePosix('runFollowupHost', () => {
     await waitForMarker('started');
     const running = await p.readRecord(ID);
     expect(running).toMatchObject({
-      owner: { pid: process.pid, startId: await readOwnStartId(), detached: false },
+      owner: { pid: process.pid, startId: await readOwnStartId() },
       lastStartedAt: expect.any(String),
       calls: [],
       backoff: { attempts: 2 },

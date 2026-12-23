@@ -88,7 +88,7 @@ describe('docs links (docs)', () => {
       'author/contexts.md',
       'author/agents.md',
       'config/project.md#prepare-every-worktree',
-      'author/workflows.md#prepare-once-per-branch',
+      'author/workflows.md#prepare-and-finish-a-branch',
       'start/run.md#when-a-context-is-not-pushed',
       'author/recipes.md#open-a-pull-request-after-push',
       'reference/commands.md#lumpcode-reset-presets',

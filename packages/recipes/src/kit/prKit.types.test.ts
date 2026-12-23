@@ -50,15 +50,11 @@ export const config = defineConfig({
     if (!branch) return;
     return openPr({ provider: 'github', branch, contexts, workspacePath, signal });
   },
-  async followup({ branch, contexts, finishResult, workspacePath, once, state, onClose, log, git }) {
+  async followup({ branch, contexts, finishResult, workspacePath, state, onClose, log, git }) {
     if (!branch) return;
     const fromFinish: Equal<typeof finishResult, OpenPrResult | undefined> = true;
     void fromFinish;
-    const pr = finishResult?.succeeded
-      ? finishResult
-      : await once(() => openPr({ provider: 'github', branch, contexts, workspacePath }), 'open-pr');
-    const typed: Equal<typeof pr, OpenPrResult> = true;
-    if (!pr.succeeded) return;
+    if (!finishResult?.succeeded) return;
     const custom = await openPr({
       provider: 'github',
       branch,
@@ -69,7 +65,7 @@ export const config = defineConfig({
       title: ({ contexts: list }) => list.map((c) => c.context.variables.FILE).join(', '),
       body: ({ branch: b }) => b.baseBranch,
     });
-    listenPrComments({ provider: 'github', prId: pr.id, branch, workspacePath, state, onClose, log }, async (comment) => {
+    listenPrComments({ provider: 'github', prId: finishResult.id, branch, workspacePath, state, onClose, log }, async (comment) => {
       const c: Equal<typeof comment, PrReviewComment> = true;
       const target = await contexts.ofCommit(comment.commitSha);
       if (!target) return;
@@ -82,7 +78,7 @@ export const config = defineConfig({
     listenPrComments({ provider: 'github', prId: 42, branch, workspacePath, state }, () => undefined);
     // @ts-expect-error an unsupported provider
     void openPr({ provider: 'gitlab', branch, contexts, workspacePath });
-    void typed; void custom;
+    void custom;
   },
 });
 `)).toEqual([]);

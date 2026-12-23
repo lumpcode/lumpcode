@@ -90,9 +90,9 @@ interface CodeBasePath {
 }
 ```
 
-### Workflow
+### Workflow, `prepare` and `finish`
 
-One async function per context: `workflow({ context, agent, shell, log, once, workspacePath, projectRoot, lumpVariables, signal })`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace; `once(fn, key = 'default')` runs `fn` on its first call with that key in the batch (one branch) and returns the stored value afterwards, so `await once(() => prepare())` prepares the branch workspace once. Neither `agent` nor `shell` throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` discards that context's changes (`gitDiscardFn`) and leaves it `toDo` while the next contexts go on, and a thrown error stops the batch without a push. The branch is pushed when at least one context was committed. Per-context state is a local variable in the workflow, cleanup a `try/finally`, and the returned `variables` the context's trace (on its workflow history entry and in `contextResults`). Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `cursor` are resolved by the CLI.
+One async function per context: `workflow({ context, agent, shell, git, log, prepareResult, workspacePath, projectRoot, lumpVariables, signal })`. Optional `prepare({ contexts, shell, log, workspacePath, projectRoot, lumpVariables, signal })` runs once per batch after workspace setup and returns `prepareResult` (any in-memory value) for every `workflow` and for `finish`; a throw stops the batch with `reason: 'prepareThrew'`. Optional `finish({ branch, contexts, prepareResult, failed, shell, log, workspacePath, projectRoot, lumpVariables, signal })` runs once in `finally` whenever `prepare` succeeded, with its own 5-minute default timeout (`finishTimeoutMillis`); throws/timeouts are logged and never fail the run, and any JSON return value is surfaced on `result.finishResult`. `agent.session(commandFn)` opens an agent session and `session.prompt(text, { model, extraArgs, options })` sends a prompt; each setting is taken from the call, else the session, and `options` layers per top-level key; `shell(command)` runs a command in the branch workspace. Neither `agent` nor `shell` throws on a failed call: both return `{ output, succeeded, exitCode, timedOut }`. The return value (`WorkflowResult<RV>`, where `RV` types `variables`) decides what happens to the context: nothing or `{}` commits it, `{ succeeded: false }` still commits it and records the failure, `{ push: false }` discards that context's changes (`gitDiscardFn`) and leaves it `toDo` while the next contexts go on, and a thrown error stops the batch without a push. The branch is pushed when at least one context was committed. Per-context state is a local variable in the workflow, cleanup a `try/finally`, and the returned `variables` the context's trace (on its workflow history entry and in `contextResults`). Without a host `createAgent`, pass an `AgentCommandFn` (or any `{ command }` object) to `agent.session()`. It receives an `AgentCommandInput`: `prompt`, `sessionId` (always set), `model`, `extraArgs`, `options` (`{}` when none is set), `context`, `lumpVariables`, `projectRoot`, `workspacePath`. Return `{ executable, args, env? }`, or nothing to skip the call; string tags such as `claude-code` are resolved by the CLI.
 
 ## Basic Parameters
 
@@ -237,7 +237,7 @@ Once-per-branch push after the per-context commits; skipped when every context r
 
 **Type:** `GitDiscardFn` -- **Default:** ``git reset --hard <headBeforeContext> && git clean -fd``
 
-Runs for a context that returned `push: false`, where its commit would run, to bring the workspace back to where it was before that context's workflow. Receives `{ baseBranch, branchName, workspacePath, context, headBeforeContext? }` and returns the same Success / Failure payloads as `gitAddCommitFn`. A failure stops the branch without a push (`reason: 'gitDiscardFailed'`). `git clean -fd` keeps ignored files (`node_modules`, `.env`, what `once` built).
+Runs for a context that returned `push: false`, where its commit would run, to bring the workspace back to where it was before that context's workflow. Receives `{ baseBranch, branchName, workspacePath, context, headBeforeContext? }` and returns the same Success / Failure payloads as `gitAddCommitFn`. A failure stops the branch without a push (`reason: 'gitDiscardFailed'`). `git clean -fd` keeps ignored files (`node_modules`, `.env`, ignored artifacts built by `prepare`).
 
 ### `setupWorkspaceFn`
 
@@ -406,7 +406,8 @@ flowchart TD
     FilterDeps --> SortPriority["Sort by options.priority"]
     SortPriority --> SliceContexts["Slice to numberOfContextsPerBranch"]
     SliceContexts --> SetupWorkspace["setupWorkspaceFn()"]
-    SetupWorkspace --> LoopStart{"For each context"}
+    SetupWorkspace --> Prepare["prepare() (optional)"]
+    Prepare --> LoopStart{"For each context"}
     LoopStart --> ExecPrompts["workflow()"]
     ExecPrompts -->|"push: false"| Discard["gitDiscardFn"]
     ExecPrompts --> AddCommit["gitAddCommitFn (commitMessage from gitCommitMessageFn)"]
@@ -414,7 +415,8 @@ flowchart TD
     AddCommit --> LoopCheck{"More contexts?"}
     LoopCheck -->|Yes| LoopStart
     LoopCheck -->|No| Push["gitPushFn (when a context was committed)"]
-    Push --> TeardownWorkspace["teardownWorkspaceFn()"]
+    Push --> Finish["finish() (optional, in finally)"]
+    Finish --> TeardownWorkspace["teardownWorkspaceFn()"]
     TeardownWorkspace --> Done["Return Success or Failure"]
 ```
 

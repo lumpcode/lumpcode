@@ -272,9 +272,8 @@ async function sessionDeletionEntry(input: SessionDeletionEntryInput, io: Requir
 const FOLLOWUP_HOST_EXIT_CODES: Record<FollowupHostOutcome, number> = { closed: 0, busy: 0, absent: 0, dormant: 0, stopped: 0, failed: 1 };
 
 /**
- * The detached followup host: the only place that owns its `process.exit` and crash handlers
- * (an unhandled rejection or exception in a listener is logged to `worker.log` and exits 1, for
- * the supervisor to relaunch), so `followup-close` can call `runFollowupHost` inline.
+ * The detached followup host: owns its `process.exit` and crash handlers (an unhandled rejection
+ * or exception in a listener is logged to `worker.log` and exits 1, for the supervisor to relaunch).
  */
 async function followupHostEntry(input: FollowupHostEntryInput, io: Required<EntryIo>): Promise<number> {
   if (typeof input?.followupId !== 'string' || typeof input.projectRoot !== 'string'
@@ -295,7 +294,7 @@ async function followupHostEntry(input: FollowupHostEntryInput, io: Required<Ent
   process.on('unhandledRejection', crash);
   process.on('uncaughtException', crash);
   try {
-    const outcome = await runFollowupHost({ ...input, detached: true, logger, signals: io.signals });
+    const outcome = await runFollowupHost({ ...input, logger, signals: io.signals });
     return FOLLOWUP_HOST_EXIT_CODES[outcome];
   } finally {
     process.off('unhandledRejection', crash);

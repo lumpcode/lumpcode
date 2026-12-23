@@ -57,7 +57,7 @@ export async function openGithubPrOnce(input: {
   const url = createdStdout.trim().split('\n').pop()?.trim() ?? '';
   const number = /\/pull\/(\d+)\/?$/.exec(url)?.[1];
   if (!number) {
-    // A retry finds the PR through `gh pr list`, so throwing keeps `once()` resumable.
+    // A retry finds the PR through `gh pr list`.
     throw new Error(`gh pr create printed no PR url: ${createdStdout.slice(0, 200)}`);
   }
   return { id: number, url, created: true };
