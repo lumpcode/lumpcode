@@ -44,8 +44,7 @@ function closableBranch(): FollowupBranch & { close(): void } {
 const isCommentsApi = (call: FakeGhCall) => call.args[0] === 'api' && call.args.some((a) => a.includes('/pulls/42/comments'));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// open-pr-once: unskip in the impl stage.
-describePosix.skip('listenPrComments (github, fake gh on PATH)', () => {
+describePosix('listenPrComments (github, fake gh on PATH)', () => {
   let gh: FakeGh;
   let workspacePath: WorkspacePath;
   let listeners: PrCommentsListener[];

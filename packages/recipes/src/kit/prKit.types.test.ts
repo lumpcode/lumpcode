@@ -42,8 +42,7 @@ function semanticErrors(source: string): string[] {
 
 const EQUAL = 'type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;';
 
-// Compiled at run time: the kit exports land with the impl. open-pr-once: unskip in the impl stage.
-describe.skip('PR kit types (open-pr-once)', () => {
+describe('PR kit types (open-pr-once)', () => {
   it('exports openPr, listenPrComments and their types from @lumpcode/recipes and lumpcode, the same ones', () => {
     expect(semanticErrors(`${EQUAL}
 import * as Recipes from '@lumpcode/recipes';

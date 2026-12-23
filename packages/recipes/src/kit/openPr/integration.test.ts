@@ -30,8 +30,7 @@ function ctx(input: { name: string; pushed?: boolean; succeeded?: boolean; messa
 const isCreate = (call: FakeGhCall) => call.args[0] === 'pr' && call.args[1] === 'create';
 const isList = (call: FakeGhCall) => call.args[0] === 'pr' && call.args[1] === 'list';
 
-// open-pr-once: unskip in the impl stage.
-describePosix.skip('openPr (github, fake gh on PATH)', () => {
+describePosix('openPr (github, fake gh on PATH)', () => {
   let gh: FakeGh;
   let workspacePath: WorkspacePath;
 
@@ -251,5 +250,31 @@ describePosix.skip('openPr (github, fake gh on PATH)', () => {
       openPr({ provider: 'github', branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath }),
     ).rejects.toThrow();
     expect((await gh.calls()).some(isCreate)).toBe(false);
+  });
+
+  it('throws when gh pr create prints no PR url, and the retry returns the PR through gh pr list', async () => {
+    const input = { provider: 'github' as const, branch: followupBranch(), contexts: [ctx({ name: 'foo' })], workspacePath };
+    await gh.updateState((state) => {
+      state.rawStdout.push({ includes: ['pr', 'create'], stdout: 'Warning: 1 uncommitted change\n' });
+      state.prs.push({
+        number: 7,
+        url: 'https://github.com/org/repo/pull/7',
+        head: 'lump/backlog/foo',
+        base: 'dev',
+        state: 'closed',
+        draft: false,
+        title: 't',
+        body: 'b',
+      });
+    });
+
+    await expect(openPr(input)).rejects.toThrow(/printed no PR url/);
+    expect((await gh.calls()).some((call) => call.args[0] === 'pr' && call.args[1] === 'view')).toBe(false);
+
+    await gh.updateState((state) => {
+      state.rawStdout = [];
+      state.prs[0]!.state = 'open';
+    });
+    expect(await openPr(input)).toEqual({ id: '7', url: 'https://github.com/org/repo/pull/7', created: false });
   });
 });
