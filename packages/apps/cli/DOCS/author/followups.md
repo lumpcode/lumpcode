@@ -234,7 +234,7 @@ When the host finds its worktree missing (after a reboot), it creates it again a
 
 ### Crashes and restarts
 
-The worker's supervisor checks the hosts every 30 seconds and starts a dead one again, after 5 seconds and up to 5 minutes between tries (back to 5 seconds after 10 minutes up). These are failures that it retries: an invalid config, a `followup` that throws, the 5-minute limit, an unhandled rejection, a killed process.
+The worker checks the hosts every 30 seconds and starts a dead one again, after 5 seconds and up to 5 minutes between tries (back to 5 seconds after 10 minutes up). These are failures that it retries: an invalid config, a `followup` that throws, the 5-minute limit, an unhandled rejection, a killed process.
 
 | Kept across a restart | Lost with the process |
 | --- | --- |
@@ -243,7 +243,7 @@ The worker's supervisor checks the hosts every 30 seconds and starts a dead one 
 | `'context'` sessions | Running agent and `shell` calls (killed) |
 | Your external registrations (webhooks) | Listeners and `onClose` handlers, until `followup` registers them again |
 
-- A config whose lump has no `followup` any more leaves the followup **dormant**: no host, worktree, sessions, `once` and `state` kept. Merge `followup` back and the supervisor starts it again once it sees the new commit. Removing `followup` is not a way to stop one: run `followup-close`.
+- A config whose lump has no `followup` any more leaves the followup **dormant**: no host, worktree, sessions, `once` and `state` kept. Merge `followup` back and the worker starts it again once it sees the new commit. Removing `followup` is not a way to stop one: run `followup-close`.
 - `disabled: true` on the lump does not stop running followups.
 - `lumpcode stop`, `stop --force` and `restart` leave live hosts running. While the worker is stopped, nothing starts a dead host again and no merge is detected; the next `lumpcode start` catches up, and closes followups whose branch merged meanwhile.
 

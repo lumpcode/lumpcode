@@ -199,7 +199,7 @@ ID               LUMP     CONTEXTS  BRANCH                 HOST  STARTED
 le-7f3a9c1e2b4d  tickets  add-auth  lump/tickets/add-auth  live  2026-12-20 08:41
 ```
 
-One row per followup, oldest first. `BRANCH` is `—` when the run pushed nothing. `HOST` is `live`, `dead` (the supervisor starts it again), `dormant` (the lump's config has no `followup`) or `closing`. `STARTED` is local time. With no followup, it prints `No followups.`.
+One row per followup, oldest first. `BRANCH` is `—` when the run pushed nothing. `HOST` is `live`, `dead` (the worker starts it again), `dormant` (the lump's config has no `followup`) or `closing`. `STARTED` is local time. With no followup, it prints `No followups.`.
 
 | Option | Role |
 | --- | --- |
