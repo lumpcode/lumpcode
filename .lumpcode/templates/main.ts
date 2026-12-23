@@ -3,8 +3,10 @@ import {
   type LumpJsConfig,
   type LumpVariables,
   type JsonObject,
+  type JsonValue,
+  type FinishInput,
   type LumpAgentCommand,
-  openPrPostTeardown,
+  openPr,
 } from 'lumpcode'
 
 const COMMAND = 'claude-code'
@@ -24,20 +26,49 @@ const TEMPLATE_AGENT = {
 // A worker prepares every worktree before the config loads: `envFiles` copies the .env files and
 // `refreshCommand` installs and builds (.lumpcode/project.json). Nothing to prepare here.
 
+type LumpFinish<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue> =
+  NonNullable<LumpJsConfig<V, RV, CV, C, P, FR>['finish']>
+
+async function openBranchPr(input: FinishInput<LumpVariables, JsonObject, JsonObject, unknown>) {
+  if (input.branch === undefined) return undefined
+  const pr = await openPr({
+    provider: 'github',
+    branch: input.branch,
+    contexts: input.contexts,
+    workspacePath: input.workspacePath,
+    signal: input.signal,
+  })
+  if (!pr.succeeded) input.log(`openPr failed: ${pr.error}`)
+  return pr
+}
+
+/**
+ * Opens the pushed branch's PR after the lump's own `finish`, even when that `finish` throws.
+ * Returns the lump's `finish` result when it has one, so its `followup` still gets that value;
+ * otherwise the PR result.
+ */
+function withOpenPr<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue>(
+  finish: LumpFinish<V, RV, CV, C, P, FR> | undefined,
+): LumpFinish<V, RV, CV, C, P, FR> {
+  if (finish === undefined) return async (input) => (await openBranchPr(input)) as FR | undefined
+  return async (input) => {
+    try {
+      return await finish(input)
+    } finally {
+      await openBranchPr(input)
+    }
+  }
+}
+
 export function defineLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
   C extends LumpAgentCommand = typeof COMMAND,
->(config: LumpJsConfig<V, RV, CV, C>): LumpJsConfig<V, RV, CV, C> {
-  const teardown =
-    config.postTeardownWorkspaceCommand !== undefined
-      ? {}
-      : {
-          postTeardownWorkspaceFn:
-            config.postTeardownWorkspaceFn ??
-            (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
-        }
+  P = void,
+  FR extends JsonValue = JsonValue,
+>(config: LumpJsConfig<V, RV, CV, C, P, FR>): LumpJsConfig<V, RV, CV, C, P, FR> {
+  const finish = OPEN_PR ? withOpenPr(config.finish) : config.finish
   // Model, effort and permissions are Claude Code options: a lump that picks another agent
   // gets none of them.
   const command = config.agent?.command ?? COMMAND
@@ -52,5 +83,7 @@ export function defineLump<
         }
       : { ...config.agent, command }
   // The merge erases `C`; the result keeps it, so `workflow` stays typed by the lump's command.
-  return defineConfig<V, RV, CV>({ ...config, agent, ...teardown } as LumpJsConfig<V, RV, CV>) as LumpJsConfig<V, RV, CV, C>
+  return defineConfig<V, RV, CV, V | undefined, LumpAgentCommand, P, FR>(
+    { ...config, agent, finish } as LumpJsConfig<V, RV, CV, LumpAgentCommand, P, FR>,
+  ) as LumpJsConfig<V, RV, CV, C, P, FR>
 }

@@ -251,15 +251,3 @@ export function resolveFinishField(
     contexts: finishInput.contexts.map((entry) => ({ ...entry, pushed: false })),
   });
 }
-
-export function resolvePostWorkspaceHook<T extends (...args: never[]) => unknown>({
-  fnField,
-  commandField,
-}: {
-  fnField: T | undefined;
-  commandField: string | undefined;
-}): T | undefined {
-  if (fnField !== undefined) return fnField;
-  if (commandField !== undefined) return (async () => ({ command: commandField })) as unknown as T;
-  return undefined;
-}

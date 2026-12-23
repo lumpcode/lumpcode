@@ -37,7 +37,7 @@ Canonical docs (GitHub):
 | [author/workflows.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/workflows.md) | **Write a workflow**: `agent`, `shell`, return values, timeouts, kit helpers |
 | [author/contexts.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/contexts.md) | `contexts`: list, function, `fromPathTemplate`, `matchFiles`, ordering |
 | [author/agents.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/agents.md) | `agent` config, shipped presets, permissions, custom command modules |
-| [author/recipes.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md) | Recipes and kit (`featureBacklog`, `backlog`, `openPrPostTeardown`) |
+| [author/recipes.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/recipes.md) | Recipes and kit (`featureBacklog`, `backlog`, `openPr`) |
 | [author/backlog.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/backlog.md) | Folder of tickets: scaffold, `desc.yml`, preview, run |
 | [config/lump.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/lump.md) | Every lump config field |
 | [config/local.md](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/config/local.md) | Per-machine `.lumpcode/local.json` |
@@ -164,8 +164,9 @@ Share agent defaults and optional PR creation in `.lumpcode/templates/main.ts` (
 ```ts .lumpcode/templates/main.ts
 import {
   defineConfig,
-  openPrPostTeardown,
+  openPr,
   type JsonObject,
+  type JsonValue,
   type LumpAgentCommand,
   type LumpJsConfig,
   type LumpVariables,
@@ -176,25 +177,45 @@ const MODEL: string | undefined = undefined
 const OPEN_PR = true
 const TEMPLATE_AGENT = { command: COMMAND, model: MODEL }
 
+type LumpFinish<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue> =
+  NonNullable<LumpJsConfig<V, RV, CV, C, P, FR>['finish']>
+
+/**
+ * Opens the pushed branch's PR after the lump's own `finish`. Returns the lump's `finish` result
+ * when it has one, so its `followup` still gets that value; otherwise the PR result.
+ */
+function withOpenPr<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue>(
+  finish: LumpFinish<V, RV, CV, C, P, FR> | undefined,
+): LumpFinish<V, RV, CV, C, P, FR> {
+  return async (input) => {
+    const own = await finish?.(input)
+    if (input.branch === undefined) return own
+    const pr = await openPr({
+      provider: 'github',
+      branch: input.branch,
+      contexts: input.contexts,
+      workspacePath: input.workspacePath,
+      signal: input.signal,
+    })
+    if (!pr.succeeded) input.log(`openPr failed: ${pr.error}`)
+    return finish === undefined ? (pr as unknown as FR) : own
+  }
+}
+
 export function defineLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
   C extends LumpAgentCommand = typeof COMMAND,
->(config: LumpJsConfig<V, RV, CV, C>): LumpJsConfig<V, RV, CV, C> {
-  const teardown =
-    config.postTeardownWorkspaceCommand !== undefined
-      ? {}
-      : {
-          postTeardownWorkspaceFn:
-            config.postTeardownWorkspaceFn ??
-            (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
-        }
-  return defineConfig<V, RV, CV>({
+  P = void,
+  FR extends JsonValue = JsonValue,
+>(config: LumpJsConfig<V, RV, CV, C, P, FR>): LumpJsConfig<V, RV, CV, C, P, FR> {
+  const finish = OPEN_PR ? withOpenPr(config.finish) : config.finish
+  return defineConfig<V, RV, CV, V | undefined, LumpAgentCommand, P, FR>({
     ...config,
     agent: { ...TEMPLATE_AGENT, ...config.agent },
-    ...teardown,
-  } as LumpJsConfig<V, RV, CV>) as LumpJsConfig<V, RV, CV, C>
+    finish,
+  } as LumpJsConfig<V, RV, CV, LumpAgentCommand, P, FR>) as LumpJsConfig<V, RV, CV, C, P, FR>
 }
 ```
 
@@ -224,4 +245,4 @@ Propose validation to the user. Do not add it silently:
 - `requireArtifact({ session, workspacePath, path, prompt })` — context must produce a file.
 - `mustSucceed(await shell('npm ci'), 'install failed')` — prerequisite command that must succeed.
 
-State command cost and agree on failure handling: `{ succeeded: false }` pushes as failing (`openPrPostTeardown` opens a draft PR); `{ push: false }` discards and keeps the context `toDo`.
+State command cost and agree on failure handling: `{ succeeded: false }` pushes as failing (`openPr` opens a draft PR); `{ push: false }` discards and keeps the context `toDo`.

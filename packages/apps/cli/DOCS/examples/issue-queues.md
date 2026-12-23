@@ -63,7 +63,7 @@ Your team adds an `agent` label to a bug; the next pass picks it up. The agent g
 
 ```ts .lumpcode/lumps/fixLabelledBugs/config.ts
 import { execFileSync } from 'node:child_process'
-import { defineConfig, openPrPostTeardown, requireArtifact, retryUntilGreen } from 'lumpcode'
+import { defineConfig, openPr, requireArtifact, retryUntilGreen } from 'lumpcode'
 import { startDevServer, stopDevServer } from '../../helpers/devServer'
 
 export default defineConfig({
@@ -110,7 +110,10 @@ changing code, make the smallest fix, then reload and verify. Do not commit.`,
       stopDevServer(workspacePath)
     }
   },
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch === undefined) return
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
   keepHistory: true,
   maximumNumberOfConcurrentBranches: 3,
 })
@@ -118,5 +121,5 @@ changing code, make the smallest fix, then reload and verify. Do not commit.`,
 
 - **The label is the opt-in.** Humans decide which bugs the agent gets. Swap `gh issue list` for `az boards query --wiql …` (Azure DevOps) or your tracker's API; the shape is the same.
 - **A running app.** The workflow starts the dev server before the first prompt and stops it in `finally`, even when a call fails. Shared helpers live in `.lumpcode/helpers/`, outside `lumps/`. A sketch is in [Building blocks](building-blocks.md#start-a-dev-server-for-the-agent).
-- **Proof, not promises.** `requireArtifact` prompts until the report file exists. Without it, the workflow returns `push: false`, so the branch stays unpublished and the bug is tried again on the next pass. A fix that is still red on lint is pushed as failing, and `openPrPostTeardown` opens its PR as a draft.
+- **Proof, not promises.** `requireArtifact` prompts until the report file exists. Without it, the workflow returns `push: false`, so the branch stays unpublished and the bug is tried again on the next pass. A fix that is still red on lint is pushed as failing, and `openPr` opens its PR as a draft.
 - Give the agent a browser tool (for example a Playwright MCP server in its own config). Lumpcode only runs the agent; the tools are the agent's.

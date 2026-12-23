@@ -123,7 +123,7 @@ The workflow returned `push: false`, threw, or ran past the lump's `timeoutMilli
 
 ## A branch was pushed, but the checks were red
 
-That is `succeeded: false`: the work is pushed so you can finish it, marked as failing (`openPrPostTeardown` opens it as a draft). Return `push: false` instead when a red branch is not worth reviewing.
+That is `succeeded: false`: the work is pushed so you can finish it, marked as failing (`openPr` opens it as a draft). Return `push: false` instead when a red branch is not worth reviewing.
 
 ## "removed in 0.12.0"
 

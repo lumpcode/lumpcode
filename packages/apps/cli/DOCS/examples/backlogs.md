@@ -9,7 +9,7 @@ New to ticket folders? The [folder backlog](../author/backlog.md) tutorial build
 A roadmap where each feature goes through stages, each stage its own PR: requirements, a test plan, skipped tests, then the implementation that makes them pass. `featureBacklog` from `lumpcode` is that whole pipeline.
 
 ```ts .lumpcode/lumps/backlog/config.ts
-import { featureBacklog, openPrPostTeardown } from 'lumpcode'
+import { featureBacklog, openPr } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
@@ -17,7 +17,10 @@ export default featureBacklog({
   primaryDiscoveryBranch: 'main', // default 'dev'
   implValidateCommand: 'npm run build && npm test',
   maximumNumberOfConcurrentBranches: 2,
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch === undefined) return
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 ```
 
@@ -74,7 +77,7 @@ lumps/
 ```
 
 ```ts .lumpcode/helpers/teamBacklog.ts
-import { defaultImplPrompt, featureBacklog, openPrPostTeardown } from 'lumpcode'
+import { defaultImplPrompt, featureBacklog, openPr } from 'lumpcode'
 
 export function teamBacklog(configUrl: string, options: { maxOpen?: number } = {}) {
   return featureBacklog({
@@ -90,7 +93,10 @@ export function teamBacklog(configUrl: string, options: { maxOpen?: number } = {
           `and write what you learned to @${context.variables.BACKLOG_ITEM_DIR}/learnings.md.`
       },
     },
-    postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+    async finish({ branch, contexts, workspacePath, signal }) {
+      if (branch === undefined) return
+      return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+    },
   })
 }
 ```

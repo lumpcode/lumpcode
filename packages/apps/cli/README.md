@@ -2,7 +2,7 @@
 
 **Stop being the loop. Define the work once.** Say where the items come from and what to do with each one, in a **lump**, a folder in your repo. Your coding agent works through it, one branch per item, and you review diffs, not a chat. Open source and git only: no account, no database, no backend.
 
-A lump is a small software factory, as code: `contexts` returns the items, `workflow` says what to do with each one (prompts, commands, checks, retries), and an optional `postTeardownWorkspaceFn` runs after the push. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code.
+A lump is a small software factory, as code: `contexts` returns the items, `workflow` says what to do with each one (prompts, commands, checks, retries), and an optional `finish` runs after the push. Make it as narrow as one migration or as broad as a spec backlog that keeps growing. You commit it like the rest of your code.
 
 Lumpcode runs your coding agent through the lump item by item, inside your repo, so the agent has your skills, `AGENTS.md`, and docs from the first run. It pushes a branch for each item, which you review as a PR or let your CI merge. Git is the only state, so it always picks up where it left off.
 

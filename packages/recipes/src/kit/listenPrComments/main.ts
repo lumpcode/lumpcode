@@ -1,6 +1,6 @@
 import type { FollowupBranch, FollowupInput, FollowupState, MaybePromise, WorkspacePath } from '@lumpcode/core';
 
-import type { OpenPrProvider } from '../openPrPostTeardown';
+import type { OpenPrProvider } from '../openPr';
 import { listGithubReviewComments } from './github';
 
 const DEFAULT_STATE_KEY = 'listen-pr-comments';

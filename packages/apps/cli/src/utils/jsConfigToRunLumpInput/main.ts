@@ -15,10 +15,8 @@ import type {
   AgentCommandModule,
   CommandConfigPaths,
   LumpJsConfig,
-  PostTeardownWorkspaceFn,
 } from '../../types';
 import type { LocalConfig } from '../../types/LocalConfig';
-import { composeLumpWorkspaceFns } from '../composeLumpWorkspaceFns';
 import { createCliAgent } from '../createCliAgent';
 import { createCliGit } from '../createCliGit';
 import { ensurePresetCommandsInstalled } from '../ensurePresetCommandsInstalled';
@@ -41,7 +39,6 @@ import {
   resolveContextsField,
   resolveFinishField,
   resolveGetKeepHistoryFilePathFn,
-  resolvePostWorkspaceHook,
   resolveProjectName,
   resolveWorkflowField,
 } from './helpers';
@@ -62,7 +59,6 @@ export async function jsConfigToRunLumpInput({
   localConfig,
   effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
   gitLock,
-  skipPostWorkspaceHooks = false,
   liveStepWrite,
 }: {
   config: LumpJsConfig;
@@ -94,8 +90,6 @@ export async function jsConfigToRunLumpInput({
   effectiveDiscoveryBranch?: string;
   /** When set, workspace setup/teardown and git add+commit/push use the common-dir lock. */
   gitLock?: GitCommonDirLockContext;
-  /** Plan path: skip composing postSetup/postTeardown (no invoke, no command splice). */
-  skipPostWorkspaceHooks?: boolean;
   /** When set, step output is written here as it arrives. */
   liveStepWrite?: (text: string) => void;
 }): Promise<Success<RunLumpInput> | Failure<string>> {
@@ -108,8 +102,6 @@ export async function jsConfigToRunLumpInput({
     disabled: _disabled,
     keepHistory,
     maximumNumberOfConcurrentBranches: _maximumNumberOfConcurrentBranches,
-    postTeardownWorkspaceFn: postTeardownWorkspaceFnField,
-    postTeardownWorkspaceCommand,
     verbose: _configVerbose,
     prepare: rawPrepare,
     workflow: rawWorkflow,
@@ -117,10 +109,6 @@ export async function jsConfigToRunLumpInput({
     followup: _followup,
     ...rest
   } = config;
-
-  if (postTeardownWorkspaceFnField !== undefined && postTeardownWorkspaceCommand !== undefined) {
-    return failure('postTeardownWorkspaceFn and postTeardownWorkspaceCommand are mutually exclusive');
-  }
 
   const presetInstallResult = await ensurePresetCommandsInstalled({ globalConfigFolderPath });
   if (!presetInstallResult.success) return presetInstallResult;
@@ -187,29 +175,13 @@ export async function jsConfigToRunLumpInput({
 
   const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
   const mode = localConfig?.mode;
-  let { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
+  const { setupWorkspaceFn, teardownWorkspaceFn } = makeLumpWorkspaceFns({
     executionWorkspacePath: resolvedExecutionWorkspacePath,
     gitLock,
     mode,
     ...(executionWorktreePath !== undefined ? { executionWorktreePath } : {}),
     ...(afterExecutionWorktreeSwitch ? { afterExecutionWorktreeSwitch } : {}),
   });
-
-  if (!skipPostWorkspaceHooks) {
-    const postTeardownWorkspaceFn = resolvePostWorkspaceHook<PostTeardownWorkspaceFn>({
-      fnField: postTeardownWorkspaceFnField as PostTeardownWorkspaceFn | undefined,
-      commandField: postTeardownWorkspaceCommand,
-    });
-
-    ({ setupWorkspaceFn, teardownWorkspaceFn } = composeLumpWorkspaceFns({
-      setupWorkspaceFn,
-      teardownWorkspaceFn,
-      postTeardownWorkspaceFn,
-      executionWorkspacePath: resolvedExecutionWorkspacePath,
-      projectRoot,
-      lumpVariables: config.lumpVariables ?? {},
-    }));
-  }
 
   const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
   const gatedGitFns = mode === 'shared'

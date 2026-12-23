@@ -38,7 +38,7 @@ New to the idea? Read [What is a software factory?](software-factory.md) for how
 ## What it does not do
 
 - It never merges. You do.
-- It stops at `git push`. Opening the pull request is yours, or opt-in with [`openPrPostTeardown`](../author/recipes.md#open-a-pull-request-after-push).
+- It stops at `git push`. Opening the pull request is yours, or opt-in with [`openPr` in `finish`](../author/recipes.md#open-a-pull-request-after-push).
 - It never pushes agent work to your main branch. Work lands on `lump/<lumpName>/…` branches.
 
 ## Install

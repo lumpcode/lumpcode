@@ -149,7 +149,6 @@ export async function planLumpFromJsConfig(input: {
     executionWorkspacePath,
     localConfig,
     effectiveDiscoveryBranch: discoveryResult.data,
-    skipPostWorkspaceHooks: true,
     logger,
   });
   if (!runLumpInputResult.success) return runLumpInputResult;

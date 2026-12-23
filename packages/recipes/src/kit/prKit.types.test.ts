@@ -27,7 +27,10 @@ export const comment: Equal<Meta.PrReviewComment, {
   id: string; body: string; commitSha: string; path?: string; line?: number; author: string; createdAt: string; url: string;
 }> = true;
 export const prId: Equal<Recipes.ListenPrCommentsInput['prId'], string> = true;
-export const keepsOld = Recipes.openPrPostTeardown;
+export const providers: Equal<Recipes.OpenPrProvider, 'github'> = true;
+export const providersMeta: Equal<typeof Meta.OPEN_PR_PROVIDERS, typeof Recipes.OPEN_PR_PROVIDERS> = true;
+// @ts-expect-error openPrPostTeardown was removed: open the PR in finish with openPr
+export const removed = Recipes.openPrPostTeardown;
 `)).toEqual([]);
   }, 60_000);
 

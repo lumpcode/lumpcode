@@ -13,7 +13,7 @@ import { writeJsonFile } from '../writeJsonFile';
 import { runLumpFromLumpName } from './main';
 
 describe('workflow config run', () => {
-  it('runs on the checked-out branch and gives teardown one ContextResult per context', async () => {
+  it('runs on the checked-out branch and gives finish one entry per context', async () => {
     const dirs = await createTempTestDirs({ prefix: 'lump-workflow-run-' });
     const { projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = dirs;
     const lumpName = 'wf-lump';
@@ -48,8 +48,8 @@ export default {
     }
     return { message: context.name };
   },
-  postTeardownWorkspaceFn(input) {
-    writeFileSync(hookOut, JSON.stringify(input.contextResults ?? null));
+  finish(input) {
+    writeFileSync(hookOut, JSON.stringify(input.contexts));
   },
 };
 `,
@@ -75,15 +75,16 @@ export default {
       const branch = result.data.result.branchName;
       expect(branch).toBe('work');
 
-      const teardown = JSON.parse(await fs.readFile(hookOut, 'utf8')) as Array<{
-        outcome: string;
+      const finished = JSON.parse(await fs.readFile(hookOut, 'utf8')) as Array<{
+        pushed: boolean;
         context: { name: string };
         result: { message?: string; succeeded: boolean; push: boolean };
       }>;
-      expect(teardown.map((entry) => entry.context.name)).toEqual(['one', 'two']);
-      expect(teardown.map((entry) => entry.outcome)).toEqual(['pushed', 'pushed']);
-      expect(teardown.map((entry) => entry.result.message)).toEqual(['one', 'two']);
-      expect(teardown.every((entry) => entry.result.succeeded && entry.result.push)).toBe(true);
+      expect(finished.map((entry) => entry.context.name)).toEqual(['one', 'two']);
+      // Shared mode: finish never sees a pushed context.
+      expect(finished.map((entry) => entry.pushed)).toEqual([false, false]);
+      expect(finished.map((entry) => entry.result.message)).toEqual(['one', 'two']);
+      expect(finished.every((entry) => entry.result.succeeded && entry.result.push)).toBe(true);
     } finally {
       await fs.rm(hookOut, { force: true });
       await removeTempTestDirs(dirs);

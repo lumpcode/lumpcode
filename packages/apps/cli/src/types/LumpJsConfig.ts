@@ -16,7 +16,6 @@ import type { AgentOptionsOf } from './AgentOptionsOf';
 import type { BaseBranchFn } from './BaseBranchFn';
 import type { LumpAgentCommand, LumpAgentConfig } from './LumpAgentConfig';
 import type { MergeObjs } from './MergeObjs';
-import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
 /**
  * Method syntax checks input parameters bivariantly, so a config refined with `<V, RV, CV, C, P, FR>`
@@ -113,11 +112,4 @@ export type LumpJsConfig<
   keepHistory?: boolean;
   writeTranscripts?: boolean;
   verbose?: boolean;
-  /**
-     * Before generated workspace teardown. Mutually exclusive with
-     * `postTeardownWorkspaceCommand`.
-     */
-  postTeardownWorkspaceFn?: PostTeardownWorkspaceFn<V>;
-  /** Shell fragment in the branch workspace. Mutually exclusive with `postTeardownWorkspaceFn`. */
-  postTeardownWorkspaceCommand?: string;
 }>;

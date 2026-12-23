@@ -560,8 +560,8 @@ export default {
     });
   });
 
-  describe('plan skips post workspace hooks', () => {
-    it('does not invoke prepare, finish, or postTeardownWorkspaceFn', async () => {
+  describe('plan skips lifecycle hooks', () => {
+    it('does not invoke prepare or finish', async () => {
       await fs.writeFile(
         path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
         `export default {
@@ -571,9 +571,6 @@ export default {
   },
   finish: () => {
     throw new Error('plan must not invoke finish');
-  },
-  postTeardownWorkspaceFn: () => {
-    throw new Error('plan must not invoke postTeardownWorkspaceFn');
   },
   agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
   async workflow({ agent }) {

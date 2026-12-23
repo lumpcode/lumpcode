@@ -241,7 +241,7 @@ export const stepPullRequest = {
   stats: '+48 −2',
   events: [
     { kind: 'check', text: 'npm test passed on the second attempt' },
-    { kind: 'open', text: 'Opened after the push by openPrPostTeardown' },
+    { kind: 'open', text: 'Opened after the push by openPr' },
     { kind: 'commit', text: 'You merged it' },
   ],
   footer: 'formatDate is done; the worker moves on.',
@@ -328,7 +328,7 @@ export const anatomyExamples = [
     caption: ['The work: every util that has a test file, with both files.', 'The workflow: strengthen the tests; when npm test fails, the agent gets the output and tries again, up to 3 times.', 'After the push: a helper from lumpcode opens the pull request.'],
     parts: [],
     code: `import { basename } from 'node:path'
-import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
+import { defineConfig, openPr, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'claude-code' },
@@ -353,7 +353,9 @@ export default defineConfig({
   },
 
   // 3. After the push: open the pull request
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch) return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 `,
   },
@@ -363,7 +365,7 @@ export default defineConfig({
     file: '.lumpcode/lumps/jiraTickets/config.ts',
     caption: ['The work: a JQL query, so tickets your team labels become items and done ones stop coming back.', 'The workflow: the ticket summary goes into the prompt.'],
     parts: ['contexts', 'workflow'],
-    code: `import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
+    code: `import { defineConfig, openPr, retryUntilGreen } from 'lumpcode'
 import { jira } from '../../jira' // your Jira client
 
 export default defineConfig({
@@ -390,7 +392,9 @@ export default defineConfig({
   },
 
   // 3. After the push: open the pull request
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch) return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 `,
   },
@@ -401,7 +405,7 @@ export default defineConfig({
     caption: ['The work: open issues with the agent label; closed ones drop out of the list.', 'The workflow: the issue text goes into the prompt, with a test for the bug.'],
     parts: ['contexts', 'workflow'],
     code: `import { execFileSync } from 'node:child_process'
-import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
+import { defineConfig, openPr, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'claude-code' },
@@ -427,7 +431,9 @@ export default defineConfig({
   },
 
   // 3. After the push: open the pull request
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch) return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 `,
   },
@@ -437,7 +443,7 @@ export default defineConfig({
     file: '.lumpcode/lumps/polisher/config.ts',
     caption: ['The work: no list to maintain, one item a day, named after the date.', 'The workflow: the agent follows the polisher skill, then the build and the tests must pass.'],
     parts: ['contexts', 'workflow'],
-    code: `import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
+    code: `import { defineConfig, openPr, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'claude-code' },
@@ -457,7 +463,9 @@ export default defineConfig({
   },
 
   // 3. After the push: open the pull request
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch) return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 `,
   },
@@ -469,7 +477,7 @@ export default defineConfig({
     parts: ['contexts', 'workflow'],
     code: `import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { defineConfig, openPrPostTeardown, retryUntilGreen } from 'lumpcode'
+import { defineConfig, openPr, retryUntilGreen } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'claude-code' },
@@ -497,7 +505,9 @@ export default defineConfig({
   },
 
   // 3. After the push: open the pull request
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch) return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 `,
   },
@@ -515,7 +525,7 @@ export const anatomyParts = [
     body: 'Prompts, commands, checks, retries: one async function. When it returns, Lumpcode commits and pushes the branch. If the checks stayed red, the branch is still pushed, marked as failed.',
   },
   {
-    name: 'postTeardownWorkspaceFn',
+    name: 'finish',
     title: 'After the push',
     body: 'Here a helper from lumpcode opens the pull request, as a draft when the checks failed. Or post to your chat, or nothing at all: Lumpcode itself stops at git\u00a0push.',
   },

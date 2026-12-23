@@ -64,7 +64,7 @@ describe('install prompt asset', () => {
       '"refreshCommand": "<REFRESH_COMMAND>"',
       '"envFiles": [".env", ".env.*", "**/.env"]',
       'export function defineLump',
-      'openPrPostTeardown',
+      'openPr({',
       'npm ci',
       'pnpm install',
       'yarn install',
@@ -219,7 +219,8 @@ describe('lumpcode skill', () => {
   it('adds defineLump and validation proposal without dropping the authoring rules', () => {
     const section = skill.slice(skill.indexOf('## A shared defineLump for your repo'))
     expect(section).toContain('export function defineLump')
-    expect(section).toContain('openPrPostTeardown')
+    expect(section).toContain('openPr')
+    expect(section).not.toContain('openPrPostTeardown')
     expect(section).toContain('async workflow(')
     expect(section).toContain('retryUntilGreen')
     expect(section).toContain('### Propose validation')
