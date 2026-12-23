@@ -165,6 +165,7 @@ Share agent defaults and optional PR creation in `.lumpcode/templates/main.ts` (
 import {
   defineConfig,
   openPr,
+  type FinishInput,
   type JsonObject,
   type JsonValue,
   type LumpAgentCommand,
@@ -180,25 +181,34 @@ const TEMPLATE_AGENT = { command: COMMAND, model: MODEL }
 type LumpFinish<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue> =
   NonNullable<LumpJsConfig<V, RV, CV, C, P, FR>['finish']>
 
+async function openBranchPr(input: FinishInput<LumpVariables, JsonObject, JsonObject, unknown>) {
+  if (input.branch === undefined) return undefined
+  const pr = await openPr({
+    provider: 'github',
+    branch: input.branch,
+    contexts: input.contexts,
+    workspacePath: input.workspacePath,
+    signal: input.signal,
+  })
+  if (!pr.succeeded) input.log(`openPr failed: ${pr.error}`)
+  return pr
+}
+
 /**
- * Opens the pushed branch's PR after the lump's own `finish`. Returns the lump's `finish` result
- * when it has one, so its `followup` still gets that value; otherwise the PR result.
+ * Opens the pushed branch's PR after the lump's own `finish`, even when that `finish` throws.
+ * Returns the lump's `finish` result when it has one, so its `followup` still gets that value;
+ * otherwise the PR result.
  */
 function withOpenPr<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue>(
   finish: LumpFinish<V, RV, CV, C, P, FR> | undefined,
 ): LumpFinish<V, RV, CV, C, P, FR> {
+  if (finish === undefined) return async (input) => (await openBranchPr(input)) as FR | undefined
   return async (input) => {
-    const own = await finish?.(input)
-    if (input.branch === undefined) return own
-    const pr = await openPr({
-      provider: 'github',
-      branch: input.branch,
-      contexts: input.contexts,
-      workspacePath: input.workspacePath,
-      signal: input.signal,
-    })
-    if (!pr.succeeded) input.log(`openPr failed: ${pr.error}`)
-    return finish === undefined ? (pr as unknown as FR) : own
+    try {
+      return await finish(input)
+    } finally {
+      await openBranchPr(input)
+    }
   }
 }
 
