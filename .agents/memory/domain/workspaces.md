@@ -5,7 +5,7 @@ Execution and discovery worktrees, `envFiles`, `maximumNumberOfConcurrentBranche
 ### Execution worktrees (dedicated vs shared)
 - **Shared `run`**: runs in-place on `sourceProjectRoot` (dirty tree allowed; no worktree, no auto commit/push; `push` ignored; interactive `promptSharedRunReview` `[c]`/`[e]` after success).
 - **Execution worktree (dedicated)**: `.lumpcode/worktrees/<work branch>/` (`branchWorkspacePath`), created detached + locked (`git worktree add --detach --lock --reason <WorktreeLockReason>`), switched to `lump/<lump>/<branchSuffix>` at setup. `RunLumpInput.projectRoot` is the execution worktree (for `contexts`/`files()`/status) while `workflowProjectRoot` passes the main worktree (`WorkflowInput.projectRoot`, history, transcripts).
-- **Ownership & cleanup**: acquired solely via `claimExecutionWorktreePath` (dead/unlocked owners go through `killExecutionLeftovers`). Executor deletes worktree + local branch on every exit; supervisor removes stale ones.
+- **Ownership & cleanup**: acquired solely via `claimExecutionWorktreePath` (dead/unlocked owners go through `killExecutionLeftovers`). Executor deletes worktree + local branch on every exit, unless a followup takes them over (kept while its record exists, `utils/followupWorktree`); supervisor removes stale ones.
 - **Gitignore isolation (`appendMissingGitignoreLines`)**: in linked worktrees (execution or discovery slot), appends to `<git-common-dir>/info/exclude` instead of root `.gitignore` so TS transpile/transcripts never dirty tracked files before `git switch -C`.
 
 ### Discovery worktree pool (`ensureDiscoveryWorktreeLatest`)

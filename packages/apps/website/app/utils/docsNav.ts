@@ -39,6 +39,7 @@ export const docsNav: DocsNavSection[] = [
       { title: 'Write a lump', path: '/docs/author/write-a-lump' },
       { title: 'Contexts', path: '/docs/author/contexts' },
       { title: 'Write a workflow', path: '/docs/author/workflows' },
+      { title: 'Write a followup', path: '/docs/author/followups' },
       { title: 'Agents', path: '/docs/author/agents' },
       { title: 'Recipes', path: '/docs/author/recipes' },
       { title: 'Folder backlog', path: '/docs/author/backlog' },

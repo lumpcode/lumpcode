@@ -2,43 +2,11 @@
  * Type contracts for the open-pr-once kit helpers: `openPr` / `listenPrComments` are exported from
  * `@lumpcode/recipes` and `lumpcode`, and compile inside a `claude-code` preset lump's `followup`.
  */
-import * as path from 'node:path';
-
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-const RECIPES_ROOT = path.join(__dirname, '..', '..');
+import { semanticErrors as probe } from './testing/semanticErrors';
 
-/** Type-checks one in-memory module next to this folder (`@lumpcode/*` and `lumpcode` mapped to sources). */
-function semanticErrors(source: string): string[] {
-  const fileName = path.join(__dirname, '__pr_kit_probe__.ts');
-  const options: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ES2020,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    strict: true,
-    skipLibCheck: true,
-    noEmit: true,
-    baseUrl: RECIPES_ROOT,
-    paths: {
-      '@lumpcode/cli-utils': ['../apps/cli/cli-utils/src/index.ts'],
-      '@lumpcode/cli-types': ['../apps/cli/cli-types/src/index.ts'],
-      '@lumpcode/core': ['../core/src/index.ts'],
-      '@lumpcode/recipes': ['./src/index.ts'],
-      'lumpcode': ['../apps/cli-meta/src/index.ts'],
-    },
-  };
-  const host = ts.createCompilerHost(options);
-  const { getSourceFile, fileExists, readFile } = host;
-  host.fileExists = (f) => f === fileName || fileExists(f);
-  host.readFile = (f) => (f === fileName ? source : readFile(f));
-  host.getSourceFile = (f, ...rest) =>
-    f === fileName ? ts.createSourceFile(f, source, ts.ScriptTarget.ES2020, true) : getSourceFile(f, ...rest);
-  const program = ts.createProgram([fileName], options, host);
-  return program
-    .getSemanticDiagnostics(program.getSourceFile(fileName))
-    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-}
+const semanticErrors = (source: string) => probe(source, '__pr_kit_probe__.ts');
 
 const EQUAL = 'type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;';
 

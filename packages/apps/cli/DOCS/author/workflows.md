@@ -97,7 +97,7 @@ async workflow({ agent }) {
 | Option | Effect |
 | --- | --- |
 | `lifespan: 'ephemeral'` | The default. The session ends with the workflow. |
-| `lifespan: 'context'` | The session is shared by every run of the context and by its followup, until the context ends. |
+| `lifespan: 'context'` | The session is shared by every run of the context and by its [followup](followups.md#sessions), until the context ends. |
 | `maxIdleDays` | `'context'` only. The session is deleted after this many days without a prompt. Default 30. Set a large value to accept the risk of never losing it. Passing it on an existing session replaces the recorded value. |
 | `fresh: true` | Deletes any session with this name, then creates a new one. Use it to start over on purpose. |
 
@@ -110,13 +110,13 @@ A `'context'` session is picked up only in the same workspace path, because agen
 ### What ends a session
 
 - An ephemeral session ends with its workflow, however the workflow ends. If the process was killed, the session is cleaned up soon after.
-- A `'context'` session ends when its context is finished (its `LUMP:` line merged), after `maxIdleDays` without a prompt, when another session takes its name (`fresh: true`, or a run in another workspace path), or when it is deleted: `await session.delete()` in a workflow, or [`lumpcode session-delete`](../reference/commands.md#lumpcode-session-delete).
+- A `'context'` session ends when its context is finished (its `LUMP:` line merged) and no followup holds it, when the followup holding it closes, after `maxIdleDays` without a prompt, when another session takes its name (`fresh: true`, or a run in another workspace path), or when it is deleted: `await session.delete()` in a workflow, or [`lumpcode session-delete`](../reference/commands.md#lumpcode-session-delete).
 
 The sessions of a killed run, idle ones and those of finished contexts are cleaned up by the worker within a minute, and at the start of each `lumpcode run`: without a worker, they wait for your next `lumpcode run`.
 
 A `'context'` session cleaned up while a workflow or followup still holds it continues in a new session on its next prompt, and the run logs `Session "<name>" of <context> was deleted; continuing in a new session.`. When a newer session took its name, the older handle's next prompt throws `Session "<name>" of <context> was replaced by a newer one.`. After `session.delete()`, the handle's `prompt()` throws, and a later `agent.session({ name })` creates a new session.
 
-Ephemeral names belong to their workflow. A followup and a workflow of the same context that both call `agent.prompt()` get two separate `'default'` sessions; only `'context'` sessions are shared.
+Ephemeral names belong to their workflow. A followup and a workflow of the same context that both call `agent.prompt()` get two separate `'default'` sessions; only `'context'` sessions are shared. How a followup's own sessions live: [Write a followup](followups.md#sessions).
 
 ### Resume or fork a session by hand
 
@@ -182,7 +182,7 @@ if (!tests.succeeded) {
 }
 ```
 
-What happens on a worker, in shared mode, and when every context returns `push: false`: [When a context is not pushed](../start/run.md#when-a-context-is-not-pushed).
+What happens on a worker, in shared mode, and when every context returns `push: false`: [When a context is not pushed](../start/run.md#when-a-context-is-not-pushed). What happens to the branch after the push (review comments, a PR, closing on merge) belongs in the lump's [`followup`](followups.md).
 
 ## Prepare once per branch
 
@@ -201,6 +201,7 @@ async workflow({ context, agent, shell, once }) {
 - `key` defaults to `'default'`. Use one key per thing you prepare.
 - The value can be anything (a handle, a client, a started server). It stays in memory for the batch and is never saved.
 - A throw stores nothing: the next call runs `fn` again.
+- A followup's `once` is kept across restarts instead, and stores JSON only: [once and state](followups.md#once-and-state).
 - Calling a key again with a different function logs a warning naming the key and returns the stored value.
 
 What the config load needs (`.env` files, dependencies) comes from `envFiles` and `refreshCommand` instead: [What goes where](../config/project.md#prepare-every-worktree).
