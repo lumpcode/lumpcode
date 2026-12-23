@@ -3,4 +3,5 @@ export type RunLumpFailureReason =
   | 'workflowThrew'
   | 'gitDiscardFailed'
   | 'gitAddCommitFailed'
+  | 'gitPushFailed'
   | 'workspaceTeardownFailed';

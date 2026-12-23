@@ -114,8 +114,7 @@ describe('claimExecutionWorktreePath', () => {
     expect(existsSync(worktreePath)).toBe(false);
   });
 
-  // workspace-handover: unskip in the impl stage.
-  it.skip('is busy, kills nothing and removes nothing, when a followup record holds a dead owner\'s worktree; free once the record is gone', async () => {
+  it('is busy, kills nothing and removes nothing, when a followup record holds a dead owner\'s worktree; free once the record is gone', async () => {
     const worker = { globalConfigFolderPath: dirs.globalConfigFolderPath, projectName: 'p' };
     const group = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
     group.unref();

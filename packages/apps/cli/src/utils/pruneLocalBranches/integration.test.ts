@@ -35,8 +35,7 @@ describe('pruneLocalBranches', () => {
     expect(branches()).toEqual(['main']);
   });
 
-  // workspace-handover: unskip in the impl stage.
-  it.skip('keeps a lump/* branch a followup record names, even with its worktree folder missing; prunes it once the record is gone', async () => {
+  it('keeps a lump/* branch a followup record names, even with its worktree folder missing; prunes it once the record is gone', async () => {
     const worker = { globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT };
     execGit('branch lump/l/handed', project.projectRoot);
     execGit('branch lump/l/killed', project.projectRoot);

@@ -40,6 +40,7 @@ export * from './expandPrimaryBranches';
 export * from './extractPattern';
 export * from './fileQueue';
 export * from './filterLumpNames';
+export * from './followupWorktree';
 export * from './fromPathTemplate';
 export * from './getCommandPath';
 export * from './getContextStatus';

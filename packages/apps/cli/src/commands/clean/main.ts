@@ -19,6 +19,7 @@ import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
+import { listProtectedFollowupWorktrees, protectingFollowupId } from '../../utils/followupWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { lumpWorktreePath } from '../../utils/getLumpWorktreePath';
 import { getProjectName } from '../../utils/getProjectName';
@@ -150,7 +151,8 @@ async function removeWorktreesForBranches(executionWorkspacePath: string, branch
     }
     const quotedWorktree = shellSingleQuote(absWorktreePath);
     await execAsync(
-      shellBestEffort(`git worktree remove --force ${quotedWorktree}`),
+      // The second --force overrides the lock of a worktree left by a dead executor.
+      shellBestEffort(`git worktree remove --force --force ${quotedWorktree}`),
       { cwd: resolvedExecutionWorkspace },
     );
     try {
@@ -159,6 +161,31 @@ async function removeWorktreesForBranches(executionWorkspacePath: string, branch
       continue;
     }
   }
+}
+
+/**
+ * Drops the branches a followup record holds (branch or worktree path): their worktree, local
+ * and remote branch stay until `lumpcode followup-close <id>`. Returns one message per skipped branch.
+ */
+async function withoutFollowupBranches(input: {
+  projectRoot: string;
+  refs: DiscoveredRefs;
+  globalConfigFolderPath: string;
+  projectName: string;
+}): Promise<{ refs: DiscoveredRefs; messages: string[] }> {
+  const { projectRoot, refs } = input;
+  const protectedSet = await listProtectedFollowupWorktrees(input);
+  const held = new Set<string>();
+  const messages: string[] = [];
+  for (const branch of new Set([...refs.remoteBranches, ...refs.localBranches])) {
+    const worktreePath = branch.startsWith(LUMP_BRANCH_PREFIX) ? lumpWorktreePath({ executionWorkspacePath: projectRoot, branchName: branch }) : undefined;
+    const followupId = await protectingFollowupId({ protectedSet, branch, ...(worktreePath ? { worktreePath } : {}) });
+    if (followupId === undefined) continue;
+    held.add(branch);
+    messages.push(`Skipped "${branch}": followup ${followupId} still holds it; run \`lumpcode followup-close ${followupId}\` to close it`);
+  }
+  const keep = (branch: string) => !held.has(branch);
+  return { refs: { remoteBranches: refs.remoteBranches.filter(keep), localBranches: refs.localBranches.filter(keep) }, messages };
 }
 
 type DeleteSide = 'origin' | 'local';
@@ -262,13 +289,19 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const refreshed = await refreshRemoteTrackingRefs({ projectRoot: executionWorkspacePath, gitLock });
   if (!refreshed.success) return commandFailure(`cannot read the remote state, nothing deleted: ${refreshed.data}`);
 
-  const refs = contextName && lumpName
+  const discovered = contextName && lumpName
     ? await discoverByContext(executionWorkspacePath, lumpName, contextName)
     : await discoverByGlob(
         executionWorkspacePath,
         lumpBranchGlob({ lumpName }),
       );
 
+  const { refs, messages: skipped } = await withoutFollowupBranches({
+    projectRoot: executionWorkspacePath,
+    refs: discovered,
+    globalConfigFolderPath: gitLock.globalConfigFolderPath,
+    projectName: nameResult.data,
+  });
   const deleteResults = await deleteRefs(executionWorkspacePath, refs);
   const deletedBranches = deletedBranchNames(refs, deleteResults);
   const failures = deleteResults.filter(isDeleteFailure);
@@ -279,13 +312,14 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
       messages: [
         ...failures.map(formatDeleteFailure),
         `Cleaned ${deletedBranches.length} branch(es); ${failedBranchCount} could not be deleted.`,
+        ...skipped,
       ],
       data: { deletedBranches },
     });
   }
 
   return success({
-    messages: [`Cleaned ${deletedBranches.length} branch(es)`],
+    messages: [`Cleaned ${deletedBranches.length} branch(es)`, ...skipped],
     data: { deletedBranches },
   });
 };

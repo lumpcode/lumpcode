@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import type { Failure, Logger, Success } from '@lumpcode/core';
+import type { Logger } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
@@ -13,37 +13,7 @@ import { addLockedExecutionWorktree, executionWorktreePath, findExecutionWorktre
 import type { ProcessOwner } from '../fileQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { readOwnStartId } from '../processStartId';
-
-type ProtectedSet = { executionIds: ReadonlySet<string>; worktreePaths: ReadonlySet<string>; branches: ReadonlySet<string> };
-type EnsureResult = { recreated: boolean; missing: boolean };
-
-/** The API the impl stage adds in `./main`. */
-type FollowupWorktreeModule = {
-  listProtectedFollowupWorktrees: (input: { globalConfigFolderPath: string; projectName: string; logger?: Logger }) => Promise<ProtectedSet>;
-  isWorktreeProtectedByFollowup: (input: { protectedSet: ProtectedSet; lumpExecutionId?: string; worktreePath?: string; branch?: string }) => boolean | Promise<boolean>;
-  ensureFollowupWorktree: (input: {
-    projectRoot: string;
-    worktreePath: string;
-    workBranch: string;
-    baseBranch: string;
-    pushed: boolean;
-    owner: ProcessOwner;
-    lumpExecutionId: string;
-    envFiles: string[];
-    refreshCommand?: string;
-    gitLock: GitCommonDirLockContext;
-    logger: Logger;
-    signal?: AbortSignal;
-    closing?: boolean;
-  }) => Promise<Success<EnsureResult> | Failure<string>>;
-  removeFollowupWorktree: (input: { projectRoot: string; worktreePath: string; workBranch: string; lumpExecutionId: string; gitLock: GitCommonDirLockContext }) => Promise<Success<unknown> | Failure<string>>;
-};
-
-// workspace-handover: replace with a static `import ... from './main'` in the impl stage.
-async function loadFollowupWorktree(): Promise<FollowupWorktreeModule> {
-  const modulePath = './main';
-  return (await import(/* @vite-ignore */ modulePath)) as FollowupWorktreeModule;
-}
+import * as followupWorktree from './main';
 
 type Project = Awaited<ReturnType<typeof createExecutorProject>>;
 
@@ -51,16 +21,14 @@ const WORK_BRANCH = 'lump/l/a';
 const EXECUTION_ID = 'le-follow01';
 const DEAD_OWNER = { pid: 999_999, startId: 'dead' };
 
-// workspace-handover: unskip in the impl stage.
-describe.skip('followupWorktree', () => {
+describe('followupWorktree', () => {
   let project: Project;
   let gitLock: GitCommonDirLockContext;
   let worktreePath: string;
-  let mod: FollowupWorktreeModule;
+  const mod = followupWorktree;
   const scope = () => ({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT });
 
   beforeEach(async () => {
-    mod = await loadFollowupWorktree();
     project = await createExecutorProject({
       prefix: 'followup-worktree-',
       projectJson: { envFiles: ['.env.local'], refreshCommand: 'echo "$PWD" >> "$LUMPCODE_PROJECT_ROOT/.refresh.log"' },
@@ -127,7 +95,7 @@ describe.skip('followupWorktree', () => {
       execGit(`branch -D ${WORK_BRANCH}`, project.projectRoot);
     });
 
-    const ensure = (fields: { pushed: boolean; closing?: boolean; logger?: Logger }) => mod.ensureFollowupWorktree({
+    const ensure = (fields: { pushed: boolean; closing?: boolean; logger?: Logger; refreshCommand?: string }) => mod.ensureFollowupWorktree({
       projectRoot: project.projectRoot,
       worktreePath,
       workBranch: WORK_BRANCH,
@@ -136,7 +104,7 @@ describe.skip('followupWorktree', () => {
       owner,
       lumpExecutionId: EXECUTION_ID,
       envFiles: ['.env.local'],
-      refreshCommand: 'echo "$PWD" >> "$LUMPCODE_PROJECT_ROOT/.refresh.log"',
+      refreshCommand: fields.refreshCommand ?? 'echo "$PWD" >> "$LUMPCODE_PROJECT_ROOT/.refresh.log"',
       gitLock,
       logger: fields.logger ?? createSpyLogger(),
       ...(fields.closing !== undefined ? { closing: fields.closing } : {}),
@@ -187,6 +155,23 @@ describe.skip('followupWorktree', () => {
       const refreshes = refreshLog();
       expect(refreshes).toHaveLength(1);
       expect(await fs.realpath(refreshes[0]!)).toBe(await fs.realpath(worktreePath));
+    });
+
+    it('prepares a recreated worktree again on the next call when its refreshCommand failed', async () => {
+      const flakyRefresh = 'test -f "$LUMPCODE_PROJECT_ROOT/.network-up" && echo "$PWD" >> "$LUMPCODE_PROJECT_ROOT/.refresh.log"';
+
+      const failed = await ensure({ pushed: true, refreshCommand: flakyRefresh });
+      expect(failed.success).toBe(false);
+      expect(refreshLog()).toEqual([]);
+
+      await fs.writeFile(path.join(project.projectRoot, '.network-up'), '');
+      const retried = await ensure({ pushed: true, refreshCommand: flakyRefresh });
+
+      expect(retried).toEqual({ success: true, data: { recreated: true, missing: false } });
+      expect(refreshLog()).toHaveLength(1);
+      expect((await worktreeAt())?.owner).toEqual({ ...owner, lumpExecutionId: EXECUTION_ID });
+      expect(await ensure({ pushed: true, refreshCommand: flakyRefresh })).toEqual({ success: true, data: { recreated: false, missing: false } });
+      expect(refreshLog()).toHaveLength(1);
     });
 
     it('removes an unlisted leftover folder at the path before recreating', async () => {

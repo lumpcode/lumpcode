@@ -231,7 +231,7 @@ Invoked **once per context** after the workflow, producing exactly one commit pe
 
 **Type:** `GitPushFn` -- **Default:** ``git push origin <branchName>``
 
-Once-per-branch push after the per-context commits; skipped when every context returned `push: false`. Same Success / Failure payload rules as `gitAddCommitFn`, except failures are **log-only** (the run stays successful).
+Once-per-branch push after the per-context commits; skipped when every context returned `push: false`. Same Success / Failure payload rules as `gitAddCommitFn`: a failure fails the run with `reason: 'gitPushFailed'` after the workspace teardown.
 
 ### `gitDiscardFn`
 

@@ -78,8 +78,7 @@ function expectRemoved(p: Project, branchSuffix: string) {
   expect(p.localBranches().filter((branch) => branch.startsWith('lump/'))).toEqual([]);
 }
 
-// workspace-handover: unskip in the impl stage.
-describe.skip('runExecutor followup handover', () => {
+describe('runExecutor followup handover', () => {
   it('a pushed run with followup hands over: worktree and local branch kept, handoverFollowup gets the run', async () => {
     const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha', variables: { v: '1' } }], extra: FOLLOWUP }));
     const lumpExecution = await enqueue(p, 'le-hand0001', ['alpha']);
