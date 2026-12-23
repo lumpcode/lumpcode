@@ -1,16 +1,17 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: docs
+stages: [directImpl]
 task: >-
-  A "Follow up on a run" author guide (followup, pushed and not pushed
-  runs, listeners, lock, git, once, close and onClose, followup-list and
-  followup-close, sessions with lifespan: 'context', what survives a restart and
-  what must be safe to run again), the coordinator lump as an example of
-  what the bricks allow (keep/coordinator-lump/pattern.md; where it lives
-  in the docs is decided here), the config reference entry, the worker
-  docs (followups, their sessions and workspaces stay on the worker that
-  ran them; not on Windows), the session naming rules in the workflow
-  guide, and .agents/memory (ontology lump, context-status and workspaces,
-  domain worker and engine-lifecycle).
+  Write the follow-up author guide (listeners, `followup()` returning within
+  the 5-minute init timeout, `workspacePath`/`projectRoot` vs `import.meta.url`,
+  `push: false` scheduled lumps filtering via `listFollowups`, lock, git, once,
+  state, `branch.isClosed()`, close and onClose, `followup-list`,
+  `followup-close`, `openPr`, `listenPrComments`, context and followup-lifetime
+  ephemeral sessions, host lifecycle, discovery-slot config load, transcript
+  appending, what survives a restart), add the config reference entry, update
+  the worker docs and `.agents/memory`, and align existing followup/session
+  wording in the workflow guide without duplicating it. Include the
+  coordinator lump example (../../../../keep/coordinator-lump/pattern.md).
 priority: 33
 dependsOn:
   - git-input

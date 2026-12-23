@@ -1,22 +1,12 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup-host
+stages: [testImpl, impl]
 task: >-
-  Run followups out of process: at the end of a run of a lump with
-  followup (every workflow ended, pushes done, pushed or not), the run or
-  the executor writes a record under ~/.lumpcode/ (id from the run id, lump,
-  the pushed branch if any, contexts with their JSON results and pushed,
-  once values, host pid) and spawns a detached host in its own process
-  group, which loads the current lump config and calls followup. The
-  project supervisor relaunches dead hosts and frees their leftovers like
-  those of any dead worker process. Closed detection, for a followup with a
-  pushed branch only: every pushed context finished (merged) or branch gone
-  from the remote (branchDeleted), checked in one pass for all records
-  (interval decided here); a followup with nothing pushed is only closed
-  explicitly. On close: the onClose handlers, kept sessions deleted,
-  teardown hook, workspace removed, record removed, process group killed.
-  Windows: no followup, a warning. Measure host survival across worker
-  restarts (and on a systemd worker once units exist). See the followup
-  requirements.md, decisions 1 to 5 and 7.
+  Run followups out of process per requirements.md: the worker record and lock,
+  detached `followup-host` internal entry, discovery-slot config load,
+  supervisor relaunch/backoff (30 s, no network), orchestrator tick
+  closed-branch sweep (30 s), `closeRequest` + `SIGUSR1` close sequence,
+  transcript retention guard, and Windows skip.
 priority: 30
 dependsOn:
   - workspace-handover

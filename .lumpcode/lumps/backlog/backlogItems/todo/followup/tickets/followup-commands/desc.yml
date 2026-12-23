@@ -1,14 +1,12 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: followup-commands
+stages: [testImpl, impl]
 task: >-
-  lumpcode followup-list (and --json): the followups alive on the worker,
-  with id (from the run id; exact format decided here), lump, contexts,
-  pushed branch if any, host alive or not. lumpcode followup-close <id>
-  closes one like close() from inside (onClose with reason 'closed', then
-  the cleanup). A recipe kit helper that reads followup-list --json, so a
-  lump's contexts can skip a context that already has a followup without
-  the recipes package reading the registry's files. See the followup
-  requirements.md, decision 18, and keep/coordinator-lump/pattern.md.
+  Add `lumpcode followup-list` (`--lump`, `--context`, `--json`) and
+  `lumpcode followup-close <id>` (30 s wait on live host, inline cleanup when
+  dead, `--force`) over the worker records per requirements.md, plus kit
+  `listFollowups` calling `followup-list --json` without reading registry
+  files. See ../../../../keep/coordinator-lump/pattern.md.
 priority: 32
 dependsOn:
   - followup-api
