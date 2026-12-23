@@ -79,9 +79,12 @@ export type ListedFollowup = {
      - Record disappears -> return `success` with `{ id, status: 'closed' }` and message `Closed followup "<id>".`.
      - Host dies before timeout while record still exists -> fall through to inline dead-host cleanup below.
      - Still live after 30 s -> return `success` with `{ id, status: 'closing' }` and message `Close requested for followup "<id>"; host is still finishing cleanup. Pass --force to stop immediately.`.
-  3. **If no host is live**: invokes `runFollowupHost` directly (the single lifecycle executor owned by `followupHost`, acquiring `locks/followupHosts/<id>/` so it can never race `superviseFollowups`). Because `closeRequest` is already persisted on the record, `runFollowupHost` loads current config (falling back to `workspacePath/.lumpcode` if `origin/<discoveryBranch>` is gone, or skipping handlers with a warning if config cannot load / has no `followup`), runs `onClose({ reason: 'closed' })` when available, releases any discovery slot before cleanup, and runs `closeFollowupCleanup` (deleting workspace-scoped context sessions, worktree, local branch, tracked calls, and record). Returns `success` with `{ id, status: 'closed' }`.
+  3. **If no host is live**: invokes `runFollowupHost` directly with `detached: false` (the single lifecycle executor owned by `followupHost`, acquiring `locks/followupHosts/<id>/` so it can never race `superviseFollowups`, and returning `FollowupHostOutcome` without calling `process.exit`).
+     - If `runFollowupHost` returns `'closed'` or `'absent'`: return `success` with `{ id, status: 'closed' }`.
+     - If `runFollowupHost` returns `'busy'` (the supervisor spawned a detached host right as `closeRequest` was written): enter the 30 s wait loop above so the command waits for that host and accurately returns `'closed'` or `'closing'`.
+     - Because `closeRequest` is already persisted on the record, `runFollowupHost` loads current config (falling back to `workspacePath/.lumpcode` if `origin/<discoveryBranch>` is gone, or skipping handlers with a warning if config cannot load / has no `followup`), runs `onClose({ reason: 'closed' })` when available, releases any discovery slot before cleanup, and runs `closeFollowupCleanup` (deleting workspace-scoped context sessions, worktree, local branch, tracked calls, and record).
 - **`--force` mode**:
-  1. Calls `forceCloseFollowup` (owned by `followupHost`): writes `closeRequest`, SIGKILLs live host process group (re-checking `pid + startId`), kills `record.calls` via `killTrackedCalls`, acquires `locks/followupHosts/<id>/` (preventing `superviseFollowups` from spawning a concurrent host), and runs `closeFollowupCleanup` **skipping `onClose` handlers** (delete workspace-scoped context sessions, remove worktree and local branch, remove record last).
+  1. Calls `forceCloseFollowup` (owned by `followupHost`): writes `closeRequest`, SIGKILLs live host (`-owner.pid` only when `owner.detached === true`, and always `owner.pid`, re-checking `pid + startId`), kills `record.calls` via `killTrackedCalls`, acquires `locks/followupHosts/<id>/` (preventing `superviseFollowups` from spawning a concurrent host), and runs `closeFollowupCleanup` **skipping `onClose` handlers** (delete workspace-scoped context sessions, remove worktree and local branch, remove record last).
   2. Returns `success` with `{ id, status: 'forcedClosed' }` and message `Force-closed followup "<id>".`.
 - **`--json` envelope (`data`)**: `{ id: string; status: 'closed' | 'closing' | 'forcedClosed' }`.
 
@@ -118,8 +121,8 @@ export async function listFollowups(input: ListFollowupsInput): Promise<ListedFo
 ```
 
 - Invokes `execBinary` with `lumpcodeBin ?? 'lumpcode'` and args `['followup-list', '--json', ...optional --lump / --context]` with `cwd: projectRoot`.
-- Parses stdout JSON envelope (`{ success: true, data: ListedFollowup[] }`) and returns `data`.
-- Throws an `Error` with stderr/message on non-zero exit, `success: false`, or unparseable JSON.
+- Parses stdout JSON envelope emitted by `addCommand` / `cliLog` on exit code `0`: `{ messages: string[]; data: ListedFollowup[] }` (note: CLI `--json` stdout has no `success` field; failures exit non-zero and write `{ messages: string[] }` to stderr). Validates `Array.isArray(parsed.data)` and returns `parsed.data`.
+- Throws an `Error` with stderr/messages on non-zero exit or unparseable/invalid JSON.
 - Must never read `~/.lumpcode/workers/` files directly.
 
 ## Technical approach
@@ -137,9 +140,9 @@ export async function listFollowups(input: ListFollowupsInput): Promise<ListedFo
 - **Integration with real git fixtures and real detached hosts in `os.tmpdir()` (`packages/apps/cli`)**:
   - `followup-close <id>` against a live host: signals `SIGUSR1`, waits until `onClose({ reason: 'closed' })` runs, sessions/worktree/record are removed, and returns `status: 'closed'`.
   - `followup-close <id>` when live host hangs past short test wait timeout: returns `status: 'closing'`; re-running with `--force` SIGKILLs the host, skips `onClose`, removes worktree/sessions/record, and returns `status: 'forcedClosed'`.
-  - `followup-close <id>` with no live host: runs inline, loads current config for `onClose` handlers when available, and cleans up without handlers when the record is dormant or `origin/<discoveryBranch>` is gone.
+  - `followup-close <id>` with no live host: runs `runFollowupHost` inline (`detached: false`), outputs `--json` cleanly without premature `process.exit`, enters the 30 s wait loop if `runFollowupHost` returns `'busy'`, loads current config for `onClose` handlers when available, and cleans up without handlers when the record is dormant or `origin/<discoveryBranch>` is gone.
 - **Unit/Integration (`packages/recipes`)**:
-  - `listFollowups`: invokes fake executable script returning a `--json` envelope, forwards `--lump` and `--context`, returns typed `ListedFollowup[]`, and throws on non-zero exit or `success: false`.
+  - `listFollowups`: invokes a fake executable returning the real CLI `--json` envelope `{ messages: string[], data: ListedFollowup[] }` on exit `0` (and `{ messages: string[] }` on stderr with exit `1`), forwards `--lump` and `--context`, returns typed `ListedFollowup[]`, and throws on non-zero exit or invalid JSON; plus an integration check asserting the parsed shape matches `followup-list`'s actual `cliLog` output.
 
 ## Acceptance criteria
 

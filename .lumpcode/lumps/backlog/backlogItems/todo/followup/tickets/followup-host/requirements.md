@@ -5,7 +5,7 @@
 | **Backlog** | `backlog` · priority **30** · ticket of `followup` |
 | **Status** | Pending implementation |
 | **Depends on** | `workspace-handover` |
-| **Packages** | `@lumpcode/cli` (primary: `followupRegistry`, `followupHost`, `internalEntry`, `workerLocks`, `runExecutor`, `runWorkerSupervisor`, `runOrchestratorTick`, `sweepSessions`, `retainLumpcodeLogs`, shared `killTrackedCalls`). `@lumpcode/core`, `@lumpcode/cli-types`, `@lumpcode/recipes` stay unchanged |
+| **Packages** | `@lumpcode/cli` (primary: `followupRegistry`, `followupHost`, `internalEntry`, `workerLocks`, `workspaceFileLock`, `runExecutor`, `runWorkerSupervisor`, `runOrchestratorTick`, `sweepSessions`, `retainLumpcodeLogs`, shared `killTrackedCalls`). `@lumpcode/core`, `@lumpcode/cli-types`, `@lumpcode/recipes` stay unchanged |
 
 Implements umbrella decisions 2, 3, 4, 5, 6, 7, 14, 15, and 21 from [../../requirements.md](../../requirements.md).
 
@@ -65,7 +65,10 @@ export type FollowupRecord = {
   startedAt: string;
   once: Record<string, JsonValue>;
   state: Record<string, JsonValue>;
-  owner?: ProcessOwner;
+  owner?: ProcessOwner & {
+    /** `true` for detached `followup-host` (own process group); `false` for inline `followup-close`. */
+    detached?: boolean;
+  };
   /** Written by the host on start; read by `superviseFollowups` to compute uptime and backoff. */
   lastStartedAt?: string;
   calls: ExecutorLeftovers['calls'];
@@ -86,17 +89,19 @@ export type FollowupRecord = {
   - `list()`: lists all valid `*.json` records (warns and skips corrupt files without deleting them).
   - `update(id, updater)`: read-modify-write under `acquireFollowupRecordLock`; returns `undefined` if the record was already removed.
   - `remove(id)`: deletes `<id>.json` under `acquireFollowupRecordLock` (idempotent on `ENOENT`), then best-effort removes the empty `locks/followups/<id>/` and `locks/followupHosts/<id>/` directories once locks are released so empty per-id directories do not accumulate.
+- **Race-free lock-dir pruning (`packages/apps/cli/src/utils/workspaceFileLock/main.ts`)**: update `tryAcquireWorkspaceFileLockOnce` so an `ENOENT` on `fs.writeFile` (caused by another process pruning an empty lock dir while a contender slept between retries) recreates `locksDir` via `fs.mkdir(locksDir, { recursive: true })` and retries cleanly instead of throwing.
 
 ### Detached host (`internalEntry`: `'followup-host'`) and single lifecycle runner (`runFollowupHost`)
 
 Add `'followup-host'` to `InternalEntryName` in `packages/apps/cli/src/utils/internalEntry/` (`spawn.ts` and `main.ts`):
 - Stdin payload: `{ followupId: string; projectRoot: string; globalConfigFolderPath: string; projectName: string; verbose?: boolean }`.
 - Spawned detached (`detached: true`, own process group, stdio redirected to `worker.log` for uncaught errors, `unref()`).
-- Installs process-level `unhandledRejection` and `uncaughtException` handlers that log to `worker.log`, release the host lock, and exit `1` (so async listener crashes never silently wedge the host and supervisor applies backoff).
+- Process-level `unhandledRejection` / `uncaughtException` handlers and `process.exit` live **solely** in `followupHostEntry` (`internalEntry/main.ts`), never inside `runFollowupHost`, so inline callers (`followup-close --json`) can invoke `runFollowupHost` without terminating the CLI process before output flushes. `followupHostEntry` passes `detached: true` to `runFollowupHost` and maps its returned outcome (`'closed' | 'busy' | 'absent' | 'dormant' | 'stopped'` -> exit `0`; `'failed'` -> exit `1`).
 - Host lifecycle (`runFollowupHost` in `packages/apps/cli/src/utils/followupHost/main.ts`, canonical owner of host startup, close signalling, and close cleanup):
-  1. Read record; exit `0` if absent.
-  2. Acquire `acquireFollowupHostLock` (fail mode); if busy, log and exit `0`.
-  3. Update `record.owner = { pid: process.pid, startId }`, `record.lastStartedAt = now`, and `record.calls = []` via `followupRegistry.update` (host never writes `record.backoff`).
+  - Returns `Promise<FollowupHostOutcome>` where `FollowupHostOutcome = 'closed' | 'busy' | 'absent' | 'dormant' | 'stopped' | 'failed'`, always removing its own signal listeners, timers, and host lock in `finally`.
+  1. Read record; return `'absent'` if absent.
+  2. Acquire `acquireFollowupHostLock` (fail mode); if busy, log and return `'busy'`.
+  3. Update `record.owner = { pid: process.pid, startId, detached: input.detached === true }`, `record.lastStartedAt = now`, and `record.calls = []` via `followupRegistry.update` (host never writes `record.backoff`).
   4. Call `ensureFollowupWorktree` (from `workspace-handover`, passing `closing: record.closeRequest !== undefined`) to relock existing worktree or recreate missing worktree with `copyEnvFiles` and `refreshCommand`. When `record.closeRequest` is set and the worktree is missing because `origin/<workBranch>` was deleted, `ensureFollowupWorktree` returns `{ recreated: false, missing: true }` and close continues without failing.
   5. Load lump config (strictly releasing any discovery slot in `finally` **before** calling `followup` or `closeFollowupCleanup`, preventing discovery-slot self-deadlock with `deleteSessionsOutOfProcess`):
      - Compute `poolSize` via `resolveWorkerCapacity({ state, localConfig })` (reading `state.json` + `localConfig`).
@@ -104,19 +109,19 @@ Add `'followup-host'` to `InternalEntryName` in `packages/apps/cli/src/utils/int
      - If `origin/<record.discoveryBranch>` no longer exists on `origin` and `workspacePath` exists on disk, fall back to loading `config.ts` from `workspacePath/.lumpcode` (logging a warning) so `feature/*` coordinators can still relaunch after their branch merges and call `close()`.
      - While holding the slot (or in fallback `workspacePath`), call `getJsConfigFromLumpName` + `applyLumpConfigDefaults`, capture current `origin/<record.discoveryBranch>` sha (when available), and **preload default `agent.command`** into the command module map so it is loaded before the slot is released. Release the slot in `finally`.
      - **After slot release**:
-       - If config load failed: if `record.closeRequest` is set, log a warning and run `closeFollowupCleanup` **without** `onClose` handlers, then exit `0`; otherwise log error to `worker.log` and exit `1`.
-       - If loaded config has no `followup` function (`typeof jsConfig.followup !== 'function'`): if `record.closeRequest` is set, log a warning and run `closeFollowupCleanup` **without** `onClose` handlers, then exit `0`; otherwise log warning, set `record.dormant = { since: now, discoverySha }`, keep workspace/sessions/`once`/`state`, release host lock, and exit `0`.
+       - If config load failed: if `record.closeRequest` is set, log a warning, run `closeFollowupCleanup` **without** `onClose` handlers, and return `'closed'`; otherwise log error to `worker.log` and return `'failed'`.
+       - If loaded config has no `followup` function (`typeof jsConfig.followup !== 'function'`): if `record.closeRequest` is set, log a warning, run `closeFollowupCleanup` **without** `onClose` handlers, and return `'closed'`; otherwise log warning, set `record.dormant = { since: now, discoverySha }`, keep workspace/sessions/`once`/`state`, and return `'dormant'`.
   6. Clear `record.dormant` via `followupRegistry.update`.
   7. Subscribe to `onLiveStepIsolationChange` to keep `record.calls` updated **strictly via `followupRegistry.update`** (read-modify-write under the record lock, serialized in-process, never overwriting `closeRequest`, `once`, or `state`).
   8. Register signal and close-poll watchers (no `fs.watch` on the record file, since atomic rename invalidates inodes):
-     - `SIGTERM` / `SIGINT` / `SIGHUP`: abort the host's `AbortController` (stopping in-flight calls cleanly), flush `calls`, release host lock, and exit `0` **without** running `onClose` or removing worktree/record when `record.closeRequest` is absent (so reboot or external restart relaunches cleanly).
+     - `SIGTERM` / `SIGINT` / `SIGHUP`: abort the host's `AbortController` (stopping in-flight calls cleanly), flush `calls`, and return `'stopped'` **without** running `onClose` or removing worktree/record when `record.closeRequest` is absent (so reboot or external restart relaunches cleanly).
      - `SIGUSR1` + a lightweight **5 s fallback poll** (`FOLLOWUP_CLOSE_POLL_INTERVAL_MS = 5_000`, injectable for tests) reading `registry.read(id)`: when `record.closeRequest` is present, mark closed immediately and schedule `closeFollowupCleanup` once `followup` resolves normally and active `lock()` / in-flight calls drain.
   9. Invoke `jsConfig.followup(input)` with a `FOLLOWUP_INIT_TIMEOUT_MS` (**5 min**, injectable for tests) startup deadline:
-     - If `followup` does not return within 5 min: log a clear error (`followup() did not return within 5 minutes; register listeners and return instead of awaiting forever`), release host lock, and exit `1`.
+     - If `followup` does not return within 5 min: log a clear error (`followup() did not return within 5 minutes; register listeners and return instead of awaiting forever`) and return `'failed'`.
      - If `followup` rejects/throws:
-       - If `record.closeRequest` is already set: log a warning and **still proceed to `closeFollowupCleanup`** (running any `onClose` handlers already registered before the throw) so close always converges.
-       - Otherwise: log error to `worker.log`, do **not** run `onClose`, preserve record/workspace/`once`/`state`, release host lock, and exit `1`.
-     - If `followup` resolves normally and closure is already requested (`close()` called during `followup`, or `record.closeRequest` already set): run `closeFollowupCleanup`.
+       - If `record.closeRequest` is already set: log a warning, **still proceed to `closeFollowupCleanup`** (running any `onClose` handlers already registered before the throw), and return `'closed'` so close always converges.
+       - Otherwise: log error to `worker.log`, do **not** run `onClose`, preserve record/workspace/`once`/`state`, and return `'failed'`.
+     - If `followup` resolves normally and closure is already requested (`close()` called during `followup`, or `record.closeRequest` already set): run `closeFollowupCleanup` and return `'closed'`.
      - If `followup` resolves normally and closure is NOT yet requested: stay alive (waiting on `close()`, `SIGUSR1`/5 s poll, or `SIGTERM`) until closed or terminated.
 
 ### Close sequence (canonical owner: `closeFollowupCleanup` in `followupHost`)
@@ -136,7 +141,7 @@ Shared by live-host close, dead-host close (`runFollowupHost`), and `--force` cl
 ### External close signalling & `--force` (`requestFollowupClose`, `forceCloseFollowup` in `followupHost`)
 
 - `requestFollowupClose`: atomically writes `closeRequest: { reason, requestedAt }` to the record (keeping any existing `closeRequest`). If `record.owner` is live (`isOwnerProcessLive`), sends `SIGUSR1` (re-checking `pid + startId`, matching `signalWorkerLockHolder`).
-- `forceCloseFollowup`: writes `closeRequest: { reason: 'closed', requestedAt }`; if `record.owner` is live, SIGKILLs its process group (re-checking `pid + startId`), kills `record.calls` via `killTrackedCalls`, cleans dead host lock files, acquires `acquireFollowupHostLock` (fail mode, retrying briefly until dead lock clears), and runs `closeFollowupCleanup` skipping `onClose` handlers.
+- `forceCloseFollowup`: writes `closeRequest: { reason: 'closed', requestedAt }`; if `record.owner` is live (re-checking `pid + startId`), sends `SIGKILL` to `-owner.pid` **only when `owner.detached === true`** and always sends `SIGKILL` to `owner.pid` (so an inline `followup-close` host whose `pid !== pgid` is reliably killed without touching sibling processes), kills `record.calls` via `killTrackedCalls`, cleans dead host lock files, acquires `acquireFollowupHostLock` (fail mode, retrying briefly until dead lock clears), and runs `closeFollowupCleanup` skipping `onClose` handlers.
 
 ### Supervisor integration (`runWorkerSupervisor`, every 30 s, no network, sole backoff owner)
 
@@ -167,14 +172,14 @@ On every pass when `desired === 'running'`, after `cleanupWorkerLeftovers`, call
 ### `sweepSessions`, `runExecutor`, and `retainLumpcodeLogs` integration
 
 - **`sweepSessions`**: reads active followup records from `openFollowupRegistry` and skips `contextFinished` deletion for any `'context'` session whose `(lump, context, normalized(cwd))` matches an active followup record (followup close owns deleting it; `idle` past `maxIdleDays` still applies).
-- **`runExecutor`**: wires `handoverToFollowup` as the default `handoverFollowup` (creates initial `FollowupRecord`, spawns detached `followup-host`, returns `success({ handedOver: true })`). When `runExecutor` runs for an independent `lumpcode run` (`dueItemId === undefined`) and no live supervisor holds `locks/supervisor/`, logs `workerNotRunningWarning` (noting the followup will not be relaunched or auto-closed until `lumpcode start`, or can be closed via `lumpcode followup-close <id>`).
+- **`runExecutor`**: wires `handoverToFollowup` as the default `handoverFollowup` (creates initial `FollowupRecord`, spawns detached `followup-host`, returns `success({ handedOver: true })`). When `runExecutor` runs for an independent `lumpcode run` (`dueItemId === undefined`), checks `(await listLiveWorkerProcessLockHolders({ globalConfigFolderPath, projectName, process: 'supervisor' })).length === 0` directly (not `workerNotRunningWarning`, which returns `undefined` when `state.json` is absent or `desired: stopped`) and logs a dedicated warning noting the followup will not be relaunched or auto-closed until `lumpcode start`, or can be closed via `lumpcode followup-close <id>`.
 - **`retainLumpcodeLogs`**: queries active followup ids from `openFollowupRegistry` and skips deleting any transcript `<id>.log` whose stem matches an active followup id.
 
 ## Technical approach
 
 1. **`packages/apps/cli/src/consts.ts`**: add `FOLLOWUP_RESTART_BACKOFF_MS = 5_000`, `FOLLOWUP_RESTART_BACKOFF_MAX_MS = 5 * 60_000`, `FOLLOWUP_HEALTHY_AFTER_MS = 10 * 60_000`, `FOLLOWUP_INIT_TIMEOUT_MS = 5 * 60_000`, `FOLLOWUP_CLOSE_POLL_INTERVAL_MS = 5_000`.
 2. **`packages/apps/cli/src/utils/killExecutionLeftovers/main.ts`**: extract shared `killTrackedCalls({ label, calls, logger })`.
-3. **`packages/apps/cli/src/utils/workerLocks/main.ts`**: add `acquireFollowupRecordLock`, `acquireFollowupHostLock`, and include `followups` / `followupHosts` in `removeWorkerLocksHeldByDeadPid`.
+3. **`packages/apps/cli/src/utils/workerLocks/main.ts`** and **`packages/apps/cli/src/utils/workspaceFileLock/main.ts`**: add `acquireFollowupRecordLock`, `acquireFollowupHostLock`, include `followups` / `followupHosts` in `removeWorkerLocksHeldByDeadPid`, and recover from `ENOENT` in `tryAcquireWorkspaceFileLockOnce` by recreating `locksDir` and retrying.
 4. **`packages/apps/cli/src/utils/followupRegistry/main.ts`** (new): implement `openFollowupRegistry` (including pruning empty per-id lock dirs on `remove`).
 5. **`packages/apps/cli/src/utils/followupHost/main.ts`** (new): implement `spawnFollowupHost`, `runFollowupHost`, `closeFollowupCleanup`, `requestFollowupClose`, `forceCloseFollowup`, `superviseFollowups`, `sweepClosedFollowups`, and `handoverToFollowup`.
 6. **`packages/apps/cli/src/utils/internalEntry/spawn.ts`** and **`main.ts`**: add `'followup-host'` internal entry.
@@ -186,10 +191,10 @@ On every pass when `desired === 'running'`, after `cleanupWorkerLeftovers`, call
 ## Testing strategy
 
 - **Unit (`packages/apps/cli`)**:
-  - `followupRegistry`: create/read/list/update/remove, atomic writes, unknown-field preservation, corrupt file skipped with warning, empty per-id lock dirs pruned on `remove`.
+  - `followupRegistry`: create/read/list/update/remove, atomic writes, unknown-field preservation, corrupt file skipped with warning, empty per-id lock dirs pruned on `remove` without causing `ENOENT` in a concurrent `acquireWorkspaceFileLock` contender.
   - Supervisor backoff calculation: 5 s -> 10 s -> ... -> 5 min cap, reset after 10 min uptime, applies identically to caught crashes and `SIGKILL`.
 - **Integration with real git fixtures and real detached child processes in `os.tmpdir()` (`packages/apps/cli`)**:
-  - Executor handover: eligible run (pushed and all-`notPushed`) creates record, spawns detached host, keeps worktree; workflow throw/abort/`gitPushFailed`/zero ran contexts starts no host; independent `run` without supervisor logs `workerNotRunningWarning`; Windows skips with warning.
+  - Executor handover: eligible run (pushed and all-`notPushed`) creates record, spawns detached host, keeps worktree; workflow throw/abort/`gitPushFailed`/zero ran contexts starts no host; independent `run` without a live supervisor (including when `state.json` is absent or `desired: stopped`) logs the followup supervisor warning; Windows skips with warning.
   - Crash & relaunch: `SIGKILL` live host -> `superviseFollowups` kills leftover calls and computes/applies exponential backoff before relaunch; record `id`, `once`, `state`, and worktree survive.
   - `SIGTERM` without `closeRequest`: host exits cleanly without running `onClose` or removing worktree/record; supervisor relaunches it.
   - Unhandled rejection inside async listener & 5-min init timeout (shortened in test): host logs error, releases host lock, exits `1`, supervisor applies backoff.
@@ -204,7 +209,7 @@ On every pass when `desired === 'running'`, after `cleanupWorkerLeftovers`, call
 ## Acceptance criteria
 
 - An eligible dedicated run (pushed or all-`notPushed`) with `followup` writes `~/.lumpcode/workers/<project>/followups/<id>.json`, spawns a detached `followup-host` process, and hands over the worktree (warning if no supervisor is running on independent `run`).
-- `runFollowupHost` (guarded by `locks/followupHosts/<id>/`) is the sole lifecycle executor, and `superviseFollowups` is the sole backoff owner (5 s to 5 min, reset after 10 min uptime, covering caught errors, `SIGKILL`, OOM, and 5-min init timeout); `stop`, `stop --force`, and `restart` leave live hosts running.
+- `runFollowupHost` (guarded by `locks/followupHosts/<id>/`, returning `FollowupHostOutcome` with `process.exit` and global crash handlers solely in `followupHostEntry`) is the sole lifecycle executor, and `superviseFollowups` is the sole backoff owner (5 s to 5 min, reset after 10 min uptime, covering caught errors, `SIGKILL`, OOM, and 5-min init timeout); `stop`, `stop --force`, and `restart` leave live hosts running.
 - Host config load borrows a discovery slot (`poolSize` from `resolveWorkerCapacity`), preloads default `agent.command`, always releases the slot before calling `followup` or `closeFollowupCleanup`, and falls back to `workspacePath/.lumpcode` when `origin/<discoveryBranch>` is gone.
 - Orchestrator tick `sweepClosedFollowups` never closes a freshly pushed followup (`startedAt >= lsRemoteStartedAt`) as `'branchDeleted'`, skips `refreshRemoteTrackingRefs` when `baseBranch` sha is unchanged, and triggers `'merged'` / `'branchDeleted'` close via `closeRequest` + `SIGUSR1` (with 5 s fallback poll in the host).
 - Close always converges even if `origin/<workBranch>` is deleted or `followup()` throws while `closeRequest` is set; `sweepSessions` never deletes an active followup's `'context'` sessions on `contextFinished`; `closeFollowupCleanup` deletes only sessions matching `normalized(cwd) === normalized(workspacePath)` and removes empty per-id lock dirs on record delete.
