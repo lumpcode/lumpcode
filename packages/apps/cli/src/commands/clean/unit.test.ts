@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LUMP_BRANCH_PREFIX, REFS_HEADS_PREFIX } from '../../consts';
 import { createLumpWorkBranch, gitCurrentBranch, writeLocalJson } from '../../testing';
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { createTempTestDirs, execGit, initBareRemoteAndCheckout, removeTempTestDirs } from '../../utils';
+import { executionWorktreePath } from '../../utils/executionWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { acquireGitCommonDirLock } from '../../utils/gitCommonDirLock';
 import { writeJsonFile } from '../../utils/writeJsonFile';
@@ -426,5 +428,38 @@ exit 0
     const result = await handle({ options: {}, arguments: {} });
     expect(result.success).toBe(true);
     expect(gitCurrentBranch(projectRoot)).toBe(branchBefore);
+  });
+
+  // workspace-handover: unskip in the impl stage.
+  it.skip('skips a branch and worktree a followup record holds, pointing to followup-close; cleans them once the record is gone', async () => {
+    const worker = { globalConfigFolderPath, projectName: 'clean-test' };
+    const handed = createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'button', useMarkerMessage: true });
+    const other = createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'form', useMarkerMessage: true });
+    const worktreePath = executionWorktreePath({ projectRoot, branch: handed });
+    await fs.mkdir(path.dirname(worktreePath), { recursive: true });
+    const reason = JSON.stringify({ pid: 999_999, startId: 'dead', lumpExecutionId: 'le-handed' });
+    execGit(`worktree add --lock --reason '${reason}' ${worktreePath} ${handed}`, projectRoot);
+    await writeFollowupRecord({ ...worker, id: 'le-handed', workBranch: handed, workspacePath: worktreePath });
+    // In-progress followup work: a fall-through to fs.rm would delete it.
+    await fs.writeFile(path.join(worktreePath, 'in-progress.txt'), 'kept');
+    const handle = command.handlerMaker({ projectRoot, globalConfigFolderPath });
+
+    const result = await handle({ options: {}, arguments: {} });
+
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('unreachable');
+    expect(result.data.data!.deletedBranches).toEqual([other]);
+    expect(result.data.messages.some((message) => message.includes(handed) && message.includes('lumpcode followup-close le-handed'))).toBe(true);
+    expect(await fs.readFile(path.join(worktreePath, 'in-progress.txt'), 'utf8')).toBe('kept');
+    expect(execGit('worktree list --porcelain', projectRoot)).toMatch(/\nlocked /);
+    expect(execGit(`branch --list ${handed}`, projectRoot)).toContain(handed);
+    expect(execGit('ls-remote --heads origin', projectRoot)).toContain(`${REFS_HEADS_PREFIX}${handed}`);
+
+    await removeFollowupRecord({ ...worker, id: 'le-handed' });
+    const after = await handle({ options: {}, arguments: {} });
+
+    expect(after.success && after.data.data!.deletedBranches).toEqual([handed]);
+    expect(await fs.stat(worktreePath).then(() => true, () => false)).toBe(false);
+    expect(execGit(`branch --list "${LUMP_BRANCH_PREFIX}*"`, projectRoot)).toBe('');
   });
 });

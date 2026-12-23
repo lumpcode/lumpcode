@@ -375,7 +375,8 @@ describe('runContextList', () => {
       expect(seenCommitMessage).toBe('CUSTOM:ctx');
     });
 
-    it.each([
+    // workspace-handover: unskip in the impl stage (replaces "logs a push failure and stays successful").
+    it.skip.each([
       { label: 'a failing command', gitPushFn: () => success('git push && exit 1') },
       { label: 'Failure', gitPushFn: () => failure('push lock busy') },
       { label: 'success("")', gitPushFn: () => success('') },
@@ -385,15 +386,26 @@ describe('runContextList', () => {
           throw new Error('push boom');
         },
       },
-    ])('logs a push failure ($label) and stays successful', async ({ gitPushFn }) => {
+    ])('fails the run with gitPushFailed on a push failure ($label), after the workspace teardown, contexts still reported', async ({ gitPushFn }) => {
       const errorCalls: string[] = [];
+      const events: string[] = [];
       const result = await runContextList(contextListParams(projectRoot, {
         gitPushFn,
+        teardownWorkspaceFn: async () => {
+          events.push('teardownWorkspaceFn');
+          return '';
+        },
         logger: capturingLogger(errorCalls),
       }));
 
-      expect(result.success).toBe(true);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.data.reason).toBe('gitPushFailed');
+        expect(result.data.message).toMatch(/git push on branch/);
+        expect(result.data.contextResults?.map((entry) => entry.outcome)).toEqual(['pushed']);
+      }
       expect(errorCalls.some((message) => message.includes('git push on branch'))).toBe(true);
+      expect(events).toEqual(['teardownWorkspaceFn']);
     });
 
     it('commits and pushes when the workflow reports succeeded false', async () => {

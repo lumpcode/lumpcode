@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { isProcessAlive } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { openExecutionQueue } from '../executionQueue';
 import { addLockedExecutionWorktree, executionWorktreePath } from '../executionWorktree';
@@ -107,6 +108,33 @@ describePosix('killExecutionLeftovers', () => {
     const worktreePath = await lockedWorktree('le-new');
     await killExecutionLeftovers({ projectRoot: dirs.projectRoot, lumpExecutionId: 'le-dead', leftovers: { worktreePath, calls: [] }, gitLock });
     expect(existsSync(worktreePath)).toBe(true);
+  });
+
+  // workspace-handover: unskip in the impl stage.
+  it.skip('kills the calls but keeps the worktree of a LumpExecution a followup record holds; removes it once the record is gone', async () => {
+    const worker = { globalConfigFolderPath: dirs.globalConfigFolderPath, projectName: 'p' };
+    const group = spawnGroup();
+    children.push(group);
+    const startId = (await readProcessStartId(group.pid!))!;
+    const worktreePath = await lockedWorktree('le-handed');
+    await writeFollowupRecord({ ...worker, id: 'le-handed', workBranch: 'lump/l/a', workspacePath: worktreePath });
+    const kill = () => killExecutionLeftovers({
+      projectRoot: dirs.projectRoot,
+      lumpExecutionId: 'le-handed',
+      leftovers: { worktreePath, calls: [{ pgid: group.pid!, startId }] },
+      gitLock,
+      ...worker,
+    });
+
+    await kill();
+
+    expect(await waitDead(group.pid!)).toBe(true);
+    expect(existsSync(worktreePath)).toBe(true);
+
+    await removeFollowupRecord({ ...worker, id: 'le-handed' });
+    await kill();
+
+    expect(existsSync(worktreePath)).toBe(false);
   });
 
   it('tolerates a worktree already removed and calls already dead; leaves every queue file unchanged; a second caller is a no-op', async () => {

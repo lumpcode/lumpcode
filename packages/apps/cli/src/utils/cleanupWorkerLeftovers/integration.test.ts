@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
 import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { killBestEffort, startGroupWithOrphan } from '../../testing/groupWithOrphan';
 import type { DueItem } from '../../types/DueItem';
 import { execGit } from '../execGit';
@@ -95,6 +96,29 @@ describePosix('cleanupWorkerLeftovers', () => {
     expect(project.localBranches()).toEqual(['main']);
     expect((await project.queue.list('running')).map(({ item }) => item.id)).toEqual(['le-deadrun000000000']);
     expect(await project.queue.list('done')).toEqual([]);
+  });
+
+  // workspace-handover: unskip in the impl stage.
+  it.skip('keeps a handed-over worktree and its branch while the followup record exists (agent group still killed), removes them once it is gone', async () => {
+    const id = 'le-handover00000000';
+    const { group, worktreePath } = await deadRunWithLiveAgent(id);
+    // An executor that handed over also leaves a lump/* branch the worktree may not hold (recreation pending).
+    execGit('branch lump/l/handed-spare', project.projectRoot);
+    await writeFollowupRecord({ ...worker, id, workBranch: `lump/l/${id}`, workspacePath: worktreePath });
+    await writeFollowupRecord({ ...worker, id: 'le-spare', workBranch: 'lump/l/handed-spare', workspacePath: executionWorktreePath({ projectRoot: project.projectRoot, branch: 'lump/l/handed-spare' }) });
+
+    await cleanup();
+
+    expect(isProcessAlive(group.leader, { onProbeError: 'dead' })).toBe(false);
+    expect(existsSync(worktreePath)).toBe(true);
+    expect(project.localBranches().sort()).toEqual(['lump/l/handed-spare', `lump/l/${id}`, 'main']);
+
+    await removeFollowupRecord({ ...worker, id });
+    await removeFollowupRecord({ ...worker, id: 'le-spare' });
+    await cleanup();
+
+    expect(existsSync(worktreePath)).toBe(false);
+    expect(project.localBranches()).toEqual(['main']);
   });
 
   it('deletes dead owners\' mirror refs and keeps a live owner\'s', async () => {
