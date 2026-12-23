@@ -70,8 +70,9 @@ export function formatWorkerStatus(status: WorkerStatus): string[] {
   if (status.groups.length === 0) lines.push('  none');
   for (const group of status.groups) {
     const fire = [group.nextFireAt ? `next fire ${group.nextFireAt}` : '', group.lastFiredAt ? `last fire ${group.lastFiredAt}` : ''].filter(Boolean).join(', ');
+    const where = group.implicit ? `on ${group.discoveryBranch}, implicit` : `on ${group.discoveryBranch}`;
     lines.push(
-      `  ${group.id} (on ${group.discoveryBranch}) ${group.cron.expression} ${group.cron.timezone}: ${group.state}${fire ? `, ${fire}` : ''}${group.error ? ` (${group.error})` : ''}`,
+      `  ${group.id} (${where}) ${group.cron.expression} ${group.cron.timezone}: ${group.state}${fire ? `, ${fire}` : ''}${group.error ? ` (${group.error})` : ''}`,
     );
   }
 

@@ -113,4 +113,33 @@ describe('readBranchGroups and resolveWatchedGroups', () => {
     // The caller passes the last successful read of each branch.
     expect(resolveWatchedGroups([last]).map((group) => group.id)).toEqual(['nightly']);
   });
+
+  it('synthesizes the implicit default group when no watched branch has any group file or legacy daemon', async () => {
+    await project.push('main', { '.lumpcode/groups/notes.md': 'not a group file' });
+    const merged = resolveWatchedGroups([await read('main')], { implicitPrimaryBranch: 'main' });
+    expect(merged).toEqual([
+      {
+        id: 'default',
+        discoveryBranch: 'main',
+        path: '',
+        state: 'ok',
+        implicit: true,
+        config: { discoveryBranch: 'main', weights: {}, cron: { expression: '*/5 * * * *', timezone: 'UTC' }, disabled: false },
+      },
+    ]);
+  });
+
+  it('an inert group copy suppresses the implicit default group', async () => {
+    await project.push('main', { '.lumpcode/groups/other.json': JSON.stringify({ discoveryBranch: 'dev' }) });
+    const mainRead = await read('main');
+    expect(mainRead.hasGroupFiles).toBe(true);
+    expect(resolveWatchedGroups([mainRead], { implicitPrimaryBranch: 'main' })).toEqual([]);
+  });
+
+  it('a legacy .lumpcode/daemons/ entry suppresses the implicit default group', async () => {
+    await project.push('main', { '.lumpcode/daemons/legacy.json': JSON.stringify({ discoveryBranch: 'main' }) });
+    const mainRead = await read('main');
+    expect(mainRead.hasLegacyDaemons).toBe(true);
+    expect(resolveWatchedGroups([mainRead], { implicitPrimaryBranch: 'main' })).toEqual([]);
+  });
 });

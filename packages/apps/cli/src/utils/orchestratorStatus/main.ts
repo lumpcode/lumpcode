@@ -16,6 +16,8 @@ export type OrchestratorSlotStatus = {
 export type OrchestratorGroupStatus = {
   id: string;
   discoveryBranch: string;
+  /** Set when synthesized because no group files (and no legacy daemons) exist on any watched branch. */
+  implicit?: true;
   /** Normalized: default every 5 minutes, UTC. */
   cron: Required<GroupCron>;
   nextFireAt?: string;

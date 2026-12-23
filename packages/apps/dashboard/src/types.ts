@@ -29,6 +29,7 @@ export type DashboardStatus = {
   groups: Array<{
     id: string;
     discoveryBranch: string;
+    implicit?: true;
     cron: { expression: string; timezone: string };
     state: string;
     nextFireAt?: string;

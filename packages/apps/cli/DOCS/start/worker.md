@@ -10,7 +10,7 @@ A worker is a second clone of your repo that runs every lump on a schedule and p
 
 ## 1. Commit `.lumpcode/` first
 
-Do the [First PR](first-pr.md) rehearsal on your laptop, then make sure `.lumpcode/` is committed and pushed, including `.lumpcode/groups/global.json`. The worker reads lumps and [groups](../config/groups.md) from git, not from your laptop. Without a group, it schedules nothing.
+Do the [First PR](first-pr.md) rehearsal on your laptop, then make sure `.lumpcode/` is committed and pushed, including `.lumpcode/groups/global.json` (if no group file is committed on any watched branch, the worker falls back to an implicit `default` group that runs every lump every five minutes). The worker reads lumps and [groups](../config/groups.md) from git, not from your laptop.
 
 Every run gets fresh worktrees, and the worker loads your lump configs in them before any workflow code runs. If your lumps need ignored files (`.env`) or installed dependencies, say so in `.lumpcode/project.json`:
 

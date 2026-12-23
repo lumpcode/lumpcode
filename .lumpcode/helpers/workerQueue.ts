@@ -109,7 +109,3 @@ export async function shouldRunAutoTriage(projectRoot: string): Promise<boolean>
     return false;
 }
 
-export async function shouldRunBugHunter(projectRoot: string): Promise<boolean> {
-    const count = await countDescTodos({ projectRoot, lane: 'bugfixes' });
-    return laneHasRoom(count);
-}

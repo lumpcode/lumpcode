@@ -15,7 +15,7 @@ export default defineLump<LumpVariables>({
     maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
-    agent: { model: 'claude-opus-5-5-high' },
+    agent: { extraArgs: ['--effort', 'high'] },
     async contexts() {
         if (!(await shouldRunAutoTriage(projectRoot))) {
             return [];

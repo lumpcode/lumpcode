@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -5,18 +6,21 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { explanationWorkflow } from '../.lumpcode/helpers/explanationWorkflow.ts';
+import { reportWorkflow } from '../.lumpcode/helpers/reportWorkflow.ts';
+import { ALL_UNITS_VALIDATE_COMMAND } from '../.lumpcode/helpers/validateCommands.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lumpsRoot = join(repoRoot, '.lumpcode', 'lumps');
 const roots = [];
 
-const POLISHER_NOTE = '.lumpcode/lumps/polisher/explanation.md';
-const WRITER_NOTE = '.lumpcode/lumps/writer/explanation.md';
+const BUGHUNTER_NOTE = '.lumpcode/lumps/bugHunter/report.md';
+const POLISHER_NOTE = '.lumpcode/lumps/polisher/report.md';
+const TRIMMER_NOTE = '.lumpcode/lumps/trimmer/report.md';
+const WRITER_NOTE = '.lumpcode/lumps/writer/report.md';
+const BUGHUNTER_SKILL = '.agents/skills/bug-hunter/SKILL.md';
 const POLISHER_SKILL = '.agents/skills/polisher/SKILL.md';
 const TRIMMER_SKILL = '.agents/skills/trimmer/SKILL.md';
 const WRITER_SKILL = '.agents/skills/writer/SKILL.md';
-const BUILD_CHECK = 'npm run build && npm run check-types && npm run lint';
 
 afterEach(() => {
     for (const root of roots.splice(0)) {
@@ -25,7 +29,7 @@ afterEach(() => {
 });
 
 function tempRoot() {
-    const root = mkdtempSync(join(tmpdir(), 'lump-explanation-workflow-'));
+    const root = mkdtempSync(join(tmpdir(), 'lump-report-workflow-'));
     const rel = relative(resolve(tmpdir()), resolve(root));
     if (rel.startsWith('..') || rel === '') {
         throw new Error(`refusing to use a path outside os.tmpdir(): ${root}`);
@@ -62,7 +66,7 @@ function fakeRuntime(promptResults) {
     const prompts = [];
     const calls = [];
     const session = {
-        command: 'cursor',
+        command: 'claude-code',
         sessionId: 'session',
         async prompt(text) {
             prompts.push(text);
@@ -112,25 +116,38 @@ function fixPrompt(skill, output) {
 
 const lumps = [
     {
+        name: 'bugHunter',
+        skill: BUGHUNTER_SKILL,
+        path: BUGHUNTER_NOTE,
+        task: 'fix the one bug it describes with a regression test',
+        check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
+        prompt: [
+            `Follow @${BUGHUNTER_SKILL}`,
+            `Write the report to @${BUGHUNTER_NOTE} and fix the one bug it describes with a regression test.`,
+            `If you cannot find a real, reproducible issue outside any pending reports below, leave the working tree clean (do not edit any files and do not write @${BUGHUNTER_NOTE}) and stop.`,
+        ].join('\n'),
+    },
+    {
         name: 'polisher',
         skill: POLISHER_SKILL,
         path: POLISHER_NOTE,
         task: 'make the one change it describes',
-        check: BUILD_CHECK,
+        check: ALL_UNITS_VALIDATE_COMMAND,
         prompt: [
             `Follow @${POLISHER_SKILL}`,
-            `Write the review note to @${POLISHER_NOTE} and make the one change it describes.`,
+            `Write the report to @${POLISHER_NOTE} and make the one change it describes.`,
         ].join('\n'),
     },
     {
         name: 'trimmer',
         skill: TRIMMER_SKILL,
-        path: '.lumpcode/lumps/trimmer/explanation.md',
+        path: TRIMMER_NOTE,
         task: 'make the one removal it describes',
-        check: BUILD_CHECK,
+        check: ALL_UNITS_VALIDATE_COMMAND,
         prompt: [
             `Follow @${TRIMMER_SKILL}`,
-            'Write the review note to @.lumpcode/lumps/trimmer/explanation.md and make the one removal it describes.',
+            `Write the report to @${TRIMMER_NOTE} and make the one removal it describes.`,
         ].join('\n'),
     },
     {
@@ -145,47 +162,100 @@ const lumps = [
         prompt: [
             `Follow @${WRITER_SKILL}`,
             'Read @.agents/memory/writing/docs.md and @.agents/memory/writing/website.md before you edit.',
-            `Write the review note to @${WRITER_NOTE} and make the one wording change it describes.`,
+            `Write the report to @${WRITER_NOTE} and make the one wording change it describes.`,
         ].join('\n'),
     },
 ];
 
-describe('explanationWorkflow', () => {
-    it('builds each note lump prompt and keeps that wiring in the lump config', async () => {
+describe('reportWorkflow', () => {
+    it('builds each report lump prompt and keeps that wiring in the lump config', async () => {
         for (const lump of lumps) {
             const root = tempRoot();
             writeNote(root, lump.path, 'The note.\n');
             const runtime = fakeRuntime([]);
-            const workflow = explanationWorkflow({
+            const workflow = reportWorkflow({
+                lumpName: lump.name,
                 skill: lump.skill,
                 path: lump.path,
                 task: lump.task,
                 extraReading: lump.extraReading,
                 check: lump.check,
+                allowNoChange: lump.allowNoChange,
+                loadPendingReports: async () => [],
             });
             await workflow(workflowInput(runtime, root));
             expect(runtime.prompts[0], lump.name).toBe(lump.prompt);
 
             const source = readFileSync(join(lumpsRoot, lump.name, 'config.ts'), 'utf8');
+            expect(source, lump.name).toContain(`lumpName: '${lump.name}'`);
             expect(source, lump.name).toContain(`skill: '${lump.skill}'`);
             expect(source, lump.name).toContain(`task: '${lump.task}'`);
-            expect(source, lump.name).toContain('explanationWorkflow(');
+            expect(source, lump.name).toContain('reportWorkflow(');
             if (lump.check === undefined) {
                 expect(source, lump.name).not.toContain('check:');
             } else {
-                expect(source, lump.name).toContain(`check: '${lump.check}'`);
+                expect(source, lump.name).toContain('ALL_UNITS_VALIDATE_COMMAND');
             }
         }
     });
 
-    it('returns succeeded false and skips the check when the note is missing', async () => {
+    it('injects pending reports from open branches into the prompt', async () => {
+        const root = tempRoot();
+        writeNote(root, BUGHUNTER_NOTE, 'Fixed bug B.\n');
+        const runtime = fakeRuntime([]);
+        const workflow = reportWorkflow({
+            lumpName: 'bugHunter',
+            skill: BUGHUNTER_SKILL,
+            path: BUGHUNTER_NOTE,
+            task: 'fix the one bug it describes with a regression test',
+            allowNoChange: true,
+            loadPendingReports: async () => [
+                { branch: 'lump/bugHunter/ctx-1', content: '# Bug A\nAlready being fixed.' },
+            ],
+        });
+        await workflow(workflowInput(runtime, root));
+        expect(runtime.prompts[0]).toContain('## Pending review (do not duplicate)');
+        expect(runtime.prompts[0]).toContain('### lump/bugHunter/ctx-1');
+        expect(runtime.prompts[0]).toContain('# Bug A');
+    });
+
+    it('returns push: false when allowNoChange is true and the git working tree is clean', async () => {
+        const root = tempRoot();
+        execFileSync('git', ['init', '-q'], { cwd: root });
+        execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
+        execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root });
+        writeFileSync(join(root, 'README.md'), 'hi\n');
+        execFileSync('git', ['add', 'README.md'], { cwd: root });
+        execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: root });
+
+        const runtime = fakeRuntime([]);
+        const workflow = reportWorkflow({
+            lumpName: 'bugHunter',
+            skill: BUGHUNTER_SKILL,
+            path: BUGHUNTER_NOTE,
+            task: 'fix the one bug it describes with a regression test',
+            check: ALL_UNITS_VALIDATE_COMMAND,
+            allowNoChange: true,
+            loadPendingReports: async () => [],
+        });
+        const result = await workflow(workflowInput(runtime, root));
+        expect(result).toEqual({
+            succeeded: true,
+            push: false,
+            message: 'No reproducible issue found; nothing to push.',
+        });
+        expect(runtime.calls).toEqual([]);
+        expect(runtime.prompts).toHaveLength(1);
+    });
+
+    it('returns succeeded false and skips the check when the report is missing', async () => {
         const root = tempRoot();
         const runtime = fakeRuntime([]);
-        const workflow = explanationWorkflow({
+        const workflow = reportWorkflow({
             skill: POLISHER_SKILL,
             path: POLISHER_NOTE,
             task: 'make the one change it describes',
-            check: BUILD_CHECK,
+            check: ALL_UNITS_VALIDATE_COMMAND,
         });
         const result = await workflow(workflowInput(runtime, root));
         expect(result).toEqual({
@@ -199,25 +269,33 @@ describe('explanationWorkflow', () => {
         ]);
     });
 
-    it('returns the trimmed note when the check is green', async () => {
+    it('returns the trimmed report when the check is green', async () => {
         const root = tempRoot();
-        writeNote(root, POLISHER_NOTE, '  Polished the parser.\n');
         const runtime = fakeRuntime([]);
-        const workflow = explanationWorkflow({
+        const origPrompt = runtime.agent.session;
+        runtime.agent.session = async () => {
+            const session = await origPrompt();
+            const inner = session.prompt.bind(session);
+            session.prompt = async (text) => {
+                writeNote(root, POLISHER_NOTE, '  Polished the parser.\n');
+                return inner(text);
+            };
+            return session;
+        };
+        const workflow = reportWorkflow({
             skill: POLISHER_SKILL,
             path: POLISHER_NOTE,
             task: 'make the one change it describes',
-            check: BUILD_CHECK,
+            check: ALL_UNITS_VALIDATE_COMMAND,
         });
         const result = await workflow(workflowInput(runtime, root));
         expect(result).toEqual({ succeeded: true, message: 'Polished the parser.' });
-        expect(runtime.calls).toEqual([BUILD_CHECK]);
+        expect(runtime.calls).toEqual([ALL_UNITS_VALIDATE_COMMAND]);
         expect(runtime.prompts).toHaveLength(1);
     });
 
-    it('stays red after two fixes and uses the note-lump fix prompt', async () => {
+    it('stays red after two fixes and uses the report-lump fix prompt', async () => {
         const root = tempRoot();
-        writeNote(root, POLISHER_NOTE, 'Still red.\n');
         const checks = [
             shellResult(false, 'build failed'),
             shellResult(false, ''),
@@ -226,9 +304,10 @@ describe('explanationWorkflow', () => {
         const prompts = [];
         const calls = [];
         const session = {
-            command: 'cursor',
+            command: 'claude-code',
             sessionId: 'session',
             async prompt(text) {
+                if (prompts.length === 0) writeNote(root, POLISHER_NOTE, 'Still red.\n');
                 prompts.push(text);
                 return agentResult(true, 'ok');
             },
@@ -249,15 +328,15 @@ describe('explanationWorkflow', () => {
                 return checks.shift() ?? shellResult(false, '');
             },
         };
-        const workflow = explanationWorkflow({
+        const workflow = reportWorkflow({
             skill: POLISHER_SKILL,
             path: POLISHER_NOTE,
             task: 'make the one change it describes',
-            check: BUILD_CHECK,
+            check: ALL_UNITS_VALIDATE_COMMAND,
         });
         const result = await workflow(workflowInput(runtime, root));
         expect(result).toEqual({ succeeded: false, message: 'Still red.' });
-        expect(calls).toEqual([BUILD_CHECK, BUILD_CHECK, BUILD_CHECK]);
+        expect(calls).toEqual([ALL_UNITS_VALIDATE_COMMAND, ALL_UNITS_VALIDATE_COMMAND, ALL_UNITS_VALIDATE_COMMAND]);
         expect(prompts.slice(1)).toEqual([
             fixPrompt(POLISHER_SKILL, 'build failed'),
             fixPrompt(POLISHER_SKILL, '(no output)'),
@@ -266,14 +345,23 @@ describe('explanationWorkflow', () => {
 
     it('does not run a check for writer', async () => {
         const root = tempRoot();
-        writeNote(root, WRITER_NOTE, 'Clearer headline.\n');
-        let shellCalls = 0;
         const runtime = fakeRuntime([]);
+        const origSession = runtime.agent.session;
+        runtime.agent.session = async () => {
+            const session = await origSession();
+            const inner = session.prompt.bind(session);
+            session.prompt = async (text) => {
+                writeNote(root, WRITER_NOTE, 'Clearer headline.\n');
+                return inner(text);
+            };
+            return session;
+        };
+        let shellCalls = 0;
         runtime.shell = async () => {
             shellCalls += 1;
             return shellResult(false, 'should not run');
         };
-        const workflow = explanationWorkflow({
+        const workflow = reportWorkflow({
             skill: WRITER_SKILL,
             path: WRITER_NOTE,
             task: 'make the one wording change it describes',
@@ -287,11 +375,20 @@ describe('explanationWorkflow', () => {
         expect(shellCalls).toBe(0);
     });
 
-    it('uses the fallback message when the note is empty', async () => {
+    it('uses the fallback message when the report is empty', async () => {
         const root = tempRoot();
-        writeNote(root, WRITER_NOTE, ' \n');
         const runtime = fakeRuntime([]);
-        const workflow = explanationWorkflow({
+        const origSession = runtime.agent.session;
+        runtime.agent.session = async () => {
+            const session = await origSession();
+            const inner = session.prompt.bind(session);
+            session.prompt = async (text) => {
+                writeNote(root, WRITER_NOTE, ' \n');
+                return inner(text);
+            };
+            return session;
+        };
+        const workflow = reportWorkflow({
             skill: WRITER_SKILL,
             path: WRITER_NOTE,
             task: 'make the one wording change it describes',
@@ -307,11 +404,11 @@ describe('explanationWorkflow', () => {
         const root = tempRoot();
         writeNote(root, POLISHER_NOTE, 'note');
         const runtime = fakeRuntime([agentResult(false, 'agent failed')]);
-        const workflow = explanationWorkflow({
+        const workflow = reportWorkflow({
             skill: POLISHER_SKILL,
             path: POLISHER_NOTE,
             task: 'make the one change it describes',
-            check: BUILD_CHECK,
+            check: ALL_UNITS_VALIDATE_COMMAND,
         });
         await expect(workflow(workflowInput(runtime, root))).rejects.toThrow(/failed/);
         expect(runtime.calls).toEqual([]);
@@ -333,14 +430,17 @@ describe('repo lump workflow shape', () => {
         }
     });
 
-    it('wraps every lump except ideasToBacklog in defineLump without the template defaults', () => {
+    it('wraps every lump except ideasToBacklog in defineLump without stale overrides', () => {
         const configs = lumpFiles.filter((file) => file.endsWith('config.ts'));
         const byName = new Map(configs.map((file) => [file.split('/').at(-2), readFileSync(file, 'utf8')]));
         expect(byName.has('ideasToBacklog')).toBe(true);
+        expect(byName.has('prOrchestrator')).toBe(true);
         for (const [name, source] of byName) {
             expect(source, name).not.toContain("command: 'cursor'");
             expect(source, name).not.toContain('command: "cursor"');
             expect(source, name).not.toContain("model: 'grok-4.7-high'");
+            expect(source, name).not.toContain("model: 'grok-4.7-xhigh'");
+            expect(source, name).not.toContain("model: 'claude-opus-5-5-high'");
             expect(source, name).not.toContain('openPrPostTeardown');
             if (name === 'ideasToBacklog') {
                 expect(source, name).toContain('defineConfig(');
@@ -375,10 +475,11 @@ describe('repo lump workflow shape', () => {
         expect(launcher).toContain('utcDateContextName');
     });
 
-    it('removes the steps example and the old PR-body helper', () => {
+    it('removes the old explanation helper and steps example', () => {
         const gone = [
             join(lumpsRoot, 'presetSmoke', 'testconfig.ts'),
             join(repoRoot, '.lumpcode', 'helpers', 'explanationPrBody.ts'),
+            join(repoRoot, '.lumpcode', 'helpers', 'explanationWorkflow.ts'),
         ];
         for (const file of gone) {
             expect(existsSync(file), file).toBe(false);

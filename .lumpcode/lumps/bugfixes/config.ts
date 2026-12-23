@@ -4,6 +4,7 @@ import {
 } from 'lumpcode';
 
 import { learningsPrompts } from '../../helpers/learningsPrompts';
+import { ALL_UNITS_VALIDATE_COMMAND } from '../../helpers/validateCommands';
 import { defineLump } from '../../templates/main';
 
 export default defineLump(featureBacklog<
@@ -13,11 +14,6 @@ export default defineLump(featureBacklog<
     maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
-    implValidateCommand: [
-        'npm run build',
-        'npm run check-types',
-        'npm run lint',
-        'npm run test -w=@lumpcode/cli',
-    ].join(' && '),
+    implValidateCommand: ALL_UNITS_VALIDATE_COMMAND,
     prompts: learningsPrompts(),
 }));

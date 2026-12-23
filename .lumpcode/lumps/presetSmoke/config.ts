@@ -39,5 +39,5 @@ export default defineLump({
     verbose: true,
     keepHistory: true,
     /** Flip to `false` for one `lumpcode run presetSmoke`. */
-    disabled: false,
+    disabled: true,
 });

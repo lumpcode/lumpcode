@@ -1,35 +1,26 @@
-import {
-    type LumpVariables,
-    mustSucceed,
-    projectRootFromConfigUrl,
-} from 'lumpcode';
+import { ephemeralContextListFn } from 'lumpcode';
 
-import { shouldRunBugHunter, utcDateContextName } from '../../helpers/workerQueue';
+import { reportWorkflow } from '../../helpers/reportWorkflow';
+import { ALL_UNITS_VALIDATE_COMMAND } from '../../helpers/validateCommands';
 import { defineLump } from '../../templates/main';
 
-const projectRoot = projectRootFromConfigUrl(import.meta.url);
+const REPORT = '.lumpcode/lumps/bugHunter/report.md';
 
-export default defineLump<LumpVariables>({
+export default defineLump({
     discoveryBranch: 'dev',
-    maximumNumberOfConcurrentBranches: 1,
+    maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
-    agent: { model: 'grok-4.7-xhigh' },
-    async contexts() {
-        if (!(await shouldRunBugHunter(projectRoot))) {
-            return [];
-        }
-        const name = utcDateContextName();
-        return [{ name, variables: { CONTEXT_DATE: name } }];
-    },
-    async workflow({ agent, context }) {
-        const date = String(context.variables.CONTEXT_DATE);
-        mustSucceed(await agent.prompt(`
-Follow @.agents/skills/bug-hunter/SKILL.md
-Context date: ${date}
-
-File the bugs you can show. Do not fix them in this run.
-        `.trim()));
-        return { message: `Filed bugs for ${date}.` };
-    },
+    agent: { extraArgs: ['--effort', 'high'] },
+    contexts: ephemeralContextListFn({
+        variables: { REPORT },
+    }),
+    workflow: reportWorkflow({
+        lumpName: 'bugHunter',
+        skill: '.agents/skills/bug-hunter/SKILL.md',
+        path: REPORT,
+        task: 'fix the one bug it describes with a regression test',
+        check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
+    }),
 });

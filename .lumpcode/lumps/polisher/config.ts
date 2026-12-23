@@ -1,24 +1,24 @@
 import { ephemeralContextListFn } from 'lumpcode';
 
-import { explanationWorkflow } from '../../helpers/explanationWorkflow';
+import { reportWorkflow } from '../../helpers/reportWorkflow';
+import { ALL_UNITS_VALIDATE_COMMAND } from '../../helpers/validateCommands';
 import { defineLump } from '../../templates/main';
 
-const EXPLANATION = '.lumpcode/lumps/polisher/explanation.md';
+const REPORT = '.lumpcode/lumps/polisher/report.md';
 
 export default defineLump({
     discoveryBranch: 'dev',
-    maximumNumberOfConcurrentBranches: 1,
+    maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
-    agent: { model: 'grok-4.7-xhigh' },
-    disabled: true,
     contexts: ephemeralContextListFn({
-        variables: { EXPLANATION },
+        variables: { REPORT },
     }),
-    workflow: explanationWorkflow({
+    workflow: reportWorkflow({
+        lumpName: 'polisher',
         skill: '.agents/skills/polisher/SKILL.md',
-        path: EXPLANATION,
+        path: REPORT,
         task: 'make the one change it describes',
-        check: 'npm run build && npm run check-types && npm run lint',
+        check: ALL_UNITS_VALIDATE_COMMAND,
     }),
 });

@@ -9,8 +9,10 @@ import {
   openPr,
 } from 'lumpcode'
 
+import { prCommentsFollowup } from './prCommentsFollowup'
+
 const COMMAND = 'claude-code'
-const MODEL = 'claude-opus-5-5'
+const MODEL = 'opus'
 const EFFORT = 'medium'
 const OPEN_PR = true
 // The claude-code preset defaults to `acceptEdits`, which denies every shell command: the agent
@@ -69,6 +71,12 @@ export function defineLump<
   FR extends JsonValue = JsonValue,
 >(config: LumpJsConfig<V, RV, CV, C, P, FR>): LumpJsConfig<V, RV, CV, C, P, FR> {
   const finish = OPEN_PR ? withOpenPr(config.finish) : config.finish
+  const followup =
+    config.followup !== undefined
+      ? config.followup
+      : OPEN_PR
+        ? (prCommentsFollowup as LumpJsConfig<V, RV, CV, C, P, FR>['followup'])
+        : undefined
   // Model, effort and permissions are Claude Code options: a lump that picks another agent
   // gets none of them.
   const command = config.agent?.command ?? COMMAND
@@ -84,6 +92,6 @@ export function defineLump<
       : { ...config.agent, command }
   // The merge erases `C`; the result keeps it, so `workflow` stays typed by the lump's command.
   return defineConfig<V, RV, CV, V | undefined, LumpAgentCommand, P, FR>(
-    { ...config, agent, finish } as LumpJsConfig<V, RV, CV, LumpAgentCommand, P, FR>,
+    { ...config, agent, finish, ...(followup !== undefined ? { followup } : {}) } as LumpJsConfig<V, RV, CV, LumpAgentCommand, P, FR>,
   ) as LumpJsConfig<V, RV, CV, C, P, FR>
 }

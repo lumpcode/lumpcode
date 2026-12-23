@@ -467,7 +467,7 @@ Then convert your daemon files (below), push the groups, and run `lumpcode start
 
 ### Convert daemon files
 
-Files under `.lumpcode/daemons/` are no longer read. While your primary branch has daemon files and no group, `start`, `worker-status` and `worker-log` print a warning that links here. A worker without any group schedules nothing: only `lumpcode run` starts work.
+Files under `.lumpcode/daemons/` are no longer read. While your primary branch has daemon files and no group, `start`, `worker-status` and `worker-log` print a warning that links here, and the worker suppresses the implicit `default` group so it schedules nothing until you migrate or delete `.lumpcode/daemons/`: only `lumpcode run` starts work.
 
 The conversion is mechanical. For each `.lumpcode/daemons/<id>.json` (or `.yml`, `.yaml`):
 

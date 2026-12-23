@@ -1,0 +1,12 @@
+{
+  "$schema": "https://lumpcode.com/schemas/groupConfig.schema.json",
+  "discoveryBranch": "dev",
+  "include": [
+    "bugHunter",
+    "polisher",
+    "trimmer",
+    "writer",
+    "abstractionFinder"
+  ],
+  "cron": "*/5 * * * *"
+}

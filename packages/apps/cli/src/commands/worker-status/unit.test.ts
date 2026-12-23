@@ -45,7 +45,10 @@ describe('worker-status command', () => {
         updatedAt: new Date().toISOString(),
         watchedBranches: [{ branch: 'main', remoteSha: '0123456789abcdef' }],
         discoveryWorktreeSlots: [{ index: 0, branch: 'main', refreshedSha: '0123456789abcdef', held: false }],
-        groups: [{ id: 'global', discoveryBranch: 'main', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok' }],
+        groups: [
+          { id: 'global', discoveryBranch: 'main', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok' },
+          { id: 'default', discoveryBranch: 'main', implicit: true, cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok' },
+        ],
       },
     });
     await openDueQueue(worker()).enqueue(fixtureDueItem('cron-global-20261216T100000Z-0', { dueAt: '2026-12-16T10:00:00.000Z', groupId: 'global' }));
@@ -63,6 +66,7 @@ describe('worker-status command', () => {
     expect(text).toContain(`supervisor: up (pid ${supervisor.pid}`);
     expect(text).toContain('orchestrator: down');
     expect(text).toContain('global (on main) */5 * * * * UTC: ok');
+    expect(text).toContain('default (on main, implicit) */5 * * * * UTC: ok');
     expect(text).toContain('0 (main worktree): main at 0123456789ab, free');
     expect(text).toContain('1. cron-global-20261216T100000Z-0 alpha [group global]');
     expect(text).toContain('1. le-queued0000000001 alpha (ctx-le-queued0000000001) on main -> lump/alpha/queued00');
@@ -75,7 +79,7 @@ describe('worker-status command', () => {
       state: 'running',
       processes: { supervisor: { up: true, pid: supervisor.pid }, orchestrator: { up: false } },
       capacity: { running: 0, queued: 1, maxParallelRun: 2, runLumpExecutions: 0 },
-      groups: [{ id: 'global' }],
+      groups: [{ id: 'global' }, { id: 'default', implicit: true }],
       dueQueue: { queued: [{ id: 'cron-global-20261216T100000Z-0', position: 1 }] },
       executionQueue: { queued: [{ id: 'le-queued0000000001', position: 1 }] },
     });

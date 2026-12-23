@@ -28,6 +28,7 @@ const richStatus: DashboardStatus = {
   capacity: { running: 1, queued: 1, maxParallelRun: 2, runLumpExecutions: 1 },
   groups: [
     { id: 'global', discoveryBranch: 'dev', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok', nextFireAt: '2026-12-16T12:05:00.000Z', lastFiredAt: '2026-12-16T12:00:00.000Z' },
+    { id: 'default', discoveryBranch: 'dev', implicit: true, cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok' },
     { id: 'broken', discoveryBranch: 'dev', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'invalidFile', error: 'cron: invalid <expr>' },
   ],
   watchedBranches: [{ branch: 'dev', remoteSha: '0123456789abcdef' }],
@@ -128,6 +129,7 @@ describe('dashboard page', () => {
     expect(html).toContain('<span>Orchestrator</span> up (pid 43, CLI 0.12.0)');
     expect(html).toContain('1 / 2 worker LumpExecutions running, 1 queued. 1 lumpcode run apart (not counted).');
     expect(html).toContain('<span>global</span> on dev, */5 * * * * UTC: ok, next fire 2026-12-16T12:05:00.000Z, last fire 2026-12-16T12:00:00.000Z');
+    expect(html).toContain('<span>default</span> on dev, implicit, */5 * * * * UTC: ok');
     expect(html).toContain('invalidFile, cron: invalid &lt;expr&gt;');
     expect(html).toContain('<span>dev</span> at 0123456789ab');
     expect(html).toContain('<span>Slot 0 (main worktree)</span> dev at 0123456789ab, free');

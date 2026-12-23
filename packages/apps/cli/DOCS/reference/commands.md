@@ -97,7 +97,7 @@ Restarts the worker's long-lived processes, one after the other, so a new CLI ve
 
 The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its processes with pid and CLI version, its capacity (LumpExecutions running out of `maxParallelRun`; `lumpcode run` ones apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the due queue (group turns waiting to be planned, oldest first) and the execution queue (LumpExecutions queued and running, with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
 
-With no group, it says the worker schedules nothing and only `lumpcode run` starts work.
+With no group files on any watched branch (and no legacy `.lumpcode/daemons/`), it shows the implicit `default` group; when no group applies (for example legacy daemon files or only inert group copies), it says the worker schedules nothing and only `lumpcode run` starts work.
 
 ### `lumpcode worker-log`
 

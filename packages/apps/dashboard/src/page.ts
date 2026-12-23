@@ -43,8 +43,9 @@ function renderCapacity(status: DashboardStatus): string {
 
 function renderGroups(status: DashboardStatus): string {
   const items = status.groups.map((group) => {
+    const where = group.implicit ? `on ${escapeHtml(group.discoveryBranch)}, implicit` : `on ${escapeHtml(group.discoveryBranch)}`;
     const bits = [
-      `<span>${escapeHtml(group.id)}</span> on ${escapeHtml(group.discoveryBranch)}, ${escapeHtml(`${group.cron.expression} ${group.cron.timezone}`)}: ${escapeHtml(group.state)}`,
+      `<span>${escapeHtml(group.id)}</span> ${where}, ${escapeHtml(`${group.cron.expression} ${group.cron.timezone}`)}: ${escapeHtml(group.state)}`,
     ];
     if (group.nextFireAt) bits.push(`next fire ${escapeHtml(group.nextFireAt)}`);
     if (group.lastFiredAt) bits.push(`last fire ${escapeHtml(group.lastFiredAt)}`);
