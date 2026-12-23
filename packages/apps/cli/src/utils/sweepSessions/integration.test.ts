@@ -193,8 +193,7 @@ describe('sweepSessions', () => {
     expect(logger.warnings.some((w) => w.includes('spawn EAGAIN'))).toBe(true);
   });
 
-  // followup-host: unskip in the impl stage.
-  it.skip('keeps a finished context record an active followup holds by (lump, context, normalized cwd); idle past maxIdleDays still applies', async () => {
+  it('keeps a finished context record an active followup holds by (lump, context, normalized cwd); idle past maxIdleDays still applies', async () => {
     commitMarker('done');
     execGit('push -q origin main', project.projectRoot);
     const workspace = path.join(project.projectRoot, '..', path.basename(project.projectRoot) + '-followup-ws');

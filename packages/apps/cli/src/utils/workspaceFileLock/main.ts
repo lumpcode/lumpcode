@@ -7,6 +7,7 @@ import {
   type Failure,
   failure,
   type Logger,
+  nodeErrnoCode,
   type Success,
   success,
 } from '@lumpcode/core';
@@ -96,7 +97,7 @@ async function tryAcquireWorkspaceFileLockOnce(input: {
   heldTokens.add(payload.token);
   let acquired = false;
   try {
-    await fs.writeFile(ownPath, content, { encoding: 'utf8', flag: 'wx' });
+    await writeOwnLockFile(locksDir, ownPath, content);
     const other = await findOtherLiveHolder({ locksDir, pathHash, ownFileName, spec, logger });
     if (other) {
       return { status: 'busy', holder: other.holder };
@@ -114,6 +115,17 @@ async function tryAcquireWorkspaceFileLockOnce(input: {
       await fs.unlink(ownPath).catch(() => {});
       heldTokens.delete(payload.token);
     }
+  }
+}
+
+/** A pruned (empty, per-id) lock folder is recreated: pruning never crashes a waiting contender. */
+async function writeOwnLockFile(locksDir: string, ownPath: string, content: string): Promise<void> {
+  try {
+    await fs.writeFile(ownPath, content, { encoding: 'utf8', flag: 'wx' });
+  } catch (error) {
+    if (nodeErrnoCode(error) !== 'ENOENT') throw error;
+    await fs.mkdir(locksDir, { recursive: true });
+    await fs.writeFile(ownPath, content, { encoding: 'utf8', flag: 'wx' });
   }
 }
 

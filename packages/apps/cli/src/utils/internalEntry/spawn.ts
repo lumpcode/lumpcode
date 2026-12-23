@@ -14,7 +14,7 @@ export const INTERNAL_ENTRY_ENV = 'LUMPCODE_INTERNAL_ENTRY';
  */
 export const TEST_WORKER_INTERVAL_ENV = 'LUMPCODE_TEST_WORKER_INTERVAL_MS';
 
-export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator' | 'supervisor' | 'session-deletion';
+export type InternalEntryName = 'executor' | 'branch-discovery' | 'orchestrator' | 'supervisor' | 'session-deletion' | 'followup-host';
 
 /** Prefix of the one stdout line that carries a branch discovery child's JSON result. */
 export const BRANCH_DISCOVERY_RESULT_PREFIX = 'LUMPCODE_BRANCH_DISCOVERY_RESULT ';
@@ -70,6 +70,16 @@ export type SessionDeletionEntryInput = {
   projectRoot: string;
   globalConfigFolderPath: string;
   projectName: string;
+};
+
+/** Input of the `followup-host` entry: the followup to run; everything else is in its record. */
+export type FollowupHostEntryInput = {
+  followupId: string;
+  /** The main worktree. */
+  projectRoot: string;
+  globalConfigFolderPath: string;
+  projectName: string;
+  verbose?: boolean;
 };
 
 /**

@@ -352,8 +352,7 @@ describe('runOrchestratorTick', () => {
     expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 1 });
   });
 
-  // followup-host: unskip in the impl stage.
-  describe.skip('closed followup sweep', () => {
+  describe('closed followup sweep', () => {
     const worker = () => ({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT });
     const recordPath = (id: string) => path.join(followupsDirForTest(worker()), `${id}.json`);
 

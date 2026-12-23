@@ -42,8 +42,7 @@ async function loadModules(): Promise<{ registryModule: FollowupRegistryModule; 
 const PROJECT_NAME = 'demo';
 const ID = 'le-registry01';
 
-// followup-host: unskip in the impl stage.
-describe.skip('followupRegistry', () => {
+describe('followupRegistry', () => {
   let globalConfigFolderPath: string;
   let registryModule: FollowupRegistryModule;
   let locks: WorkerLocksModule;
@@ -144,6 +143,21 @@ describe.skip('followupRegistry', () => {
     expect(await registry.read(ID)).toBeUndefined();
     // Resumable: removing again is a no-op.
     await expect(registry.remove(ID)).resolves.toBeUndefined();
+  });
+
+  it('an update racing a remove never brings the removed record back', async () => {
+    const registry = registryModule.openFollowupRegistry(scope());
+    for (let round = 0; round < 5; round++) {
+      await registry.create(record());
+      let removal: Promise<void> | undefined;
+      // The remove starts after the update read the record and before it writes it.
+      await registry.update(ID, (r) => {
+        removal = registry.remove(ID);
+        return { ...r, calls: [] };
+      });
+      await removal;
+      expect(await registry.read(ID)).toBeUndefined();
+    }
   });
 
   it('remove keeps a lock folder that a live holder still uses', async () => {

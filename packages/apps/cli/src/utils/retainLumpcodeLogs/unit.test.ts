@@ -199,8 +199,7 @@ describe('retainLumpcodeLogs', () => {
     expect(await fs.readFile(daemonLog, 'utf8')).toBe(contents);
   });
 
-  // followup-host: unskip in the impl stage.
-  it.skip('keeps an old <id>.log transcript whose id is an active followup, and deletes it once the record is gone', async () => {
+  it('keeps an old <id>.log transcript whose id is an active followup, and deletes it once the record is gone', async () => {
     const transcriptOf = async (lumpExecutionId: string) => {
       const pathResult = lumpTranscriptFilePath({ projectRoot, lumpName: 'alpha', discoveryBranch: 'main', lumpExecutionId });
       if (!pathResult.success) throw new Error('unreachable');

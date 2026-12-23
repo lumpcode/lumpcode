@@ -88,27 +88,24 @@ process.stdin.on('end', () => {
     const run = entryIo({});
     await runInternalEntry({ name: 'nope', ...run.io });
     expect(await run.exited).toBe(2);
-    expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator, supervisor, session-deletion\)/);
+    expect(run.errors.join('')).toMatch(/unknown internal entry "nope" \(known: executor, branch-discovery, orchestrator, supervisor, session-deletion, followup-host\)/);
   });
 
-  // followup-host: unskip in the impl stage.
-  it.skip('lists followup-host among the known entries', async () => {
+  it('lists followup-host among the known entries', async () => {
     const run = entryIo({});
     await runInternalEntry({ name: 'nope', ...run.io });
     expect(await run.exited).toBe(2);
     expect(run.errors.join('')).toMatch(/known: .*\bfollowup-host\b/);
   });
 
-  // followup-host: unskip in the impl stage.
-  it.skip('the followup-host entry refuses input without followupId, projectRoot, globalConfigFolderPath and projectName (exit 2)', async () => {
+  it('the followup-host entry refuses input without followupId, projectRoot, globalConfigFolderPath and projectName (exit 2)', async () => {
     const run = entryIo({ projectRoot: '/p' });
     await runInternalEntry({ name: 'followup-host', ...run.io });
     expect(await run.exited).toBe(2);
     expect(run.errors.join('')).toContain('followup-host: input needs');
   });
 
-  // followup-host: unskip in the impl stage.
-  it.skip('the followup-host entry exits 0 when the followup record is absent (outcome absent)', async () => {
+  it('the followup-host entry exits 0 when the followup record is absent (outcome absent)', async () => {
     project = await createExecutorProject({ prefix: 'internal-entry-followup-absent-' });
     const run = entryIo({
       followupId: 'le-absent01',
