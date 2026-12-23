@@ -13,6 +13,7 @@ export * from './ContextStatus';
 export * from './ExecFailureData';
 export * from './ExtractSuccess';
 export * from './Failure';
+export * from './Git';
 export * from './GitAddCommitFn';
 export * from './GitCommitMessageFn';
 export * from './GitDiscardFn';

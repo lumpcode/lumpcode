@@ -23,6 +23,7 @@ export * from './contextStatusRecordPath';
 export * from './copyEnvFiles';
 export * from './countOpenLumpBranches';
 export * from './createCliAgent';
+export * from './createCliGit';
 export * from './createCliLogger';
 export * from './createTempTestDirs';
 export * from './decision';
