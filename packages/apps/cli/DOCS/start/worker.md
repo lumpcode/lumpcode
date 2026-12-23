@@ -76,6 +76,15 @@ Every agent session a run opens stays on the machine that ran it, in the agent's
 
 A session started on one worker is never picked up by another machine. To see what this machine holds, run `lumpcode session-list`; to free one by hand, `lumpcode session-delete --lump <lumpName>` ([Commands](../reference/commands.md#sessions)). How lumps name and keep sessions: [Sessions](../author/workflows.md#sessions).
 
+## Followups
+
+A lump with a [`followup`](../author/followups.md) leaves one process per run on the worker after the push: it keeps the run's worktree and sessions, and answers what arrives on the branch until the branch is merged or deleted. The worker starts a crashed one again and closes it when its branch merges. `lumpcode stop` and `restart` leave followups running; while the worker is stopped, nothing restarts them or notices a merge.
+
+```bash
+lumpcode followup-list               # the followups on this machine, with their host state
+lumpcode followup-close <id>         # end one now: its onClose handlers run, then its worktree and sessions go
+```
+
 ## Day to day, on your laptop
 
 - Add or change a lump, check it with `lumpcode lump-plan <lumpName>`, push, merge. The worker picks it up.
@@ -86,4 +95,4 @@ A session started on one worker is never picked up by another machine. To see wh
 
 Changed `.lumpcode/local.json` on the worker, pushed a `project.json` change, or upgraded the CLI? Run `lumpcode restart`. Lumps and groups are re-read from git; the worker reads its own config once, when it starts.
 
-`lumpcode stop` lets running lumps finish and push, then stops the worker. `lumpcode stop --force` stops them too.
+`lumpcode stop` lets running lumps finish and push, then stops the worker. `lumpcode stop --force` stops them too. Neither stops a followup: use `lumpcode followup-close <id>`.

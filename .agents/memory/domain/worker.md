@@ -1,6 +1,6 @@
 # Worker
 
-Worker lifecycle, scheduling, execution, sessions, and observation (`packages/apps/cli/src/`). Entities: `ontology/worker.md`. Diagram: `domain/worker.excalidraw`. Locks: `domain/locks.md`. Worktrees: `domain/workspaces.md`.
+Worker lifecycle, scheduling, execution, sessions, and observation (`packages/apps/cli/src/`). Entities: `ontology/worker.md`. Diagram: `domain/worker.excalidraw`. Locks: `domain/locks.md`. Worktrees: `domain/workspaces.md`. Followup hosts: `domain/followup.md`.
 
 ### Lifecycle
 - **Launch & warnings**: only `start`, `restart`, and `setup` (when user opts in) launch the worker (`utils/startWorker`, checks git ≥ 2.33, rejects shared mode). Other commands never relaunch; when `desired: running` has no supervisor lock, `worker-status` / preAction warn (`utils/workerNotRunningWarning`). No systemd/launchd unit — reboots require `lumpcode start`.
@@ -24,9 +24,10 @@ Worker lifecycle, scheduling, execution, sessions, and observation (`packages/ap
 - **File queue guarantees (`utils/fileQueue`)**: orphan adoption renames atomically to `.orphan.json` (serialized in-process via `recoveriesInProcess`); `done/` writes via `fs.link` (first writer wins); `requestCancel` writes `cancel-requested/` before signalling so killed executors record `cancelled` instead of `orphaned`.
 
 ### Execution & cleanup
-- **Executor (`utils/runExecutor`)**: refreshes refs (failure → `failed`), creates locked execution worktree at latest discovery sha, copies `envFiles`, runs `refreshCommand`, loads config and calls `contexts` with trigger, revalidates reserved contexts (`nothingToDo` if none left, no re-ranking), switches to `lump/<lump>/<branchSuffix>`, re-runs `refreshCommand` + `removeEnvFilesNotIgnored`, runs `workflow`, pushes. Removes worktree and local branch on every exit.
+- **Executor (`utils/runExecutor`)**: refreshes refs (failure → `failed`), creates locked execution worktree at latest discovery sha, copies `envFiles`, runs `refreshCommand`, loads config and calls `contexts` with trigger, revalidates reserved contexts (`nothingToDo` if none left, no re-ranking), switches to `lump/<lump>/<branchSuffix>`, re-runs `refreshCommand` + `removeEnvFilesNotIgnored`, runs `workflow`, pushes. Removes worktree and local branch on every exit, unless it hands them over to a followup (`domain/followup.md`).
 - **Independent `lumpcode run` (`utils/runIndependentLumpExecution`)**: plans via child discovery + shared planner (`enqueueClaimed`) and runs the executor in-process with trigger `'run'` (shared mode runs in-place without queues).
 - **Orphans & leftovers (`utils/killExecutionLeftovers`)**: kills dead run's tracked process groups/systemd scopes (with startId/pgid checks), then removes its worktree if lock reason still matches. Called by orphan recovery, supervisor cleanup, `claimExecutionWorktreePath`, and `cancel --force`.
+- **Followups**: the supervisor relaunches dead followup hosts (`utils/followupHost/supervise.ts`) and the tick runs the closed-branch sweep (`utils/followupHost/sweep.ts`); both stop while the worker is stopped, and live hosts outlive `stop` / `restart`.
 - **Supervisor pass (`utils/cleanupWorkerLeftovers`)**, in order: dead executors' leftovers → stale execution worktrees → dead mirror refs → discovery slots → local branches → dead lock files → hourly `logRetention` (`worker.log`, transcripts, history, `done/`).
 - **`lumpcode cancel`**: cancels queued items immediately, sends `requestCancel` + SIGTERM to running executors (or SIGKILL + immediate orphan recovery with `--force`). Never marks work finished.
 

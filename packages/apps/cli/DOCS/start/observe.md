@@ -39,7 +39,7 @@ lumpcode transcript --list                      # every LumpExecution with its r
 lumpcode transcript --execution <id>            # one LumpExecution (a unique prefix is enough)
 ```
 
-`lumpcode run` prints the same feed in the terminal; on a worker clone it also writes the file. A laptop `run` writes none.
+`lumpcode run` prints the same feed in the terminal; on a worker clone it also writes the file. A laptop `run` writes none. A run's [followup](../author/followups.md#logs) appends to the same file.
 
 Each prompt and command of a [workflow](../author/workflows.md) gets its own labeled block. Lines from `log` start with `· log:`, a red command ends with `✗ exit <code>` (or `✗ timed out`), and each context ends with the workflow's result:
 

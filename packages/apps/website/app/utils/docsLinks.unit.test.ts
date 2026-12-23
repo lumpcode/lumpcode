@@ -101,4 +101,33 @@ describe('docs links (docs)', () => {
     })
     expect(broken).toEqual([])
   })
+
+  it('has one canonical section per followup topic, linked from the workflow guide, the config reference and the commands', () => {
+    const canonical = [
+      'author/followups.md#when-a-followup-starts',
+      'author/followups.md#register-listeners-then-return',
+      'author/followups.md#files-and-paths',
+      'author/followups.md#sessions',
+      'author/followups.md#lock',
+      'author/followups.md#git',
+      'author/followups.md#once-and-state',
+      'author/followups.md#close-a-followup',
+      'author/followups.md#open-a-pr-and-answer-review-comments',
+      'author/followups.md#lumps-that-push-nothing',
+      'author/followups.md#example-a-coordinator-per-feature-branch',
+      'author/followups.md#the-host',
+      'author/followups.md#crashes-and-restarts',
+      'author/followups.md#logs',
+      'reference/commands.md#followups',
+    ]
+    const broken = canonical.flatMap((target) => {
+      const [page = '', anchor] = target.split('#')
+      const reason = brokenReason(page, anchor)
+      return reason === undefined ? [] : [`${target} (${reason})`]
+    })
+    expect(broken).toEqual([])
+    const linkers = ['author/workflows.md', 'config/lump.md', 'reference/commands.md', 'start/worker.md']
+    const unlinked = linkers.filter((page) => !/\]\((?:\.\.\/author\/)?followups\.md[#)]/.test(readFileSync(join(docsRoot, page), 'utf8')))
+    expect(unlinked).toEqual([])
+  })
 })

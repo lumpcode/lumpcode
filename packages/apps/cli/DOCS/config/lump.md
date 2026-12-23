@@ -42,7 +42,7 @@ A lump without `workflow` is invalid (`workflow is required.`), so is one withou
 
 ## Field forms
 
-**Functions** (`contexts`, `workflow`, `disabled`, `postTeardownWorkspaceFn`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
+**Functions** (`contexts`, `workflow`, `followup`, `disabled`, `postTeardownWorkspaceFn`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
 
 ```ts config.ts
 import tickets from './tickets.ts'
@@ -71,7 +71,8 @@ agent: { command: myAgent },
 | Field | What it does |
 | --- | --- |
 | `contexts` | The units of work: a list, or a function of `{ projectRoot, discoveryBranch, lumpVariables, trigger, files }`. Required. [Contexts](../author/contexts.md). |
-| `workflow` | One async function per context: `({ context, agent, shell, log, once, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. Required. [Write a workflow](../author/workflows.md). |
+| `workflow` | One async function per context: `({ context, agent, shell, git, log, once, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. Required. [Write a workflow](../author/workflows.md). |
+| `followup` | Optional. One async function per dedicated run, after its push: `({ branch, contexts, workspacePath, projectRoot, lumpVariables, shell, log, lock, git, once, state, close, onClose }) => void`. Registers listeners and returns within 5 minutes; lives in its own process until the branch is merged or deleted, or until it is closed. Never in shared mode. [Write a followup](../author/followups.md). |
 | `lumpVariables` | Your own data for `contexts`, the workflow and the teardown hook, typed. Reuse a lump with other values in one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go here. |
 | `agent` | `{ command, model, extraArgs, options }`: the agent `agent.prompt()` and `agent.session()` use, and the lump level of its call settings. Usually set by the template. [Agents](../author/agents.md). |
 | `timeoutMillis` | Limit for the whole workflow. Omitted: 2 hours. |

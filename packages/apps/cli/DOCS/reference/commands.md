@@ -101,11 +101,11 @@ With no group, it says the worker schedules nothing and only `lumpcode run` star
 
 ### `lumpcode worker-log`
 
-Prints the worker log and follows it live. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, or `executor <id>`, and quotes the LumpExecution or turn id it is about.
+Prints the worker log and follows it live. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, `executor <id>`, or `followup <id>`, and quotes the LumpExecution or turn id it is about.
 
 | Option | Role |
 | --- | --- |
-| `--process` | Keep one process's lines. `orchestrator` matches its three loops, `executor` every executor. |
+| `--process` | Keep one process's lines. `orchestrator` matches its three loops, `executor` every executor, `followup` every followup host. |
 | `--execution` | Keep the lines that quote this LumpExecution or turn id. |
 | `--noFollow` | Print and exit. |
 | `--lines` | Lines to print first. Omitted is 10; `0` is the whole file. |
@@ -187,6 +187,37 @@ backlog / add-auth / writer (claude-code 3f2a9c1e-5b7d-4e21-9a0c-8d1f2e3b4c5d)
 
 With no match it prints `No session matches.` and exits 0. A session a running workflow holds is deleted too; a `'context'` one continues in a new session on that workflow's next prompt. When the agent's data cannot be deleted, it warns `agent data left` for that session; the record is removed anyway.
 
+## Followups
+
+The [followups](../author/followups.md) this project's runs left on this machine. Both commands read the current project, and work whether the worker runs or not.
+
+### `lumpcode followup-list`
+
+```text
+$ lumpcode followup-list --lump tickets
+ID               LUMP     CONTEXTS  BRANCH                 HOST  STARTED
+le-7f3a9c1e2b4d  tickets  add-auth  lump/tickets/add-auth  live  2026-12-20 08:41
+```
+
+One row per followup, oldest first. `BRANCH` is `—` when the run pushed nothing. `HOST` is `live`, `dead` (the worker starts it again), `dormant` (the lump's config has no `followup`) or `closing`. `STARTED` is local time. With no followup, it prints `No followups.`.
+
+| Option | Role |
+| --- | --- |
+| `--lump` | Keep the followups of this lump. |
+| `--context` | Keep the followups with a context of this name. |
+
+`--json` puts the followups in `data`, each with `discoveryBranch`, `baseBranch`, `workBranch`, `pushed`, `contexts` (name and `pushed`), `hostLive`, `dormant`, `closing` and `workspacePath`. The kit helper `listFollowups` reads this output.
+
+### `lumpcode followup-close <id>`
+
+Closes one followup by its id from `followup-list`: its `onClose` handlers run with `reason: 'closed'`, then its sessions, worktree, local branch and record are removed ([Close a followup](../author/followups.md#close-a-followup)). It waits up to 30 seconds for a live host, then says the host is still finishing. With no live host, it runs the close itself. An unknown id fails with `Followup "<id>" not found.`.
+
+| Option | Role |
+| --- | --- |
+| `--force` | Kill the host and its calls, skip the `onClose` handlers, and clean up now. |
+
+`--json` prints `{ id, status }`, with `status` `closed`, `closing` or `forcedClosed`.
+
 ## Repair
 
 ### `lumpcode context-status <lumpName> <contextName>`
@@ -195,7 +226,7 @@ One row after refresh. `--discoveryBranch` as on `lump-plan`. `--setToFinished` 
 
 ### `lumpcode clean`
 
-`git fetch --all`, then deletes matching remote refs and local branches, plus worktrees under `.lumpcode/worktrees/`. `--lumpName` scopes to `lump/<name>/*`. `--contextName` requires `--lumpName` and deletes `lump/<lumpName>/*` branches whose unmerged commits carry that marker.
+`git fetch --all`, then deletes matching remote refs and local branches, plus worktrees under `.lumpcode/worktrees/`. A branch or worktree a followup holds is skipped, with a message, until `followup-close`. `--lumpName` scopes to `lump/<name>/*`. `--contextName` requires `--lumpName` and deletes `lump/<lumpName>/*` branches whose unmerged commits carry that marker.
 
 ### `lumpcode reset-presets`
 

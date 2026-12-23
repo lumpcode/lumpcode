@@ -23,7 +23,7 @@ These pages are the same as [lumpcode.com/docs](https://www.lumpcode.com/docs/st
 
 **Author**
 
-- [Write a lump](author/write-a-lump.md) · [Write a workflow](author/workflows.md) · [Contexts](author/contexts.md) · [Agents](author/agents.md) · [Recipes](author/recipes.md) · [Folder backlog](author/backlog.md)
+- [Write a lump](author/write-a-lump.md) · [Write a workflow](author/workflows.md) · [Write a followup](author/followups.md) · [Contexts](author/contexts.md) · [Agents](author/agents.md) · [Recipes](author/recipes.md) · [Folder backlog](author/backlog.md)
 
 **Config**
 
