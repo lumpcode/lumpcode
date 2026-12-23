@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
+import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { execGit } from '../execGit';
 import { addLockedExecutionWorktree, executionWorktreePath, listExecutionWorktrees } from '../executionWorktree';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
@@ -68,6 +69,31 @@ describe('removeStaleExecutionWorktrees', () => {
     expect(existsSync(live)).toBe(true);
     expect(await listed()).toEqual(['main', 'lump/l/live']);
     expect(project.localBranches().sort()).toEqual(['lump/l/live', 'main']);
+  });
+
+  // workspace-handover: unskip in the impl stage.
+  it.skip('keeps a stale worktree matched by a followup record\'s id, branch or path; removes them once the records are gone', async () => {
+    const worker = { globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT };
+    const byId = await worktree('lump/l/byid', { pid: 999_999_999, startId: '1', lumpExecutionId: 'le-byid' });
+    const byBranch = await worktree('lump/l/bybranch', { pid: 999_999_999, startId: '1', lumpExecutionId: 'le-relocked' });
+    const byPath = await worktree('lump/l/bypath');
+    const records = [
+      { id: 'le-byid', workBranch: 'lump/l/elsewhere', workspacePath: path.join(project.projectRoot, 'nowhere') },
+      { id: 'le-f-branch', workBranch: 'lump/l/bybranch', workspacePath: path.join(project.projectRoot, 'nowhere') },
+      { id: 'le-f-path', workBranch: 'lump/l/other', workspacePath: byPath },
+    ];
+    for (const record of records) await writeFollowupRecord({ ...worker, ...record });
+    const clean = () => removeStaleExecutionWorktrees({ projectRoot: project.projectRoot, gitLock, ...worker });
+
+    expect(await clean()).toEqual({ success: true, data: [] });
+    for (const kept of [byId, byBranch, byPath]) expect(existsSync(kept)).toBe(true);
+    expect(project.localBranches().sort()).toEqual(['lump/l/bybranch', 'lump/l/byid', 'lump/l/bypath', 'main']);
+
+    for (const record of records) await removeFollowupRecord({ ...worker, id: record.id });
+    expect((await clean()).success).toBe(true);
+
+    for (const gone of [byId, byBranch, byPath]) expect(existsSync(gone)).toBe(false);
+    expect(project.localBranches()).toEqual(['main']);
   });
 
   it('reads a lock reason git C-quotes (quotes and spaces) and removes the dead owner\'s worktree', async () => {
