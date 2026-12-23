@@ -50,7 +50,7 @@ export default defineConfig({
 })
 ```
 
-Returning `succeeded: false` still pushes the branch, marked as failing, so you can finish it by hand (and `openPrPostTeardown` opens it as a draft). Return `{ push: false }` instead when a red branch is not worth reviewing: nothing is pushed and the context stays to do. See [Decide what happens to the branch](../author/workflows.md#decide-what-happens-to-the-branch).
+Returning `succeeded: false` still pushes the branch, marked as failing, so you can finish it by hand (and `openPr` opens it as a draft). Return `{ push: false }` instead when a red branch is not worth reviewing: nothing is pushed and the context stays to do. See [Decide what happens to the branch](../author/workflows.md#decide-what-happens-to-the-branch).
 
 On a worker, the checks need installed dependencies in each worktree: set `"refreshCommand": "npm install"` in [project config](../config/project.md#prepare-every-worktree). Lint the one file, typecheck one package, or run one test folder when the full suite is slow: `check` is a plain string, so `` check: `npx eslint ${context.variables.FILE}` `` works.
 
@@ -156,37 +156,42 @@ A full lump that uses it: [Labelled bugs, verified in a browser](issue-queues.md
 
 ## Open a pull request after push
 
-Lumpcode stops at `git push`. On GitHub, `openPrPostTeardown` opens the PR (it needs `gh` on `PATH`):
+Lumpcode stops at `git push`. On GitHub, `openPr` in `finish` opens the PR (it needs `gh` on `PATH`):
 
 ```ts config.ts
-import { openPrPostTeardown } from 'lumpcode'
+import { openPr } from 'lumpcode'
 
-postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+async finish({ branch, contexts, workspacePath, signal }) {
+  if (branch === undefined) return // nothing pushed
+  return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+},
 ```
 
 A branch where a pushed context returned `succeeded: false` opens as a draft, and each returned `message` goes in the PR body. Options: [Recipes](../author/recipes.md#open-a-pull-request-after-push).
 
-On another host, write the hook yourself. It runs after the push, in the branch workspace:
+On another host, write `finish` yourself. It runs after the push, in the branch workspace, and `branch` is set only when the push succeeded:
 
 ```ts .lumpcode/helpers/openAzurePr.ts
-import { execFileSync, spawnSync } from 'node:child_process'
-import type { PostTeardownWorkspaceFn } from 'lumpcode'
+import { execFileSync } from 'node:child_process'
+import type { FinishInput } from 'lumpcode'
 
-export const openAzurePr: PostTeardownWorkspaceFn = ({ branchName, baseBranch, contextList, workspacePath }) => {
-  const pushed = spawnSync('git', ['ls-remote', '--exit-code', '--heads', 'origin', branchName], { cwd: workspacePath })
-  if (pushed.status !== 0) return
+export function openAzurePr({ branch, contexts, workspacePath, log }: FinishInput) {
+  if (branch === undefined) return
+  const pushed = contexts.filter((entry) => entry.pushed).map((entry) => entry.context.name)
   try {
     execFileSync('az', [
       'repos', 'pr', 'create',
-      '--source-branch', branchName,
-      '--target-branch', baseBranch,
-      '--title', `LUMP: ${contextList.map((context) => context.name).join(', ')}`,
+      '--source-branch', branch.name,
+      '--target-branch', branch.baseBranch,
+      '--title', `LUMP: ${pushed.join(', ')}`,
     ], { cwd: workspacePath, stdio: 'ignore' })
   } catch (error) {
-    console.warn(`No PR for ${branchName}: ${String(error)}`)
+    log(`No PR for ${branch.name}: ${String(error)}`)
   }
 }
 ```
+
+Then `finish: openAzurePr` in `config.ts`.
 
 GitLab is the same with `glab mr create --source-branch … --target-branch … --title … --yes`. Catch errors: a PR that already exists should not fail the run.
 

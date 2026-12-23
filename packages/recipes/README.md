@@ -16,14 +16,17 @@ One folder per ticket under `backlogItems/todo/<name>/desc.yml`. Each stage is i
 
 ```ts
 // .lumpcode/lumps/backlog/config.ts
-import { featureBacklog, openPrPostTeardown } from 'lumpcode'
+import { featureBacklog, openPr } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
   agent: { command: 'claude-code' },
   primaryDiscoveryBranch: 'main',
   implValidateCommand: 'npm run build && npm test',
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch === undefined) return
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 ```
 
@@ -75,7 +78,7 @@ export default defineConfig({
 | `requireArtifact` | prompts until a file exists in the workspace |
 | `mustSucceed` | returns a succeeded prompt or `shell` result, or throws with its output |
 | `setTaskDone` | moves a finished item to `completed/` |
-| `openPrPostTeardown` | opens a GitHub PR with `gh` after push |
+| `openPr` | opens a GitHub PR with `gh`, called from `finish` after push |
 | `folderBacklogContexts`, `listTodoRelativeDirs` | building blocks of the folder backlog |
 | `ephemeralContextListFn` | fresh contexts every pass, for hunts and scans |
 | `defaultReqPrompt`, `defaultImplPrompt`, … | the `featureBacklog` prompts, to wrap from `prompts` |

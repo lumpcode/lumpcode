@@ -33,7 +33,7 @@ The workflow's return value decides what happens to its context, and to that con
 | The workflow | That context (worker) | The other contexts of the branch |
 | --- | --- | --- |
 | returns nothing, `{}`, or `succeeded: true` | Committed and pushed. | Run, and are pushed. |
-| returns `succeeded: false` | Committed and pushed, marked as failing. `openPrPostTeardown` opens its PR as a draft. | Run, and are pushed. |
+| returns `succeeded: false` | Committed and pushed, marked as failing. `openPr` opens its PR as a draft. | Run, and are pushed. |
 | returns `push: false` | No commit: its changes are discarded and it stays `toDo`. | Run, and are pushed. |
 | throws, or runs past `timeoutMillis` | No commit, stays `toDo`. | Not run, and the branch is **not pushed**. |
 

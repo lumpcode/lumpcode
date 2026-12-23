@@ -79,10 +79,35 @@ type DefineLumpModule = {
     steps?: unknown
     workflow?: unknown
     lumpVariables?: Record<string, unknown>
-    postTeardownWorkspaceFn?: unknown
-    postTeardownWorkspaceCommand?: unknown
+    finish?: (input: Record<string, unknown>) => Promise<unknown>
+    followup?: unknown
   }
 }
+
+function finishInput(overrides: Record<string, unknown> = {}) {
+  const logs: string[] = []
+  const input = {
+    branch: undefined,
+    contexts: [],
+    prepareResult: undefined,
+    failed: false,
+    lumpVariables: {},
+    projectRoot,
+    workspacePath: projectRoot,
+    log: (message: string) => logs.push(message),
+    signal: new AbortController().signal,
+    ...overrides,
+  }
+  return { input, logs }
+}
+
+function abortedSignal(): AbortSignal {
+  const controller = new AbortController()
+  controller.abort()
+  return controller.signal
+}
+
+const PUSHED_BRANCH = { name: 'lump/noteHello/hello', baseBranch: 'main' }
 
 let defineLumpModule: DefineLumpModule
 let head: string
@@ -171,7 +196,8 @@ describe('defineLump from the runbook', () => {
     expect(config.lumpVariables).toBeUndefined()
     expect(config.workflow).toBe(workflow)
     expect(config.steps).toBeUndefined()
-    expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function))
+    expect(config).not.toHaveProperty('postTeardownWorkspaceFn')
+    expect(config.finish).toEqual(expect.any(Function))
   })
 
   it('passes lumpVariables through unchanged and lets the caller agent win', () => {
@@ -194,22 +220,41 @@ describe('defineLump from the runbook', () => {
     expect(config.lumpVariables).toEqual({ outputDetail: 'quiet' })
   })
 
-  it('keeps a caller hook and skips injection when a hook command is set', () => {
-    const customTeardown = () => undefined
-    const withFns = defineLumpModule.defineLump({
-      postTeardownWorkspaceFn: customTeardown,
+  it('opens the PR in finish only when a branch was pushed, and returns its result without a lump finish', async () => {
+    const { finish } = defineLumpModule.defineLump({
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown)
+    if (finish === undefined) throw new Error('finish was not injected')
+    const notPushed = finishInput()
+    await expect(finish(notPushed.input)).resolves.toBeUndefined()
+    expect(notPushed.logs).toEqual([])
 
-    const withCommands = defineLumpModule.defineLump({
-      postTeardownWorkspaceCommand: 'echo done',
+    // An aborted signal stops openPr before it reaches `gh`.
+    const pushed = finishInput({ branch: PUSHED_BRANCH, signal: abortedSignal() })
+    await expect(finish(pushed.input)).resolves.toEqual({ succeeded: false, error: 'openPr aborted' })
+    expect(pushed.logs).toEqual(['openPr failed: openPr aborted'])
+  })
+
+  it("runs the lump's own finish first, keeps its result, and leaves its followup untouched", async () => {
+    const calls: unknown[] = []
+    const followup = async () => undefined
+    const config = defineLumpModule.defineLump({
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
+      finish: (input: { branch?: { name: string } }) => {
+        calls.push(input.branch?.name)
+        return { mine: true }
+      },
+      followup,
     })
-    expect(withCommands.postTeardownWorkspaceFn).toBeUndefined()
-    expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done')
+    expect(config.followup).toBe(followup)
+    if (config.finish === undefined) throw new Error('finish was dropped')
+    const pushed = finishInput({ branch: PUSHED_BRANCH, signal: abortedSignal() })
+    await expect(config.finish(pushed.input)).resolves.toEqual({ mine: true })
+    expect(pushed.logs).toEqual(['openPr failed: openPr aborted'])
+    await expect(config.finish(finishInput().input)).resolves.toEqual({ mine: true })
+    expect(calls).toEqual(['lump/noteHello/hello', undefined])
   })
 
   it('leaves worktree preparation to project.json, without git changes', async () => {
@@ -218,13 +263,12 @@ describe('defineLump from the runbook', () => {
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(config.postTeardownWorkspaceCommand).toBeUndefined()
     expect(extractDefineLump(readFileSync(promptPath, 'utf8'))).not.toContain('npm ci')
     expect(gitStatus()).toBe(before)
     expect(git(projectRoot, ['rev-parse', 'HEAD'])).toBe(head)
   })
 
-  it('leaves teardown unset when pull requests are off', async () => {
+  it('passes finish through unchanged when pull requests are off', async () => {
     const source = extractDefineLump(readFileSync(promptPath, 'utf8')).replace(
       'const OPEN_PR = true',
       'const OPEN_PR = false',
@@ -247,8 +291,10 @@ describe('defineLump from the runbook', () => {
       contexts: [{ name: 'one', variables: {} }],
       workflow: async () => undefined,
     })
-    expect(config.postTeardownWorkspaceFn).toBeUndefined()
+    expect(config.finish).toBeUndefined()
     expect(config.steps).toBeUndefined()
+    const ownFinish = () => undefined
+    expect(off.defineLump({ contexts: [], workflow: async () => undefined, finish: ownFinish }).finish).toBe(ownFinish)
   })
 })
 

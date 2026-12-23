@@ -167,7 +167,7 @@ The return value decides. Every field is optional.
 | Return | What happens |
 | --- | --- |
 | nothing, or `{}` | Succeeded. Lumpcode commits and pushes. |
-| `{ succeeded: false }` | Still committed and pushed, marked as failing. `openPrPostTeardown` opens the PR as a draft. |
+| `{ succeeded: false }` | Still committed and pushed, marked as failing. `openPr` opens the PR as a draft. |
 | `{ push: false }` | This context only: nothing is committed, its changes are discarded, and it stays to do for the next pass. The other contexts of the branch still run and are pushed. Ignored in shared mode. |
 | `{ message }` | Shown in the run output and the dashboard, and used in the default PR body. |
 | `{ variables }` | The context's trace: stored in its history and in `contextResults`. |

@@ -110,13 +110,15 @@ Create `.lumpcode/templates/main.ts` when the repo is TypeScript, or `.lumpcode/
 
 Fill `COMMAND`, `MODEL`, and `OPEN_PR` from the answers. `COMMAND` is the agent tag. `MODEL` is the model string, or `undefined` when the user left it blank, so the agent uses its own default. `OPEN_PR` is true only when they opted into GitHub pull requests.
 
-`defineLump` gives every lump the template's `agent` (`TEMPLATE_AGENT`: the command and the model) and applies `openPrPostTeardown` when pull requests are on. A lump's own `agent` merges over it, so a lump can change the model and keep the command. `lumpVariables` pass through untouched. The template does not add validation and does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. `C = typeof COMMAND` types the options of `agent.prompt()` in every lump's workflow.
+`defineLump` gives every lump the template's `agent` (`TEMPLATE_AGENT`: the command and the model) and, when pull requests are on, wraps the lump's `finish` so it opens the pushed branch's PR with `openPr` after the lump's own `finish` runs, even when that `finish` throws. A lump's own `agent` merges over it, so a lump can change the model and keep the command. A lump's own `finish` and `followup` still run, and its `followup` still receives its own `finish` result. `lumpVariables` pass through untouched. The template does not add validation and does not prepare worktrees: `envFiles` and `refreshCommand` in `project.json` do. `C = typeof COMMAND` types the options of `agent.prompt()` in every lump's workflow.
 
 ```ts
 import {
   defineConfig,
-  openPrPostTeardown,
+  openPr,
+  type FinishInput,
   type JsonObject,
+  type JsonValue,
   type LumpAgentCommand,
   type LumpJsConfig,
   type LumpVariables,
@@ -127,29 +129,58 @@ const MODEL: string | undefined = undefined
 const OPEN_PR = true
 const TEMPLATE_AGENT = { command: COMMAND, model: MODEL }
 
+type LumpFinish<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue> =
+  NonNullable<LumpJsConfig<V, RV, CV, C, P, FR>['finish']>
+
+async function openBranchPr(input: FinishInput<LumpVariables, JsonObject, JsonObject, unknown>) {
+  if (input.branch === undefined) return undefined
+  const pr = await openPr({
+    provider: 'github',
+    branch: input.branch,
+    contexts: input.contexts,
+    workspacePath: input.workspacePath,
+    signal: input.signal,
+  })
+  if (!pr.succeeded) input.log(`openPr failed: ${pr.error}`)
+  return pr
+}
+
+/**
+ * Opens the pushed branch's PR after the lump's own `finish`, even when that `finish` throws.
+ * Returns the lump's `finish` result when it has one, so its `followup` still gets that value;
+ * otherwise the PR result.
+ */
+function withOpenPr<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue>(
+  finish: LumpFinish<V, RV, CV, C, P, FR> | undefined,
+): LumpFinish<V, RV, CV, C, P, FR> {
+  if (finish === undefined) return async (input) => (await openBranchPr(input)) as FR | undefined
+  return async (input) => {
+    try {
+      return await finish(input)
+    } finally {
+      await openBranchPr(input)
+    }
+  }
+}
+
 export function defineLump<
   V extends LumpVariables = LumpVariables,
   RV extends JsonObject = JsonObject,
   CV extends JsonObject = JsonObject,
   C extends LumpAgentCommand = typeof COMMAND,
->(config: LumpJsConfig<V, RV, CV, C>): LumpJsConfig<V, RV, CV, C> {
-  const teardown =
-    config.postTeardownWorkspaceCommand !== undefined
-      ? {}
-      : {
-          postTeardownWorkspaceFn:
-            config.postTeardownWorkspaceFn ??
-            (OPEN_PR ? openPrPostTeardown({ provider: 'github' }) : undefined),
-        }
-  return defineConfig<V, RV, CV>({
+  P = void,
+  FR extends JsonValue = JsonValue,
+>(config: LumpJsConfig<V, RV, CV, C, P, FR>): LumpJsConfig<V, RV, CV, C, P, FR> {
+  const finish = OPEN_PR ? withOpenPr(config.finish) : config.finish
+  return defineConfig<V, RV, CV, V | undefined, LumpAgentCommand, P, FR>({
     ...config,
     agent: { ...TEMPLATE_AGENT, ...config.agent },
-    ...teardown,
-  } as LumpJsConfig<V, RV, CV>) as LumpJsConfig<V, RV, CV, C>
+    finish,
+  } as LumpJsConfig<V, RV, CV, LumpAgentCommand, P, FR>) as LumpJsConfig<V, RV, CV, C, P, FR>
 }
 ```
 
-When `OPEN_PR` is false, `postTeardownWorkspaceFn` stays unset. The one-line change to turn pull requests on is `const OPEN_PR = true`.
+When `OPEN_PR` is false, the lump's `finish` passes through unchanged and no PR is opened. The one-line change to turn pull requests on is `const OPEN_PR = true`.
 
 The template file must be committed. That commit happens on the setup branch in step 7, after the real lump's plan passes.
 

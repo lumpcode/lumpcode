@@ -12,7 +12,7 @@ Look through .lumpcode/ (lumps, templates, commands, daemons) and project.json, 
 2. A lump with only config.json: rewrite it as config.ts ("JSON configs become config.ts").
 3. A custom command module: type it AgentCommandModule and use the 0.12 input ("Command modules become AgentCommandModule"); move permissions to options.permissions.
 4. A template or lump that copies .env files or installs dependencies in postSetupWorkspaceFn: move that to envFiles and refreshCommand in .lumpcode/project.json, with npm install, not npm ci ("Preparation moves from templates to project.json"). Move what the workflow alone needs into prepare() in config.ts.
-5. Every lump and template field removed by "The lean lump config": convert each one as its subsection says (contexts, agent, workflow code, createSession, prepare, imports, push: false), and write contexts before workflow.
+5. Every lump and template field removed by "The lean lump config": convert each one as its subsection says (contexts, agent, workflow code, createSession, prepare, finish, imports, push: false), and write contexts before workflow.
 6. Daemon files in .lumpcode/daemons/: convert them to groups as the "Convert daemon files" section and its prompt say, time zones included.
 7. A lump, template, project.json or local.json whose command is 'cursor': switch it to 'grok' ("The cursor preset becomes grok"), unless .lumpcode/commands/cursor.ts or .js exists. Replace options.permissions.cursorConfigDir with Grok's sandbox, allowedTools and disallowedTools, and name the old config folder in your summary.
 
@@ -374,9 +374,34 @@ export default defineConfig({
 
 `PostSetupWorkspaceFnInput.workspaceStrategy` and the `WorkspaceStrategy` type are gone with them.
 
+### `postTeardownWorkspaceFn` and `postTeardownWorkspaceCommand` become `finish` or `followup`
+
+What ran once after the push, such as opening the pull request, goes in `finish` ([Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch)). It runs in the branch workspace and receives `branch` (set only when the push succeeded) and `contexts` (each with `context`, `result` and `pushed`) instead of `branchName`, `baseBranch`, `contextList` and `contextResults`. `openPrPostTeardown` is replaced by the kit's `openPr`. What keeps listening to the branch after the run, such as answering review comments, goes in a [followup](../author/followups.md), with `onClose` for its cleanup. `PostSetupWorkspaceFnInput` and `PostTeardownWorkspaceFn` are removed.
+
+```ts config.ts (0.11)
+import { defineConfig, openPrPostTeardown } from 'lumpcode'
+
+export default defineConfig({
+  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+})
+```
+
+```ts config.ts (0.12)
+import { defineConfig, openPr } from 'lumpcode'
+
+export default defineConfig({
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch === undefined) return // nothing pushed
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
+})
+```
+
+A `postTeardownWorkspaceCommand` becomes `await shell('<the command>')` in `finish`.
+
 ### Module paths become imports
 
-A function field (`contexts`, `workflow`, `disabled`, `postTeardownWorkspaceFn`) takes a function only. A string fails with `Function fields take a function since 0.12.0, not a module path`.
+A function field (`contexts`, `prepare`, `workflow`, `finish`, `followup`, `disabled`) takes a function only. A string fails with `Function fields take a function since 0.12.0, not a module path`.
 
 ```ts config.ts (0.11)
 export default defineConfig({

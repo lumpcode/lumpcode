@@ -22,13 +22,15 @@ export {
 } from './listFollowups';
 export { lumpPathAndName } from './lumpPathAndName';
 export { mustSucceed } from './mustSucceed';
-export { openPr, type OpenPrBranch, type OpenPrContext, type OpenPrInput, type OpenPrResult } from './openPr';
 export {
   OPEN_PR_PROVIDERS,
-  openPrPostTeardown,
-  type OpenPrPostTeardownOptions,
+  openPr,
+  type OpenPrBranch,
+  type OpenPrContext,
+  type OpenPrInput,
   type OpenPrProvider,
-} from './openPrPostTeardown';
+  type OpenPrResult,
+} from './openPr';
 export { projectRootFromConfigUrl } from './projectRootFromConfigUrl';
 export {
   requireArtifact,

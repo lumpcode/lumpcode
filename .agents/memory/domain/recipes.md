@@ -3,7 +3,7 @@
 Behavior of `@lumpcode/recipes` (`packages/recipes/src/`): recipe factories, kit helpers, and `backlogItems/` conventions.
 
 ### Layering & generics
-- **Two layers**: **recipes** (`backlog`, `featureBacklog`, `abstractionFinder`, `abstractionBacklog`; `…Steps` removed in 0.12.0) return a whole `LumpJsConfig`; the **kit** (`src/kit/`) exports composable helpers (`retryUntilGreen`, `requireArtifact`, `mustSucceed`, `setTaskDone`, `openPrPostTeardown`, `folderBacklogContexts`, …).
+- **Two layers**: **recipes** (`backlog`, `featureBacklog`, `abstractionFinder`, `abstractionBacklog`; `…Steps` removed in 0.12.0) return a whole `LumpJsConfig`; the **kit** (`src/kit/`) exports composable helpers (`retryUntilGreen`, `requireArtifact`, `mustSucceed`, `setTaskDone`, `openPr`, `folderBacklogContexts`, …).
 - **Config rules**: path-resolving recipes require `configUrl: import.meta.url` (derive lump dir via `fileURLToPath` + `lumpPathAndName`, never `path.join(import.meta.url, …)`). Recipes read `agent` directly (never `lumpVariables`) and do not depend on knowing `lumpName` at factory time.
 - **Type parameters**: exported recipes, `defineRecipe`, and variable-carrying kit helpers (`retryUntilGreen`, …) preserve `<V, RV>` (`RV extends JsonObject`) with defaults; context-list kit helpers (`folderBacklogContexts`, `ephemeralContextListFn`) take `<V>` only.
 - **`backlogItems/` is recipe-specific**: only backlog-style recipes (`backlog`, `featureBacklog`, `abstractionBacklog`) use `backlogItems/`.
@@ -30,7 +30,7 @@ Behavior of `@lumpcode/recipes` (`packages/recipes/src/`): recipe factories, kit
 - **`requireArtifact`** (`src/kit/requireArtifact/main.ts`): skips prompt if `path` exists; else prompts up to `maxAttempts` (default `2`).
 - **`mustSucceed`** (`src/kit/mustSucceed/main.ts`): returns result when `succeeded`, else throws `Error` with `cause` and trailing 2,000 chars of output.
 - **Followup kit** (`src/kit/openPr`, `listenPrComments`, `listFollowups`): helpers called inside a lump's `followup`, GitHub via `gh`; semantics in `domain/followup.md`.
-- **`openPrPostTeardown`** (`src/kit/openPrPostTeardown/main.ts`): `{ provider: 'github' }` → `postTeardownWorkspaceFn` (opening PRs stays a kit helper, never a CLI feature). Runs `gh` via `execBinary` after push; skips if branch absent on origin or PR exists; logs create failures without failing teardown. Default title uses pushed context names; body lists pushed + `notPushed` messages; `draftOnFailure` (default `true`) drafts only when a pushed context has `succeeded: false`.
+- **`openPr`** (`src/kit/openPr/main.ts`, also home of `OPEN_PR_PROVIDERS` / `OpenPrProvider`): called from a lump's `finish` (opening PRs stays a kit helper, never a CLI feature). Returns the open PR or creates one; retries, never throws. Default title uses pushed context names; body lists messages + not-pushed contexts; `draftOnFailure` (default `true`). `openPrPostTeardown` and `postTeardownWorkspace*` were removed (now in `REMOVED_IN_0_12`).
 
 ### `abstractionFinder` & `abstractionBacklog`
 - `abstractionFinder`: requires `configUrl` + implementer `backlogItemsDir` (finder owns no `backlogItems/`). Emits **one** ephemeral context per tick while `todo/` count `< maxPendingAbstractions` (default `5`); optional `scanCommand` runs before `workflow`/prompt.

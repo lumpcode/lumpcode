@@ -17,7 +17,6 @@ export * from './coerceResolvedProjectLocalConfig';
 export * from './commandFailure';
 export * from './commitSharedRunReview';
 export * from './completeLogTail';
-export * from './composeLumpWorkspaceFns';
 export * from './contextNamesAfterLumpPrefix';
 export * from './contextStatusRecordPath';
 export * from './copyEnvFiles';

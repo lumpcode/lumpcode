@@ -118,7 +118,6 @@ async function readLine(input: {
     trigger,
     localConfig: resolved,
     effectiveDiscoveryBranch: branch,
-    skipPostWorkspaceHooks: true,
     logger: ctx.logger,
   });
   if (!runInput.success) return { ...base, baseBranch: branch, contexts: [], error: runInput.data };

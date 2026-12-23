@@ -25,8 +25,6 @@ export * from './LumpJsConfig';
 export * from './MergeObjs';
 export * from './Mode';
 export * from './OutputDetail';
-export * from './PostSetupWorkspaceFnInput';
-export * from './PostTeardownWorkspaceFn';
 export * from './PresentOutputFn';
 export * from './PresetOptions';
 export * from './ProjectConfig';

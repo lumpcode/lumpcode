@@ -160,7 +160,7 @@ describe('runExecutor', () => {
     expect(existsSync(worktree)).toBe(true);
   });
 
-  it('creates the worktree locked by this executor before the workflow, runs postTeardown in it, and loads the config before the switch', async () => {
+  it('creates the worktree locked by this executor before the workflow, runs finish in it, and loads the config before the switch', async () => {
     const out = path.join(os.tmpdir(), `executor-hooks-${process.pid}-${Date.now()}`);
     const p = await setup({
       projectJson: { refreshCommand: 'echo "$PWD" >> "$LUMPCODE_PROJECT_ROOT/.refresh.log"' },
@@ -174,7 +174,7 @@ describe('runExecutor', () => {
       branch: execSync('git branch --show-current', { cwd: workspacePath }).toString().trim(),
       workspacePath,
     }));`,
-        extra: `  postTeardownWorkspaceFn(input) {
+        extra: `  finish(input) {
     require('node:fs').writeFileSync(${JSON.stringify(`${out}.teardown`)}, JSON.stringify({ exists: require('node:fs').existsSync(input.workspacePath) }));
   },
 `,

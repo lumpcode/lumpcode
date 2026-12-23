@@ -51,8 +51,8 @@ Workflow helpers are async functions you call from a [workflow](workflows.md#the
 | `retryUntilGreen` | Run a check. On failure, prompt the agent with the output and try again. |
 | `requireArtifact` | Prompt until a file exists in the workspace. |
 | `mustSucceed` | Return a succeeded shell or agent result, or throw with that result as `cause`. |
-| `openPrPostTeardown` | After push, open a GitHub PR with `gh` on `PATH`. Opt-in, not built into the CLI. |
-| `openPr` / `listenPrComments` | In a [followup](followups.md#open-a-pr-and-answer-review-comments): open the branch's GitHub PR once, then hand each new review comment to your code. |
+| `openPr` | In `finish`: open the pushed branch's GitHub PR with `gh` on `PATH`. Opt-in, not built into the CLI. |
+| `listenPrComments` | In a [followup](followups.md#open-a-pr-and-answer-review-comments): hand each new review comment on the PR `openPr` opened to your code. |
 | `listFollowups` | The project's followups, from `lumpcode followup-list --json`. Filters out contexts a followup holds: [Lumps that push nothing](followups.md#lumps-that-push-nothing). |
 | `folderBacklogContexts` | Context list from `backlogItems/todo/`. |
 | `setTaskDone` | Move a finished item from `todo/` to the same path under `completed/` and stamp `completedAt`. |
@@ -84,21 +84,24 @@ export default defineConfig({
 
 ## Open a pull request after push
 
-Lumpcode stops at `git push`. To also open a GitHub PR for each pushed branch, add `openPrPostTeardown` to any lump:
+Lumpcode stops at `git push`. To also open a GitHub PR for each pushed branch, call `openPr` from the lump's `finish`:
 
 ```ts config.ts
-import { featureBacklog, openPrPostTeardown } from 'lumpcode'
+import { featureBacklog, openPr } from 'lumpcode'
 
 export default featureBacklog({
   configUrl: import.meta.url,
   agent: { command: 'claude-code' },
-  postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' }),
+  async finish({ branch, contexts, workspacePath, signal }) {
+    if (branch === undefined) return // nothing pushed
+    return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
+  },
 })
 ```
 
-It needs `gh` on `PATH`, logged in. It skips when the branch never reached `origin` or a PR already exists, and only logs if creating the PR fails. Works with plain `defineConfig` too: `postTeardownWorkspaceFn: openPrPostTeardown({ provider: 'github' })`.
+It needs `gh` on `PATH`, logged in. It returns the open PR when there is one, retries provider failures, and never throws: it returns `{ succeeded: false, error }` instead. Its result reaches `followup` as `finishResult`. Works the same with plain `defineConfig`.
 
-The default title names the pushed contexts (`LUMP: <lumpName> - <names>`). The body has one `### <name>` section per context that returned a `message`, pushed or not, then a `### Not pushed (still toDo)` list of the contexts that returned `push: false`. With neither, the body is `LUMP contexts: <names>`. A pushed context that did not succeed opens the PR as a draft. Pass `draftOnFailure: false` to leave it ready for review. `title` and `body` may be functions of the teardown input, which includes `contextResults`.
+The default title names the pushed contexts (`LUMP: <lumpName> - <names>`). The body has one `### <name>` section per context that returned a `message`, pushed or not, then a `### Not pushed (still toDo)` list of the contexts that returned `push: false`. With neither, the body is `LUMP contexts: <names>`. A pushed context that did not succeed opens the PR as a draft. Pass `draftOnFailure: false` to leave it ready for review. `title` and `body` may be functions of `{ branch, contexts }`. All options: [Open a PR and answer review comments](followups.md#open-a-pr-and-answer-review-comments).
 
 ## `defineConfig` generics
 

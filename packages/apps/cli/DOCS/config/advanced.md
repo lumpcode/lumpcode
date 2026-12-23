@@ -14,11 +14,11 @@ After Lumpcode has a branch workspace:
 4. Marker `git add` + commit. A context that returned `push: false` is discarded instead (reset to the previous context's commit) and stays `toDo`. Next context.
 5. Push, when at least one context was committed.
 6. [`finish`](../author/workflows.md#prepare-and-finish-a-branch) (if set) runs in `finally` whenever `prepare` succeeded. Its JSON return value is passed to `followup` as `finishResult`.
-7. `postTeardownWorkspaceFn` / `Command`, then generated workspace teardown (or handover to `followup`).
+7. Generated workspace teardown (or handover to `followup`).
 
 A thrown `prepare` skips the workflows and `finish`. A thrown workflow stops the branch: no further contexts, no push; `finish` and teardown still run, and their errors are logged without masking the run failure. What that means for the branch: [How a run works](../start/run.md#when-a-context-is-not-pushed).
 
-`lump-plan` does not run `prepare`, `finish`, or the post-teardown hook, and never calls the workflow.
+`lump-plan` does not run `prepare` or `finish`, and never calls the workflow.
 
 **Shared** loads and runs on this checkout (no pre-flight). **Dedicated** locked-preflights the clone to the scan branch before load (allowlist), then pre-flights `baseBranch` for the run. Signatures: [types](types.md).
 

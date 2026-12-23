@@ -4,7 +4,7 @@ Rules for `README.md`, package READMEs, `packages/apps/cli/DOCS/`, and published
 
 ### Positioning & vocabulary
 - **Headline & pitch**: lead with **Stop being the loop. Define the work once.** (root/CLI READMEs, npm `@lumpcode/cli` description, GitHub About); use *"a small software factory, as code"* as secondary/SEO framing (never "fleet of micro software factories", never "set up once"). Say *"everything you can code with your agent can become a factory"*.
-- **Core facts to carry**: agent runs inside the repo with existing skills/`AGENTS.md`/docs; git is the only state; PRs are opened by the user, or by kit helpers the author calls after `git push` (`openPr` in a `followup`, `openPrPostTeardown`); never claim the CLI opens PRs; worker belongs on an always-on machine; `@lumpcode/recipes` is recipes-first, then kit.
+- **Core facts to carry**: agent runs inside the repo with existing skills/`AGENTS.md`/docs; git is the only state; PRs are opened by the user, or by kit helpers the author calls after `git push` (`openPr` in `finish`); never claim the CLI opens PRs; worker belongs on an always-on machine; `@lumpcode/recipes` is recipes-first, then kit.
 - **Terms**:
   - **Lump**: committed factory (`.lumpcode/lumps/`, both repetitive sweeps and planned roadmaps).
   - **LUMP** backronym (*Loop Using Multiple Prompts*): only in root README **Why the name**, never on the website.
@@ -19,7 +19,7 @@ Rules for `README.md`, package READMEs, `packages/apps/cli/DOCS/`, and published
   - Contexts & `fromPathTemplate` / `matchFiles`: `DOCS/author/contexts.md`
   - `agent` & prompt options: `DOCS/author/agents.md`
   - `envFiles` / `refreshCommand` vs `once`: `DOCS/config/project.md#prepare-every-worktree`
-  - `openPrPostTeardown` PR body: `DOCS/author/recipes.md#open-a-pull-request-after-push`
+  - `openPr` PR body and options: `DOCS/author/recipes.md#open-a-pull-request-after-push`
   - `reset-presets`: `DOCS/reference/commands.md#lumpcode-reset-presets`
   - Run lifecycle, locks, branch resolution, `push: false`: `DOCS/start/run.md`
   - `maximumNumberOfConcurrentBranches` (caps `lump/<name>/*` branches, not PRs): `DOCS/start/worker.md`

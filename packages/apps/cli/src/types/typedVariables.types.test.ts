@@ -4,13 +4,12 @@
  */
 import * as path from 'node:path';
 
-import type { WorkflowFn, WorkspacePath } from '@lumpcode/core';
+import type { WorkflowFn } from '@lumpcode/core';
 import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { AgentCommandModule } from './AgentCommandModule';
 import type { LumpJsConfig } from './LumpJsConfig';
-import type { PostTeardownWorkspaceFn } from './PostTeardownWorkspaceFn';
 
 /** Type-checks one in-memory module next to this folder and returns its error messages. */
 function semanticErrors(source: string): string[] {
@@ -97,32 +96,18 @@ export const current: AgentCommandModule = { command, createSession: async () =>
     expectTypeOf(mod).toMatchTypeOf<AgentCommandModule>();
   });
 
-  it('postTeardownWorkspaceFn carries V', () => {
-    const postTeardown: PostTeardownWorkspaceFn<V> = (input) => {
-      expectTypeOf(input.lumpVariables).toEqualTypeOf<V>();
-      expectTypeOf(input.workspacePath).toEqualTypeOf<WorkspacePath>();
-      return { command: 'echo done' };
-    };
-    const config: LumpJsConfig<V, RV> = {
-      lumpVariables: { myHookFlag: true },
-      postTeardownWorkspaceFn: postTeardown,
-      contexts: [],
-      workflow: async () => {},
-    };
-    expectTypeOf(config.postTeardownWorkspaceFn).toEqualTypeOf<LumpJsConfig<V, RV>['postTeardownWorkspaceFn']>();
-  });
-
-  // Compiled at run time: the @ts-expect-error lines only hold once postSetupWorkspace* are gone.
-  it('LumpJsConfig has no postSetupWorkspaceFn or postSetupWorkspaceCommand, the hook input no workspaceStrategy', () => {
+  // Compiled at run time: the @ts-expect-error lines only hold once the workspace hooks are gone.
+  it('LumpJsConfig has no postSetupWorkspace* or postTeardownWorkspace* hooks', () => {
     expect(semanticErrors(`import type { LumpJsConfig } from './LumpJsConfig';
-import type { PostSetupWorkspaceFnInput } from './PostSetupWorkspaceFnInput';
 const workflow = async () => {};
 // @ts-expect-error postSetupWorkspaceFn was removed in 0.12.0: once in the workflow
 export const withFn: LumpJsConfig = { postSetupWorkspaceFn: () => {}, workflow };
 // @ts-expect-error postSetupWorkspaceCommand was removed in 0.12.0
 export const withCommand: LumpJsConfig = { postSetupWorkspaceCommand: 'npm i', workflow };
-// @ts-expect-error workspaceStrategy was removed in 0.12.0
-export type NoStrategy = PostSetupWorkspaceFnInput['workspaceStrategy'];
+// @ts-expect-error postTeardownWorkspaceFn was removed in 0.12.0: use finish
+export const withTeardownFn: LumpJsConfig = { postTeardownWorkspaceFn: () => {}, workflow };
+// @ts-expect-error postTeardownWorkspaceCommand was removed in 0.12.0
+export const withTeardownCommand: LumpJsConfig = { postTeardownWorkspaceCommand: 'echo', workflow };
 `)).toEqual([]);
   }, 60_000);
 });

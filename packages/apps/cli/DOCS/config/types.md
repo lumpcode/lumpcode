@@ -285,20 +285,9 @@ interface AgentCommandInput<Options extends JsonObject = JsonObject> {
 
 ```ts lifecycle.ts
 type DisabledFn = () => MaybePromise<boolean>
-
-type PostTeardownWorkspaceFn<V = LumpVariables> = (input: {
-  baseBranch: string
-  branchName: string
-  contextList: Context[]
-  contextResults: ContextResult[] // one per context run on this branch, in run order
-  workspacePath: string
-  executionWorkspacePath: string
-  projectRoot: string
-  lumpVariables: V
-}) => MaybePromise<{ command?: string } | void>
 ```
 
-`command` is a shell fragment in `workspacePath`. Empty / omitted means no extra command. No `setupWorkspaceFn` / `teardownWorkspaceFn` / `gitCommitMessageFn` or branch-name function in lump config.
+`prepare`, `finish` and `followup`: [lump config](lump.md). No `setupWorkspaceFn` / `teardownWorkspaceFn` / `gitCommitMessageFn` or branch-name function in lump config.
 
 ## Command module
 

@@ -42,7 +42,7 @@ A lump without `workflow` is invalid (`workflow is required.`), so is one withou
 
 ## Field forms
 
-**Functions** (`contexts`, `prepare`, `workflow`, `finish`, `followup`, `disabled`, `postTeardownWorkspaceFn`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
+**Functions** (`contexts`, `prepare`, `workflow`, `finish`, `followup`, `disabled`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
 
 ```ts config.ts
 import tickets from './tickets.ts'
@@ -75,11 +75,10 @@ agent: { command: myAgent },
 | `workflow` | One async function per context: `({ context, agent, shell, git, log, prepareResult, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. Required. [Write a workflow](../author/workflows.md). |
 | `finish` | Optional. Runs once per branch in `finally` after the workflow loop and push: `({ branch, contexts, prepareResult, failed, lumpVariables, projectRoot, workspacePath, shell, log, signal }) => FR \| void`. Any JSON return value is passed to `followup` as `finishResult`. Errors and timeouts are logged, never fail the run. [Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch). |
 | `followup` | Optional. One async function per dedicated run, after its push and `finish`: `({ branch, contexts, finishResult, workspacePath, projectRoot, lumpVariables, shell, log, lock, git, once, state, close, onClose }) => void`. Registers listeners and returns within 5 minutes; lives in its own process until the branch is merged or deleted, or until it is closed. Never in shared mode. [Write a followup](../author/followups.md). |
-| `lumpVariables` | Your own data for `contexts`, `prepare`, `workflow`, `finish`, `followup` and the teardown hook, typed. Reuse a lump with other values in one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go here. |
+| `lumpVariables` | Your own data for `contexts`, `prepare`, `workflow`, `finish` and `followup`, typed. Reuse a lump with other values in one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go here. |
 | `agent` | `{ command, model, extraArgs, options }`: the agent `agent.prompt()` and `agent.session()` use, and the lump level of its call settings. Usually set by the template. [Agents](../author/agents.md). |
 | `timeoutMillis` | Limit for the whole workflow (and `prepare`). Omitted: 2 hours. |
 | `finishTimeoutMillis` | Limit for `finish`. Omitted: 5 minutes. |
-| `postTeardownWorkspaceFn` / `Command` | Before generated teardown, in the branch workspace. Mutually exclusive. Not under the git lock; do not put git mutations here. `openPrPostTeardown` hooks in here. The function receives `contextResults`, one per context run on this branch, in run order. The command string does not. |
 | `baseBranch` | Exact execution branch. Omit to use the concrete discovery / primary branch. May be `({ effectiveDiscoveryBranch, contexts }) => string`. |
 | `discoveryBranch` / `discoveryBranches` | Where a dedicated worker finds this lump. Mutually exclusive. Globs allowed. Ignored for `run` in shared mode. |
 | `numberOfContextsPerBranch` | Default `1`. Raise it to group small diffs. |

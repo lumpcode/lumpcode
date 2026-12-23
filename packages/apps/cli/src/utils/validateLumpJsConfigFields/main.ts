@@ -22,6 +22,8 @@ export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
   { field: 'teardownFn', replacement: 'run it in a finally block in workflow' },
   { field: 'postSetupWorkspaceFn', replacement: 'use prepare() in config.ts; envFiles and refreshCommand prepare every worktree' },
   { field: 'postSetupWorkspaceCommand', replacement: 'use prepare() in config.ts; envFiles and refreshCommand prepare every worktree' },
+  { field: 'postTeardownWorkspaceFn', replacement: 'use finish() in config.ts (or followup() for long-lived listeners)' },
+  { field: 'postTeardownWorkspaceCommand', replacement: 'use finish() in config.ts (or followup() for long-lived listeners)' },
   { field: 'getContextListFn', replacement: 'contexts (the same function; call files() instead of reading codeBasePaths)' },
   { field: 'contextMatchFn', replacement: 'contexts: matchFiles(...) from lumpcode' },
   { field: 'contextListJson', replacement: 'contexts: a list of contexts, fromPathTemplate(...) from lumpcode, or a function that reads the file' },
@@ -73,7 +75,6 @@ export const MODULE_PATH_FIELDS: readonly string[] = [
   'finish',
   'contexts',
   'disabled',
-  'postTeardownWorkspaceFn',
   'followup',
 ];
 

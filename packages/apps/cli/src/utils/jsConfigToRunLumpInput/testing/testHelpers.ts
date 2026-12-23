@@ -52,14 +52,11 @@ export function resolveJsConf(
     executionWorktreePath?: string;
     /** Post-impl: concrete discovery branch bound before author context source + baseBranch resolve. */
     effectiveDiscoveryBranch?: string;
-    /** Post-impl: plan path skips composing post workspace hooks. */
-    skipPostWorkspaceHooks?: boolean;
     localConfig?: LocalConfig;
   } = {},
 ) {
   const {
     effectiveDiscoveryBranch,
-    skipPostWorkspaceHooks,
     localConfig,
     ...restOpts
   } = opts;
@@ -74,11 +71,9 @@ export function resolveJsConf(
     ...(restOpts.branchSuffix !== undefined ? { branchSuffix: restOpts.branchSuffix } : {}),
     ...(restOpts.executionWorktreePath !== undefined ? { executionWorktreePath: restOpts.executionWorktreePath } : {}),
     ...(effectiveDiscoveryBranch !== undefined ? { effectiveDiscoveryBranch } : {}),
-    ...(skipPostWorkspaceHooks !== undefined ? { skipPostWorkspaceHooks } : {}),
     ...(localConfig !== undefined ? { localConfig } : {}),
   } as Parameters<typeof jsConfigToRunLumpInput>[0] & {
     effectiveDiscoveryBranch?: string;
-    skipPostWorkspaceHooks?: boolean;
   });
 }
 

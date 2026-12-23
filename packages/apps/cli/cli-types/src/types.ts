@@ -11,8 +11,6 @@ export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
 export type { MergeObjs } from '../../src/types/MergeObjs';
 export type { Mode } from '../../src/types/Mode';
 export type { OutputDetail } from '../../src/types/OutputDetail';
-export type { PostSetupWorkspaceFnInput } from '../../src/types/PostSetupWorkspaceFnInput';
-export type { PostTeardownWorkspaceFn } from '../../src/types/PostTeardownWorkspaceFn';
 export type {
   AntigravityAgentPermissions,
   AntigravityPresetOptions,

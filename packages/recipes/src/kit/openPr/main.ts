@@ -1,8 +1,10 @@
 import { getGitCommitMessage } from '@lumpcode/cli-utils';
 import type { FinishBranch, FollowupContext, JsonObject, WorkspacePath } from '@lumpcode/core';
 
-import type { OpenPrProvider } from '../openPrPostTeardown';
 import { openGithubPrOnce } from './github';
+
+export const OPEN_PR_PROVIDERS = ['github'] as const;
+export type OpenPrProvider = (typeof OPEN_PR_PROVIDERS)[number];
 
 const LUMP_BRANCH_PREFIX = 'lump/';
 const DEFAULT_RETRIES = 4;

@@ -165,7 +165,34 @@ describe('validateLumpJsConfigFields', () => {
 
       it('leaves postSetupWorkspaceFn out of the module path fields', () => {
         expect(MODULE_PATH_FIELDS).not.toContain('postSetupWorkspaceFn');
-        expect(MODULE_PATH_FIELDS).toContain('postTeardownWorkspaceFn');
+      });
+    });
+
+    describe('postTeardownWorkspaceFn and postTeardownWorkspaceCommand', () => {
+      const replacement = 'use finish() in config.ts (or followup() for long-lived listeners)';
+
+      for (const [field, value] of [
+        ['postTeardownWorkspaceFn', () => undefined],
+        ['postTeardownWorkspaceFn', './hooks/postTeardownWorkspace.ts'],
+        ['postTeardownWorkspaceCommand', 'echo done'],
+      ] as const) {
+        it(`fails a config with ${field} (${typeof value}), naming it and finish`, () => {
+          expect(validate({ workflow, contexts, [field]: value })).toEqual({
+            success: false,
+            data: `Lump fields removed in 0.12.0: ${field} (${replacement}). See ${MIGRATE_0_12_DOCS_URL}`,
+          });
+        });
+      }
+
+      it('names both in one line, in list order', () => {
+        expect(validate({ postTeardownWorkspaceCommand: 'echo', workflow, postTeardownWorkspaceFn: () => undefined })).toEqual({
+          success: false,
+          data: `Lump fields removed in 0.12.0: postTeardownWorkspaceFn (${replacement}), postTeardownWorkspaceCommand (${replacement}). See ${MIGRATE_0_12_DOCS_URL}`,
+        });
+      });
+
+      it('leaves postTeardownWorkspaceFn out of the module path fields', () => {
+        expect(MODULE_PATH_FIELDS).not.toContain('postTeardownWorkspaceFn');
       });
     });
 
@@ -181,7 +208,6 @@ describe('validateLumpJsConfigFields', () => {
         'workflow',
         'finish',
         'disabled',
-        'postTeardownWorkspaceFn',
       ]));
       expect(MODULE_PATH_FIELDS).not.toContain('baseBranch');
       expect(MODULE_PATH_FIELDS).not.toContain('command');

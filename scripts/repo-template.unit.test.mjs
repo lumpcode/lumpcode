@@ -49,8 +49,35 @@ const TEMPLATE_AGENT = {
     options: { permissions: { permissionMode: 'bypassPermissions' } },
 };
 
+function finishInput(overrides = {}) {
+    const logs = [];
+    return {
+        logs,
+        input: {
+            branch: undefined,
+            contexts: [],
+            prepareResult: undefined,
+            failed: false,
+            lumpVariables: {},
+            projectRoot: repoRoot,
+            workspacePath: repoRoot,
+            log: (message) => logs.push(message),
+            signal: new AbortController().signal,
+            ...overrides,
+        },
+    };
+}
+
+function abortedSignal() {
+    const controller = new AbortController();
+    controller.abort();
+    return controller.signal;
+}
+
+const PUSHED_BRANCH = { name: 'lump/backlog/item', baseBranch: 'dev' };
+
 describe('defineLump', () => {
-    it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions and GitHub PR opening, and no worktree preparation', async () => {
+    it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions and a PR-opening finish, and no worktree preparation', async () => {
         const { defineLump } = await loadTemplate();
         const source = readFileSync(templatePath, 'utf8');
         expect(source).toContain("const COMMAND = 'claude-code'");
@@ -60,34 +87,83 @@ describe('defineLump', () => {
         expect(source).not.toContain('copyEnvFiles');
         expect(source).not.toContain('npm ci');
         expect(source).toContain('const OPEN_PR = true');
-        expect(source).toContain("openPrPostTeardown({ provider: 'github' })");
+        expect(source).toContain("provider: 'github'");
+        expect(source).not.toContain('openPrPostTeardown');
+        expect(source).not.toContain('postTeardownWorkspace');
 
         const config = defineLump({ prompt: { promptTemplate: 'Hi.' } });
         expect(config.agent).toEqual(TEMPLATE_AGENT);
         expect(config).not.toHaveProperty('command');
+        expect(config).not.toHaveProperty('postTeardownWorkspaceFn');
+        expect(config.followup).toBeUndefined();
         expect(config.lumpVariables).toBeUndefined();
         expect(config.steps).toBeUndefined();
-        expect(config.postTeardownWorkspaceFn).toEqual(expect.any(Function));
-        await expect(config.postTeardownWorkspaceFn({
-            baseBranch: 'dev',
-            branchName: 'dev',
-            contextList: [],
-            workspacePath: repoRoot,
-        })).resolves.toBeUndefined();
+        expect(config.finish).toEqual(expect.any(Function));
     });
 
-    it('lets a caller replace the agent and workspace hooks, and passes lumpVariables through untouched', async () => {
+    it('skips openPr when nothing was pushed', async () => {
         const { defineLump } = await loadTemplate();
-        const customTeardown = () => undefined;
+        const { finish } = defineLump({ prompt: { promptTemplate: 'Hi.' } });
+        const { input, logs } = finishInput();
+        await expect(finish(input)).resolves.toBeUndefined();
+        expect(logs).toEqual([]);
+    });
+
+    it('calls openPr for the pushed branch and returns its result when the lump has no finish', async () => {
+        const { defineLump } = await loadTemplate();
+        const { finish } = defineLump({ prompt: { promptTemplate: 'Hi.' } });
+        // An aborted signal stops openPr before it reaches `gh`.
+        const { input, logs } = finishInput({ branch: PUSHED_BRANCH, signal: abortedSignal() });
+        await expect(finish(input)).resolves.toEqual({ succeeded: false, error: 'openPr aborted' });
+        expect(logs).toEqual(['openPr failed: openPr aborted']);
+    });
+
+    it("runs the lump's own finish first, keeps its result, and leaves its followup untouched", async () => {
+        const { defineLump } = await loadTemplate();
+        const calls = [];
+        const followup = async () => undefined;
+        const config = defineLump({
+            prompt: { promptTemplate: 'Hi.' },
+            finish: (input) => {
+                calls.push(input.branch?.name);
+                return { mine: true };
+            },
+            followup,
+        });
+        expect(config.followup).toBe(followup);
+
+        const pushed = finishInput({ branch: PUSHED_BRANCH, signal: abortedSignal() });
+        await expect(config.finish(pushed.input)).resolves.toEqual({ mine: true });
+        expect(pushed.logs).toEqual(['openPr failed: openPr aborted']);
+
+        const notPushed = finishInput();
+        await expect(config.finish(notPushed.input)).resolves.toEqual({ mine: true });
+        expect(calls).toEqual(['lump/backlog/item', undefined]);
+        expect(notPushed.logs).toEqual([]);
+    });
+
+    it("still calls openPr when the lump's own finish throws, then rethrows", async () => {
+        const { defineLump } = await loadTemplate();
+        const { finish } = defineLump({
+            prompt: { promptTemplate: 'Hi.' },
+            finish: () => {
+                throw new Error('lump finish broke');
+            },
+        });
+        const { input, logs } = finishInput({ branch: PUSHED_BRANCH, signal: abortedSignal() });
+        await expect(finish(input)).rejects.toThrow('lump finish broke');
+        expect(logs).toEqual(['openPr failed: openPr aborted']);
+    });
+
+    it('lets a caller replace the agent and passes lumpVariables through untouched', async () => {
+        const { defineLump } = await loadTemplate();
         const lumpVariables = { model: 'x', team: 'core' };
-        const withFns = defineLump({
+        const custom = defineLump({
             agent: { command: 'copilot', model: 'other' },
             lumpVariables,
-            postTeardownWorkspaceFn: customTeardown,
         });
-        expect(withFns.agent).toEqual({ command: 'copilot', model: 'other' });
-        expect(withFns.lumpVariables).toBe(lumpVariables);
-        expect(withFns.postTeardownWorkspaceFn).toBe(customTeardown);
+        expect(custom.agent).toEqual({ command: 'copilot', model: 'other' });
+        expect(custom.lumpVariables).toBe(lumpVariables);
 
         const partial = defineLump({ agent: { model: 'other' } });
         expect(partial.agent).toEqual({ ...TEMPLATE_AGENT, model: 'other' });
@@ -98,14 +174,7 @@ describe('defineLump', () => {
         expect(quiet.agent.options).toEqual({ ...TEMPLATE_AGENT.options, outputDetail: 'quiet' });
         const ownPermissions = defineLump({ agent: { options: { permissions: { permissionMode: 'plan' } } } });
         expect(ownPermissions.agent.options).toEqual({ permissions: { permissionMode: 'plan' } });
-
-        const withCommands = defineLump({
-            postTeardownWorkspaceCommand: 'echo done',
-        });
-        expect(withCommands.postTeardownWorkspaceFn).toBeUndefined();
-        expect(withCommands.postTeardownWorkspaceCommand).toBe('echo done');
     });
-
 });
 
 describe('this repo on a worker (project.json and groups)', () => {
