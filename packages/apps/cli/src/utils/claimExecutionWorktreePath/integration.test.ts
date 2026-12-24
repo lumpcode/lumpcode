@@ -30,6 +30,7 @@ function lumpExecution(id: string): LumpExecution {
     plannedSha: 'x',
     baseBranch: 'main',
     contextNames: ['a'],
+    contexts: [{ name: 'a', variables: {} }],
     branchSuffix: 'a',
   };
 }

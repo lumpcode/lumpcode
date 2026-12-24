@@ -73,6 +73,7 @@ export async function createExecutorProject(input: {
         discoveryBranch: 'main',
         plannedSha: execGit('rev-parse origin/main', projectRoot),
         baseBranch: 'main',
+        contexts: fields.contextNames.map((name) => ({ name, variables: {} })),
         branchSuffix: fields.contextNames.length === 1 ? fields.contextNames[0]! : fields.id.slice(3, 11),
         ...fields,
       };

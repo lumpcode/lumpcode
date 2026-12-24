@@ -18,7 +18,7 @@ import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLoca
 import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
 import { claimExecutionWorktreePath } from '../claimExecutionWorktreePath';
 import { copyEnvFiles, removeEnvFilesNotIgnored } from '../copyEnvFiles';
-import { type ExecutionQueue, openExecutionQueue } from '../executionQueue';
+import { type ExecutionQueue, openExecutionQueue, parseLumpExecution } from '../executionQueue';
 import { addLockedExecutionWorktree, executionWorktreePath, removeExecutionWorktree } from '../executionWorktree';
 import type { ProcessOwner } from '../fileQueue';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
@@ -80,10 +80,10 @@ function nowIso(): string {
  * failed claim returns at once, without touching git), refreshes the remote-tracking refs,
  * claims its worktree path and creates the worktree locked in one call at the latest discovery
  * sha, copies `envFiles`, runs `refreshCommand`, loads the config there and revalidates the
- * reserved contexts (before the switch), switches to `lump/<lump>/<branchSuffix>` (second
- * `refreshCommand`), runs the workflow and pushes. On every exit path it removes its worktree
- * and local branch before it completes its queue file, unless an eligible run of a lump with
- * `followup` handed the worktree over (`handoverFollowup`).
+ * planned contexts against remote git status without re-calling `contexts()`, switches to
+ * `lump/<lump>/<branchSuffix>` (second `refreshCommand`), runs the workflow and pushes. On every
+ * exit path it removes its worktree and local branch before it completes its queue file, unless
+ * an eligible run of a lump with `followup` handed the worktree over (`handoverFollowup`).
  */
 export async function runExecutor(input: RunExecutorInput): Promise<Success<RunExecutorOutput> | Failure<string>> {
   const { lumpExecutionId, globalConfigFolderPath, projectRoot } = input;
@@ -104,7 +104,12 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     (entry) => entry.item.id === lumpExecutionId && entry.owner?.pid === owner.pid && entry.owner.startId === owner.startId,
   );
   if (!mine) return failure(`executor ${lumpExecutionId}: no running/ file owned by this process`);
-  const { leftovers: _leftovers, result: _result, ...lumpExecution } = mine.item;
+  const parsedExecution = parseLumpExecution(mine.item);
+  if (!parsedExecution.success) {
+    await queue.complete(lumpExecutionId, { status: 'failed', finishedAt: nowIso(), message: parsedExecution.data });
+    return failure(`executor ${lumpExecutionId}: ${parsedExecution.data}`);
+  }
+  const lumpExecution = parsedExecution.data;
 
   const logger = input.logger ?? createWorkerLogLogger({
     globalConfigFolderPath,
@@ -277,6 +282,7 @@ async function execute(ctx: {
     localConfigFolderPath: worktreeConfigFolder,
     globalConfigFolderPath,
     projectBaseBranch: lumpExecution.baseBranch,
+    resolvedBaseBranch: lumpExecution.baseBranch,
     executionWorkspacePath: worktreePath,
     trigger: lumpExecution.trigger,
     branchSuffix: lumpExecution.branchSuffix,
@@ -306,8 +312,7 @@ async function execute(ctx: {
 
   const runResult = await runLump({
     ...runInput,
-    baseBranch: lumpExecution.baseBranch,
-    contextNames: lumpExecution.contextNames,
+    reservedContexts: lumpExecution.contexts,
     refreshRemoteTrackingRefsFn: async () => success(undefined),
     ...(gitPushFn ? { gitPushFn } : {}),
     getKeepHistoryFilePathFn: jsConfig.keepHistory
@@ -320,13 +325,7 @@ async function execute(ctx: {
   const { contextResults = [], droppedContexts = [], contextNames, finishResult } = runResult.data.result;
   const hasFollowup = typeof (jsConfig as { followup?: unknown }).followup === 'function';
   state.handover = { hasFollowup, contextResults, ...(jsConfig.lumpVariables ? { lumpVariables: jsConfig.lumpVariables } : {}), ...(finishResult !== undefined ? { finishResult } : {}) };
-  const base = {
-    finishedAt: nowIso(),
-    executedSha: sha,
-    branch,
-    droppedContexts,
-    ranContexts: contextNames,
-  };
+  const base = { finishedAt: nowIso(), executedSha: sha, branch, droppedContexts, ranContexts: contextNames };
   if (contextNames.length === 0) {
     return { ...base, status: 'nothingToDo', message: 'no reserved context can still run' };
   }

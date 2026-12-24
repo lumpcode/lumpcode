@@ -61,6 +61,7 @@ describe('stop command', () => {
       plannedSha: 'abc',
       baseBranch: 'main',
       contextNames: [id],
+      contexts: [{ name: id, variables: {} }],
       branchSuffix: id,
     };
   }

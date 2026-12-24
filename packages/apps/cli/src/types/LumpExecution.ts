@@ -1,32 +1,43 @@
-import type { LumpTrigger } from '@lumpcode/core';
+import { type Context, type LumpTrigger, validateContexts } from '@lumpcode/core';
+import * as z from 'zod';
 
 /** A live process as owner checks read it: the pid alone can be reused, the start id cannot. */
 type ProcessOwner = { pid: number; startId: string };
 
+const contextsSchema = z.custom<Context[]>(() => true).superRefine((value, ctx) => {
+  const checked = validateContexts(value);
+  if (!checked.success) ctx.addIssue({ code: 'custom', message: checked.data });
+});
+
 /**
- * A resolved unit of execution: one lump, one discovery branch, the contexts reserved for it.
- * One file in the execution queue (`queues/execution/`); `queued/` and `running/` files reserve.
+ * Schema for a resolved unit of execution: one lump, one discovery branch, the contexts reserved
+ * for it. One file in the execution queue (`queues/execution/`); `queued/` and `running/` files
+ * reserve. `LumpExecution` is inferred from this schema so runtime validation and types stay in sync.
  */
-export type LumpExecution = {
-  version: 1;
+export const lumpExecutionSchema = z.object({
+  version: z.literal(1),
   /** `le-<random>`, `[A-Za-z0-9_-]`. */
-  id: string;
-  createdAt: string;
+  id: z.string().min(1),
+  createdAt: z.string().min(1),
   /** The due item it fills; absent for `lumpcode run`. */
-  dueItemId?: string;
-  /** The executor calls the context sourcing with it. */
-  trigger: LumpTrigger;
-  groupId?: string;
-  lumpName: string;
-  discoveryBranch: string;
+  dueItemId: z.string().min(1).optional(),
+  /** What asked for the work (`'cron'` or `'run'`). */
+  trigger: z.enum(['cron', 'run']) satisfies z.ZodType<LumpTrigger>,
+  groupId: z.string().min(1).optional(),
+  lumpName: z.string().min(1),
+  discoveryBranch: z.string().min(1),
   /** Trace: the discovery branch sha the planner read. */
-  plannedSha: string;
-  baseBranch: string;
+  plannedSha: z.string().min(1),
+  baseBranch: z.string().min(1),
   /** Reserved, in planned run order. */
-  contextNames: string[];
+  contextNames: z.array(z.string().min(1)),
+  /** Planned contexts (name, JSON variables, options) from discovery, in run order. */
+  contexts: contextsSchema,
   /** Work branch `lump/<lump>/<branchSuffix>`, execution worktree `.lumpcode/worktrees/<work branch>/`. */
-  branchSuffix: string;
-};
+  branchSuffix: z.string().min(1),
+});
+
+export type LumpExecution = z.infer<typeof lumpExecutionSchema>;
 
 export type LumpExecutionResult = {
   /** `nothingToDo` also covers a batch whose contexts all returned `push: false`. */

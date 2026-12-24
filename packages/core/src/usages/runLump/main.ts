@@ -44,7 +44,7 @@ export async function runLump<
     onCommandOutput,
     lumpName,
     contextName,
-    contextNames,
+    reservedContexts,
     trigger = 'run',
     timeoutMillis,
     finishTimeoutMillis,
@@ -59,22 +59,12 @@ export async function runLump<
   const lumpVariables = (lumpVariablesInput ?? {}) as V;
   const logger = loggerInput ?? createConsoleLogger({});
 
-  const sourcing = {
-    contexts,
-    discoveryBranch: discoveryBranch ?? baseBranch,
-    lumpVariables,
-    trigger,
-    projectRoot,
-    baseBranch,
-    gitCommitMessageFn,
-    logger,
-    refreshRemoteTrackingRefsFn,
-  };
+  const statusParams = { lumpVariables, projectRoot, baseBranch, gitCommitMessageFn, logger, refreshRemoteTrackingRefsFn };
   let nextContextsForBranchList: Context[];
   let droppedContexts: DroppedContext[] | undefined;
 
-  if (contextNames !== undefined) {
-    const reserved = await getReservedContextList({ ...sourcing, contextNames });
+  if (reservedContexts !== undefined) {
+    const reserved = await getReservedContextList({ ...statusParams, reservedContexts });
     if (!reserved.success) {
       return failure({ message: 'Error in runLump: Failed to get the reserved contexts. Original Error: ' + reserved.data.message });
     }
@@ -82,7 +72,13 @@ export async function runLump<
     droppedContexts = reserved.data.droppedContexts;
     for (const dropped of droppedContexts) logger.info(`context ${dropped.name} dropped: ${dropped.reason}`);
   } else {
-    const contextListToDoResult = await getToDoContextList({ ...sourcing, contextName });
+    const contextListToDoResult = await getToDoContextList({
+      ...statusParams,
+      contexts,
+      discoveryBranch: discoveryBranch ?? baseBranch,
+      trigger,
+      contextName,
+    });
 
     if (!contextListToDoResult.success) {
       if (contextListToDoResult.data.code === 'contextName') {
@@ -222,12 +218,12 @@ export interface RunLumpInput<
      */
   contextName?: string;
   /**
-     * The contexts a planner reserved, in run order. When set, runs exactly those still
-     * present, `toDo` and with `dependsOnContexts` finished, with their current variables; the
-     * others land in `result.droppedContexts`. No re-ranking; `numberOfContextsPerBranch` and
-     * `contextName` are ignored.
+     * The contexts a planner reserved, in run order. When set, runs exactly those still `toDo`
+     * with `dependsOnContexts` finished, using their persisted variables without re-running
+     * `contexts`; the others land in `result.droppedContexts`. No re-ranking;
+     * `numberOfContextsPerBranch` and `contextName` are ignored.
      */
-  contextNames?: string[];
+  reservedContexts?: Context<CV>[];
   /** What asked for the work, passed to `contexts`. Default `'run'`. */
   trigger?: LumpTrigger;
 }
@@ -240,7 +236,7 @@ export interface RunLumpOutput {
     contextResults?: ContextResult[];
     /** JSON value returned by `finish`, if any. */
     finishResult?: JsonValue;
-    /** Reserved contexts that failed validation (`contextNames` runs only). */
+    /** Reserved contexts that failed validation (`reservedContexts` runs only). */
     droppedContexts?: DroppedContext[];
   };
 }

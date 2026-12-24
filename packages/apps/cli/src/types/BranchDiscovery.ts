@@ -1,4 +1,4 @@
-import type { LumpTrigger } from '@lumpcode/core';
+import type { Context, LumpTrigger } from '@lumpcode/core';
 
 import type { AuthoringPackageEntry } from '../utils/lumpAuthoringPackages';
 import type { ContextStatusRecord } from './ContextStatusRecord';
@@ -32,7 +32,7 @@ export type DiscoveredLine = {
   trigger: LumpTrigger;
   baseBranch: string;
   /** `toDo`, `dependsOnContexts` finished, best priority (lowest) first. */
-  contexts: Array<{ name: string; priority: number; dependsOnContexts: string[] }>;
+  contexts: Context[];
   /** Config or contexts failed: the line is skipped. */
   error?: string;
   /** Index of the first lump discovery rule matching the branch: ties between lines go to the lower one. */

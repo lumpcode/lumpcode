@@ -48,6 +48,7 @@ function pushedFirstRun(): Mock<RunIndependentLumpExecutionFn> {
         plannedSha: 'abc',
         baseBranch: 'main',
         contextNames: ['README'],
+        contexts: [{ name: 'README', variables: {} }],
         branchSuffix: 'README',
       },
       result: { status: 'pushed' as const, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/myFirstLump/README' },

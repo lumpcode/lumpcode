@@ -106,6 +106,7 @@ describe('setup resume and dedicated worker', () => {
           plannedSha: 'abc',
           baseBranch: 'main',
           contextNames: ['KEEP'],
+          contexts: [{ name: 'KEEP', variables: {} }],
           branchSuffix: 'KEEP',
         },
         result: { status: 'pushed' as const, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/myFirstLump/KEEP' },

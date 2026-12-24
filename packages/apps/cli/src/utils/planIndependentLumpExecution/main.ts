@@ -166,6 +166,7 @@ export async function planIndependentLumpExecution(input: {
     }
 
     const id = newLumpExecutionId();
+    const contextNames = entry.contexts.map((context) => context.name);
     const lumpExecution: LumpExecutionFile = {
       version: 1,
       id,
@@ -175,11 +176,12 @@ export async function planIndependentLumpExecution(input: {
       discoveryBranch: entry.line.discoveryBranch,
       plannedSha: entry.line.sha,
       baseBranch: entry.line.baseBranch,
-      contextNames: entry.contextNames,
-      branchSuffix: lumpExecutionBranchSuffix({ lumpExecutionId: id, contextNames: entry.contextNames }),
+      contextNames,
+      contexts: entry.contexts,
+      branchSuffix: lumpExecutionBranchSuffix({ lumpExecutionId: id, contextNames }),
     };
     await queue.enqueueClaimed(lumpExecution, input.owner);
-    logger.info(`planned ${id}: lump ${lumpName}, ${entry.line.discoveryBranch}, contexts ${entry.contextNames.join(', ')}`);
+    logger.info(`planned ${id}: lump ${lumpName}, ${entry.line.discoveryBranch}, contexts ${contextNames.join(', ')}`);
     return success({ kind: 'planned' as const, lumpExecution, notes });
   } finally {
     await lock.data();

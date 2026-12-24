@@ -20,7 +20,7 @@ function line(fields: Omit<Partial<DiscoveredLine>, 'contexts'> & { contexts: Ar
     numberOfContextsPerBranch: 1,
     discoveryRuleIndex: 0,
     ...fields,
-    contexts: fields.contexts.map(([name, priority]) => ({ name, priority, dependsOnContexts: [] })),
+    contexts: fields.contexts.map(([name, priority]) => ({ name, variables: {}, options: { priority } })),
   };
 }
 

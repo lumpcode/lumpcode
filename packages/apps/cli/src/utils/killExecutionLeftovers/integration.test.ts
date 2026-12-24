@@ -155,6 +155,7 @@ describePosix('killExecutionLeftovers', () => {
         plannedSha: 'x',
         baseBranch: 'main',
         contextNames: ['a'],
+        contexts: [{ name: 'a', variables: {} }],
         branchSuffix: 'a',
       },
       { pid: 999_999, startId: 'dead' },

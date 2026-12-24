@@ -61,7 +61,7 @@ describe('E2E executor scenarios', () => {
   it('EXEC-S1 the executor entry runs a queued LumpExecution to push and leaves no worktree or local lump/ branch', async () => {
     project = await createExecutorProject({ prefix: 'e2e-executor-push-' });
     await project.writeLump('e2eLump', writingLumpConfig({ contexts: [{ name: 'README', variables: { v: 'x' } }] }));
-    await project.queue.enqueue(project.lumpExecution({ id: 'le-e2epush1', lumpName: 'e2eLump', contextNames: ['README'] }));
+    await project.queue.enqueue(project.lumpExecution({ id: 'le-e2epush1', lumpName: 'e2eLump', contextNames: ['README'], contexts: [{ name: 'README', variables: { v: 'x' } }] }));
 
     const { exited } = startExecutor(project, 'le-e2epush1');
 

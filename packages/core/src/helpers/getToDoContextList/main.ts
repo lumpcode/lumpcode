@@ -8,6 +8,7 @@ import {
   type RefreshRemoteTrackingRefsFn,
 } from '../refreshRemoteTrackingRefs';
 import { CodeBasePathsError, sourceContexts } from '../sourceContexts';
+import { validateContexts } from '../validateContexts';
 
 export type GetToDoContextListFailure = {
   message: string;
@@ -15,14 +16,8 @@ export type GetToDoContextListFailure = {
   code?: 'contextName';
 };
 
-type ContextSourcingParams<V extends LumpVariables> = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  contexts: Contexts<any, V>;
-  /** The branch the contexts are sourced for (`ContextsInput.discoveryBranch`). Omitted: `baseBranch`. */
-  discoveryBranch?: string;
+type ContextStatusParams<V extends LumpVariables> = {
   lumpVariables: V;
-  /** What asked for the work, passed to `contexts`. Default `'run'`. */
-  trigger?: LumpTrigger;
   gitCommitMessageFn: GitCommitMessageFn<V>;
   projectRoot: string;
   baseBranch: string;
@@ -32,6 +27,15 @@ type ContextSourcingParams<V extends LumpVariables> = {
      * CLI injects a git-common-dir-locked wrapper.
      */
   refreshRemoteTrackingRefsFn?: RefreshRemoteTrackingRefsFn;
+};
+
+type ContextSourcingParams<V extends LumpVariables> = ContextStatusParams<V> & {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  contexts: Contexts<any, V>;
+  /** The branch the contexts are sourced for (`ContextsInput.discoveryBranch`). Omitted: `baseBranch`. */
+  discoveryBranch?: string;
+  /** What asked for the work, passed to `contexts`. Default `'run'`. */
+  trigger?: LumpTrigger;
 };
 
 /** A reserved context that cannot run any more, and why. */
@@ -44,10 +48,17 @@ export async function getToDoContextList<V extends LumpVariables = LumpVariables
      */
   contextName?: string;
 }): Promise<Success<Context[]> | Failure<GetToDoContextListFailure>> {
-  const { logger, contextName } = params;
-  const loaded = await loadContextsAndStatuses(params);
-  if (!loaded.success) return loaded;
-  const { contextList, contextStatusMap } = loaded.data;
+  const { contexts, discoveryBranch, lumpVariables, trigger = 'run', projectRoot, baseBranch, logger, contextName } = params;
+  let sourced: Awaited<ReturnType<typeof sourceContexts>>;
+  try {
+    sourced = await sourceContexts({ contexts, projectRoot, discoveryBranch: discoveryBranch ?? baseBranch, lumpVariables, trigger });
+  } catch (error) {
+    if (error instanceof CodeBasePathsError) return failure({ message: error.message });
+    throw error;
+  }
+  if (!sourced.success) return failure({ message: sourced.data });
+  const contextList = sourced.data;
+  const contextStatusMap = await loadContextStatuses({ ...params, contextList });
 
   if (contextName !== undefined) {
     const selected = selectNamedContext({ contextName, contextList, contextStatusMap });
@@ -57,7 +68,7 @@ export async function getToDoContextList<V extends LumpVariables = LumpVariables
   }
 
   const contextListToDo = contextList
-    .filter((context) => contextIsRunnable(context, contextStatusMap))
+    .filter((context) => contextNotRunnableReason(context, contextStatusMap) === undefined)
     .sort((a, b) => (a.options?.priority || 0) - (b.options?.priority || 0));
 
   logger?.verbose(`contextListToDo ${JSON.stringify(contextListToDo)}`);
@@ -66,35 +77,33 @@ export async function getToDoContextList<V extends LumpVariables = LumpVariables
 }
 
 /**
- * The reserved `contextNames` that can still run, in reserved order, with their current
- * variables: still in the list, still `toDo`, `dependsOnContexts` finished. The others are
- * dropped with a reason. No re-ranking.
+ * The reserved `reservedContexts` that can still run, in reserved order: still `toDo`,
+ * `dependsOnContexts` finished. Uses the planned contexts directly without re-running `contexts`;
+ * the others are dropped with a reason. No re-ranking.
  */
 export async function getReservedContextList<V extends LumpVariables = LumpVariables>(
-  params: ContextSourcingParams<V> & { contextNames: string[] },
+  params: ContextStatusParams<V> & { reservedContexts: Context[] },
 ): Promise<Success<{ contexts: Context[]; droppedContexts: DroppedContext[] }> | Failure<GetToDoContextListFailure>> {
-  const loaded = await loadContextsAndStatuses(params);
-  if (!loaded.success) return loaded;
-  const { contextList, contextStatusMap } = loaded.data;
+  const validated = validateContexts(params.reservedContexts);
+  if (!validated.success) return failure({ message: validated.data });
+  const contextStatusMap = await loadContextStatuses({ ...params, contextList: validated.data });
   const contexts: Context[] = [];
   const droppedContexts: DroppedContext[] = [];
-  for (const name of params.contextNames) {
-    const selected = selectNamedContext({ contextName: name, contextList, contextStatusMap });
-    if (selected.success) contexts.push(...selected.data);
-    else droppedContexts.push({ name, reason: selected.data.message });
+  for (const context of validated.data) {
+    const reason = contextNotRunnableReason(context, contextStatusMap);
+    if (reason === undefined) contexts.push(context);
+    else droppedContexts.push({ name: context.name, reason });
   }
   params.logger?.verbose(`reserved contexts ${JSON.stringify(contexts.map((c) => c.name))}`);
   return success({ contexts, droppedContexts });
 }
 
-async function loadContextsAndStatuses<V extends LumpVariables>(
-  params: ContextSourcingParams<V>,
-): Promise<Success<{ contextList: Context[]; contextStatusMap: Map<string, ContextStatus> }> | Failure<GetToDoContextListFailure>> {
+async function loadContextStatuses<V extends LumpVariables>(
+  params: ContextStatusParams<V> & { contextList: Context[] },
+): Promise<Map<string, ContextStatus>> {
   const {
-    contexts,
-    discoveryBranch,
+    contextList,
     lumpVariables,
-    trigger = 'run',
     gitCommitMessageFn,
     projectRoot,
     baseBranch,
@@ -102,70 +111,54 @@ async function loadContextsAndStatuses<V extends LumpVariables>(
     refreshRemoteTrackingRefsFn = refreshRemoteTrackingRefs,
   } = params;
 
-  let sourced: Awaited<ReturnType<typeof sourceContexts>>;
-  try {
-    sourced = await sourceContexts({
-      contexts,
-      projectRoot,
-      discoveryBranch: discoveryBranch ?? baseBranch,
-      lumpVariables,
-      trigger,
-    });
-  } catch (error) {
-    if (error instanceof CodeBasePathsError) return failure({ message: error.message });
-    throw error;
-  }
-  if (!sourced.success) return failure({ message: sourced.data });
-  const contextList: Context[] = sourced.data;
-
-  const allCtxNames = contextList.flatMap((context) => [context.name, ...(context.options?.dependsOnContexts ?? [])]);
-  const allCtxNamesSet = new Set(allCtxNames);
-  const allCtxNamesList = Array.from(allCtxNamesSet);
+  const allCtxNamesList = Array.from(
+    new Set(contextList.flatMap((context) => [context.name, ...(context.options?.dependsOnContexts ?? [])])),
+  );
 
   const refreshResult = await refreshRemoteTrackingRefsFn({ projectRoot });
-  let contextStatusMap: Map<string, ContextStatus>;
-
   if (!refreshResult.success) {
     logger?.warn(
       `Failed to refresh remote-tracking refs for context status; treating contexts as toDo: ${refreshResult.data}`,
     );
-    contextStatusMap = new Map(allCtxNamesList.map((name) => [name, 'toDo' as const]));
-  } else {
-    const contextStatusList = await Promise.all(
-      allCtxNamesList.map((contextName) =>
-        getContextStatus({
-          contextName,
-          contextVariables: {},
-          gitCommitMessageFn,
-          lumpVariables,
-          projectRoot,
-          baseBranch,
-          logger,
-          skipFetch: true,
-        }),
-      ),
-    );
-    contextStatusMap = new Map(
-      allCtxNamesList.map((contextName, i) => [contextName, contextStatusList[i]!]),
-    );
+    return new Map(allCtxNamesList.map((name) => [name, 'toDo' as const]));
   }
 
-  return success({ contextList, contextStatusMap });
+  const contextStatusList = await Promise.all(
+    allCtxNamesList.map((contextName) =>
+      getContextStatus({
+        contextName,
+        contextVariables: {},
+        gitCommitMessageFn,
+        lumpVariables,
+        projectRoot,
+        baseBranch,
+        logger,
+        skipFetch: true,
+      }),
+    ),
+  );
+  return new Map(
+    allCtxNamesList.map((contextName, i) => [contextName, contextStatusList[i]!]),
+  );
 }
 
-function contextIsRunnable(
+function contextNotRunnableReason(
   context: Context,
   contextStatusMap: Map<string, ContextStatus>,
-): boolean {
-  const contextStatus = contextStatusMap.get(context.name);
-  if (contextStatus && contextStatus !== 'toDo') return false;
-
-  const deps = context.options?.dependsOnContexts;
-  if (deps && deps.length > 0) {
-    return deps.every((dep) => contextStatusMap.get(dep) === 'finished');
+): string | undefined {
+  const status = contextStatusMap.get(context.name);
+  if (status && status !== 'toDo') {
+    return `Context "${context.name}" is not toDo (it is ${status}).`;
   }
 
-  return true;
+  const unmet = (context.options?.dependsOnContexts ?? []).filter(
+    (dep) => contextStatusMap.get(dep) !== 'finished',
+  );
+  if (unmet.length > 0) {
+    return `Context "${context.name}" is waiting on dependsOnContexts: ${unmet.join(', ')}.`;
+  }
+
+  return undefined;
 }
 
 function selectNamedContext(input: {
@@ -183,24 +176,9 @@ function selectNamedContext(input: {
     return failure(missing);
   }
 
-  const status = contextStatusMap.get(contextName);
-  if (status && status !== 'toDo') {
-    const notToDo: GetToDoContextListFailure = {
-      message: `Context "${contextName}" is not toDo (it is ${status}).`,
-      code: 'contextName',
-    };
-    return failure(notToDo);
-  }
-
-  const unmet = (named.options?.dependsOnContexts ?? []).filter(
-    (dep) => contextStatusMap.get(dep) !== 'finished',
-  );
-  if (unmet.length > 0) {
-    const waiting: GetToDoContextListFailure = {
-      message: `Context "${contextName}" is waiting on dependsOnContexts: ${unmet.join(', ')}.`,
-      code: 'contextName',
-    };
-    return failure(waiting);
+  const reason = contextNotRunnableReason(named, contextStatusMap);
+  if (reason !== undefined) {
+    return failure<GetToDoContextListFailure>({ message: reason, code: 'contextName' });
   }
 
   return success([named]);

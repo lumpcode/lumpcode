@@ -138,11 +138,7 @@ async function readLine(input: {
   return {
     ...base,
     baseBranch: runInput.data.baseBranch,
-    contexts: todo.data.map((context) => ({
-      name: context.name,
-      priority: context.options?.priority || 0,
-      dependsOnContexts: context.options?.dependsOnContexts ?? [],
-    })),
+    contexts: todo.data,
     discoveryRuleIndex: ruleIndex,
     numberOfContextsPerBranch: runInput.data.numberOfContextsPerBranch ?? 1,
     ...(lump.jsConfig.maximumNumberOfConcurrentBranches !== undefined

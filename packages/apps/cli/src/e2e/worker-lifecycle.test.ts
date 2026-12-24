@@ -262,7 +262,7 @@ describe('E2E worker lifecycle', () => {
     const sha = git('rev-parse main', project.remoteDir);
     await fs.writeFile(
       path.join(executionQueueDir, 'queued', `${queuedId}.json`),
-      JSON.stringify({ version: 1, id: queuedId, createdAt: new Date().toISOString(), dueItemId: 'cron-e2e-manual-0', groupId: 'e2e', trigger: 'cron', lumpName: 'gated', discoveryBranch: 'main', plannedSha: sha, baseBranch: 'main', contextNames: ['SECOND'], branchSuffix: 'SECOND' }),
+      JSON.stringify({ version: 1, id: queuedId, createdAt: new Date().toISOString(), dueItemId: 'cron-e2e-manual-0', groupId: 'e2e', trigger: 'cron', lumpName: 'gated', discoveryBranch: 'main', plannedSha: sha, baseBranch: 'main', contextNames: ['SECOND'], contexts: [{ name: 'SECOND', variables: {} }], branchSuffix: 'SECOND' }),
     );
     const cancelQueued = await runE2eCli({ project, args: ['cancel', 'le-e2equeued', '--json'] });
     expectCliOk(cancelQueued, 'cancel queued');

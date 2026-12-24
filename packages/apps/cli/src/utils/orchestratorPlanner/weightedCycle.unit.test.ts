@@ -13,12 +13,16 @@ function line(fields: Omit<Partial<DiscoveredLine>, 'contexts'> & { contexts: Ar
     numberOfContextsPerBranch: 1,
     discoveryRuleIndex: 0,
     ...fields,
-    contexts: fields.contexts.map(([name, priority, dependsOnContexts]) => ({ name, priority, dependsOnContexts: dependsOnContexts ?? [] })),
+    contexts: fields.contexts.map(([name, priority, dependsOnContexts]) => ({
+      name,
+      variables: {},
+      options: { priority, ...(dependsOnContexts ? { dependsOnContexts } : {}) },
+    })),
   };
 }
 
 function summary(queue: ReturnType<typeof buildPlanningQueues>, lumpName = 'lump') {
-  return (queue.get(lumpName) ?? []).map((entry) => `${entry.line.discoveryBranch}:${entry.contextNames.join('+')}`);
+  return (queue.get(lumpName) ?? []).map((entry) => `${entry.line.discoveryBranch}:${entry.contexts.map((c) => c.name).join('+')}`);
 }
 
 describe('buildWeightedCycle', () => {

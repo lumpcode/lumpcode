@@ -62,6 +62,7 @@ describe('run command — dedicated mode (independent-run)', () => {
     plannedSha: 'abc',
     baseBranch: 'ver/0.0.9',
     contextNames: ['README'],
+    contexts: [{ name: 'README', variables: {} }],
     branchSuffix: 'README',
   };
 
