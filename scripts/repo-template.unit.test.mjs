@@ -44,7 +44,7 @@ async function loadTemplate() {
 
 const TEMPLATE_AGENT = {
     command: 'claude-code',
-    model: 'claude-opus-5-5',
+    model: 'opus',
     extraArgs: ['--effort', 'medium'],
     options: { permissions: { permissionMode: 'bypassPermissions' } },
 };
@@ -77,11 +77,11 @@ function abortedSignal() {
 const PUSHED_BRANCH = { name: 'lump/backlog/item', baseBranch: 'dev' };
 
 describe('defineLump', () => {
-    it('injects claude-code, Opus 5.5 at medium effort with bypassPermissions and a PR-opening finish, and no worktree preparation', async () => {
+    it('injects claude-code, opus at medium effort with bypassPermissions, PR-opening finish, and default PR-comment followup', async () => {
         const { defineLump } = await loadTemplate();
         const source = readFileSync(templatePath, 'utf8');
         expect(source).toContain("const COMMAND = 'claude-code'");
-        expect(source).toContain("const MODEL = 'claude-opus-5-5'");
+        expect(source).toContain("const MODEL = 'opus'");
         expect(source).toContain("const EFFORT = 'medium'");
         expect(source).not.toContain('INSTALL_COMMAND');
         expect(source).not.toContain('copyEnvFiles');
@@ -95,10 +95,32 @@ describe('defineLump', () => {
         expect(config.agent).toEqual(TEMPLATE_AGENT);
         expect(config).not.toHaveProperty('command');
         expect(config).not.toHaveProperty('postTeardownWorkspaceFn');
-        expect(config.followup).toBeUndefined();
+        expect(config.followup).toEqual(expect.any(Function));
         expect(config.lumpVariables).toBeUndefined();
         expect(config.steps).toBeUndefined();
         expect(config.finish).toEqual(expect.any(Function));
+    });
+
+    it('default followup closes immediately when nothing was pushed or openPr did not succeed', async () => {
+        const { defineLump } = await loadTemplate();
+        const { followup } = defineLump({ prompt: { promptTemplate: 'Hi.' } });
+
+        let closed = 0;
+        const base = {
+            contexts: [],
+            workspacePath: repoRoot,
+            projectRoot: repoRoot,
+            lumpVariables: {},
+            log() {},
+            onClose() {},
+            close: async () => {
+                closed += 1;
+            },
+        };
+
+        await followup({ ...base, branch: undefined, finishResult: undefined });
+        await followup({ ...base, branch: PUSHED_BRANCH, finishResult: { succeeded: false, error: 'no gh' } });
+        expect(closed).toBe(2);
     });
 
     it('skips openPr when nothing was pushed', async () => {
@@ -118,7 +140,7 @@ describe('defineLump', () => {
         expect(logs).toEqual(['openPr failed: openPr aborted']);
     });
 
-    it("runs the lump's own finish first, keeps its result, and leaves its followup untouched", async () => {
+    it("runs the lump's own finish first, keeps its result, and leaves its custom followup untouched", async () => {
         const { defineLump } = await loadTemplate();
         const calls = [];
         const followup = async () => undefined;
@@ -189,7 +211,7 @@ describe('this repo on a worker (project.json and groups)', () => {
         expect(project.refreshCommand).not.toContain('npm ci');
     });
 
-    it('.lumpcode/groups/main.json is a valid group and no daemon file is left', async () => {
+    it('.lumpcode/groups/main.json and background.json are valid groups and no daemon file is left', async () => {
         const groupConfigModule = join(repoRoot, 'packages/apps/cli/src/utils/groupConfig/main.ts');
         const dir = tempRoot('lump-repo-template-group-');
         const outfile = join(dir, 'groupConfig.mjs');
@@ -204,11 +226,25 @@ describe('this repo on a worker (project.json and groups)', () => {
             outfile,
         });
         const { parseGroupConfigFile } = await import(pathToFileURL(outfile).href);
-        const text = readFileSync(join(repoRoot, '.lumpcode/groups/main.json'), 'utf8');
-        const parsed = parseGroupConfigFile({ path: '.lumpcode/groups/main.json', text });
-        expect(parsed.success).toBe(true);
-        expect(parsed.data.config).toMatchObject({ discoveryBranch: 'dev', include: ['backlog', 'bugfixes'] });
-        expect(parsed.data.config.cron.expression).toBe('*/5 * * * *');
+
+        const mainText = readFileSync(join(repoRoot, '.lumpcode/groups/main.json'), 'utf8');
+        const parsedMain = parseGroupConfigFile({ path: '.lumpcode/groups/main.json', text: mainText });
+        expect(parsedMain.success).toBe(true);
+        expect(parsedMain.data.config).toMatchObject({
+            discoveryBranch: 'dev',
+            include: ['backlog', 'bugfixes', 'abstractionImplementer', 'prOrchestrator'],
+        });
+        expect(parsedMain.data.config.cron.expression).toBe('*/5 * * * *');
+
+        const bgText = readFileSync(join(repoRoot, '.lumpcode/groups/background.json'), 'utf8');
+        const parsedBg = parseGroupConfigFile({ path: '.lumpcode/groups/background.json', text: bgText });
+        expect(parsedBg.success).toBe(true);
+        expect(parsedBg.data.config).toMatchObject({
+            discoveryBranch: 'dev',
+            include: ['bugHunter', 'polisher', 'trimmer', 'writer', 'abstractionFinder'],
+        });
+        expect(parsedBg.data.config.cron.expression).toBe('*/5 * * * *');
+
         expect(() => readFileSync(join(repoRoot, '.lumpcode/daemons/main.json'))).toThrow();
     });
 });

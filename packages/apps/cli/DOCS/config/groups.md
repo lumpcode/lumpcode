@@ -12,7 +12,7 @@ A group is a committed file that tells the [worker](../start/worker.md) which lu
 }
 ```
 
-A worker without any group schedules nothing: `lumpcode worker-status` says so, and only `lumpcode run` starts work. Groups are ignored in `shared` mode.
+If no watched branch has any group file in `.lumpcode/groups/` (and no legacy `.lumpcode/daemons/` files remain from 0.11), the worker falls back to an implicit `default` group: every lump, every five minutes in UTC. Adding any group file — including a `disabled` one, an invalid file, or an inert copy targeting another branch — turns that fallback off, and `lumpcode worker-status` shows what is active (or says the worker schedules nothing when none apply). Groups are ignored in `shared` mode.
 
 ## File shape
 

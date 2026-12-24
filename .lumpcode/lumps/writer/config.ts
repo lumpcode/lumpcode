@@ -1,23 +1,17 @@
 import { ephemeralContextListFn } from 'lumpcode';
 
-import { explanationWorkflow } from '../../helpers/explanationWorkflow';
+import { reportWorkflow } from '../../helpers/reportWorkflow';
 import { defineLump } from '../../templates/main';
-
-const EXPLANATION = '.lumpcode/lumps/writer/explanation.md';
 
 export default defineLump({
     discoveryBranch: 'dev',
-    maximumNumberOfConcurrentBranches: 1,
+    maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
-    agent: { model: 'grok-4.7-xhigh' },
-    disabled: true,
-    contexts: ephemeralContextListFn({
-        variables: { EXPLANATION },
-    }),
-    workflow: explanationWorkflow({
+    contexts: ephemeralContextListFn(),
+    workflow: reportWorkflow({
+        lumpName: 'writer',
         skill: '.agents/skills/writer/SKILL.md',
-        path: EXPLANATION,
         task: 'make the one wording change it describes',
         extraReading: [
             '.agents/memory/writing/docs.md',

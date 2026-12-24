@@ -1,8 +1,8 @@
 ---
 name: trimmer
 description: >-
-  Remove one small piece of unused or tautological code and write
-  explanation.md. Use when the trimmer lump runs.
+  Remove one small piece of unused or tautological code and write the PR
+  report. Use when the trimmer lump runs.
 disable-model-invocation: true
 ---
 
@@ -16,6 +16,8 @@ Remove one small thing the repo does not need. One change, then stop.
 - A test that cannot fail (it asserts `true`, stubs the unit under test and asserts the stub, or repeats the implementation so tightly that a behavior change would not fail it)
 - A dead branch whose condition is impossible given the types and the callers
 
+Check any `## Pending review` PRs included in the prompt first and pick a different symbol or file so you do not duplicate an open PR.
+
 Prove it. Search the repo for the symbol and for its string name. Read the callers. "I think this is unused" is not enough.
 
 Leave in place:
@@ -24,11 +26,13 @@ Leave in place:
 - A hook, a preset, or a command that operators can call and this repo happens not to call
 - Anything you can only "prove" by guessing that a dynamic import or a string-built path will never hit it
 
+`packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps/cli/cli-types`, `packages/apps/cli/cli-utils`, and `packages/apps/dashboard` are in bounds.
+
 Behavior of what remains stays the same. A deletion that changes a command's output is a bugfix or a polish, not a trim.
 
-## explanation.md
+## PR report format
 
-Write `.lumpcode/lumps/trimmer/explanation.md`:
+Write the PR report to the scratch path named in the prompt before you finish (it becomes the GitHub PR body and is not committed):
 
 ```markdown
 # <one line>
@@ -40,4 +44,4 @@ Keep it to one screen.
 
 ## Check
 
-Run the test script of each package you edit. The lump then runs `npm run build`. Both have to pass.
+Run the test script of each package you edit. The lump then runs `npm run build && npm run check-types && npm run lint` and all workspace unit tests.

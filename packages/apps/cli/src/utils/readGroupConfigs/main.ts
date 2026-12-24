@@ -2,9 +2,13 @@ import { execFile } from 'node:child_process';
 
 import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
-import { groupIdFromPath, type NormalizedGroupConfig, parseGroupConfigFile } from '../groupConfig';
+import { DEFAULT_GROUP_CRON, groupIdFromPath, type NormalizedGroupConfig, parseGroupConfigFile } from '../groupConfig';
 
 const GROUPS_TREE_PATH = '.lumpcode/groups';
+const LEGACY_DAEMONS_TREE_PATH = '.lumpcode/daemons';
+
+/** Group id of the implicit default group synthesized when no group files (and no legacy daemons) exist on any watched branch. */
+export const DEFAULT_IMPLICIT_GROUP_ID = 'default';
 
 function git(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
   return new Promise((resolve) => {
@@ -25,6 +29,10 @@ export type BranchGroupsRead = {
   /** Files that failed to parse or validate: reported, never run. */
   invalid: Array<{ id: string; path: string; error: string }>;
   warnings: string[];
+  /** Any valid group-id file in `.lumpcode/groups/` on this branch, even an inert copy. */
+  hasGroupFiles: boolean;
+  /** Any entry in `.lumpcode/daemons/` on this branch (suppresses the implicit default group). */
+  hasLegacyDaemons: boolean;
 };
 
 const cache = new Map<string, BranchGroupsRead>();
@@ -49,10 +57,21 @@ export async function readBranchGroups(input: {
 
   const listed = await git(projectRoot, ['ls-tree', '--name-only', sha, `${GROUPS_TREE_PATH}/`]);
   if (!listed.success) return listed;
-  const read: BranchGroupsRead = { branch, sha, groups: [], invalid: [], warnings: [] };
+  const legacyDaemons = await git(projectRoot, ['ls-tree', '--name-only', sha, `${LEGACY_DAEMONS_TREE_PATH}/`]);
+  if (!legacyDaemons.success) return legacyDaemons;
+  const read: BranchGroupsRead = {
+    branch,
+    sha,
+    groups: [],
+    invalid: [],
+    warnings: [],
+    hasGroupFiles: false,
+    hasLegacyDaemons: legacyDaemons.data.split('\n').some(Boolean),
+  };
   for (const filePath of listed.data.split('\n').filter(Boolean).sort()) {
     const id = groupIdFromPath(filePath);
     if (id === undefined) continue;
+    read.hasGroupFiles = true;
     const shown = await git(projectRoot, ['show', `${sha}:${filePath}`]);
     if (!shown.success) return shown;
     const parsed = parseGroupConfigFile({ path: filePath, text: shown.data });
@@ -74,10 +93,12 @@ export async function readBranchGroups(input: {
 /** A group as the worker sees it after merging every watched branch. */
 export type WatchedGroup = {
   id: string;
-  /** The branch the file was read from (its `discoveryBranch` when valid). */
+  /** The branch the file was read from (its `discoveryBranch` when valid), or the primary branch when implicit. */
   discoveryBranch: string;
   path: string;
   state: 'ok' | 'disabled' | 'invalidFile' | 'duplicateId';
+  /** Set when synthesized because no group files (and no legacy daemons) exist on any watched branch. */
+  implicit?: true;
   /** Set unless `invalidFile`. */
   config?: NormalizedGroupConfig;
   error?: string;
@@ -87,9 +108,12 @@ export type WatchedGroup = {
  * Merges the groups of every watched branch (decision 13): the same id kept on two branches,
  * or in two files of one branch, marks every copy `duplicateId` and none runs; a `disabled` group is listed and does not fire;
  * an invalid file is listed as `invalidFile` with its error. Pass each branch's last successful
- * read, so a branch whose fetch failed keeps its groups. Sorted by id, then branch.
+ * read, so a branch whose fetch failed keeps its groups. When `implicitPrimaryBranch` is passed
+ * (all watched branches read) and no watched branch has any group file (even inert) nor any
+ * legacy `.lumpcode/daemons/` entry, returns the implicit `default` group (every lump, every 5 min).
+ * Sorted by id, then branch.
  */
-export function resolveWatchedGroups(reads: BranchGroupsRead[]): WatchedGroup[] {
+export function resolveWatchedGroups(reads: BranchGroupsRead[], options?: { implicitPrimaryBranch?: string }): WatchedGroup[] {
   const kept = reads.flatMap((read) => read.groups.map((group) => ({ ...group, branch: read.branch })));
   const copiesById = new Map<string, Array<{ branch: string; path: string }>>();
   for (const group of kept) copiesById.set(group.id, [...(copiesById.get(group.id) ?? []), { branch: group.branch, path: group.path }]);
@@ -120,6 +144,24 @@ export function resolveWatchedGroups(reads: BranchGroupsRead[]): WatchedGroup[] 
     for (const invalid of read.invalid) {
       groups.push({ id: invalid.id, discoveryBranch: read.branch, path: invalid.path, state: 'invalidFile', error: invalid.error });
     }
+  }
+  if (
+    groups.length === 0
+    && options?.implicitPrimaryBranch !== undefined
+    && reads.length > 0
+    && reads.every((read) => !read.hasGroupFiles && !read.hasLegacyDaemons)
+  ) {
+    const discoveryBranch = options.implicitPrimaryBranch;
+    return [
+      {
+        id: DEFAULT_IMPLICIT_GROUP_ID,
+        discoveryBranch,
+        path: '',
+        state: 'ok',
+        implicit: true,
+        config: { discoveryBranch, weights: {}, cron: DEFAULT_GROUP_CRON, disabled: false },
+      },
+    ];
   }
   return groups.sort((a, b) => a.id.localeCompare(b.id) || a.discoveryBranch.localeCompare(b.discoveryBranch) || a.path.localeCompare(b.path));
 }

@@ -3,7 +3,9 @@
   "discoveryBranch": "dev",
   "include": [
     "backlog",
-    "bugfixes"
+    "bugfixes",
+    "abstractionImplementer",
+    "prOrchestrator"
   ],
   "cron": "*/5 * * * *"
 }

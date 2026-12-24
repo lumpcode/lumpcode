@@ -13,6 +13,7 @@ import { dueCronOccurrence, dueItemId, readGroupCronState, writeGroupCronState }
 import { buildWeightedCycle } from '../orchestratorPlanner/weightedCycle';
 import type { OrchestratorGroupStatus, OrchestratorStatusHandle } from '../orchestratorStatus';
 import { resolveWatchedGroups, type WatchedGroup } from '../readGroupConfigs';
+import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { sweepSessions as defaultSweepSessions } from '../sweepSessions';
 import { groupCronStatePath, workerQueueDirPath } from '../workerPaths';
 import {
@@ -133,8 +134,11 @@ export async function runOrchestratorTick(input: {
   }
   await (input.sweepSessions ?? defaultSweepSessions)({ projectRoot, globalConfigFolderPath, projectName, logger, now }).catch((error: unknown) =>
     logger.warn(`Session sweep failed: ${error instanceof Error ? error.message : String(error)}`));
-  state.groups = resolveWatchedGroups([...state.branchReads.values()].map((read) => read.groups));
   state.readComplete = state.lsRemoteAt !== undefined && state.watchedBranches.every((branch) => state.branchReads.has(branch));
+  state.groups = resolveWatchedGroups(
+    [...state.branchReads.values()].map((read) => read.groups),
+    state.readComplete ? { implicitPrimaryBranch: resolvePrimaryBranch(input.localConfig) } : undefined,
+  );
   if (!state.readComplete) {
     const unread = state.watchedBranches.filter((branch) => !state.branchReads.has(branch));
     logger.warn(`not every watched branch is read yet (${unread.join(', ') || 'no ls-remote'}): no due item is cancelled for a group or lump not seen`);
@@ -150,6 +154,7 @@ export async function runOrchestratorTick(input: {
     const groupStatus: OrchestratorGroupStatus = {
       id: group.id,
       discoveryBranch: group.discoveryBranch,
+      ...(group.implicit ? { implicit: true } : {}),
       cron,
       state: group.state,
       ...(group.error !== undefined ? { error: group.error } : {}),

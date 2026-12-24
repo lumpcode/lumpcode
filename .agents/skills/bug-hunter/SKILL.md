@@ -1,45 +1,58 @@
 ---
 name: bug-hunter
 description: >-
-  Review the codebase, run tests, and file 1 to 5 bugs as bugfixes backlog
-  items. Use when the bugHunter lump runs. Does not fix the bugs.
+  Find one real reproducible bug in the codebase, write a failing regression
+  test, fix the bug, verify all checks pass, and write the PR report. Use when
+  the bugHunter lump runs.
 disable-model-invocation: true
 ---
 
 # Bug hunter
 
-Find real bugs and file them. The `bugfixes` lump implements them after this pull request merges. You do not fix the product in this run.
+Find **one** real bug, prove it with a failing test, fix it cleanly in this run, and write the PR report to the scratch path given in the prompt (it becomes the GitHub PR body and is not committed). One bug per run, then stop.
 
 ## What counts
 
-A bug is behavior that contradicts the docs, the requirements of a shipped feature, or an invariant the code itself enforces, and that you can show.
+A bug is behavior that contradicts the docs, the requirements of a shipped feature, or an invariant the code itself enforces, and that you can reproduce.
 
-Show it with a failing test you ran, or with a short repro (command, input, actual, expected). A style nit, a missing feature, an unused export, and a wording tweak are other lumps' work. Leave them.
+A style nit, a missing feature, an unused export, and a wording tweak belong to other lumps (`polisher`, `trimmer`, `writer`). Leave them alone.
 
-Look through `packages/core`, `packages/recipes`, `packages/apps/cli`, and the tests next to them. Run the test script of the package you are inspecting (`npm run test -w=<package>`). A red test is a lead only when the failure is a product bug. A broken test harness is a bug if the harness is wrong; a failing assertion that matches the docs is a broken test, which you may file.
+Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps/cli/cli-utils`, `packages/apps/dashboard`, and the tests beside them. Check any `## Pending review` PRs included in the prompt first and avoid touching a bug already pending review.
 
-## What one run writes
+## Procedure
 
-1 to 5 items, under `.lumpcode/lumps/bugfixes/backlogItems/todo/<name>/`.
+1. Hunt for one concrete, high-signal bug you can prove.
+2. Write or reproduce a failing test first and run it so you observe the failure before fixing the product code.
+3. Implement the smallest, cleanest fix that preserves existing contracts and follows `AGENTS.md` and `.agents/memory/`.
+4. Re-run the regression test and the affected package tests so you observe the test passing.
+5. Write the PR report to the scratch path named in the prompt before finishing (do not commit a report file into the repo).
 
-Stop at fewer when you cannot show another bug. The lane stays at or below 5 todo folders that contain `desc.yml`, counting folders that already exist.
+## PR report format
 
-Each item:
+A reviewer should be able to verify and merge from the PR description alone:
 
-```yaml
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
-name: kebab-name
-stages:
-  - impl
-task: >-
-  One sentence: what is wrong and where.
-priority: 20
+```markdown
+# <one-line bug summary>
+
+## Bug
+What was wrong and where (`file:line`), and which invariant or doc it violated.
+
+## Repro & failing test
+How it reproduces and the exact failing test/command observed before the fix.
+
+## Fix & passing test
+What changed and the exact test/check results after the fix.
 ```
 
-`name`, folder rules, reserved suffixes (`_req`, `_testPlan`, `_testImpl`), and `requirements.md` structure follow `.agents/skills/spec-format/SKILL.md` and `.agents/skills/write-requirements/SKILL.md`. Include repro, expected vs actual behavior, and owning module (no patches). Priority ≥ 20 (or `5` if it blocks the worker from running). Top-level `stages: [impl]` items only (no `tickets/`), and do not reuse completed/open `bugfixes` names.
+Keep it concise and factual (about one screen).
 
 ## Bounds
 
-Do not edit product source, tests, docs, or `IDEAS.yaml`. Do not delete an existing bugfixes todo. Test output and scratch files stay untracked.
+- Fix one bug only; do not bundle unrelated refactors or drive-by edits.
+- Do not edit `IDEAS.yaml` or existing `bugfixes` backlog items.
+- Leave no committed or stray scratch files behind (only write the report to the gitignored path named in the prompt).
+- If you cannot find a real, reproducible bug outside any pending PRs, leave the working tree completely clean (do not edit any files and do not write the PR report) and stop.
 
-When you cannot show a single bug, write `.lumpcode/lumps/bugHunter/skipped.md` with the commands you ran and what you looked at, and stop.
+## Check
+
+The lump runs `npm run build && npm run check-types && npm run lint` and all workspace unit tests after your prompt. Fix any failure without widening the change.

@@ -255,7 +255,7 @@ describe('runOrchestratorTick', () => {
 
     expect(() => execGit('rev-parse --verify -q origin/feature/x', project.projectRoot)).toThrow();
     expect(execGit("for-each-ref '--format=%(upstream:track)' refs/heads/feature/x", project.projectRoot)).toBe('[gone]');
-    expect(state.groups).toEqual([]);
+    expect(state.groups.map((group) => [group.id, group.implicit])).toEqual([['default', true]]);
   });
 
   it('a watched branch deleted while no orchestrator ran still loses its tracking ref at the next one\'s first tick', async () => {
@@ -350,6 +350,35 @@ describe('runOrchestratorTick', () => {
     expect(await tick('2026-12-13T10:06:00Z')).toEqual({ written: 0 });
     expect(await cron()).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:06:00.000Z' });
     expect(await tick('2026-12-13T10:10:05Z')).toEqual({ written: 1 });
+  });
+
+  it('without any group files, the implicit default group fires every 5 minutes for all lumps, and disappears once a real group is pushed', async () => {
+    await project.lump('a', LUMP);
+    await project.lump('b', LUMP, 'feature/x');
+
+    expect(await tick('2026-12-13T10:02:00Z')).toEqual({ written: 0 });
+    expect(state.groups.map((group) => [group.id, group.discoveryBranch, group.implicit, group.state])).toEqual([['default', 'main', true, 'ok']]);
+    expect(await cron('default')).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:02:00.000Z' });
+
+    expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 2 });
+    expect((await project.dueQueue.list('queued')).map(({ item }) => [item.groupId, item.lumpName]).sort()).toEqual([
+      ['default', 'a'],
+      ['default', 'b'],
+    ]);
+
+    await project.group('g', { discoveryBranch: 'main', include: ['a'] });
+    await tick('2026-12-13T10:06:00Z');
+    expect(state.groups.map((group) => [group.id, group.implicit])).toEqual([['g', undefined]]);
+    expect(await cron('default')).toBeUndefined();
+  });
+
+  it('legacy .lumpcode/daemons/ without groups suppresses the implicit default group', async () => {
+    await project.lump('a', LUMP);
+    await project.push('main', { '.lumpcode/daemons/old.json': JSON.stringify({ discoveryBranch: 'main' }) });
+
+    await tick('2026-12-13T10:02:00Z');
+    expect(state.groups).toEqual([]);
+    expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 0 });
   });
 
   describe('closed followup sweep', () => {

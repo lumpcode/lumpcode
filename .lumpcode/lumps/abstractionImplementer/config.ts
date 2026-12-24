@@ -1,5 +1,6 @@
 import { abstractionBacklog } from 'lumpcode';
 
+import { CLI_VALIDATE_COMMAND } from '../../helpers/validateCommands';
 import { defineLump } from '../../templates/main';
 
 export default defineLump(abstractionBacklog({
@@ -9,4 +10,5 @@ export default defineLump(abstractionBacklog({
     verbose: true,
     keepHistory: true,
     discoveryBranch: 'dev',
+    implValidateCommand: CLI_VALIDATE_COMMAND,
 }));

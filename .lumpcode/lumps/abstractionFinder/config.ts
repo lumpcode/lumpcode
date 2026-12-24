@@ -1,4 +1,4 @@
-import { abstractionFinder } from 'lumpcode';
+import { abstractionFinder, mustSucceed } from 'lumpcode';
 
 import { defineLump } from '../../templates/main';
 
@@ -16,10 +16,11 @@ export default defineLump(abstractionFinder({
         'npx fallow dupes -w @lumpcode/cli --mode semantic --format json > packages/apps/cli/cli.dupes.json < /dev/null',
     workflow: async ({ agent }) => {
         const session = await agent.session();
-        await session.prompt(`
-/find-cli-abstractions in file mode, the backlogItemsDir is @${backlogItemsDir}
+        mustSucceed(await session.prompt(`
+Follow @.agents/skills/find-cli-abstractions/SKILL.md in file mode.
+The backlogItemsDir is @${backlogItemsDir}.
 You can use @packages/apps/cli/cli.dupes.json to help you find repetitions.
-        `.trim());
+        `.trim()));
         return { succeeded: true };
     },
 }));

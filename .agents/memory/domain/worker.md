@@ -13,6 +13,7 @@ Worker lifecycle, scheduling, execution, sessions, and observation (`packages/ap
 - **Capacity (`maxParallelRun`)**: counts worker `LumpExecution`s only (`dueItemId` + live owner, plus started-but-unclaimed executors); `lumpcode run` never counts.
 - **Tick (`utils/orchestratorTick`, every 30 s)**:
   - Prunes `gone` branches by comparing local `refs/remotes/origin/*` against the last successful `ls-remote`.
+  - When `readComplete` is `true` and zero `.lumpcode/groups/*.{json,yml,yaml}` files (including inert copies) and zero `.lumpcode/daemons/` entries exist on any watched branch, synthesizes an implicit `default` group (`implicit: true`, `discoveryBranch: <primary>`, `*/5 * * * *` UTC, all lumps).
   - Enqueues due cycles (`lump × weight`, 1–10 reduced by gcd, smooth weighted round-robin) when cron is past `lastFiredAt` (`groups/<id>.cron.json`).
   - Coalesces occurrences while cron items remain queued/running (only resuming half-written cycles with `dueAt > lastFiredAt`). New/re-enabled/disabled/invalid groups set `lastFiredAt = now` so enabling never fires retroactively. Never runs user code.
 - **Unseen is not gone**: until every watched branch is read once after startup, the planner neither claims nor cancels due items for unseen groups/lumps, and the tick deletes no cron state.
