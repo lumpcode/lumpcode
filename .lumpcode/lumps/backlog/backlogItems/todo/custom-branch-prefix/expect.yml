@@ -1,4 +1,4 @@
-desc: "Add single project.json branchPrefix (default lump/, validated against git ref segments and primary branches/globs), resolve automatically at cleanup leaves, and wire across CLI, worker naming, and openPr."
+desc: "Add single project.json branchPrefix (default lump/, validated for git ref segments and exact segment-overlap / D/F collisions), resolve at async leaf owners, and wire across CLI, worker naming, and openPr."
 files:
   packages/apps/cli/src/schemas/projectConfig.schema.json:
     desc: "Add project-only branchPrefix string schema."
@@ -17,9 +17,9 @@ files:
     symbols:
       ProjectJsonConfig: update
   packages/apps/cli/src/utils/projectLocalConfigSchema/main.ts:
-    desc: "Validate branchPrefix git-ref segments and primary/glob collisions on both projectJsonConfigSchema and resolvedProjectLocalConfigSchema."
+    desc: "Validate branchPrefix git-ref segments and exact segment-by-segment primary/glob overlap & D/F collisions on both projectJsonConfigSchema and resolvedProjectLocalConfigSchema."
     "-": 2
-    "+": 55
+    "+": 58
     symbols:
       projectJsonConfigSchema: update
       resolvedProjectLocalConfigSchema: update
@@ -30,9 +30,9 @@ files:
     symbols:
       mergeProjectAndLocalConfig: update
   packages/apps/cli/src/utils/readProjectLocalConfig/unit.test.ts:
-    desc: "Test branchPrefix segment rules, local.json rejection, and primary/glob collision checks on standalone and merged configs."
+    desc: "Test branchPrefix segment rules, local.json rejection, and exact segment-overlap / D/F collision checks on standalone and merged configs."
     "-": 0
-    "+": 70
+    "+": 80
   packages/apps/cli/src/utils/resolveBranchPrefix/main.ts:
     desc: "New canonical owner: resolveBranchPrefix (default lump/) and resolveBranchPrefixForProject (originPrimary with disk fallback, else lump/)."
     "-": 0
@@ -110,16 +110,15 @@ files:
     "-": 0
     "+": 45
   packages/apps/cli/src/utils/makeLumpWorkspaceFns/main.ts:
-    desc: "Accept optional branchPrefix and pass it to lumpWorktreePath."
+    desc: "Call executionWorktreePath directly instead of lumpWorktreePath so custom branch prefixes need no extra pass-through."
     "-": 2
-    "+": 8
+    "+": 2
     symbols:
-      MakeLumpWorkspaceFnsInput: update
       makeLumpWorkspaceFns: update
   packages/apps/cli/src/utils/branchWorkspacePath/main.ts:
-    desc: "Accept optional branchPrefix and pass it to lumpWorktreePath."
+    desc: "Call executionWorktreePath directly instead of lumpWorktreePath so custom branch prefixes need no extra pass-through."
     "-": 2
-    "+": 6
+    "+": 2
     symbols:
       branchWorkspacePath: update
   packages/apps/cli/src/utils/countOpenLumpBranches/main.ts:
@@ -134,17 +133,11 @@ files:
     "-": 0
     "+": 30
   packages/apps/cli/src/utils/buildContextStatusRecord/main.ts:
-    desc: "Accept optional branchPrefix and match remote branches under origin/<branchPrefix>."
+    desc: "Accept optional branchPrefix (defaulting via resolveBranchPrefixForProject after fetch) and match remote branches under origin/<branchPrefix>."
     "-": 4
-    "+": 8
+    "+": 10
     symbols:
       buildContextStatusRecord: update
-  packages/apps/cli/src/utils/updateContextStatusRecord/main.ts:
-    desc: "Thread optional branchPrefix into buildContextStatusRecord."
-    "-": 2
-    "+": 5
-    symbols:
-      updateContextStatusRecord: update
   packages/apps/cli/src/utils/jsConfigToRunLumpInput/helpers.ts:
     desc: "Pass branchPrefix into lumpBranchName inside makeBranchFn."
     "-": 2
@@ -152,37 +145,25 @@ files:
     symbols:
       makeBranchFn: update
   packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
-    desc: "Widen localConfig to accept ResolvedProjectLocalConfig; pass resolved branchPrefix into makeBranchFn and makeLumpWorkspaceFns."
-    "-": 4
-    "+": 10
-    symbols:
-      jsConfigToRunLumpInput: update
-  packages/apps/cli/src/utils/runLumpFromJsConfig/evaluateTooManyOpenBranchesSkip.ts:
-    desc: "Pass optional branchPrefix into countOpenLumpBranches."
-    "-": 2
-    "+": 5
-    symbols:
-      evaluateTooManyOpenBranchesSkip: update
-  packages/apps/cli/src/utils/runLumpFromJsConfig/withWorkspaceLockHooks.ts:
-    desc: "Pass branchPrefix into branchWorkspacePath."
+    desc: "Widen localConfig to accept ResolvedProjectLocalConfig and pass resolved branchPrefix into makeBranchFn."
     "-": 2
     "+": 6
     symbols:
-      withWorkspaceLockHooks: update
-  packages/apps/cli/src/utils/runLumpFromJsConfig/main.ts:
-    desc: "Resolve branchPrefix from localConfig and pass into withWorkspaceLockHooks and updateContextStatusRecord."
-    "-": 2
-    "+": 8
+      jsConfigToRunLumpInput: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/evaluateTooManyOpenBranchesSkip.ts:
+    desc: "Accept localConfig (instead of mode alone) and pass resolved branchPrefix into countOpenLumpBranches."
+    "-": 3
+    "+": 6
     symbols:
-      runLumpFromJsConfig: update
+      evaluateTooManyOpenBranchesSkip: update
   packages/apps/cli/src/utils/planLumpFromJsConfig/main.ts:
-    desc: "Pass branchPrefix into evaluateTooManyOpenBranchesSkip (keeping <= 300 lines)."
-    "-": 2
-    "+": 3
+    desc: "Pass localConfig instead of mode into evaluateTooManyOpenBranchesSkip (0 net lines, keeping <= 300)."
+    "-": 1
+    "+": 1
     symbols:
       planLumpFromJsConfig: update
   packages/apps/cli/src/utils/discoverBranch/main.ts:
-    desc: "Pass branchPrefix into buildContextStatusRecord inside inspectBranch (keeping <= 300 lines)."
+    desc: "Pass resolved branchPrefix explicitly into buildContextStatusRecord inside inspectBranch (discovery slot has no local.json; keeping <= 300 lines)."
     "-": 2
     "+": 4
     symbols:
@@ -190,29 +171,29 @@ files:
   packages/apps/cli/src/commands/clean/main.ts:
     desc: "Resolve branchPrefix via resolveBranchPrefixForProject after fetch (originPrimary with disk fallback); discover and delete under branchPrefix (keeping <= 300 lines)."
     "-": 8
-    "+": 14
+    "+": 12
     symbols:
       command: update
   packages/apps/cli/src/commands/clean/unit.test.ts:
     desc: "Test clean with custom branchPrefix while leaving non-lump branches untouched."
     "-": 0
     "+": 35
-  packages/apps/cli/src/commands/context-status/main.ts:
-    desc: "Pass branchPrefix into shared-mode updateContextStatusRecord."
-    "-": 1
-    "+": 4
-    symbols:
-      command: update
-  packages/apps/cli/src/commands/lump-status/main.ts:
-    desc: "Pass branchPrefix into shared-mode updateContextStatusRecord."
-    "-": 1
-    "+": 4
-    symbols:
-      command: update
   packages/apps/cli/src/commands/transcript/main.ts:
     desc: "Pass resolved branchPrefix into lumpBranchName."
     "-": 2
     "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/worker-status/main.ts:
+    desc: "Resolve branchPrefix via resolveBranchPrefixForProject so readWorkerStatus reflects origin/<primaryBranch>."
+    "-": 1
+    "+": 4
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/dashboard/main.ts:
+    desc: "Resolve branchPrefix via resolveBranchPrefixForProject so dashboard worker status reflects origin/<primaryBranch>."
+    "-": 1
+    "+": 4
     symbols:
       command: update
   packages/apps/cli/src/utils/lumpExecutionPlanning/main.ts:
@@ -224,17 +205,11 @@ files:
       listLumpRemoteHeads: update
       openLumpBranches: update
   packages/apps/cli/src/utils/planIndependentLumpExecution/main.ts:
-    desc: "Pass resolved branchPrefix into lumpExecutionPlanning helpers."
+    desc: "Resolve branchPrefix via resolveBranchPrefixForProject({ projectRoot }) and pass into lumpExecutionPlanning helpers."
     "-": 4
     "+": 8
     symbols:
       planIndependentLumpExecution: update
-  packages/apps/cli/src/utils/runIndependentLumpExecution/main.ts:
-    desc: "Pass resolved branchPrefix into planIndependentLumpExecution."
-    "-": 1
-    "+": 4
-    symbols:
-      runIndependentLumpExecution: update
   packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
     desc: "Pass resolveBranchPrefix(ctx.localConfig) into readReservations and openLumpBranches (keeping <= 300 lines)."
     "-": 2
@@ -242,9 +217,9 @@ files:
     symbols:
       planBatch: update
   packages/apps/cli/src/utils/runExecutor/main.ts:
-    desc: "Pass branchPrefix into lumpBranchName (keeping <= 300 lines; removeExecutionWorktree auto-resolves)."
+    desc: "Pass branchPrefix: resolved.branchPrefix inline to lumpBranchName (0 net lines at 299/300)."
     "-": 1
-    "+": 2
+    "+": 1
     symbols:
       runExecutor: update
   packages/apps/cli/src/utils/readWorkerStatus/main.ts:
@@ -269,9 +244,9 @@ files:
     "-": 0
     "+": 25
   packages/apps/cli/DOCS/config/project.md:
-    desc: "Document branchPrefix (single dedicated namespace, merge/clean before changing, read from origin/<primaryBranch>)."
+    desc: "Document branchPrefix (single dedicated namespace, non-overlap rules, merge/clean before changing, read from origin/<primaryBranch>)."
     "-": 0
-    "+": 20
+    "+": 22
   packages/apps/cli/DOCS/start/terms.md:
     desc: "Note that work branch prefix defaults to lump/ and follows project.json branchPrefix."
     "-": 2
