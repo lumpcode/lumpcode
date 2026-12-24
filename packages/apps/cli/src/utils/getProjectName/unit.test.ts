@@ -58,9 +58,6 @@ describe('getProjectName', () => {
     expect(result.success).toBe(false);
   });
 
-  /**
-     * clean-local-project-json-config N* — skipped until getProjectName routes through readProjectJson.
-     */
   describe('getProjectName strict membership (clean-local-project-json-config N*)', () => {
     it('accepts $schema on project.json', async () => {
       await writeJsonFile({

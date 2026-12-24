@@ -28,7 +28,7 @@ import {
 } from './defaultInjectedFns';
 import { runLump } from './main';
 
-/** A literal list as \`contexts\`. */
+/** A literal list as `contexts`. */
 const listed = (list: Context[]) => ({ contexts: list });
 
 function hangCommand(ready: string): CommandDescriptor {
@@ -197,7 +197,6 @@ describe('runLump workflow', () => {
     expect(events).toEqual(expect.arrayContaining(['gitAddCommit', 'gitPush']));
   });
 
-  // push-per-context: unskip in the impl stage.
   it('discards instead of committing when push is false, succeeds, and the context stays toDo', async () => {
     const events: string[] = [];
     const { seen, input } = captured({

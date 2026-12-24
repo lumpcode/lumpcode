@@ -52,7 +52,7 @@ export async function writeLocalJson(
   await writeJsonFile({ filePath: path.join(localConfigFolderPath, LOCAL_CONFIG_FILE_NAME), data: config });
 }
 
-/** Writes `.lumpcode/project.json` (F* fixture helper for clean-local-project-json-config). */
+/** Writes `.lumpcode/project.json`. */
 export async function writeProjectJson(
   localConfigFolderPath: string,
   config: Partial<ProjectJsonConfig> & Pick<ProjectJsonConfig, 'projectName'>,

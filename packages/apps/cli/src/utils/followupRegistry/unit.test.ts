@@ -11,7 +11,7 @@ import { workerLocksDirPath } from '../workerPaths';
 
 type FollowupRecord = Record<string, unknown> & { id: string };
 
-/** The API the impl stage adds in `./main`. */
+/** Structural shape of `FollowupRegistry` from `./main`. */
 type FollowupRegistry = {
   create: (record: FollowupRecord) => Promise<unknown>;
   read: (id: string) => Promise<FollowupRecord | undefined>;
@@ -29,7 +29,6 @@ type WorkerLocksModule = {
   acquireFollowupHostLock: (input: { globalConfigFolderPath: string; projectName: string; id: string }) => Promise<{ success: true; data: ReleaseFn } | { success: false; data: { code: string } }>;
 };
 
-// followup-host: replace with static imports in the impl stage.
 async function loadModules(): Promise<{ registryModule: FollowupRegistryModule; locks: WorkerLocksModule }> {
   const registryPath = './main';
   const locksPath = '../workerLocks';

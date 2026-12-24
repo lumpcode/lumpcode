@@ -65,7 +65,6 @@ async function spawnSigtermIgnorantTree(): Promise<{ rootPid: number; pids: numb
   return { rootPid, pids };
 }
 
-/** Skipped until kill-spawned-command-on-timeout-abort implementation lands. */
 describe('killProcessTree (K1–K8)', () => {
   const activePids = new Set<number>();
 

@@ -7,7 +7,7 @@ import type { RunContextListParams } from '../main';
 export const stubBranchFn: BranchFn = async () => 'lump/test/ctx';
 export const stubGitAddCommit = () => success('echo git-add-commit');
 export const stubGitPush = () => success('echo git-push');
-/** push-per-context: the discard core runs for a `push: false` context (no-op here). */
+/** The discard core runs for a `push: false` context (no-op here). */
 export const stubGitDiscard = () => success(undefined);
 export const stubGitCommitMessage = () => 'LUMP:ctx';
 

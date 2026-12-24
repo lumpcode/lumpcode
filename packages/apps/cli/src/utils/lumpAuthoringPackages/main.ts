@@ -45,7 +45,7 @@ export function authoringVersionWarnings(entries: AuthoringPackageEntry[]): stri
 
 const warnedLumps = new Set<string>();
 
-/** The version warnings for a lump, once per lump per long-lived process (orchestrator, executor). */
+/** Returns version warnings for a lump at most once per `(localConfigFolderPath, lumpName)` in the current process. */
 export function authoringVersionWarningsOncePerProcess(input: {
   localConfigFolderPath: string;
   lumpName: string;

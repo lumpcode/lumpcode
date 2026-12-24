@@ -25,13 +25,14 @@ type LegacyInput = { globalConfigFolderPath: string; projectName: string };
 
 const DAEMON_FILE = /^(.+)\.daemon\.(pid|meta\.json|log|desired\.json)$/;
 
+/** Tolerance for `ps` start-time rounding when comparing process start time to pid-file mtime. */
+const PS_TIMESTAMP_SLACK_MS = 1_000;
+
 /**
  * The pid a 0.11 pid file names while that process is alive. 0.11 files have no start id: a
  * 0.11 process wrote its pid file after it started, so a live pid that started after the file
  * was written (the pid was reused, after a reboot for example) is another process.
  */
-const PS_TIMESTAMP_SLACK_MS = 1_000;
-
 async function readLivePid(pidFilePath: string): Promise<number | undefined> {
   const raw = await fs.readFile(pidFilePath, 'utf8').catch(() => undefined);
   const pid = raw === undefined ? Number.NaN : Number.parseInt(raw.trim(), 10);
@@ -62,7 +63,7 @@ async function waitForExit(pid: number, waitMs: number): Promise<boolean> {
 }
 
 /**
- * The 0.11 files of a project (decision 17), live or stale: daemons under
+ * The 0.11 files of a project, live or stale: daemons under
  * `<globalConfigFolderPath>/daemons/<project>.*` and the supervisor's
  * `<globalConfigFolderPath>/supervisor/<project>.{pid,meta.json,log}`. `pid` is set while alive.
  */

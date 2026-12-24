@@ -49,7 +49,7 @@ export type DueCronOccurrence = {
 };
 
 /**
- * Whether a group's cron is due (decision 3), with a paused croner `Cron`: due when the next
+ * Whether a group's cron is due, with a paused croner `Cron`: due when the next
  * occurrence after `lastFiredAt` is past. Several missed occurrences fire once, as the latest;
  * a new group (no `lastFiredAt`) starts at `now` and fires nothing; a `lastFiredAt` in the
  * future is clamped to `now`.

@@ -29,7 +29,7 @@ export type CreateFollowupInputInput = {
   projectRoot: string;
   globalConfigFolderPath: string;
   projectName: string;
-  /** The loaded lump config (`agent`, `writeTranscripts`, `verbose`). */
+  /** The loaded lump config (uses `agent`). */
   jsConfig: LumpJsConfig;
   /** The lump's default command, preloaded from the discovery slot. */
   defaultCommandModule?: AgentCommandModule;

@@ -22,12 +22,8 @@ function expandTestLocalConfig(
 }
 
 /**
- * dynamic-discovery-branch X1–X6.
- * Skipped until expandPrimaryBranches is implemented.
- *
- * Expand order contract (document in impl): configured-entry expand, then
- * resolved primary (first exact) moved to index 0.
- * Fixture default branch is `main` (matches initBareRemoteAndCheckout).
+ * Expand order contract: configured-entry expand, then resolved primary (first exact) moved to
+ * index 0. Fixture default branch is `main` (matches `initBareRemoteAndCheckout`).
  */
 describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
   beforeEach(() => {
@@ -189,10 +185,6 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
   });
 });
 
-/**
- * daemon-primary-branch-refresh-command X7–X8.
- * Skipped until expandPrimaryBranches pulls the resolved primary to index 0.
- */
 describe('expandPrimaryBranches primary-first order (daemon-primary-branch-refresh-command X*)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

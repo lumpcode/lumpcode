@@ -54,7 +54,6 @@ describe('runContextList teardown on failure (W/G/O/M/N)', () => {
     { name: 'ctx-b', variables: {} },
   ];
 
-  // push-per-context: unskip in the impl stage.
   it('N1: push false runs the discard, no add+commit, no push, workspace teardown — success, outcome notPushed', async () => {
     const events: string[] = [];
 

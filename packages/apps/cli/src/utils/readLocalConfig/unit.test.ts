@@ -52,10 +52,7 @@ describe('readLocalConfig', () => {
     expect(result.data).toContain('mode');
   });
 
-  /**
-     * clean-local-project-json-config L*.
-     * L1/L8: mode-only succeeds (primary validated on merge, not per-file).
-     */
+  /** Mode-only local.json succeeds (primary branch presence is validated on merge, not per-file). */
   describe('readLocalConfig (clean-local-project-json-config L*)', () => {
     it('L1/L8: mode-only succeeds without primary', async () => {
       await writeJsonFile({

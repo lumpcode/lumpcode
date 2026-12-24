@@ -4,7 +4,6 @@ import { buildFollowupInput, createFollowupInputFixture, deferred, type Followup
 
 const NOT_JSON: unknown[] = [undefined, () => 1, 10n, new Map([['a', 1]]), { nested: { fn: () => 1 } }, [Symbol('s')]];
 
-// followup-api: unskip in the impl stage.
 describe('createFollowupInput: once and state', () => {
   let f: FollowupInputFixture;
 

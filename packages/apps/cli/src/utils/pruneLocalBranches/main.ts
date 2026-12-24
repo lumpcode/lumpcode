@@ -16,7 +16,7 @@ function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<
 }
 
 /**
- * Supervisor cleanup (decision 6a), under the git lock and after `cleanDiscoverySlots` (so a
+ * Supervisor cleanup, under the git lock and after `cleanDiscoverySlots` (so a
  * slot detached this pass frees its branch): deletes every local branch checked out in no
  * worktree that is `lump/*` (left by a killed executor) or whose upstream is gone. Never a
  * branch without upstream (other than `lump/*`), nor one checked out in any worktree (the main

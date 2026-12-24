@@ -16,7 +16,7 @@ const contextsInput: ContextsInput = {
   files: async () => [],
 };
 
-/** Calls the kit's function with a ContextsInput (the cast drops once it returns ContextsFn). */
+/** Calls a `contexts` function with a stub `ContextsInput`. */
 function callContexts(fn: unknown): Promise<Context[]> {
   return Promise.resolve((fn as (input: ContextsInput) => Context[] | Promise<Context[]>)(contextsInput));
 }

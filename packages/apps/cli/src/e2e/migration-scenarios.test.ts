@@ -26,7 +26,7 @@ const DAEMON_FILE = '.lumpcode/daemons/main.json';
 
 const countLink = (text: string) => text.split(MIGRATE_DAEMONS_TO_GROUPS_URL).length - 1;
 
-/** Decision 17: daemons become groups, as an operator upgrading a 0.11 repo meets it. */
+/** Daemons become groups, as an operator upgrading a 0.11 repo meets it. */
 describe('E2E migration from daemons to groups', () => {
   const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 

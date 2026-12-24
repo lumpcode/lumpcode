@@ -186,11 +186,7 @@ describe('lump-status command', () => {
   }, 60_000);
 });
 
-/**
- * dynamic-discovery-branch F1–F4.
- * Skipped until lump-status wires discoveryBranch resolution (mirrors run C1–C4).
- * Fixture default branch is `main`.
- */
+/** Discovery branch resolution for `lump-status` (fixture default branch is `main`). */
 describe('lump-status command — dynamic-discovery-branch (F*)', () => {
   let projectRoot: string;
   let bareDir: string;
@@ -282,9 +278,6 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
     expect(result.data.messages.join(' ')).toMatch(/concrete|pattern|discoveryBranch/i);
   }, 60_000);
 
-  /**
-     * clean-local-project-json-config W3 — skipped until status path applies lump defaults.
-     */
   describe('lump defaults on status path (clean-local-project-json-config W3)', () => {
     it('W3: applyLumpConfigDefaults called; local verbose inherited when lump omits', async () => {
       await writeJsonFile({

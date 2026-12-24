@@ -16,7 +16,7 @@ export type StartedExecutor = { pid: number; exited: Promise<number | null> };
 export type ExecutorStarter = (input: { lumpExecutionId: string }) => StartedExecutor;
 
 /**
- * The worker's running LumpExecutions (decision 9): `running/` files with a `dueItemId` and a
+ * The worker's running LumpExecutions: `running/` files with a `dueItemId` and a
  * live owner. A `lumpcode run` LumpExecution (no `dueItemId`) is not the worker's.
  */
 export async function countWorkerRunningLumpExecutions(queue: ExecutionQueue): Promise<{ count: number; ids: Set<string> }> {
@@ -55,7 +55,7 @@ function defaultStarter(input: { projectRoot: string; globalConfigFolderPath: st
 /** First wait before starting again an executor that exited before claiming; doubles each time. */
 export const DEFAULT_START_FAILURE_BACKOFF_MS = 5_000;
 const MAX_START_FAILURE_BACKOFF_MS = 5 * 60_000;
-/** After this many exits before claiming, the LumpExecution ends `failed` (decision 9 gives no policy). */
+/** After this many exits before claiming, the LumpExecution is cancelled as `failed`. */
 export const DEFAULT_MAX_START_FAILURES = 5;
 
 export type DispatcherLoop = {
@@ -64,7 +64,7 @@ export type DispatcherLoop = {
 };
 
 /**
- * The dispatcher (decision 9), a loop of the orchestrator with no user code and no git: on each
+ * The dispatcher, a loop of the orchestrator with no user code and no git: on each
  * wake (execution queue watch, an executor's exit, `wake()`) it recovers the execution queue's
  * orphans (`killExecutionLeftovers`, then `done/` as orphaned) and starts detached executors,
  * FIFO by creation, while the worker's running LumpExecutions plus executors started but not

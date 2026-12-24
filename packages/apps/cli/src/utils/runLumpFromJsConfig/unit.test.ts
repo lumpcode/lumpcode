@@ -135,10 +135,7 @@ describe('runLumpFromJsConfig', () => {
     expect(core.runLump).toHaveBeenCalled();
   });
 
-  /**
-     * in-place-workspace — shared walk is this checkout / this branch.
-     * Unskip when assertSharedRunHead, no-copy workspace, and git no-ops land.
-     */
+  /** Shared walk runs in place on the current checkout and branch. */
   describe('shared in-place walk (in-place-workspace)', () => {
     const onBaseWarning = (resolvedBaseBranch: string) =>
       `You are on the execution base (${resolvedBaseBranch}). A LUMP commit you accept, then push, will mark contexts finished on origin/${resolvedBaseBranch}.`;

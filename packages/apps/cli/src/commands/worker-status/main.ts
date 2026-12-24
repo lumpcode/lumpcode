@@ -102,7 +102,7 @@ export function formatWorkerStatus(status: WorkerStatus): string[] {
   return lines;
 }
 
-/** Reads the worker's status, running or not; it never launches anything (decision 1a). */
+/** Reads the worker's status, running or not; it never launches anything. */
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async () => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
   const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });

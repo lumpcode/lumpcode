@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { groupIdFromPath } from '../groupConfig';
 import { type PrimaryBranchConfig, resolvePrimaryBranch } from '../resolvePrimaryBranches';
 
-/** The migration section that converts daemon files to groups (decision 17). */
+/** The migration section that converts daemon files to groups. */
 export const MIGRATE_DAEMONS_TO_GROUPS_URL = 'https://www.lumpcode.com/docs/reference/migrate-0-12#daemons-become-groups';
 
 function lsTree(projectRoot: string, ref: string, treePath: string): Promise<string[] | undefined> {

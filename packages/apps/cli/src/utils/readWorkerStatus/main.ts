@@ -46,14 +46,14 @@ export type WorkerStatusLumpExecution = Pick<LumpExecution, 'id' | 'lumpName' | 
 };
 
 /**
- * What `worker-status --json` prints and the dashboard renders (decision 15), read from
+ * What `worker-status --json` prints and the dashboard renders, read from
  * `state.json`, the process locks, `status/orchestrator.json` and both queues. Never launches anything.
  */
 export type WorkerStatus = {
   version: 1;
   projectName: string;
   readAt: string;
-  /** Decision 14: running, draining (stop waits for executors), stopped, or should run but does not. */
+  /** Worker lifecycle state: running, draining (stop waits for executors), stopped, or should run but does not. */
   state: 'running' | 'draining' | 'stopped' | 'shouldRunButDoesNot';
   desired?: 'running' | 'stopped';
   /** One line each, the first the one an operator must act on. */

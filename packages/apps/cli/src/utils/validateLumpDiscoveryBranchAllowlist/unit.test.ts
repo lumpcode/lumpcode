@@ -56,11 +56,7 @@ describe('validateLumpDiscoveryBranchAllowlist', () => {
   });
 });
 
-/**
- * dynamic-discovery-branch A1–A7.
- * Allowlist against **unexpanded** primaryBranches (exact-via-glob + pattern equality).
- * Skipped until glob allowlist lands. Input shape may grow to accept rule lists.
- */
+/** Allowlist against unexpanded primaryBranches (exact-via-glob and pattern equality). */
 describe('validateLumpDiscoveryBranchAllowlist globs (dynamic-discovery-branch A*)', () => {
   const primaries = ['dev', 'feature/*'];
 

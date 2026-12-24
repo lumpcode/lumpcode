@@ -294,7 +294,7 @@ export const agents = [
   'OpenCode',
 ] as const
 
-// Prototype (proto/landing-method): the method loop in the hero, then where the work comes from.
+// Hero visual: the method loop, then where the work comes from.
 export const methodSteps = [
   {
     label: 'Define the work',

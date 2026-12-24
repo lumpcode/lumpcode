@@ -95,8 +95,8 @@ async function sweepBeforePlanning(input: { injections: Injections; projectName:
 }
 
 /**
- * Dedicated mode (decision 7): plans and executes one LumpExecution in this process, worker or
- * not. Branch discovery runs in a child, so this process loads no user code.
+ * Dedicated mode: plans and executes one LumpExecution in this process, worker or not.
+ * Branch discovery runs in a child so planning loads no user code in this process.
  */
 async function runDedicated(input: {
   injections: Injections;

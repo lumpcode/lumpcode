@@ -8,5 +8,5 @@ export function lumpDirPath(input: { localConfigFolderPath: string; lumpName: st
   return path.join(lumpsDirPath({ localConfigFolderPath: input.localConfigFolderPath }), input.lumpName);
 }
 
-/** Alias for `lumpDirPath` — import base for lump-config `*Fn` module resolution. */
+/** Alias for `lumpDirPath`. */
 export const lumpImportBasePath = lumpDirPath;

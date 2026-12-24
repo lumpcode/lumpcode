@@ -60,7 +60,7 @@ async function dueIdsOnDisk(queueDir: string): Promise<Set<string>> {
 
 /**
  * A group that cannot fire (`disabled`, invalid, `duplicateId`) has its `lastFiredAt` moved to
- * now at each tick, and a group whose file is gone has its cron state deleted (decision 3): a
+ * now at each tick, and a group whose file is gone has its cron state deleted: a
  * group that is `ok` again fires at its next occurrence, never at once, after a restart too.
  * Deletion waits for every watched branch to be read (unseen is not gone).
  */
@@ -81,9 +81,9 @@ async function advanceIdleGroups(input: { globalConfigFolderPath: string; projec
 }
 
 /**
- * One tick of the orchestrator (decision 3), every 30 s: one `git ls-remote --heads origin`
+ * One tick of the orchestrator, every 30 s: one `git ls-remote --heads origin`
  * without a lock (a failure keeps the last shas); the watched branches whose sha changed get
- * their refs refreshed (5f), then their groups (`git show`) and lump names (`git ls-tree`) read.
+ * their refs refreshed, then their groups (`git show`) and lump names (`git ls-tree`) read.
  * No worktree, no slot move, no user code. Each due group either writes its cycle to the due
  * queue (one item per lump × weight, ids from the occurrence, ids already on disk skipped) then
  * its `lastFiredAt`, or, while it still has items queued or running, writes the missing

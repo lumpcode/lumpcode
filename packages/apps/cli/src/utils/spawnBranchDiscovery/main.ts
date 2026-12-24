@@ -34,8 +34,9 @@ type SpawnOptions = {
 };
 
 /**
- * Decision 1b: a read (lump configs, `contexts`) that never ends must not hold its slot and its
- * branch until a restart. It starts once the slot is in place, so a slow move does not count.
+ * Read timeout for branch discovery: a read (lump configs, `contexts`) that never ends must not
+ * hold its slot and its branch until a restart. Starts once the slot is in place, so a slow
+ * move does not count.
  */
 export const BRANCH_DISCOVERY_READ_TIMEOUT_MS = 15 * 60_000;
 

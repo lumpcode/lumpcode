@@ -44,7 +44,7 @@ export type PlanLumpAgent = {
 export type PlanLumpOutput = {
   lumpName: string;
   valid: true;
-  /** Config warnings: removed fields (`steps`, `prompt`, `registerCommands`) the lump still sets. */
+  /** Warnings logged while resolving the lump config (e.g. deprecated `projectBaseBranch`). */
   warnings?: string[];
   disabled: boolean;
   /** After project / local fill in `command`; absent when no layer sets anything. */

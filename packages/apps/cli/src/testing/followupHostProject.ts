@@ -12,10 +12,7 @@ export type FollowupHostOutcomeForTest = 'closed' | 'busy' | 'absent' | 'dormant
 export type FollowupCloseReasonForTest = 'merged' | 'branchDeleted' | 'closed';
 type Worker = { globalConfigFolderPath: string; projectName: string };
 
-/**
- * The API the `followup-host` impl stage adds in `utils/followupHost/main.ts`, as the tests pin
- * it. Replaced by static imports once the module exists.
- */
+/** Test-side shape of `utils/followupHost` returned by `loadFollowupHostModule`. */
 export type FollowupHostModuleForTest = {
   runFollowupHost: (input: Worker & {
     followupId: string;
@@ -49,7 +46,6 @@ export type FollowupHostModuleForTest = {
   }) => Promise<{ success: true; data: { handedOver: boolean } } | { success: false; data: string }>;
 };
 
-// followup-host: replace with a static `import * as followupHost from '../utils/followupHost'` in the impl stage.
 export async function loadFollowupHostModule(): Promise<FollowupHostModuleForTest> {
   const modulePath = '../utils/followupHost';
   return (await import(/* @vite-ignore */ modulePath)) as FollowupHostModuleForTest;

@@ -17,7 +17,7 @@ import { workerQueueDirPath } from '../workerPaths';
 import * as killModule from './main';
 import { killExecutionLeftovers } from './main';
 
-/** The shared call killer the `followup-host` impl stage extracts from `killExecutionLeftovers`. */
+/** Typed view of `killTrackedCalls` from `./main`. */
 const { killTrackedCalls } = killModule as unknown as {
   killTrackedCalls: (input: { calls: Array<{ pgid: number; startId: string } | { scope: string }>; label: string; logger?: unknown }) => Promise<void>;
 };

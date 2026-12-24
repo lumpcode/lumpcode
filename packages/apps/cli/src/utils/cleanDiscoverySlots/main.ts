@@ -26,7 +26,7 @@ async function listSlotIndexes(projectRoot: string): Promise<number[]> {
 export type CleanDiscoverySlotsResult = { detached: number[]; removed: number[]; skipped: number[] };
 
 /**
- * Supervisor cleanup of the discovery worktree pool (decisions 5, 6a). For each slot, under its
+ * Supervisor cleanup of the discovery worktree pool. For each slot, under its
  * slot lock taken without waiting (held: skipped until the next pass), then the git lock for the
  * git commands: a slot at an index at or above `poolSize` (the pool size the supervisor computed
  * when it launched the orchestrator; `maxDiscoveryWorktrees` was lowered) is removed (`git

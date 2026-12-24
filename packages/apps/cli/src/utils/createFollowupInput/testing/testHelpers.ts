@@ -23,7 +23,7 @@ export const ID = 'le-input0001';
 
 type CloseReason = 'merged' | 'branchDeleted' | 'closed';
 
-/** `FollowupContext` as the tests use it (core's type lands with the impl stage). */
+/** Test-local structural shape for `FollowupContext`. */
 export type FollowupContextForTest = {
   context: Context;
   result: ContextResult['result'];
@@ -32,7 +32,7 @@ export type FollowupContextForTest = {
 };
 type FollowupContext = FollowupContextForTest;
 
-/** `FollowupInput` as the tests use it (core's type lands with the impl stage). */
+/** Test-local structural shape for `FollowupInput`. */
 export type FollowupInputForTest = {
   branch: { name: string; baseBranch: string; isClosed(): Promise<boolean> } | undefined;
   contexts: ReadonlyArray<FollowupContext> & { ofCommit(sha: string): Promise<FollowupContext | undefined> };

@@ -15,7 +15,7 @@ export type BranchDiscoveryInput = {
   maxDiscoveryWorktrees?: number;
 };
 
-/** The slot could not be brought to the branch: its lines are not ready (decision 4b). */
+/** The slot could not be brought to the branch: its lines are not ready. */
 export type BranchMoveFailure = {
   ok: false;
   branch: string;
@@ -23,7 +23,7 @@ export type BranchMoveFailure = {
   error: string;
 };
 
-/** One lump on one discovery branch, as branch discovery read it (the Vocabulary's "line"). */
+/** One lump on one discovery branch (a line), as branch discovery read it. */
 export type DiscoveredLine = {
   lumpName: string;
   discoveryBranch: string;
@@ -35,7 +35,7 @@ export type DiscoveredLine = {
   contexts: Array<{ name: string; priority: number; dependsOnContexts: string[] }>;
   /** Config or contexts failed: the line is skipped. */
   error?: string;
-  /** Index of the first lump discovery rule matching the branch: ties between lines go to the lower one (decision 12). */
+  /** Index of the first lump discovery rule matching the branch: ties between lines go to the lower one. */
   discoveryRuleIndex?: number;
   /** From the lump config, read in the child (the planner loads no user code). */
   numberOfContextsPerBranch?: number;
@@ -55,7 +55,7 @@ export type BranchDiscoveryLines = {
 export type BranchDiscoveryResult = BranchMoveFailure | BranchDiscoveryLines;
 
 /**
- * Dedicated-mode inspection through the branch discovery child (decision 7): `lump-plan`,
+ * Dedicated-mode inspection through the branch discovery child: `lump-plan`,
  * `lump-status` and `context-status` read one lump at its discovery branch on a slot.
  * `explicitBranch: false` lets the child answer `redirect` when the lump's first discovery
  * branch is another one; the caller asks again there.
@@ -77,10 +77,11 @@ export type BranchInspectResult =
     ok: true;
     branch: string;
     sha: string;
-    /** `plan`: the `PlanLumpOutput`; `status` / `contextStatus`: the lump's status record. */
+    /** `plan`: the `PlanLumpOutput`. */
     plan?: unknown;
     /** `plan`: authoring packages the config imported when the child loaded it (`lump-plan`). */
     authoringPackages?: AuthoringPackageEntry[];
+    /** `status` / `contextStatus`: the lump's status record. */
     record?: ContextStatusRecord;
     error?: string;
   };

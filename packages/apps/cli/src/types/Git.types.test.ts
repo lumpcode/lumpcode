@@ -1,5 +1,5 @@
 /**
- * Type contracts for `WorkflowInput.git` (git-input): `Git<never>` across `@lumpcode/core`,
+ * Type contracts for `WorkflowInput.git`: `Git<never>` across `@lumpcode/core`,
  * `@lumpcode/cli-types` and `lumpcode`, and `createGit` stays out of `LumpJsConfig`.
  */
 import * as path from 'node:path';

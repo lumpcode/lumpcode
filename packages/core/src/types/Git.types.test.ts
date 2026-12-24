@@ -2,7 +2,7 @@ import { describe, expectTypeOf, it } from 'vitest';
 
 import type { Git } from './index';
 
-/** Shape of `FollowupContext<CV, RV, AO>` (lands in followup-api); only its being an object matters here. */
+/** Placeholder object type to verify `Git<C>` assignability to `Git`. */
 type FollowupContextShape = { name: string; variables: Record<string, string> };
 
 describe('Git<C> (git-input)', () => {

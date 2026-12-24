@@ -1,5 +1,5 @@
 /**
- * The workflow's default agent typed by the lump's `agent` (agent-prompt-options, lean-api decision 6):
+ * The workflow's default agent typed by the lump's `agent`:
  * `agent.prompt()` and `agent.session()` without a command take the options of `agent.command`.
  * Probes import from the package root like an author does.
  */
@@ -51,7 +51,7 @@ type Tier = { tier: 'a' | 'b' };
 const tiered = { command: () => null } as AgentCommandModule<Tier>;
 `;
 
-/** The template shape of requirement 5: the wrapper's command parameter defaults to its own command. */
+/** Wrapper template shape: the wrapper's command parameter defaults to its own command. */
 const wrapper = `
 const COMMAND = 'claude-code';
 export function defineLump<
@@ -64,7 +64,6 @@ export function defineLump<
 }
 `;
 
-// Compiled at run time: the typed default agent lands with the impl.
 describe('defineConfig types the default agent (agent-prompt-options)', () => {
   it('a preset tag types agent.prompt and agent.session() options, agent before or after workflow', () => {
     const body = `async ({ agent }) => {

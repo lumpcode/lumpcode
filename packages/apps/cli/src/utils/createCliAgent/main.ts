@@ -237,7 +237,7 @@ export function createCliAgent(factoryInput: {
       return { session, state };
     }
 
-    /** Creates a session through the command's createSession and records it. */
+    /** Allocates a session id (via `createSession`, or a UUID when absent) and records the session. */
     async function create(createInput: {
       prepared: PreparedCommand;
       options: SessionOptions;

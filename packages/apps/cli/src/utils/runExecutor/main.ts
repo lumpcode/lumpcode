@@ -76,7 +76,7 @@ function nowIso(): string {
 }
 
 /**
- * One LumpExecution, from claim to push, in this process (decision 5b). Claims its file (a
+ * One LumpExecution, from claim to push, in this process. Claims its file (a
  * failed claim returns at once, without touching git), refreshes the remote-tracking refs,
  * claims its worktree path and creates the worktree locked in one call at the latest discovery
  * sha, copies `envFiles`, runs `refreshCommand`, loads the config there and revalidates the

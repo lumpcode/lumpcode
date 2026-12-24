@@ -38,10 +38,10 @@ export interface Injections {
 
 /**
  * Takes every record matching the filters out of the registry, then deletes their agents' data
- * inline with the deletion child's body (D13): in dedicated mode a project command is loaded from a
+ * inline via `deleteSessionsOutOfProcess`: in dedicated mode a project command is loaded from a
  * discovery worktree slot at the latest `origin/<record.discoveryBranch>`, in shared mode from the
- * current checkout. A session a live process holds is
- * deleted too: that process records a new one on its next prompt.
+ * current checkout. A session a live process holds is deleted too: that process records a new one
+ * on its next prompt.
  */
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;

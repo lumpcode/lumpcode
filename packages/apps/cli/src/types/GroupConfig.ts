@@ -5,7 +5,7 @@ export type GroupCron = {
 };
 
 /**
- * `.lumpcode/groups/<id>.{json,yml,yaml}`: which lumps a cron fires, with weights (decision 13).
+ * `.lumpcode/groups/<id>.{json,yml,yaml}`: which lumps a cron fires, with weights.
  * Read by the orchestrator's tick with `git show`, kept only on the branch it names.
  */
 export type GroupConfig = {

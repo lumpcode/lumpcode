@@ -7,7 +7,6 @@ import { buildFollowupInput, createFollowupInputFixture, type FollowupInputFixtu
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
-// followup-api: unskip in the impl stage.
 describePosix('createFollowupInput: branch, isClosed and git closure checks', () => {
   let f: FollowupInputFixture;
 

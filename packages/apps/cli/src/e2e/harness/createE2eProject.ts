@@ -101,7 +101,7 @@ export async function createE2eProject(input: {
   localJson?: Partial<LocalConfig> & Partial<Pick<LocalJsonConfig, 'maxDiscoveryWorktrees' | 'envFiles'>>;
   /** Committed as `.lumpcode/groups/<id>.json` before the first push (a group's `discoveryBranch` defaults to main). */
   groups?: Record<string, Record<string, unknown>>;
-  /** Merged into default `{ projectName }` (F3 / clean-local-project-json-config). */
+  /** Merged into default `{ projectName }`. */
   projectJson?: Record<string, unknown>;
   lumps: E2eLumpSpec[];
   useE2eAgent?: boolean;

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { AgentCallSettingsLayer } from './main';
 import { resolveAgentCallSettings as resolveToday } from './main';
 
-/** The impl stage takes `lump` (the lump's agent minus command) instead of `lumpVariables`. */
 const resolveAgentCallSettings = resolveToday as unknown as (input: {
   lump?: AgentCallSettingsLayer;
   session?: AgentCallSettingsLayer;

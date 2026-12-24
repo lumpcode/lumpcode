@@ -72,9 +72,9 @@ export async function jsConfigToRunLumpInput({
   /** What asked for the work; the author context sourcing receives it. Default `'run'`. */
   trigger?: LumpTrigger;
   /**
-   * The LumpExecution's fixed suffix: the work branch is `lump/<lump>/<branchSuffix>` whatever
-   * the context list. Omitted (legacy dedicated path): one context gives its name, several
-   * give 8 characters of a fresh LumpExecution id.
+   * Fixed branch suffix for the LumpExecution: the work branch is `lump/<lump>/<branchSuffix>`
+   * regardless of the context list. When omitted in dedicated mode, one context uses its name
+   * and multiple contexts use 8 characters of a fresh LumpExecution id.
    */
   branchSuffix?: string;
   /** The executor's worktree (created, detached): setup switches it in place, teardown leaves it. */

@@ -12,7 +12,7 @@ export type TsLumpProjectContext = {
   lumpName: string;
 };
 
-/** Shared inline lump config for lump-plan command tests (P3). */
+/** Shared inline lump config for lump-plan command tests. */
 export const LUMP_PLAN_COMMAND_CONFIG_TS = `export default {
   contexts: [{ name: 'alpha', variables: {} }],
   agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },
@@ -22,7 +22,7 @@ export const LUMP_PLAN_COMMAND_CONFIG_TS = `export default {
 };
 `;
 
-/** Shared inline lump config for planLumpFromJsConfig tests (P1). */
+/** Shared inline lump config for planLumpFromJsConfig tests. */
 export const LUMP_PLAN_UTIL_CONFIG_TS = `export default {
   contexts: [{ name: 'ctx1', variables: { FILE: 'a.ts' } }],
   agent: { command: { command: () => ({ executable: 'test-cli', args: [] }) } },

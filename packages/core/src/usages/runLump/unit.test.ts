@@ -389,7 +389,6 @@ describe('runLump contextNames (reserved contexts)', () => {
   });
 });
 
-// contexts: unskip in the impl stage.
 describe('runLump through contexts', () => {
   let projectRoot: string;
 

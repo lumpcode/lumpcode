@@ -14,7 +14,6 @@ async function git(cwd: string, cmd: string) {
 
 const filePaths = (files: CodeBasePath[]) => files.filter((file) => !file.isDir).map((file) => file.path);
 
-// contexts: unskip in the impl stage.
 describe('sourceContexts', () => {
   let projectRoot: string;
   let outsideGit: string;

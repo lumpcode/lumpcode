@@ -22,7 +22,7 @@ export interface ResolveProjectExecutionContextOutput {
 
 /**
  * Resolves execution workspace path and project/local settings without running
- * destructive pre-flight (no copy creation, fetch, or reset).
+ * destructive pre-flight (no fetch or reset).
  */
 export async function resolveProjectExecutionContext(
   input: ResolveProjectExecutionContextInput,

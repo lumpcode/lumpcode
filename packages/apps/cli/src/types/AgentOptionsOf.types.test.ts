@@ -1,6 +1,6 @@
 /**
- * Type contracts for AgentOptionsOf (agent-prompt-options, lean-api decision 6): the one mapping from
- * a command type to its options, used by `agent.options` and by the workflow's default agent.
+ * Type contracts for `AgentOptionsOf`: the mapping from a command type to its options,
+ * used by `agent.options` and by the workflow's default agent.
  */
 import * as path from 'node:path';
 
@@ -49,7 +49,6 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B 
 type Tier = { tier: 'a' | 'b' };
 `;
 
-// Compiled at run time: AgentOptionsOf lands with the impl.
 describe('AgentOptionsOf (agent-prompt-options)', () => {
   it('a built-in tag gives its preset options, a module or namespace its O, anything else JsonObject', () => {
     expect(semanticErrors(`${header}

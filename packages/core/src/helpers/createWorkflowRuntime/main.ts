@@ -42,14 +42,14 @@ export type CreateWorkflowRuntimeInput<
   command?: AgentCommand;
   /** Whole-workflow timeout. Omitted: 2 hours. `null`: no runtime-wide deadline (followups). */
   timeoutMillis?: number | null;
-  /** Run abort signal (Ctrl-C, daemon stop, watchdog). */
+  /** Run abort signal (Ctrl-C, worker stop, watchdog). */
   signal?: AbortSignal;
   onCommandOutput?: (event: CommandOutputEvent) => void;
   logger?: Logger;
   createAgent?: (input: CreateAgentInput<V>) => Agent;
   /**
    * Replaces `AbortSignal.timeout` for the workflow deadline.
-   * Called once with the resolved timeout (step, else this input, else 2 hours).
+   * Called once with `timeoutMillis ?? 2 hours` (not called when `timeoutMillis` is `null`).
    */
   createTimeoutSignal?: (timeoutMillis: number) => AbortSignal;
   /** Names the per-call systemd scope when one is available. */

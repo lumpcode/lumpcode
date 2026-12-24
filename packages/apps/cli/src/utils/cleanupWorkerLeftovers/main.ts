@@ -26,7 +26,7 @@ function message(error: unknown): string {
 }
 
 /**
- * One supervisor cleanup pass (decisions 5e, 6a, 10), in this order, each step logging and
+ * One supervisor cleanup pass, in this order, each step logging and
  * going on after a failure:
  * 1. `killExecutionLeftovers` for every execution `running/` file whose owner is dead (the
  *    worker's executors and `lumpcode run`'s alike); the queue file is left to orphan recovery;

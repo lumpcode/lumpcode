@@ -12,7 +12,7 @@ export const CONTEXTS_REQUIRED = 'contexts is required: a list of contexts or a 
 /** A lump field removed in 0.12.0 and what replaces it (plain text, lower case, no final period). */
 export type RemovedLumpField = { field: string; replacement: string };
 
-/** Fields removed in 0.12.0: present in a lump config, they fail the load. Sibling tickets append theirs. */
+/** Fields removed in 0.12.0: present in a lump config, they fail the load. */
 export const REMOVED_IN_0_12: readonly RemovedLumpField[] = [
   { field: 'steps', replacement: "write the lump's work as workflow" },
   { field: 'prompt', replacement: 'call agent.prompt() inside workflow' },
@@ -89,8 +89,8 @@ export function modulePathFieldsMessage(found: readonly { field: string; value: 
 
 /**
  * Fails, first failure wins, on removed fields, then a bad `agent`, then module path strings in function fields,
- * then a non-function `followup`, then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list
- * nor a function. Unknown keys and `lumpVariables` keys are never checked.
+ * then a non-function `prepare`, `finish`, or `followup`, then a missing `workflow`, then a missing `contexts`, then
+ * a `contexts` that is neither a list nor a function. Unknown keys and `lumpVariables` keys are never checked.
  */
 export function validateLumpJsConfigFields(input: {
   config: LumpJsConfig;

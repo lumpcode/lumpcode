@@ -52,11 +52,10 @@ export interface Injections {
 }
 
 /**
- * Restarts the worker's long-lived processes, each new one after the old one exited (decision
- * 14), so a new CLI version takes over: SIGTERM the supervisor and wait for it (it stops its
- * orchestrator), SIGTERM an orchestrator still alive, each wait bounded then SIGKILL, then
- * `startWorker` with the stored `maxParallelRun` and `verbose` unless given new ones. Running
- * executors go on.
+ * Restarts the worker's long-lived processes, each new one after the old one exited, so a new
+ * CLI version takes over: SIGTERM the supervisor and wait for it (it stops its orchestrator),
+ * SIGTERM an orchestrator still alive, each wait bounded then SIGKILL, then `startWorker` with
+ * the stored `maxParallelRun` and `verbose` unless given new ones. Running executors go on.
  */
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;

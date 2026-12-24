@@ -8,8 +8,8 @@ import type { CreateWorkflowRuntimeInput } from './main';
 import { createWorkflowRuntime } from './main';
 
 /**
- * followup-api: `timeoutMillis: null` lets a followup reuse the workflow runtime without the
- * 2-hour runtime-wide deadline. Typed loosely: `null` joins `timeoutMillis` with the impl stage.
+ * `timeoutMillis: null` lets a followup reuse the workflow runtime without the
+ * 2-hour runtime-wide deadline.
  */
 describe('createWorkflowRuntime with timeoutMillis: null (followup-api)', () => {
   let dir: string;

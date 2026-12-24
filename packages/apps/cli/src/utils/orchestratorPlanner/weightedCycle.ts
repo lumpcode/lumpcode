@@ -3,7 +3,7 @@ function gcd(a: number, b: number): number {
 }
 
 /**
- * A group's cycle (decision 4a): each lump as many times as its weight, weights reduced by their
+ * A group's cycle: each lump as many times as its weight, weights reduced by their
  * gcd, interleaved by smooth weighted round-robin. At each position every lump adds its weight
  * to its counter, the highest counter wins (ties: lump name order), the winner subtracts the sum
  * of the weights. The counters live only in this call: weights 3 and 1 give a, a, b, a.

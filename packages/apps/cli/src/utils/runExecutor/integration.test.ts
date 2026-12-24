@@ -167,7 +167,7 @@ describe('runExecutor', () => {
       gitignore: ['.refresh.log'],
       lumpConfig: writingLumpConfig({
         contexts: [{ name: 'a' }],
-        // Recorded by the workflow itself (one context), so the case holds before and after once lands.
+        // Recorded by the workflow itself (one context).
         workflowPrelude: `    const { execSync } = require('node:child_process');
     require('node:fs').writeFileSync(${JSON.stringify(`${out}.setup`)}, JSON.stringify({
       list: execSync('git worktree list --porcelain', { cwd: workspacePath }).toString(),
@@ -450,7 +450,6 @@ describe('runExecutor', () => {
     expect(existsSync(workerLogFilePath({ globalConfigFolderPath: p.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }))).toBe(false);
   });
 
-  // push-per-context: unskip in the impl stage.
   describe('push per context', () => {
     function pushFalseLumpConfig(input: { notPushed: Record<string, string | null> }): string {
       return `export default {

@@ -28,9 +28,9 @@ import { lumpBranchGlob } from '../lumpBranchGlob';
 import { lumpBranchName } from '../lumpBranchName';
 
 /**
- * The planning pieces `lumpcode run` and the orchestrator's planner share (decision 7: the same
- * planner). Every function here runs under the context reservation lock, except
- * `listLumpRemoteHeads`, the one network call, which callers run before taking it.
+ * The planning pieces shared by `lumpcode run` and the orchestrator's planner. Every function
+ * here runs under the context reservation lock, except `listLumpRemoteHeads`, the one network
+ * call, which callers run before taking it.
  */
 
 /** A context held by a queued or running LumpExecution. */
@@ -43,7 +43,7 @@ export type Reservations = {
   branches: Map<LumpName, BranchName[]>;
 };
 
-/** Execution queue orphans first, so every `queued/` and `running/` file left reserves (decisions 6, 10). */
+/** Recovers execution queue orphans first, so every remaining `queued/` and `running/` file holds its reservations. */
 export async function recoverExecutionOrphans(input: {
   queue: ExecutionQueue;
   projectRoot: string;
@@ -108,9 +108,9 @@ export async function listLumpRemoteHeads(input: {
 }
 
 /**
- * The open branches decision 4 counts for `maximumNumberOfConcurrentBranches`, by name: the
- * lump's branches in the last `ls-remote` (`remoteHeads`, taken at `listedAt`), those of queued
- * and running LumpExecutions, and those of done ones that pushed after that `ls-remote`. No
+ * Open branches counted toward `maximumNumberOfConcurrentBranches`, by name: the lump's
+ * branches in the last `ls-remote` (`remoteHeads`, taken at `listedAt`), those of queued and
+ * running LumpExecutions, and those of done ones that pushed at or after `listedAt`. No
  * network call.
  */
 export async function openLumpBranches(input: {
@@ -136,8 +136,9 @@ export async function openLumpBranches(input: {
 type Candidate = { line: DiscoveredLine; free: DiscoveredLine['contexts'] };
 
 /**
- * Decision 12: best free priority first, then the lump's discovery rule order, then the branch
- * name (glob matches sorted by name). Deterministic: never the order discovery finished in.
+ * Orders candidates by lowest free-context priority first, then the lump's discovery rule
+ * order, then the discovery branch name (glob matches sorted by name). Deterministic: never
+ * depends on the order discovery finished in.
  */
 function compareCandidates(a: Candidate, b: Candidate): number {
   return (
@@ -148,7 +149,7 @@ function compareCandidates(a: Candidate, b: Candidate): number {
 }
 
 /**
- * One planning queue per lump (decisions 4, 12): its next LumpExecutions in order, up to
+ * One planning queue per lump: its next LumpExecutions in order, up to
  * `demand[lump]` entries (default: as many as its free contexts give). Each entry is one line
  * and up to `numberOfContextsPerBranch` contexts, taken each time as the best free contexts
  * across the lump's lines (`compareCandidates`), so the same line can come several times in a

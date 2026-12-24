@@ -1,8 +1,7 @@
 /**
- * Type contracts for AgentCommandModule<Options> (agent-command-module / module-type).
- * Replaces A4 of typedVariables.types.test.ts (the old CommandModule). A module literal with
- * setup / teardown is a type error since 0.12.0: checked at run time in typedVariables.types.test.ts.
- * A module as the lump's agent.command (agent-config): LumpAgentConfig.types.test.ts.
+ * Type contracts for `AgentCommandModule<Options>`. A module literal with
+ * `setup` / `teardown` is a type error since 0.12.0 (checked in `typedVariables.types.test.ts`).
+ * Module usage in `agent.command` is covered by `LumpAgentConfig.types.test.ts`.
  */
 import type { AgentCommandFn, JsonObject, SessionId } from '@lumpcode/core';
 import { describe, expectTypeOf, it } from 'vitest';

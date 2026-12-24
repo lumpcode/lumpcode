@@ -193,7 +193,6 @@ describe('run command — dedicated mode (independent-run)', () => {
     expect(skipped.success && skipped.data.messages).toEqual(['Lump "releaseLine" is disabled; skipping run.']);
   });
 
-  // push-per-context: unskip in the impl stage.
   it('exits 0 on a LumpExecution that pushed nothing (every context push: false) and prints the messages', async () => {
     const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed('nothingToDo', 'x; y'));
 
@@ -475,7 +474,6 @@ describe('run command — shared run review (shared-run-review)', () => {
     expect(result.data.messages.join(' ')).not.toMatch(/SUCCESS: Lump run successfully/);
   });
 
-  // push-per-context: unskip in the impl stage.
   it('passes the run\'s contextResults to the prompt, and [c] commits every context\'s marker, a notPushed one included', async () => {
     const contextResults = [
       { context: { name: 'ctxA', variables: {} }, outcome: 'pushed' as const, result: { succeeded: true, push: true } },
