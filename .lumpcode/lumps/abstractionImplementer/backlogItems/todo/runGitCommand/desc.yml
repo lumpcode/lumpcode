@@ -1,0 +1,10 @@
+name: runGitCommand
+task: >-
+  Seven CLI utils each define their own private async git runner: `execFile('git', args, { cwd,
+  maxBuffer: 16 MiB, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })` wrapped in a Promise that
+  resolves `failure("git <args> failed: <stderr || error.message>")` or `success(stdout)`. The copies
+  live in ensureDiscoveryWorktreeLatest/slotGit.ts, pruneLocalBranches, readGroupConfigs,
+  followupWorktree, executionWorktree, cleanDiscoverySlots and orchestratorTick/branchReads.ts (the
+  last one adds an optional timeout and AbortSignal). Extract them into one `runGitCommand` util in
+  packages/apps/cli/src/utils/runGitCommand and replace every local copy with it.
+priority: 1
