@@ -17,7 +17,7 @@ A bug is behavior that contradicts the docs, the requirements of a shipped featu
 
 A style nit, a missing feature, an unused export, and a wording tweak belong to other lumps (`polisher`, `trimmer`, `writer`). Leave them alone.
 
-Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps/cli/cli-utils`, `packages/apps/dashboard`, and the tests beside them. Check any `## Pending review` PRs included in the prompt first and avoid touching a bug already pending review.
+Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps/cli/cli-utils`, `packages/apps/dashboard`, and the tests beside them. Prioritize recently rewritten 0.12 hot paths (worker lifecycle, locks, queues, branch discovery, group scheduling, followups, `run`/`cancel`/`clean`, and crash/timeout/race edge cases) over minor leaf helpers. Check any `## Pending review` PRs included in the prompt first and avoid touching a bug already pending review.
 
 ## Procedure
 

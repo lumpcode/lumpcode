@@ -12,10 +12,11 @@ export default defineLump({
     workflow: reportWorkflow({
         lumpName: 'writer',
         skill: '.agents/skills/writer/SKILL.md',
-        task: 'make the one wording change it describes',
+        task: 'land the full page audit and fixes it describes',
         extraReading: [
             '.agents/memory/writing/docs.md',
             '.agents/memory/writing/website.md',
         ],
+        allowNoChange: true,
     }),
 });

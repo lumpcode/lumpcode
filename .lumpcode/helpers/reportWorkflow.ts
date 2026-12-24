@@ -146,7 +146,7 @@ export function reportWorkflow<
                 return {
                     succeeded: true,
                     push: false,
-                    message: 'No reproducible issue found; nothing to push.',
+                    message: 'No qualifying change found; nothing to push.',
                 };
             }
 
@@ -201,7 +201,7 @@ function skillPrompt(input: {
     );
     if (input.allowNoChange) {
         lines.push(
-            `If you cannot find a real, reproducible issue outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${input.reportPath}) and stop.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${input.reportPath}) and stop.`,
         );
     }
     if (input.pendingReports.length > 0) {

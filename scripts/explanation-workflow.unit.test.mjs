@@ -121,41 +121,47 @@ const lumps = [
         prompt: [
             `Follow @${BUGHUNTER_SKILL}`,
             `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('bugHunter')} and fix the one bug it describes with a regression test.`,
-            `If you cannot find a real, reproducible issue outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('bugHunter')}) and stop.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('bugHunter')}) and stop.`,
         ].join('\n'),
     },
     {
         name: 'polisher',
         skill: POLISHER_SKILL,
-        task: 'make the one change it describes',
+        task: 'land the one cohesive structural polish it describes',
         check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
         prompt: [
             `Follow @${POLISHER_SKILL}`,
-            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('polisher')} and make the one change it describes.`,
+            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('polisher')} and land the one cohesive structural polish it describes.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('polisher')}) and stop.`,
         ].join('\n'),
     },
     {
         name: 'trimmer',
         skill: TRIMMER_SKILL,
-        task: 'make the one removal it describes',
+        task: 'land the one cohesive trim it describes',
         check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
         prompt: [
             `Follow @${TRIMMER_SKILL}`,
-            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('trimmer')} and make the one removal it describes.`,
+            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('trimmer')} and land the one cohesive trim it describes.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('trimmer')}) and stop.`,
         ].join('\n'),
     },
     {
         name: 'writer',
         skill: WRITER_SKILL,
-        task: 'make the one wording change it describes',
+        task: 'land the full page audit and fixes it describes',
         extraReading: [
             '.agents/memory/writing/docs.md',
             '.agents/memory/writing/website.md',
         ],
+        allowNoChange: true,
         prompt: [
             `Follow @${WRITER_SKILL}`,
             'Read @.agents/memory/writing/docs.md and @.agents/memory/writing/website.md before you edit.',
-            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('writer')} and make the one wording change it describes.`,
+            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('writer')} and land the full page audit and fixes it describes.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('writer')}) and stop.`,
         ].join('\n'),
     },
 ];
@@ -243,7 +249,7 @@ describe('reportWorkflow', () => {
         expect(result).toEqual({
             succeeded: true,
             push: false,
-            message: 'No reproducible issue found; nothing to push.',
+            message: 'No qualifying change found; nothing to push.',
         });
         expect(runtime.calls).toEqual([]);
         expect(runtime.prompts).toHaveLength(1);
