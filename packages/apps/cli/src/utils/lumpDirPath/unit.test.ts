@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { lumpDirPath, lumpImportBasePath, lumpsDirPath } from './main';
+import { lumpDirPath, lumpsDirPath } from './main';
 
 describe('lumpDirPath', () => {
   const localConfigFolderPath = '/repo/.lumpcode';
@@ -15,10 +15,5 @@ describe('lumpDirPath', () => {
     expect(lumpDirPath({ localConfigFolderPath, lumpName: 'migrate-vue' })).toBe(
       path.join(localConfigFolderPath, 'lumps', 'migrate-vue'),
     );
-  });
-
-  it('exposes lumpImportBasePath as an alias for lumpDirPath', () => {
-    const input = { localConfigFolderPath, lumpName: 'alpha' };
-    expect(lumpImportBasePath(input)).toBe(lumpDirPath(input));
   });
 });

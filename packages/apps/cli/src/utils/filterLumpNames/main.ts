@@ -36,16 +36,6 @@ export function matchLumpNamePattern(input: { pattern: string; name: string }): 
   return pi === pattern.length;
 }
 
-/** True when the pattern contains a `*` glob metacharacter. */
-export function isLumpNameGlobPattern(pattern: string): boolean {
-  return pattern.includes('*');
-}
-
-export type LumpNameFilter = {
-  include?: string[];
-  exclude?: string[];
-};
-
 export type FilterLumpNamesInput = {
   names: readonly string[];
   include?: readonly string[];
@@ -74,22 +64,4 @@ export function filterLumpNames(input: FilterLumpNamesInput): string[] {
     (name) =>
       !excludePatterns.some((pattern) => matchLumpNamePattern({ pattern, name })),
   );
-}
-
-/** Split comma-separated CLI values; trim; drop empties. Arrays are flattened. */
-export function parseLumpNameFilterPatterns(
-  value: string | string[] | undefined,
-): string[] {
-  if (value === undefined) {
-    return [];
-  }
-  const parts = Array.isArray(value) ? value : [value];
-  return parts
-    .flatMap((part) => part.split(','))
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-export function isLumpNameFilterActive(filter: LumpNameFilter): boolean {
-  return Boolean(filter.include?.length || filter.exclude?.length);
 }
