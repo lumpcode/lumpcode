@@ -32,7 +32,8 @@ type Child = { lumps: Set<LumpName>; startedAt: number; promise: Promise<ChildOu
 /**
  * Planner state kept across batches: children by branch, late ones included, and the lumps a
  * branch gave no line for (disabled, or not one of its discovery branches), by sha and local
- * config hash, so that branch is not read again for them until it moves.
+ * config hash, so that branch is not read again for them until it moves. A lump a `disabled`
+ * function skipped is never cached: that function runs again on every read.
  */
 export type PlannerState = {
   children: Map<BranchName, Child>;
@@ -202,7 +203,7 @@ export async function discoverBranches(
       else lines.push(line);
     }
     for (const skipped of outcome.data.skipped ?? []) {
-      state.noLine.add(noLineKey({ branch, sha: outcome.data.sha, lumpName: skipped.lumpName, localConfig: ctx.localConfig }));
+      if (!skipped.dynamic) state.noLine.add(noLineKey({ branch, sha: outcome.data.sha, lumpName: skipped.lumpName, localConfig: ctx.localConfig }));
       if (isLumpName(skipped.lumpName) && wanted.has(skipped.lumpName)) logger.verbose(skipped.message);
     }
   };

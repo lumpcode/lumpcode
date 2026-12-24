@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,7 +14,7 @@ import { execGit } from '../execGit';
 import type { ProcessOwner } from '../fileQueue';
 import { runOrchestratorTick } from '../orchestratorTick';
 import { readProcessStartId } from '../processStartId';
-import { type BranchDiscoveryRunner, planBatch, type PlannerContext } from './main';
+import { type BranchDiscoveryRunner, createPlannerState, planBatch, type PlannerContext } from './main';
 
 const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
 
@@ -310,6 +311,38 @@ describe('planBatch', () => {
     await planBatch(await context());
     expect((await executions()).map((execution) => execution.dueItemId)).toEqual([claimedByDeadPlanner.id]);
     expect((await project.dueQueue.list('queued')).map(({ item }) => item.id)).toEqual([newer.id]);
+  });
+
+  it('a disabled function runs on every batch: the lump it paused is planned again on the same sha once it returns false', async () => {
+    await setup({ localJson: { maxParallelRun: 2 } });
+    const pauseFlag = path.join(os.tmpdir(), `lumpcode-pause-${process.pid}-${Date.now()}`);
+    await fs.writeFile(pauseFlag, '');
+    try {
+      await project.lump('pausable', `const fs = require('node:fs');
+export default {
+  disabled: () => fs.existsSync(${JSON.stringify(pauseFlag)}),
+  contexts: [{ name: 'x', variables: {} }],
+  async workflow() {
+    return { message: 'noop' };
+  },
+};
+`);
+      await project.group('g', { discoveryBranch: 'main' });
+      const state = createPlannerState();
+      const tickState = await readTick();
+      const paused = project.dueItem({ lumpName: 'pausable', cyclePosition: 0 });
+      await enqueue(paused);
+      expect((await planBatch(await context({ state, tickState }))).planned).toEqual([]);
+      expect((await doneDue())[paused.id]).toMatchObject({ status: 'nothingToDo' });
+
+      await fs.rm(pauseFlag);
+      const resumed = project.dueItem({ lumpName: 'pausable', cyclePosition: 1 });
+      await enqueue(resumed);
+      expect((await planBatch(await context({ state, tickState }))).planned).toHaveLength(1);
+      expect((await doneDue())[resumed.id]).toMatchObject({ status: 'planned' });
+    } finally {
+      await fs.rm(pauseFlag, { force: true });
+    }
   });
 
   it('a due item whose group was disabled, removed or no longer covers its lump completes cancelled with the reason', async () => {
