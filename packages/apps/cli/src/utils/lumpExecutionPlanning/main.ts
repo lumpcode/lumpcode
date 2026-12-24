@@ -1,6 +1,7 @@
 import {
   type BranchName,
   type CommitSha,
+  type Context,
   type ContextName,
   type Failure,
   failure,
@@ -135,13 +136,15 @@ export async function openLumpBranches(input: {
 
 type Candidate = { line: DiscoveredLine; free: DiscoveredLine['contexts'] };
 
+const priorityOf = (context: Context): number => context.options?.priority || 0;
+
 /**
  * Decision 12: best free priority first, then the lump's discovery rule order, then the branch
  * name (glob matches sorted by name). Deterministic: never the order discovery finished in.
  */
 function compareCandidates(a: Candidate, b: Candidate): number {
   return (
-    a.free[0]!.priority - b.free[0]!.priority
+    priorityOf(a.free[0]!) - priorityOf(b.free[0]!)
     || (a.line.discoveryRuleIndex ?? Number.MAX_SAFE_INTEGER) - (b.line.discoveryRuleIndex ?? Number.MAX_SAFE_INTEGER)
     || (a.line.discoveryBranch < b.line.discoveryBranch ? -1 : a.line.discoveryBranch > b.line.discoveryBranch ? 1 : 0)
   );
@@ -176,14 +179,18 @@ export function buildPlanningQueues(input: {
     // Per line: a dependency is finished or not on one base, so a context still to do on
     // another line never holds this one back.
     const pendingOn = new Map(lines.map((line) => [line, new Set(line.contexts.map((context) => context.name))]));
-    const runnable = (line: DiscoveredLine) => (context: DiscoveredLine['contexts'][number]) =>
-      !taken.has(context.name) && !context.dependsOnContexts.some((dependency) => pendingOn.get(line)!.has(dependency));
+    const runnable = (line: DiscoveredLine) => (context: Context) =>
+      !taken.has(context.name)
+      && !(context.options?.dependsOnContexts ?? []).some((dependency) => pendingOn.get(line)!.has(dependency));
     let branches = input.openBranches?.get(lumpName) ?? 0;
     const demand = input.demand?.get(lumpName) ?? Number.POSITIVE_INFINITY;
     const queue: PlanningQueue = [];
     while (queue.length < demand) {
       const best = lines
-        .map((line) => ({ line, free: [...line.contexts].filter(runnable(line)).sort((a, b) => a.priority - b.priority) }))
+        .map((line) => ({
+          line,
+          free: [...line.contexts].filter(runnable(line)).sort((a, b) => priorityOf(a) - priorityOf(b)),
+        }))
         .filter((candidate) => candidate.free.length > 0)
         .sort(compareCandidates)[0];
       if (!best) break;
@@ -192,9 +199,9 @@ export function buildPlanningQueues(input: {
         input.onCap?.(lumpName);
         break;
       }
-      const contextNames = best.free.slice(0, Math.max(1, best.line.numberOfContextsPerBranch ?? 1)).map((context) => context.name);
-      for (const name of contextNames) taken.add(name);
-      queue.push({ line: best.line, contextNames });
+      const contexts = best.free.slice(0, Math.max(1, best.line.numberOfContextsPerBranch ?? 1));
+      for (const context of contexts) taken.add(context.name);
+      queue.push({ line: best.line, contexts });
       branches++;
     }
     queues.set(lumpName, queue);

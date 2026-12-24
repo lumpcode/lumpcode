@@ -9,7 +9,7 @@ import type { GitCommitMessageFn } from '../../types/GitCommitMessageFn';
 import { failure, success } from '../../utils';
 import { execAsync } from '../execAsync';
 import type { RefreshRemoteTrackingRefsFn } from '../refreshRemoteTrackingRefs';
-import { getToDoContextList } from './main';
+import { getReservedContextList, getToDoContextList } from './main';
 
 const baseBranch = 'main';
 const gitCommitMessageFn: GitCommitMessageFn = ({ context }) => `LUMP:${context.name}`;
@@ -349,6 +349,64 @@ describe('getToDoContextList', () => {
       expect(result.success).toBe(false);
       if (result.success) return;
       expect(result.data.message).toMatch(/^Context "ctx": variables\.when is not a JSON value/);
+    });
+  });
+
+  describe('getReservedContextList', () => {
+    it('keeps toDo reserved contexts in reserved order with persisted variables and drops branchPushed/unmet deps', async () => {
+      await git(projectRoot, 'checkout -b lump/test/pushed');
+      await git(projectRoot, 'commit --allow-empty -m "LUMP:pushed"');
+      await git(projectRoot, 'push origin lump/test/pushed');
+      await git(projectRoot, 'checkout main');
+
+      const result = await getReservedContextList({
+        reservedContexts: [
+          { name: 'pushed', variables: { v: 'p' } },
+          { name: 'blocked', variables: {}, options: { dependsOnContexts: ['dep'] } },
+          { name: 'second', variables: { v: '2' }, options: { priority: 9 } },
+          { name: 'first', variables: { v: '1' }, options: { priority: 1 } },
+        ],
+        lumpVariables: {},
+        gitCommitMessageFn,
+        projectRoot,
+        baseBranch,
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.contexts).toEqual([
+        { name: 'second', variables: { v: '2' }, options: { priority: 9 } },
+        { name: 'first', variables: { v: '1' }, options: { priority: 1 } },
+      ]);
+      expect(result.data.droppedContexts).toEqual([
+        { name: 'pushed', reason: 'Context "pushed" is not toDo (it is branchPushed).' },
+        { name: 'blocked', reason: 'Context "blocked" is waiting on dependsOnContexts: dep.' },
+      ]);
+    });
+
+    it('rejects duplicate or invalid reservedContexts via validateContexts', async () => {
+      const dup = await getReservedContextList({
+        reservedContexts: [
+          { name: 'same', variables: {} },
+          { name: 'same', variables: {} },
+        ],
+        lumpVariables: {},
+        gitCommitMessageFn,
+        projectRoot,
+        baseBranch,
+      });
+      expect(dup.success).toBe(false);
+      if (!dup.success) expect(dup.data.message).toContain('Duplicate context name');
+
+      const badVar = await getReservedContextList({
+        reservedContexts: [{ name: 'bad', variables: { when: new Date(0) as never } }],
+        lumpVariables: {},
+        gitCommitMessageFn,
+        projectRoot,
+        baseBranch,
+      });
+      expect(badVar.success).toBe(false);
+      if (!badVar.success) expect(badVar.data.message).toMatch(/^Context "bad": variables\.when is not a JSON value/);
     });
   });
 });

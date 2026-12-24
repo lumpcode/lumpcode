@@ -252,7 +252,7 @@ describe('runLump context trace', () => {
   });
 });
 
-describe('runLump contextNames (reserved contexts)', () => {
+describe('runLump reservedContexts (reserved contexts)', () => {
   let projectRoot: string;
   let remoteDir: string;
 
@@ -276,27 +276,21 @@ describe('runLump contextNames (reserved contexts)', () => {
   }
 
   function reservedRun(input: {
-    contextNames: string[];
-    contexts: Array<{ name: string; variables: Record<string, string>; options?: { priority?: number; dependsOnContexts?: string[] } }>;
+    reservedContexts: Array<{ name: string; variables: Record<string, string>; options?: { priority?: number; dependsOnContexts?: string[] } }>;
     numberOfContextsPerBranch?: number;
-    trigger?: 'cron' | 'run';
-    triggers?: string[];
+    onContextsCalled?: () => void;
   }) {
     const ran: Array<{ name: string; variables: unknown }> = [];
     const promise = runLump({
       projectRoot,
       baseBranch: 'main',
       branchFn: stubBranchFn,
-      contextNames: input.contextNames,
-      ...(input.trigger ? { trigger: input.trigger } : {}),
+      reservedContexts: input.reservedContexts,
       ...(input.numberOfContextsPerBranch ? { numberOfContextsPerBranch: input.numberOfContextsPerBranch } : {}),
-      ...(() => {
-        const source = async ({ trigger }: { trigger: 'cron' | 'run' }) => {
-          input.triggers?.push(trigger);
-          return input.contexts;
-        };
-        return { contexts: source };
-      })(),
+      contexts: () => {
+        input.onContextsCalled?.();
+        return [];
+      },
       workflow: async ({ context }) => {
         ran.push({ name: context.name, variables: context.variables });
       },
@@ -310,34 +304,35 @@ describe('runLump contextNames (reserved contexts)', () => {
     return { promise, ran };
   }
 
-  it('runs exactly the reserved contexts still toDo, in reserved order, with current variables', async () => {
+  it('runs exactly the reserved contexts still toDo, in reserved order, with persisted variables, without calling contexts()', async () => {
+    let contextsCalls = 0;
     const { promise, ran } = reservedRun({
-      contextNames: ['b', 'a'],
-      contexts: [
-        { name: 'a', variables: { v: 'a-now' }, options: { priority: 0 } },
-        { name: 'b', variables: { v: 'b-now' }, options: { priority: 9 } },
-        { name: 'c', variables: {}, options: { priority: -1 } },
+      reservedContexts: [
+        { name: 'b', variables: { v: 'b-planned' }, options: { priority: 9 } },
+        { name: 'a', variables: { v: 'a-planned' }, options: { priority: 0 } },
       ],
+      onContextsCalled: () => {
+        contextsCalls++;
+      },
     });
     const result = await promise;
     expect(result.success).toBe(true);
     if (!result.success) return;
+    expect(contextsCalls).toBe(0);
     expect(ran).toEqual([
-      { name: 'b', variables: { v: 'b-now' } },
-      { name: 'a', variables: { v: 'a-now' } },
+      { name: 'b', variables: { v: 'b-planned' } },
+      { name: 'a', variables: { v: 'a-planned' } },
     ]);
     expect(result.data.result.contextNames).toEqual(['b', 'a']);
     expect(result.data.result.droppedContexts).toEqual([]);
   });
 
-  it('drops a finished, a missing and a blocked context with a reason', async () => {
+  it('drops a finished and a blocked context with a reason', async () => {
     finishOnRemote('done');
     const { promise, ran } = reservedRun({
-      contextNames: ['done', 'gone', 'blocked', 'ok'],
-      contexts: [
+      reservedContexts: [
         { name: 'done', variables: {} },
         { name: 'blocked', variables: {}, options: { dependsOnContexts: ['dep'] } },
-        { name: 'dep', variables: {} },
         { name: 'ok', variables: {} },
       ],
     });
@@ -347,14 +342,13 @@ describe('runLump contextNames (reserved contexts)', () => {
     expect(ran.map((r) => r.name)).toEqual(['ok']);
     expect(result.data.result.droppedContexts).toEqual([
       { name: 'done', reason: 'Context "done" is not toDo (it is finished).' },
-      { name: 'gone', reason: 'Context "gone" is not in the context list.' },
       { name: 'blocked', reason: 'Context "blocked" is waiting on dependsOnContexts: dep.' },
     ]);
   });
 
   it('returns an empty result when every reserved context is dropped', async () => {
     finishOnRemote('a');
-    const { promise, ran } = reservedRun({ contextNames: ['a'], contexts: [{ name: 'a', variables: {} }] });
+    const { promise, ran } = reservedRun({ reservedContexts: [{ name: 'a', variables: {} }] });
     const result = await promise;
     expect(result.success).toBe(true);
     if (!result.success) return;
@@ -368,24 +362,15 @@ describe('runLump contextNames (reserved contexts)', () => {
 
   it('ignores numberOfContextsPerBranch', async () => {
     const { promise, ran } = reservedRun({
-      contextNames: ['a', 'b', 'c'],
-      numberOfContextsPerBranch: 1,
-      contexts: [
+      reservedContexts: [
         { name: 'a', variables: {} },
         { name: 'b', variables: {} },
         { name: 'c', variables: {} },
       ],
+      numberOfContextsPerBranch: 1,
     });
     expect((await promise).success).toBe(true);
     expect(ran.map((r) => r.name)).toEqual(['a', 'b', 'c']);
-  });
-
-  it('passes trigger to the contexts function (default run)', async () => {
-    const triggers: string[] = [];
-    const contexts = [{ name: 'a', variables: {} }];
-    await reservedRun({ contextNames: ['a'], contexts, triggers }).promise;
-    await reservedRun({ contextNames: ['a'], contexts, triggers, trigger: 'cron' }).promise;
-    expect(triggers).toEqual(['run', 'cron']);
   });
 });
 

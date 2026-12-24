@@ -97,7 +97,7 @@ describe('restart command', () => {
     pids.push(executor.pid!);
     const queue = openExecutionQueue(worker());
     await queue.enqueueClaimed(
-      { version: 1, id: 'le-running00000000', createdAt: new Date().toISOString(), dueItemId: 'cron-g-x', trigger: 'cron', lumpName: 'alpha', discoveryBranch: 'main', plannedSha: 'abc', baseBranch: 'main', contextNames: ['c'], branchSuffix: 'c' },
+      { version: 1, id: 'le-running00000000', createdAt: new Date().toISOString(), dueItemId: 'cron-g-x', trigger: 'cron', lumpName: 'alpha', discoveryBranch: 'main', plannedSha: 'abc', baseBranch: 'main', contextNames: ['c'], contexts: [{ name: 'c', variables: {} }], branchSuffix: 'c' },
       { pid: executor.pid!, startId: (await readProcessStartId(executor.pid!)) ?? 'x' },
     );
     const runningDir = path.join(workerQueueDirPath({ ...worker(), queue: 'execution' }), 'running');

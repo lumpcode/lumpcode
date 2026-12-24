@@ -81,9 +81,9 @@ describe('discoverBranch', () => {
     });
     expect(lines[0]!.error).toBeUndefined();
     expect(lines[0]!.contexts).toEqual([
-      { name: 'afterBase', priority: 0, dependsOnContexts: ['base'] },
-      { name: 'early', priority: 2, dependsOnContexts: [] },
-      { name: 'late', priority: 5, dependsOnContexts: [] },
+      { name: 'afterBase', variables: {}, options: { priority: 0, dependsOnContexts: ['base'] } },
+      { name: 'early', variables: {}, options: { priority: 2 } },
+      { name: 'late', variables: {}, options: { priority: 5 } },
     ]);
     await expectSlotsFree();
   });

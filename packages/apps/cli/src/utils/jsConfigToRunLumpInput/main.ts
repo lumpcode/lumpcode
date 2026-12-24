@@ -49,6 +49,7 @@ export async function jsConfigToRunLumpInput({
   localConfigFolderPath,
   globalConfigFolderPath,
   projectBaseBranch,
+  resolvedBaseBranch,
   executionWorkspacePath,
   trigger = 'run',
   branchSuffix,
@@ -67,6 +68,8 @@ export async function jsConfigToRunLumpInput({
   globalConfigFolderPath: string;
   /** Resolved lump execution branch (from pre-flight) or primary branch from local.json. */
   projectBaseBranch: string;
+  /** Already-resolved concrete baseBranch (executor): skips dynamic `baseBranch()` and `contexts()` sourcing. */
+  resolvedBaseBranch?: string;
   /** Execution workspace (git repo root) resolved by pre-flight. */
   executionWorkspacePath: string;
   /** What asked for the work; the author context sourcing receives it. Default `'run'`. */
@@ -145,33 +148,38 @@ export async function jsConfigToRunLumpInput({
   if (!contextsResult.success) return contextsResult;
   const contexts = contextsResult.data;
 
-  let rawContextsForBaseBranch: Context[] = [];
-  if (typeof lumpBaseBranchOverride === 'function') {
-    try {
-      const sourced = await sourceContexts({
-        contexts,
-        projectRoot,
-        discoveryBranch: concreteDiscovery,
-        lumpVariables: config.lumpVariables ?? {},
-        trigger,
-      });
-      if (!sourced.success) return sourced;
-      rawContextsForBaseBranch = sourced.data;
-    } catch (error) {
-      return failure(error instanceof Error ? error.message : String(error));
+  let baseBranch: string;
+  if (resolvedBaseBranch !== undefined) {
+    baseBranch = resolvedBaseBranch;
+  } else {
+    let rawContextsForBaseBranch: Context[] = [];
+    if (typeof lumpBaseBranchOverride === 'function') {
+      try {
+        const sourced = await sourceContexts({
+          contexts,
+          projectRoot,
+          discoveryBranch: concreteDiscovery,
+          lumpVariables: config.lumpVariables ?? {},
+          trigger,
+        });
+        if (!sourced.success) return sourced;
+        rawContextsForBaseBranch = sourced.data;
+      } catch (error) {
+        return failure(error instanceof Error ? error.message : String(error));
+      }
     }
-  }
 
-  const baseBranchResult = await resolveConcreteBaseBranch({
-    lumpBaseBranchOverride,
-    config,
-    localConfig,
-    logger,
-    concreteDiscovery,
-    rawContexts: rawContextsForBaseBranch,
-  });
-  if (!baseBranchResult.success) return baseBranchResult;
-  const baseBranch = baseBranchResult.data;
+    const baseBranchResult = await resolveConcreteBaseBranch({
+      lumpBaseBranchOverride,
+      config,
+      localConfig,
+      logger,
+      concreteDiscovery,
+      rawContexts: rawContextsForBaseBranch,
+    });
+    if (!baseBranchResult.success) return baseBranchResult;
+    baseBranch = baseBranchResult.data;
+  }
 
   const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
   const mode = localConfig?.mode;

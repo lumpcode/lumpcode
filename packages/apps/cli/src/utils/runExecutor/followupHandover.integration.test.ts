@@ -35,8 +35,8 @@ async function setup(lumpConfig: string) {
   return project;
 }
 
-async function enqueue(p: Project, id: string, contextNames: string[]) {
-  const lumpExecution = p.lumpExecution({ id, lumpName: LUMP, contextNames });
+async function enqueue(p: Project, id: string, contextNames: string[], fields: Record<string, unknown> = {}) {
+  const lumpExecution = p.lumpExecution({ id, lumpName: LUMP, contextNames, ...fields });
   await p.queue.enqueue(lumpExecution);
   return lumpExecution;
 }
@@ -84,7 +84,7 @@ function expectRemoved(p: Project, branchSuffix: string) {
 describe('runExecutor followup handover', () => {
   it('a pushed run with followup hands over: worktree and local branch kept, handoverFollowup gets the run', async () => {
     const p = await setup(writingLumpConfig({ contexts: [{ name: 'alpha', variables: { v: '1' } }], extra: FOLLOWUP }));
-    const lumpExecution = await enqueue(p, 'le-hand0001', ['alpha']);
+    const lumpExecution = await enqueue(p, 'le-hand0001', ['alpha'], { contexts: [{ name: 'alpha', variables: { v: '1' } }] });
     const handoverFollowup = handedOver();
 
     expect((await execute(p, lumpExecution.id, { handoverFollowup })).success).toBe(true);

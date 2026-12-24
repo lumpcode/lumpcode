@@ -1,3 +1,5 @@
+import type { Context } from '@lumpcode/core';
+
 import type { DiscoveredLine } from './BranchDiscovery';
 
 /**
@@ -34,7 +36,7 @@ export type DueItemFile = DueItem & {
 /** One LumpExecution to come for a lump: one line and up to numberOfContextsPerBranch contexts. */
 export type PlanningQueueEntry = {
   line: DiscoveredLine;
-  contextNames: string[];
+  contexts: Context[];
 };
 
 /** A lump's next LumpExecutions, in order (decisions 4, 12). In memory only. */

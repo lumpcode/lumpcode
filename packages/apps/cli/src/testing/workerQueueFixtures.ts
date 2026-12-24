@@ -13,6 +13,7 @@ export function fixtureLumpExecution(id: string, input: { worker: boolean; lumpN
     plannedSha: 'abc',
     baseBranch: 'main',
     contextNames: [`ctx-${id}`],
+    contexts: [{ name: `ctx-${id}`, variables: {} }],
     branchSuffix: id.slice(3, 11),
   };
 }

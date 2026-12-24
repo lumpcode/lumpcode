@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: queue-zod-schemas
+stages: [manualReq, testImpl, impl]
+task: >-
+  Unify IO validation for worker file queues around single-source-of-truth Zod
+  schemas, matching lumpExecutionSchema. Derive DueItem, DueItemResult,
+  DueItemFile, LumpExecutionResult, ExecutorLeftovers, LumpExecutionFile (and
+  WorktreeLockReason) from Zod schemas and validate queue entries consistently
+  at the FileQueue / queue-read boundary instead of ad-hoc parsing in
+  runExecutor alone. See memo.md for the full inventory and open scope notes.
+priority: 50

@@ -2,7 +2,7 @@
 
 How a lump discovers contexts via `contexts` (`Contexts` in `packages/core/src/types/Contexts.ts`).
 
-- **`contexts` shape**: literal `Context[]` or a deterministic function of `ContextsInput` (`{ projectRoot, discoveryBranch, lumpVariables, trigger, files }`). Never perform setup inside `contexts` (it runs in shared discovery slots). `projectRoot` is the loaded tree (discovery slot when planning, execution worktree when executing).
+- **`contexts` shape**: literal `Context[]` or a function of `ContextsInput` (`{ projectRoot, discoveryBranch, lumpVariables, trigger, files }`). Never perform setup inside `contexts` (it runs in shared discovery slots). `projectRoot` is the loaded tree (discovery slot when planning, project root in shared mode; dedicated executors reuse the planned `Context[]` without re-calling `contexts`).
 - **Lazy `files()`**: walks git-known paths (`getCodeBasePaths`) on the first call only, caches the promise per evaluation, and throws `CodeBasePathsError` on git failure.
 - **Sourcing & caching**: `sourceContexts` (`packages/core/src/helpers/sourceContexts/main.ts`) is the single entry point validating via `validateContexts`. `getToDoContextList` converts only `CodeBasePathsError` to `Failure` (rethrowing author errors); `planLumpFromJsConfig` and dynamic `baseBranch` convert any throw to `Failure`. `memoizeContextsFn` caches a function `contexts` once per `RunLumpInput` (cleared on rejection).
 - **Kit helpers** (exported from `lumpcode`):

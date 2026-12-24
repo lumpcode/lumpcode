@@ -75,7 +75,7 @@ function watchCleanupOrder(p: Project, id: string, branchSuffix: string) {
 describe('runExecutor', () => {
   it('runs to push: lump/<lump>/<branchSuffix> pushed, completed pushed, worktree and branch gone before complete', async () => {
     const p = await setup({ lumpConfig: writingLumpConfig({ contexts: [{ name: 'alpha', variables: { v: '1' } }] }) });
-    await enqueue(p, 'le-full00001', ['alpha']);
+    await enqueue(p, 'le-full00001', ['alpha'], { contexts: [{ name: 'alpha', variables: { v: '1' } }] });
     const order = watchCleanupOrder(p, 'le-full00001', 'alpha');
 
     const ran = await execute(p, 'le-full00001');
@@ -117,7 +117,12 @@ describe('runExecutor', () => {
 
   it('ends nothingToDo when every reserved context is dropped', async () => {
     const p = await setup({ lumpConfig: writingLumpConfig({ contexts: [{ name: 'a' }] }) });
-    await enqueue(p, 'le-none00001', ['a', 'gone']);
+    await enqueue(p, 'le-none00001', ['a', 'blocked'], {
+      contexts: [
+        { name: 'a', variables: {} },
+        { name: 'blocked', variables: {}, options: { dependsOnContexts: ['dep'] } },
+      ],
+    });
     execGit(`commit --allow-empty -m "${getGitCommitMessage({ lumpName: LUMP, contextName: 'a' })}"`, p.projectRoot);
     execGit('push origin main', p.projectRoot);
 
@@ -125,7 +130,7 @@ describe('runExecutor', () => {
 
     const result = await doneResult(p, 'le-none00001');
     expect(result?.status).toBe('nothingToDo');
-    expect(result?.droppedContexts?.map((d) => d.name)).toEqual(['a', 'gone']);
+    expect(result?.droppedContexts?.map((d) => d.name)).toEqual(['a', 'blocked']);
     expect(p.remoteBranches().filter((b) => b.startsWith('lump/'))).toEqual([]);
     expect(existsSync(worktreeOf(p, 'none0000'))).toBe(false);
   });

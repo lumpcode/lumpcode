@@ -269,6 +269,7 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
         continue;
       }
       const id = newLumpExecutionId();
+      const contextNames = entry.contexts.map((context) => context.name);
       const lumpExecution: LumpExecutionFile = {
         version: 1,
         id,
@@ -280,14 +281,15 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
         discoveryBranch: entry.line.discoveryBranch,
         plannedSha: entry.line.sha,
         baseBranch: entry.line.baseBranch,
-        contextNames: entry.contextNames,
-        branchSuffix: lumpExecutionBranchSuffix({ lumpExecutionId: id, contextNames: entry.contextNames }),
+        contextNames,
+        contexts: entry.contexts,
+        branchSuffix: lumpExecutionBranchSuffix({ lumpExecutionId: id, contextNames }),
       };
       // The LumpExecution first: a crash before the due item completes is resolved by orphan recovery.
       await executionQueue.enqueue(lumpExecution);
       await complete(item, { status: 'planned', lumpExecutionId: id });
       result.planned.push(id);
-      logger.info(`due item ${item.id}: planned ${id} (lump ${item.lumpName}, ${entry.line.discoveryBranch}, contexts ${entry.contextNames.join(', ')})`);
+      logger.info(`due item ${item.id}: planned ${id} (lump ${item.lumpName}, ${entry.line.discoveryBranch}, contexts ${contextNames.join(', ')})`);
     }
   } finally {
     await lock.data();

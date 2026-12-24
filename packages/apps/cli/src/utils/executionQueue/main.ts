@@ -1,12 +1,25 @@
 import { randomBytes } from 'node:crypto';
 
-import type { LumpExecutionFile, LumpExecutionResult } from '../../types/LumpExecution';
+import { type Failure, failure, type Success, success } from '@lumpcode/core';
+
+import { type LumpExecution, type LumpExecutionFile, type LumpExecutionResult, lumpExecutionSchema } from '../../types/LumpExecution';
 import type { LumpExecutionId } from '../../types/TaggedIds';
 import { createFileQueue, type FileQueue } from '../fileQueue';
 import { isLumpExecutionId } from '../isLumpExecutionId';
 import { workerQueueDirPath } from '../workerPaths';
 
 export type ExecutionQueue = FileQueue<LumpExecutionFile, LumpExecutionResult>;
+
+/** Validates a `LumpExecution` read from disk (queue IO boundary), including JSON `contexts`. */
+export function parseLumpExecution(raw: unknown): Success<LumpExecution> | Failure<string> {
+  const parsed = lumpExecutionSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+    return failure(`Invalid LumpExecution: ${field}${issue?.message ?? parsed.error.message}`);
+  }
+  return success(parsed.data);
+}
 
 /** The project's execution queue, `~/.lumpcode/workers/<project>/queues/execution/`. */
 export function openExecutionQueue(input: {

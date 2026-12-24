@@ -17,6 +17,7 @@ const lumpExecution: LumpExecution = {
   plannedSha: 'x',
   baseBranch: 'main',
   contextNames: ['a'],
+  contexts: [{ name: 'a', variables: {} }],
   branchSuffix: 'a',
 };
 const owner = { pid: 1234, startId: 's' };
