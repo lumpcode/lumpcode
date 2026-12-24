@@ -1,19 +1,10 @@
-import { execFile } from 'node:child_process';
-
 import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { listExecutionWorktrees } from '../executionWorktree';
 import { listProtectedFollowupWorktrees } from '../followupWorktree';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
-
-function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-      resolve(error ? failure(`git ${args.join(' ')} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-    });
-  });
-}
+import { runGitCommand } from '../runGitCommand';
 
 /**
  * Supervisor cleanup, under the git lock and after `cleanDiscoverySlots` (so a
@@ -43,7 +34,7 @@ export async function pruneLocalBranches(input: {
       const worktrees = await listExecutionWorktrees({ projectRoot });
       if (!worktrees.success) return worktrees;
       const checkedOut = new Set(worktrees.data.map((worktree) => worktree.branch).filter((branch): branch is string => branch !== undefined));
-      const refs = await runGit(projectRoot, ['for-each-ref', '--format=%(refname)%00%(upstream)%00%(upstream:track)', 'refs/heads']);
+      const refs = await runGitCommand({ cwd: projectRoot, args: ['for-each-ref', '--format=%(refname)%00%(upstream)%00%(upstream:track)', 'refs/heads'] });
       if (!refs.success) return refs;
       const deleted: string[] = [];
       const errors: string[] = [];
@@ -53,7 +44,7 @@ export async function pruneLocalBranches(input: {
         if (!branch || checkedOut.has(branch) || followupBranches.has(branch)) continue;
         const gone = upstream !== '' && track.trim() === '[gone]';
         if (!branch.startsWith(LUMP_BRANCH_PREFIX) && !gone) continue;
-        const removed = await runGit(projectRoot, ['branch', '-D', branch]);
+        const removed = await runGitCommand({ cwd: projectRoot, args: ['branch', '-D', branch] });
         if (removed.success) deleted.push(branch);
         else errors.push(removed.data);
       }

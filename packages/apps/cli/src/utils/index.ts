@@ -120,6 +120,7 @@ export * from './resolveProjectExecutionContext';
 export * from './resolveTargetLumpNames';
 export * from './retainLumpcodeLogs';
 export * from './runExecutor';
+export * from './runGitCommand';
 export * from './runIndependentLumpExecution';
 export * from './runLumpFromJsConfig';
 export * from './runLumpFromLumpName';

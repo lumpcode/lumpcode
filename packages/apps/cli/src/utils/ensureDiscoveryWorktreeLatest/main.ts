@@ -5,6 +5,7 @@ import { type CommitSha, type Failure, failure, isCommitSha, type Logger, type S
 
 import { DISCOVERY_SCAN_LOCK_HOLDER, REFRESH_COMMAND_TIMEOUT_MS } from '../../consts';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { runGitCommand } from '../runGitCommand';
 import { acquireDiscoveryWorktreeSlotLock } from '../workerLocks';
 import {
   BranchTaken,
@@ -21,7 +22,6 @@ import {
   readSlot,
   realPath,
   type RefreshedMarker,
-  runGit,
   type SlotState,
 } from './slotGit';
 
@@ -107,7 +107,7 @@ export async function ensureDiscoveryWorktreeLatest(input: {
 
     const { slot, release } = held;
     try {
-      const remote = await runGit(projectRoot, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`]);
+      const remote = await runGitCommand({ cwd: projectRoot, args: ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`] });
       if (!remote.success) throw new MoveFailure('fetch', remote.data);
       const target = remote.data.split('\n').map((line) => line.trim().split(/\s+/)).find((parts) => parts[1] === `refs/heads/${branch}`)?.[0];
       if (!isCommitSha(target)) throw new MoveFailure('fetch', `branch ${branch} not found on origin`);

@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -10,6 +9,7 @@ import { findExecutionWorktree, removeExecutionWorktree, type RemoveExecutionWor
 import type { ProcessOwner } from '../fileQueue';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { runGitCommand } from '../runGitCommand';
 import { runRefreshCommand } from '../runRefreshCommand';
 import { workerFollowupsDirPath } from '../workerPaths';
 
@@ -108,18 +108,10 @@ export async function isWorktreeProtectedByFollowup(input: ProtectionQuery): Pro
   return (await protectingFollowupId(input)) !== undefined;
 }
 
-function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
-      resolve(error ? failure(`git ${args.join(' ')} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-    });
-  });
-}
-
 async function relock(worktreePath: string, projectRoot: string, reason: WorktreeLockReason): Promise<Success<string> | Failure<string>> {
   // Not locked: unlock fails, which is fine.
-  await runGit(projectRoot, ['worktree', 'unlock', worktreePath]);
-  return runGit(projectRoot, ['worktree', 'lock', '--reason', JSON.stringify(reason), worktreePath]);
+  await runGitCommand({ cwd: projectRoot, args: ['worktree', 'unlock', worktreePath] });
+  return runGitCommand({ cwd: projectRoot, args: ['worktree', 'lock', '--reason', JSON.stringify(reason), worktreePath] });
 }
 
 /** Set in the lock reason until `envFiles` and `refreshCommand` succeeded, so a failed or killed preparation is redone. */
@@ -184,7 +176,7 @@ export async function ensureFollowupWorktree(input: {
   const trackingRef = `refs/remotes/origin/${target}`;
   const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [target], gitLock, ...(input.signal ? { signal: input.signal } : {}) });
   if (!refreshed.success) return failure(`cannot refresh origin/${target}: ${refreshed.data}`);
-  const hasTarget = (await runGit(projectRoot, ['rev-parse', '--verify', '--quiet', `${trackingRef}^{commit}`])).success;
+  const hasTarget = (await runGitCommand({ cwd: projectRoot, args: ['rev-parse', '--verify', '--quiet', `${trackingRef}^{commit}`] })).success;
   if (!hasTarget) {
     if (input.closing === true) {
       logger.warn(`followup ${input.lumpExecutionId}: origin/${target} is gone, not recreating ${worktreePath}`);
@@ -199,15 +191,15 @@ export async function ensureFollowupWorktree(input: {
     if (found.data !== undefined) {
       const switched = found.data.branch === workBranch
         ? success('')
-        : await runGit(worktreePath, ['switch', '--no-track', '-C', workBranch, trackingRef]);
+        : await runGitCommand({ cwd: worktreePath, args: ['switch', '--no-track', '-C', workBranch, trackingRef] });
       if (!switched.success) return switched;
       const locked = await relock(found.data.path, projectRoot, preparingReason);
       return locked.success ? success(undefined) : locked;
     }
     await fs.rm(worktreePath, { recursive: true, force: true });
-    await runGit(projectRoot, ['worktree', 'prune']);
+    await runGitCommand({ cwd: projectRoot, args: ['worktree', 'prune'] });
     await fs.mkdir(path.dirname(worktreePath), { recursive: true });
-    const added = await runGit(projectRoot, [
+    const added = await runGitCommand({ cwd: projectRoot, args: [
       'worktree',
       'add',
       '--lock',
@@ -218,7 +210,7 @@ export async function ensureFollowupWorktree(input: {
       workBranch,
       worktreePath,
       trackingRef,
-    ]);
+    ] });
     return added.success ? success(undefined) : added;
   });
   if (!created.success) return created;
