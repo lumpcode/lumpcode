@@ -17,7 +17,7 @@ The 14 lumps this repo runs on itself under `.lumpcode/lumps/`.
   - `bugfixes`: validates with `ALL_UNITS_VALIDATE_COMMAND` (`.lumpcode/helpers/validateCommands.ts`: `build`, `check-types`, `lint`, plus unit tests for `core`, `cli-utils`, `recipes`, `dashboard`, `cli`, `lumpcode`).
   - `qol`: validates with `build && check-types && lint && test -w=@lumpcode/cli`.
 - **`docs`**: generic `backlog` (`implementation` stage only, `discoveryBranch: 'dev'`, `baseBranch: 'dev'`); edits website/docs/READMEs following `.agents/memory/writing/`.
-- **`bugHunter`, `polisher`, `trimmer`, `writer`**: ephemeral contexts (`maximumNumberOfConcurrentBranches: 2`) via `reportWorkflow` (`.lumpcode/helpers/reportWorkflow.ts`), writing `.lumpcode/lumps/<lump>/report.md` and injecting pending open-branch `report.md`s into the prompt to avoid duplicates.
+- **`bugHunter`, `polisher`, `trimmer`, `writer`**: ephemeral contexts (`maximumNumberOfConcurrentBranches: 2`) via `reportWorkflow` (`.lumpcode/helpers/reportWorkflow.ts`): writes the PR report to a gitignored scratch file under `.lumpcode/.cache/`, returns it as `WorkflowResult.message` so `openPr` puts it directly in the GitHub PR body (zero committed report files, zero conflicts), and injects open PR bodies via `gh pr list` into the prompt to avoid duplicates.
   - `bugHunter`: flagship model at `--effort high`, finds and fixes 1 reproducible bug with a regression test (`allowNoChange: true` → `push: false` when no bug is found), validates with `ALL_UNITS_VALIDATE_COMMAND`.
   - `polisher`, `trimmer`: template default (flagship model, `--effort medium`), validate with `ALL_UNITS_VALIDATE_COMMAND`.
   - `writer`: template default (flagship model, `--effort medium`), no code check.

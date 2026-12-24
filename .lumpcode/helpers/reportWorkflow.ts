@@ -1,25 +1,26 @@
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { JsonObject, LumpVariables, WorkflowFn } from 'lumpcode';
 import { mustSucceed, requireArtifact, retryUntilGreen } from 'lumpcode';
 
-export type PendingReport = {
+export type PendingPrReport = {
+    number: number;
     branch: string;
-    content: string;
+    title: string;
+    body: string;
 };
 
-export type LoadPendingReportsFn = (input: {
+export type LoadPendingPrReportsFn = (input: {
     workspacePath: string;
     lumpName: string;
-    notePath: string;
-}) => Promise<PendingReport[]>;
+}) => Promise<PendingPrReport[]>;
 
-function runGit(cwd: string, args: string[], timeoutMs = 30_000): Promise<string | undefined> {
+function runCommand(cwd: string, executable: string, args: string[], timeoutMs = 30_000): Promise<string | undefined> {
     return new Promise((resolve) => {
         execFile(
-            'git',
+            executable,
             args,
             { cwd, maxBuffer: 4 * 1024 * 1024, timeout: timeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
             (error, stdout) => {
@@ -29,145 +30,165 @@ function runGit(cwd: string, args: string[], timeoutMs = 30_000): Promise<string
     });
 }
 
+type GhPrRow = {
+    number?: unknown;
+    headRefName?: unknown;
+    title?: unknown;
+    body?: unknown;
+};
+
 /**
- * Fetches open `origin/lump/<lumpName>/*` branches (best-effort) and reads each branch's report
- * file so the next run avoids duplicating work already pending review.
+ * Lists open PRs for `lump/<lumpName>/*` (best-effort via `gh pr list`) and returns their bodies
+ * so the next run sees what is already pending review without committing report files to git.
  */
-export async function readOpenBranchReports(input: {
+export async function readOpenPrReports(input: {
     workspacePath: string;
     lumpName: string;
-    notePath: string;
-}): Promise<PendingReport[]> {
-    const { workspacePath, lumpName, notePath } = input;
-    const listed = await runGit(workspacePath, ['ls-remote', '--heads', 'origin', `lump/${lumpName}/*`]);
-    if (!listed) return [];
+}): Promise<PendingPrReport[]> {
+    const { workspacePath, lumpName } = input;
+    const prefix = `lump/${lumpName}/`;
+    const output = await runCommand(workspacePath, 'gh', [
+        'pr',
+        'list',
+        '--state',
+        'open',
+        '--limit',
+        '100',
+        '--json',
+        'number,headRefName,title,body',
+    ]);
+    if (!output) return [];
 
-    const branches = listed
-        .split('\n')
-        .map((line) => line.trim().split(/\s+/)[1])
-        .filter((ref): ref is string => ref !== undefined && ref.startsWith('refs/heads/'))
-        .map((ref) => ref.slice('refs/heads/'.length))
-        .sort();
-    if (branches.length === 0) return [];
-
-    const baseline = (await runGit(workspacePath, ['show', `HEAD:${notePath}`]))?.trim() ?? '';
-    const reports: PendingReport[] = [];
-    for (const branch of branches) {
-        const fetched = await runGit(workspacePath, ['fetch', '--no-tags', '--depth=1', 'origin', branch]);
-        if (fetched === undefined) continue;
-        const shown = (await runGit(workspacePath, ['show', `FETCH_HEAD:${notePath}`]))?.trim();
-        if (!shown || shown === baseline) continue;
-        reports.push({ branch, content: shown });
+    try {
+        const parsed = JSON.parse(output) as unknown;
+        if (!Array.isArray(parsed)) return [];
+        const reports: PendingPrReport[] = [];
+        for (const raw of parsed as GhPrRow[]) {
+            if (
+                typeof raw.number !== 'number'
+                || typeof raw.headRefName !== 'string'
+                || !raw.headRefName.startsWith(prefix)
+            ) {
+                continue;
+            }
+            reports.push({
+                number: raw.number,
+                branch: raw.headRefName,
+                title: typeof raw.title === 'string' ? raw.title.trim() : '',
+                body: typeof raw.body === 'string' ? raw.body.trim() : '',
+            });
+        }
+        return reports.sort((a, b) => a.number - b.number);
+    } catch {
+        return [];
     }
-    return reports;
 }
 
 async function hasWorkingTreeChanges(workspacePath: string): Promise<boolean> {
-    const status = await runGit(workspacePath, ['status', '--porcelain']);
+    const status = await runCommand(workspacePath, 'git', ['status', '--porcelain']);
     // When workspacePath is not a git repo (e.g. unit test temp dir), assume changes may exist.
     if (status === undefined) return true;
     return status.trim().length > 0;
+}
+
+export function scratchReportPath(lumpName: string): string {
+    return `.lumpcode/.cache/${lumpName}-pr-report.md`;
 }
 
 export function reportWorkflow<
     V extends LumpVariables = LumpVariables,
     RV extends JsonObject = JsonObject,
 >(input: {
-    lumpName?: string;
+    lumpName: string;
     skill: string;
-    path: string;
     task: string;
     extraReading?: string[];
     check?: string;
     maxAttempts?: number;
     allowNoChange?: boolean;
-    loadPendingReports?: LoadPendingReportsFn;
+    loadPendingReports?: LoadPendingPrReportsFn;
 }): WorkflowFn<V, RV> {
     const {
         lumpName,
         skill,
-        path: notePath,
         task,
         extraReading,
         check,
         maxAttempts = 2,
         allowNoChange = false,
-        loadPendingReports = readOpenBranchReports,
+        loadPendingReports = readOpenPrReports,
     } = input;
 
+    const reportPath = scratchReportPath(lumpName);
+
     return async ({ agent, shell, workspacePath, log }) => {
-        const pendingReports = lumpName
-            ? await loadPendingReports({ workspacePath, lumpName, notePath }).catch((error: unknown) => {
-                log(`reportWorkflow: failed to read pending reports for ${lumpName}: ${String(error)}`);
-                return [] as PendingReport[];
-            })
-            : [];
+        const absReportPath = path.join(workspacePath, reportPath);
+        await mkdir(path.dirname(absReportPath), { recursive: true });
+        await rm(absReportPath, { force: true }).catch(() => undefined);
 
-        const absNotePath = path.join(workspacePath, notePath);
-        const previousNote = await readFile(absNotePath, 'utf8').catch(() => undefined);
-
-        const session = await agent.session();
-        mustSucceed(await session.prompt(skillPrompt({
-            skill,
-            path: notePath,
-            task,
-            extraReading,
-            pendingReports,
-            allowNoChange,
-        })));
-
-        if (allowNoChange && !(await hasWorkingTreeChanges(workspacePath))) {
-            return {
-                succeeded: true,
-                push: false,
-                message: 'No reproducible issue found; nothing to push.',
-            };
-        }
-
-        const artifact = await requireArtifact({
-            session,
-            workspacePath,
-            path: notePath,
+        const pendingReports = await loadPendingReports({ workspacePath, lumpName }).catch((error: unknown) => {
+            log(`reportWorkflow: failed to list open PRs for ${lumpName}: ${String(error)}`);
+            return [] as PendingPrReport[];
         });
-        if (!artifact.succeeded) {
-            return { succeeded: false, message: `Missing ${notePath}.` };
-        }
 
-        if (previousNote !== undefined) {
-            for (let attempt = 0; attempt < 2; attempt += 1) {
-                const currentNote = await readFile(absNotePath, 'utf8').catch(() => undefined);
-                if (currentNote !== previousNote) break;
-                mustSucceed(await session.prompt(`Update ${notePath} with the report for this run's change.`));
+        try {
+            const session = await agent.session();
+            mustSucceed(await session.prompt(skillPrompt({
+                skill,
+                reportPath,
+                task,
+                extraReading,
+                pendingReports,
+                allowNoChange,
+            })));
+
+            if (allowNoChange && !(await hasWorkingTreeChanges(workspacePath))) {
+                return {
+                    succeeded: true,
+                    push: false,
+                    message: 'No reproducible issue found; nothing to push.',
+                };
             }
-        }
 
-        let succeeded = true;
-        if (check !== undefined) {
-            const result = await retryUntilGreen({
+            const artifact = await requireArtifact({
                 session,
-                shell,
-                check,
-                maxAttempts,
-                fixPrompt(failed) {
-                    return fixPromptText({ skill, output: failed.output });
-                },
+                workspacePath,
+                path: reportPath,
             });
-            succeeded = result.succeeded;
-        }
+            if (!artifact.succeeded) {
+                return { succeeded: false, message: `Missing PR report at ${reportPath}.` };
+            }
 
-        return {
-            succeeded,
-            message: await noteMessage({ workspacePath, notePath }),
-        };
+            let succeeded = true;
+            if (check !== undefined) {
+                const result = await retryUntilGreen({
+                    session,
+                    shell,
+                    check,
+                    maxAttempts,
+                    fixPrompt(failed) {
+                        return fixPromptText({ skill, output: failed.output });
+                    },
+                });
+                succeeded = result.succeeded;
+            }
+
+            return {
+                succeeded,
+                message: await readReportMessage(absReportPath),
+            };
+        } finally {
+            await rm(absReportPath, { force: true }).catch(() => undefined);
+        }
     };
 }
 
 function skillPrompt(input: {
     skill: string;
-    path: string;
+    reportPath: string;
     task: string;
     extraReading?: string[];
-    pendingReports: PendingReport[];
+    pendingReports: PendingPrReport[];
     allowNoChange: boolean;
 }): string {
     const lines = [`Follow @${input.skill}`];
@@ -175,10 +196,12 @@ function skillPrompt(input: {
     if (reading !== undefined) {
         lines.push(reading);
     }
-    lines.push(`Write the report to @${input.path} and ${input.task}.`);
+    lines.push(
+        `Write the PR report (which will be used as the GitHub PR body, not committed) to @${input.reportPath} and ${input.task}.`,
+    );
     if (input.allowNoChange) {
         lines.push(
-            `If you cannot find a real, reproducible issue outside any pending reports below, leave the working tree clean (do not edit any files and do not write @${input.path}) and stop.`,
+            `If you cannot find a real, reproducible issue outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${input.reportPath}) and stop.`,
         );
     }
     if (input.pendingReports.length > 0) {
@@ -186,10 +209,11 @@ function skillPrompt(input: {
             '',
             '## Pending review (do not duplicate)',
             '',
-            'The following open branches are already pending review for this lump. Pick a different issue or target so you do not duplicate their work:',
+            'The following PRs are already open for review for this lump. Pick a different issue or target so you do not duplicate their work:',
         );
-        for (const report of input.pendingReports) {
-            lines.push('', `### ${report.branch}`, report.content);
+        for (const pr of input.pendingReports) {
+            const heading = pr.title ? `### PR #${pr.number} (${pr.branch}): ${pr.title}` : `### PR #${pr.number} (${pr.branch})`;
+            lines.push('', heading, pr.body || '(no PR description)');
         }
     }
     return lines.join('\n');
@@ -220,15 +244,14 @@ function fixPromptText(input: { skill: string; output: string }): string {
     ].join('\n');
 }
 
-async function noteMessage(input: { workspacePath: string; notePath: string }): Promise<string> {
-    const { workspacePath, notePath } = input;
+async function readReportMessage(absReportPath: string): Promise<string> {
     try {
-        const text = (await readFile(path.join(workspacePath, notePath), 'utf8')).trim();
+        const text = (await readFile(absReportPath, 'utf8')).trim();
         if (text.length > 0) {
             return text;
         }
     } catch {
-        // A missing or unreadable report still uses the fallback line.
+        // Fall through to fallback line when report is unreadable.
     }
-    return `See \`${notePath}\`.`;
+    return 'No PR report content provided.';
 }

@@ -2,14 +2,14 @@
 name: bug-hunter
 description: >-
   Find one real reproducible bug in the codebase, write a failing regression
-  test, fix the bug, verify all checks pass, and write report.md. Use when the
-  bugHunter lump runs.
+  test, fix the bug, verify all checks pass, and write the PR report. Use when
+  the bugHunter lump runs.
 disable-model-invocation: true
 ---
 
 # Bug hunter
 
-Find **one** real bug, prove it with a failing test, fix it cleanly in this run, and write `.lumpcode/lumps/bugHunter/report.md`. One bug per run, then stop.
+Find **one** real bug, prove it with a failing test, fix it cleanly in this run, and write the PR report to the scratch path given in the prompt (it becomes the GitHub PR body and is not committed). One bug per run, then stop.
 
 ## What counts
 
@@ -17,7 +17,7 @@ A bug is behavior that contradicts the docs, the requirements of a shipped featu
 
 A style nit, a missing feature, an unused export, and a wording tweak belong to other lumps (`polisher`, `trimmer`, `writer`). Leave them alone.
 
-Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps/cli/cli-utils`, `packages/apps/dashboard`, and the tests beside them. Check any `## Pending review` reports included in the prompt first and avoid touching a bug already pending review.
+Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps/cli/cli-utils`, `packages/apps/dashboard`, and the tests beside them. Check any `## Pending review` PRs included in the prompt first and avoid touching a bug already pending review.
 
 ## Procedure
 
@@ -25,11 +25,11 @@ Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps
 2. Write or reproduce a failing test first and run it so you observe the failure before fixing the product code.
 3. Implement the smallest, cleanest fix that preserves existing contracts and follows `AGENTS.md` and `.agents/memory/`.
 4. Re-run the regression test and the affected package tests so you observe the test passing.
-5. Write `.lumpcode/lumps/bugHunter/report.md` before finishing.
+5. Write the PR report to the scratch path named in the prompt before finishing (do not commit a report file into the repo).
 
-## report.md
+## PR report format
 
-A reviewer should be able to verify and merge from this file alone:
+A reviewer should be able to verify and merge from the PR description alone:
 
 ```markdown
 # <one-line bug summary>
@@ -50,8 +50,8 @@ Keep it concise and factual (about one screen).
 
 - Fix one bug only; do not bundle unrelated refactors or drive-by edits.
 - Do not edit `IDEAS.yaml` or existing `bugfixes` backlog items.
-- Leave no scratch or untracked test files behind.
-- If you cannot find a real, reproducible bug outside any pending reports, leave the working tree completely clean (do not edit any files and do not write `.lumpcode/lumps/bugHunter/report.md`) and stop.
+- Leave no committed or stray scratch files behind (only write the report to the gitignored path named in the prompt).
+- If you cannot find a real, reproducible bug outside any pending PRs, leave the working tree completely clean (do not edit any files and do not write the PR report) and stop.
 
 ## Check
 

@@ -9,12 +9,12 @@
 
 ## Problem statement and motivation
 
-A worker's `maxParallelRun` caps executions across the whole project, and a lump's `maximumNumberOfConcurrentBranches` caps open remote branches plus active runs. Ephemeral maintenance lumps (`bugHunter`, `polisher`, `trimmer`, `writer`) want `maximumNumberOfConcurrentBranches: 2` (so two PRs can sit ready for review) while running **at most one execution at a time**, so Run B waits for Run A to push its `report.md` before starting:
+A worker's `maxParallelRun` caps executions across the whole project, and a lump's `maximumNumberOfConcurrentBranches` caps open remote branches plus active runs. Ephemeral maintenance lumps (`bugHunter`, `polisher`, `trimmer`, `writer`) want `maximumNumberOfConcurrentBranches: 2` (so two PRs can sit ready for review) while running **at most one execution at a time**, so Run B waits for Run A to open its PR before starting:
 
 - Lump `bugHunter` has `maximumNumberOfConcurrentBranches: 2` and ephemeral contexts on a 5-minute group while the worker runs `maxParallelRun: 2`.
 - At `T=0`, Run A starts executing (takes 15 minutes).
 - At `T=5m`, the group fires again and the planner sees `openBranches = 1 < 2` and a fresh ephemeral context name.
-- So Run B starts in parallel with Run A before Run A has pushed its `report.md`, and both runs can pick the same bug.
+- So Run B starts in parallel with Run A before Run A has opened its PR, and both runs can pick the same bug.
 
 Today the only workaround is setting worker-wide `maxParallelRun: 1`, which blocks unrelated lumps from running in parallel.
 
