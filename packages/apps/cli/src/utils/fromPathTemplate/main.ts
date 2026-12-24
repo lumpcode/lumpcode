@@ -76,7 +76,7 @@ export function fromPathTemplate<
 
     const list = Object.values(allContexts)
       .filter((ctx) => requiredKeys.every((key) => ctx.variables[key] !== undefined))
-      .sort((a, b) => (a.name.localeCompare(b.name) ? 1 : -1)) as Context<Variables>[];
+      .sort((a, b) => a.name.localeCompare(b.name)) as Context<Variables>[];
 
     if (!options) {
       return list;
