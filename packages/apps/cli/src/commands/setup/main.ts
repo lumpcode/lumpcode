@@ -1,37 +1,26 @@
 import * as path from 'node:path';
 
-import { execAsync, pathExists, success } from '@lumpcode/core';
+import { type Failure, pathExists, type Success, success } from '@lumpcode/core';
 import * as z from 'zod';
 
 import { globalConfigFolderPath } from '../../constants';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import type { Mode } from '../../types/Mode';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpDirPath } from '../../utils/lumpDirPath';
-import { readJsonFile } from '../../utils/readJsonFile';
-import { LOCAL_CONFIG_FILE_NAME, readLocalConfig } from '../../utils/readLocalConfig';
-import { readProjectJson } from '../../utils/readProjectJson';
 import { runIndependentLumpExecution, type RunIndependentLumpExecutionFn } from '../../utils/runIndependentLumpExecution';
-import { scaffoldLumpcodeProject } from '../../utils/scaffoldLumpcodeProject';
 import { maybeStartDedicatedWorker, planAndRun } from './firstRun';
+import { resolveProjectRoot, runPreflight } from './preflight';
 import {
-  findExistingLumpConfig,
-  promptLocalConfig,
-  promptModeAndDedicated,
-  recordFromUnknown,
-  resolveProjectRoot,
-  runPreflight,
-  writeMergedLocalJson,
-} from './preflight';
-import {
-  createDefaultPrompter,
-  GLOBAL_GROUP_NOTE,
-  noteWorkerNextStep,
-  type SetupPrompter,
-} from './prompter';
+  type ExistingSetup,
+  offerSkillInstall,
+  readExistingSetup,
+  resolveExistingProjectMode,
+  scaffoldNewProject,
+} from './projectState';
+import { createDefaultPrompter, noteWorkerNextStep, type SetupPrompter } from './prompter';
 import {
   chooseCommand,
   chooseConfigFormat,
@@ -70,12 +59,43 @@ export interface Injections {
   entryScript?: string;
 }
 
-const SKILL_INSTALL_COMMAND = 'npx skills add lumpcode/skills -y';
-const SKILL_INSTALL_TIMEOUT_MS = 60_000;
+/** Prompts for the first lump (format, command, name, match suffix) and writes its config stub. */
+async function writeFirstLumpConfig(input: {
+  projectRoot: string;
+  lumpcodeDir: string;
+  agentsOnPath: string[];
+  prompter: SetupPrompter;
+  globalConfigFolderPath: string;
+  messages: string[];
+  note: (line: string) => void;
+  logger: ReturnType<typeof createCliLogger>;
+}): Promise<Success<{ lumpName: string; relConfigPath: string }> | Failure<string>> {
+  const { projectRoot, lumpcodeDir, prompter, note } = input;
+  const commandPaths = { localConfigFolderPath: lumpcodeDir, globalConfigFolderPath: input.globalConfigFolderPath };
+  const configFormat = await chooseConfigFormat(prompter);
+  await writeEditorTypes({ projectRoot, logger: input.logger, messages: input.messages });
+
+  const commandTag = await chooseCommand({ agentsOnPath: input.agentsOnPath, prompter, commandPaths, note });
+  if (!commandTag.success) return commandTag;
+
+  const lumpName = await promptLumpName({ lumpcodeDir, prompter });
+  if (!lumpName.success) return lumpName;
+
+  const lumpDir = lumpDirPath({ localConfigFolderPath: lumpcodeDir, lumpName: lumpName.data });
+  const suffix = await resolveMatchSuffix({ projectRoot, prompter, format: configFormat });
+  const configPath = path.join(lumpDir, `config.${configFormat}`);
+  const writeResult = await writeJsTsStub({ configPath, format: configFormat, suffix, commandTag: commandTag.data });
+  if (!writeResult.success) return writeResult;
+
+  const relConfigPath = toPosix(path.relative(projectRoot, configPath));
+  note(`First lump config: ${relConfigPath}`);
+  return success({ lumpName: lumpName.data, relConfigPath });
+}
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections = {}) => async (input) => {
   const isInteractive = injections.isInteractive ?? (() => process.stdin.isTTY === true);
   const prompter = injections.prompter ?? createDefaultPrompter();
+  const workerFolderPath = injections.globalConfigFolderPath ?? globalConfigFolderPath;
 
   if (input.options.json) {
     return commandFailure('setup is interactive and does not support --json. Use project-setup for non-interactive init.');
@@ -102,122 +122,27 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const lumpcodeDir = localConfigFolderPath({ projectRoot });
   const lumpcodeExists = await pathExists(lumpcodeDir);
 
-  let mode: Mode;
-  let lumpName!: string;
-  let relConfigPath!: string;
-  let skipStub = false;
-  let existingLocalMode: Mode | undefined;
-  let existingLump: Awaited<ReturnType<typeof findExistingLumpConfig>> = undefined;
-
-  if (lumpcodeExists) {
-    const projectResult = await readProjectJson({ localConfigFolderPath: lumpcodeDir });
-    if (!projectResult.success) return commandFailure(projectResult.data);
-    existingLump = await findExistingLumpConfig(lumpcodeDir);
-    const localResult = await readLocalConfig({ localConfigFolderPath: lumpcodeDir });
-    if (localResult.success && existingLump) {
-      messages.push('Already set up: .lumpcode/local.json and a lump are present. Nothing to do.');
-      return success({ messages, data: { projectRoot, lumpName: existingLump.lumpName } });
-    }
-    if (localResult.success) existingLocalMode = localResult.data.mode;
+  const existing = lumpcodeExists ? await readExistingSetup(lumpcodeDir) : success<ExistingSetup>({ hasValidLocalJson: false });
+  if (!existing.success) return commandFailure(existing.data);
+  const { existingLump, existingLocalMode, hasValidLocalJson } = existing.data;
+  if (existingLump && hasValidLocalJson) {
+    messages.push('Already set up: .lumpcode/local.json and a lump are present. Nothing to do.');
+    return success({ messages, data: { projectRoot, lumpName: existingLump.lumpName } });
   }
 
   const preflight = await runPreflight(projectRoot);
   if (!preflight.success) return commandFailure(preflight.data);
-  const agentsOnPath = preflight.data;
 
-  const installSkill = await prompter.confirm({
-    message: 'Install the Lumpcode agent skill (npx skills add lumpcode/skills)?',
-    defaultValue: true,
-  });
-  if (installSkill) {
-    const skillResult = await execAsync(SKILL_INSTALL_COMMAND, {
-      cwd: projectRoot,
-      timeoutMillis: SKILL_INSTALL_TIMEOUT_MS,
-    });
-    if (!skillResult.success) {
-      const warn = `Skill install failed; you can run \`npx skills add lumpcode/skills -y\` later. ${skillResult.data.message}`;
-      messages.push(warn);
-      logger.warn(warn);
-    }
-  }
+  await offerSkillInstall({ projectRoot, prompter, messages, logger });
 
-  if (lumpcodeExists) {
-    if (existingLocalMode) {
-      mode = existingLocalMode;
-    } else {
-      const existingLocalRead = await readJsonFile<unknown>({
-        filePath: path.join(lumpcodeDir, LOCAL_CONFIG_FILE_NAME),
-        ifMissing: 'undefined',
-      });
-      if (!existingLocalRead.success) return commandFailure(existingLocalRead.data);
-      const existingLocal = recordFromUnknown(existingLocalRead.data);
-      const currentMode =
-        existingLocal.mode === 'shared' || existingLocal.mode === 'dedicated'
-          ? existingLocal.mode
-          : undefined;
+  const modeResult = lumpcodeExists
+    ? await resolveExistingProjectMode({ lumpcodeDir, prompter, existingLocalMode })
+    : await scaffoldNewProject({ projectRoot, prompter, note });
+  if (!modeResult.success) return commandFailure(modeResult.data);
+  const mode = modeResult.data;
 
-      const machine = await promptModeAndDedicated({ prompter, currentMode });
-      if (!machine.success) return commandFailure(machine.data);
-      mode = machine.data.mode;
-
-      const writeLocal = await writeMergedLocalJson({
-        lumpcodeDir,
-        existing: existingLocal,
-        ...machine.data,
-      });
-      if (!writeLocal.success) return commandFailure(writeLocal.data);
-    }
-
-    if (existingLump) {
-      skipStub = true;
-      lumpName = existingLump.lumpName;
-      relConfigPath = toPosix(path.relative(projectRoot, existingLump.configPath));
-    }
-  } else {
-    const localConfigResult = await promptLocalConfig({ projectRoot, prompter });
-    if (!localConfigResult.success) return commandFailure(localConfigResult.data);
-    const { primaryBranch, projectName } = localConfigResult.data;
-    mode = localConfigResult.data.mode;
-
-    const scaffoldResult = await scaffoldLumpcodeProject({
-      projectRoot,
-      project: { projectName, primaryBranch },
-      local: { mode },
-    });
-    if (!scaffoldResult.success) return commandFailure(scaffoldResult.data);
-    note(GLOBAL_GROUP_NOTE);
-  }
-
-  if (!skipStub) {
-    const commandPaths = { localConfigFolderPath: lumpcodeDir, globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath };
-    const configFormat = await chooseConfigFormat(prompter);
-    await writeEditorTypes({ projectRoot, logger, messages });
-
-    const commandTag = await chooseCommand({ agentsOnPath, prompter, commandPaths, note });
-    if (!commandTag.success) return commandFailure(commandTag.data);
-
-    const lumpNameResult = await promptLumpName({ lumpcodeDir, prompter });
-    if (!lumpNameResult.success) return commandFailure(lumpNameResult.data);
-    lumpName = lumpNameResult.data;
-
-    const lumpDir = lumpDirPath({ localConfigFolderPath: lumpcodeDir, lumpName });
-    const suffix = await resolveMatchSuffix({ projectRoot, prompter, format: configFormat });
-    const configPath = path.join(lumpDir, `config.${configFormat}`);
-    const writeResult = await writeJsTsStub({
-      configPath,
-      format: configFormat,
-      suffix,
-      commandTag: commandTag.data,
-    });
-    if (!writeResult.success) return commandFailure(writeResult.data);
-
-    relConfigPath = toPosix(path.relative(projectRoot, configPath));
-    note(`First lump config: ${relConfigPath}`);
-  }
-
-  if (skipStub) {
-    noteWorkerNextStep(note);
-    const startResult = await maybeStartDedicatedWorker({
+  const startDedicatedWorker = () =>
+    maybeStartDedicatedWorker({
       mode,
       projectRoot,
       lumpcodeDir,
@@ -225,12 +150,29 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
       note,
       logger,
       verbose: !!input.options.verbose,
-      globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath,
+      globalConfigFolderPath: workerFolderPath,
       ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
     });
+
+  if (existingLump) {
+    noteWorkerNextStep(note);
+    const startResult = await startDedicatedWorker();
     if (!startResult.success) return startResult;
-    return success({ messages, data: { projectRoot, lumpName, ...startResult.data }, printed: printedLive });
+    return success({ messages, data: { projectRoot, lumpName: existingLump.lumpName, ...startResult.data }, printed: printedLive });
   }
+
+  const stub = await writeFirstLumpConfig({
+    projectRoot,
+    lumpcodeDir,
+    agentsOnPath: preflight.data,
+    prompter,
+    globalConfigFolderPath: workerFolderPath,
+    messages,
+    note,
+    logger,
+  });
+  if (!stub.success) return commandFailure(stub.data);
+  const { lumpName, relConfigPath } = stub.data;
 
   await prompter.pause({ message: 'Edit the lump config if you want, then press Enter' });
 
@@ -250,17 +192,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   });
   if (!runResult.success) return runResult;
 
-  const startResult = await maybeStartDedicatedWorker({
-    mode,
-    projectRoot,
-    lumpcodeDir,
-    prompter,
-    note,
-    logger,
-    verbose: !!input.options.verbose,
-    globalConfigFolderPath: injections.globalConfigFolderPath ?? globalConfigFolderPath,
-    ...(injections.entryScript ? { entryScript: injections.entryScript } : {}),
-  });
+  const startResult = await startDedicatedWorker();
   if (!startResult.success) return startResult;
   return success({ messages, data: { ...runResult.data, ...startResult.data }, printed: printedLive });
 };
