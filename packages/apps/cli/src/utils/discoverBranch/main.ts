@@ -187,7 +187,12 @@ export async function discoverBranch(
         continue;
       }
       if (lump.disabled) {
-        (result.skipped ??= []).push({ lumpName, reason: 'disabled', message: `Lump "${lumpName}" is disabled; skipping run.` });
+        (result.skipped ??= []).push({
+          lumpName,
+          reason: 'disabled',
+          message: `Lump "${lumpName}" is disabled; skipping run.`,
+          ...(typeof lump.jsConfig.disabled === 'function' ? { dynamic: true as const } : {}),
+        });
         continue;
       }
       if (!discoveryRulesMatchScanBranch({ rules: lump.rules, scanBranch: discovery.branch })) {

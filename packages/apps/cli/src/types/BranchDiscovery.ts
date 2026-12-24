@@ -49,8 +49,12 @@ export type BranchDiscoveryLines = {
   sha: string;
   moved: boolean;
   lines: DiscoveredLine[];
-  /** Lumps that gave no line, and why: disabled, or the branch is not one of their discovery branches. */
-  skipped?: Array<{ lumpName: string; reason: 'disabled' | 'notDiscoveryBranch'; message: string }>;
+  /**
+     * Lumps that gave no line, and why: disabled, or the branch is not one of their discovery
+     * branches. `dynamic`: a `disabled` function decided it, so it runs again on the next read
+     * (the planner does not cache the skip by sha).
+     */
+  skipped?: Array<{ lumpName: string; reason: 'disabled' | 'notDiscoveryBranch'; message: string; dynamic?: true }>;
 };
 
 export type BranchDiscoveryResult = BranchMoveFailure | BranchDiscoveryLines;
