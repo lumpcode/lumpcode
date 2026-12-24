@@ -158,9 +158,9 @@ files:
     symbols:
       commitSharedRunReview: update
   packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
-    desc: "Pass resolved MarkerPrefixes into makeGitCommitMessageFnFromLumpName and createCliGit."
-    "-": 4
-    "+": 10
+    desc: "Widen localConfig if needed to accept ResolvedProjectLocalConfig and pass resolved recognizedMarkerKeys into makeGitCommitMessageFnFromLumpName."
+    "-": 2
+    "+": 6
     symbols:
       jsConfigToRunLumpInput: update
   packages/apps/cli/src/utils/runLumpFromJsConfig/evaluateTooManyOpenBranchesSkip.ts:
@@ -170,9 +170,9 @@ files:
     symbols:
       evaluateTooManyOpenBranchesSkip: update
   packages/apps/cli/src/utils/runLumpFromJsConfig/main.ts:
-    desc: "Pass resolved MarkerPrefixes into evaluateTooManyOpenBranchesSkip and updateContextStatusRecord."
-    "-": 2
-    "+": 8
+    desc: "Pass resolved MarkerPrefixes into updateContextStatusRecord."
+    "-": 1
+    "+": 5
     symbols:
       runLumpFromJsConfig: update
   packages/apps/cli/src/utils/planLumpFromJsConfig/main.ts:
@@ -188,9 +188,9 @@ files:
     symbols:
       inspectBranch: update
   packages/apps/cli/src/commands/clean/main.ts:
-    desc: "Read originPrimary MarkerPrefixes in dedicated mode after fetch and match all recognizedMarkerKeys in discoverByContext."
+    desc: "Resolve MarkerPrefixes (originPrimary with disk fallback in dedicated mode after fetch) and match all recognizedMarkerKeys in discoverByContext (keeping <= 300 lines)."
     "-": 6
-    "+": 14
+    "+": 12
     symbols:
       command: update
   packages/apps/cli/src/commands/clean/unit.test.ts:
@@ -234,19 +234,13 @@ files:
     symbols:
       runIndependentLumpExecution: update
   packages/apps/cli/src/utils/orchestratorPlanner/main.ts:
-    desc: "Pass recognizedMarkerKeys into openLumpBranches (keeping <= 300 lines)."
+    desc: "Pass resolveMarkerPrefixes(ctx.localConfig).recognizedMarkerKeys into openLumpBranches (keeping <= 300 lines)."
     "-": 2
     "+": 4
     symbols:
       planBatch: update
-  packages/apps/cli/src/utils/runOrchestrator/main.ts:
-    desc: "Pass resolved MarkerPrefixes into planner and tick."
-    "-": 2
-    "+": 6
-    symbols:
-      runOrchestrator: update
   packages/apps/cli/src/utils/orchestratorTick/main.ts:
-    desc: "Pass recognizedMarkerKeys into sweepClosedFollowups and sweepSessions."
+    desc: "Pass resolveMarkerPrefixes(input.localConfig).recognizedMarkerKeys into sweepClosedFollowups and sweepSessions."
     "-": 2
     "+": 6
     symbols:
