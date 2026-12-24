@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: dashboard-followup-hosts
+task: >-
+  Surface active and dormant followup hosts (id, lump, contexts, branch, host
+  status, startedAt) in the worker dashboard and readWorkerStatus snapshot so
+  operators can monitor followup hosts alongside running executions instead of
+  checking lumpcode followup-list separately.
+priority: 46
+stages:
+  - manualReq
+  - testImpl
+  - impl
