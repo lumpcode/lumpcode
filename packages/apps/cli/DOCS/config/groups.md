@@ -2,7 +2,7 @@
 
 A group is a committed file that tells the [worker](../start/worker.md) which lumps to run and when. The worker reads groups from git, so a new group, or a change to one, applies once you push it.
 
-`lumpcode setup` and `lumpcode project-setup` write one group, `global`: every lump, every five minutes. Commit and push it, and most projects never need another.
+`lumpcode setup` and `lumpcode project-setup` write one group, `global`: every lump, every five minutes, defined on your primary branch (`main` below). Commit and push it, and most projects never need another.
 
 ```json .lumpcode/groups/global.json
 {
@@ -12,7 +12,7 @@ A group is a committed file that tells the [worker](../start/worker.md) which lu
 }
 ```
 
-If no watched branch has any group file in `.lumpcode/groups/` (and no legacy `.lumpcode/daemons/` files remain from 0.11), the worker falls back to an implicit `default` group: every lump, every five minutes in UTC. Adding any group file — including a `disabled` one, an invalid file, or an inert copy targeting another branch — turns that fallback off, and `lumpcode worker-status` shows what is active (or says the worker schedules nothing when none apply). Groups are ignored in `shared` mode.
+If no watched branch has any group file in `.lumpcode/groups/`, the worker falls back to an implicit `default` group on your primary branch: every lump, every five minutes in UTC. `lumpcode worker-status` lists it as `implicit`. Any group file turns that fallback off, even a `disabled` one, an invalid one, or an inert copy that names another branch. So do 0.11 files left in `.lumpcode/daemons/`: the worker no longer reads them, schedules nothing, and `start` and `worker-status` warn until you [convert them to groups](../reference/migrate-0-12.md#daemons-become-groups). When no group applies, `worker-status` says the worker schedules nothing. Groups are ignored in `shared` mode.
 
 ## File shape
 
@@ -55,10 +55,13 @@ At each cron occurrence, the group queues one turn for each lump it covers. The 
 - An occurrence missed while the worker was stopped fires once when it is back, not once per missed occurrence.
 - A new group, or one that you enable again, waits for its next occurrence.
 - How many runs happen at once is per project, not per group: `maxParallelRun` in [local config](local.md).
+- A lump's own caps still apply: its turn plans nothing while `maxParallelRuns` runs of it are queued or running, or while `maximumNumberOfConcurrentBranches` of its branches are open. See [lump config](lump.md).
 
 ## Weights
 
 Weights share runs between the lumps of one group. Each time the group fires, a lump gets as many turns as its weight. With `{ "backlog": 3 }` and `docs` left at 1, `backlog` gets three runs for each `docs` run, interleaved (`backlog`, `backlog`, `docs`, `backlog`). A lump with fewer free contexts than its weight gets fewer runs; its share goes to nobody in that round.
+
+Weights are relative: the worker divides them by their greatest common divisor first. `{ "backlog": 6, "docs": 2 }` gives the same 3-to-1 cycle of four turns, and a weight on the only lump of a group still gives it one turn per fire. For more runs per fire, fire more often with `cron`.
 
 A lump covered by two groups gets turns from both.
 
@@ -70,7 +73,7 @@ One group has one schedule. For two schedules, commit two groups and keep their 
 
 - One group: set `"disabled": true` (or delete the file) on its branch and push.
 - One lump: set `disabled` on the lump. Every group skips it.
-- Every lump on one worker: `"disabled": true` in that worker's [local config](local.md).
+- Every lump on one worker: `"disabled": true` in that worker's [local config](local.md), then `lumpcode restart`. Groups still fire and plan nothing.
 
 ## Check your groups
 

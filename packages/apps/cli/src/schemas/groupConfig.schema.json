@@ -30,7 +30,7 @@
     },
     "weights": {
       "type": "object",
-      "description": "Exact lump names to integers from 1 to 10: how many due items the lump gets in each cycle. A lump left out weighs 1.",
+      "description": "Exact lump names to integers from 1 to 10: how many due items the lump gets in each cycle, after dividing every weight by their greatest common divisor. A lump left out weighs 1.",
       "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 10 },
       "examples": [{ "backlog": 3, "docs": 1 }]
     },
