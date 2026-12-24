@@ -15,10 +15,7 @@ import { requestFollowupClose, runFollowupHost } from '.';
 const ID = 'le-api00001';
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
-/**
- * followup-api through the real host: `followup` receives the full `FollowupInput`
- * (`createFollowupInput` wired into `runFollowupHost`). followup-api: unskip in the impl stage.
- */
+/** Verifies `runFollowupHost` wires `createFollowupInput` into `followup` with the full `FollowupInput`. */
 describePosix('runFollowupHost: FollowupInput (followup-api)', () => {
   let p: FollowupHostProject;
 

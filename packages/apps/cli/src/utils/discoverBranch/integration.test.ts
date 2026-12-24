@@ -97,7 +97,6 @@ describe('discoverBranch', () => {
     ]);
   });
 
-  // contexts: unskip in the impl stage.
   it('passes the trigger and the slot\'s discovery branch to a contexts function', async () => {
     await project.writeLump('sourced', lumpConfig(`  contexts: async ({ trigger, discoveryBranch, files }) => {
     const paths = (await files()).map((file) => file.path);

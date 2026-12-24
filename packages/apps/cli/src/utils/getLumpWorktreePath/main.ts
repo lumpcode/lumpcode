@@ -4,7 +4,7 @@ import { executionWorktreePath } from '../executionWorktree';
 /**
  * Absolute path for a lump branch worktree under `.lumpcode/worktrees/`,
  * mirroring branch segments (e.g. `lump/foo/ctx` → `.../worktrees/lump/foo/ctx`).
- * The legacy dedicated path's name for `executionWorktreePath`.
+ * Validates that `branchName` starts with `LUMP_BRANCH_PREFIX` before delegating to `executionWorktreePath`.
  */
 export function lumpWorktreePath({
   executionWorkspacePath,

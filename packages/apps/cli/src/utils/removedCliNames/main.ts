@@ -3,7 +3,7 @@ export const GROUPS_DOCS_URL = 'https://www.lumpcode.com/docs/config/groups';
 
 const COMMIT_A_GROUP = `commit a group (\`.lumpcode/groups/<id>.json\`) and push it: groups choose the lumps and the schedule. See ${GROUPS_DOCS_URL}`;
 
-/** Commands removed in 0.12.0 and the one that replaces each. No aliases (decision 17). */
+/** Commands removed in 0.12.0 and the one that replaces each. No aliases. */
 const REMOVED_COMMANDS: Record<string, string> = {
   'daemon-status': 'use `lumpcode worker-status`',
   'daemon-log': 'use `lumpcode worker-log`',

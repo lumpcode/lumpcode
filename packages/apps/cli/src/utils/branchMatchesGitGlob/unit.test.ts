@@ -3,12 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { branchMatchesGitGlob } from './main';
 
 /**
- * dynamic-discovery-branch G3–G6.
- * Skipped until branchMatchesGitGlob is implemented.
- *
- * `*` segment semantics follow `git ls-remote --heads origin <pattern>` for the
- * cases below; if git treats multi-segment names differently, align the
- * implementation (and these expectations) to observed git behavior.
+ * `*` segment semantics follow `git ls-remote --heads origin <pattern>` for
+ * single-segment globs (`[^/]*`); `?` matches one character within a segment (`[^/]`).
  */
 describe('branchMatchesGitGlob (dynamic-discovery-branch G*)', () => {
   it('G3: exact equality when pattern is an exact name', () => {

@@ -11,7 +11,6 @@ import { defaultGitPushFn } from '../../../usages/runLump/defaultInjectedFns';
 import { runLump } from '../../../usages/runLump/main';
 import { failure, shellSingleQuote } from '../../../utils';
 
-// push-per-context: unskip in the impl stage.
 // A real repo and a bare remote under os.tmpdir(), core's default add+commit, push and discard.
 describe('push per context (core default git functions)', () => {
   const three: Context[] = [

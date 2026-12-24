@@ -14,7 +14,6 @@ function validate(config: Record<string, unknown>) {
   });
 }
 
-// followup-api: unskip in the impl stage.
 describe('validateLumpJsConfigFields: followup', () => {
   it('passes a function followup through unchanged', () => {
     const followup = async () => undefined;

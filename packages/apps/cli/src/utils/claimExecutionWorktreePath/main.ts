@@ -14,10 +14,12 @@ export type ClaimExecutionWorktreePathResult =
 
 /**
  * The only way to get an execution worktree path. Reads the owner without the git lock: no
- * worktree there: free; locked by a live owner: busy; locked by a dead owner, or unlocked:
- * cleaned through `killExecutionLeftovers` (leftovers from the dead run's `running/` file, or
- * the worktree alone when its file is already in `done/`), then free. A path, branch or owner a
- * followup record holds is busy, even when its owner is dead. Never call it holding the git lock.
+ * worktree or an unlocked worktree is removed under the git lock (`onlyIfUnowned`), then free
+ * (busy if locked meanwhile); locked with no parseable owner or by a live owner: busy; locked by
+ * a dead owner: cleaned through `killExecutionLeftovers` (leftovers from the dead run's
+ * `running/` file, or the worktree alone when its file is already in `done/`), then free (busy
+ * if taken over meanwhile). A path, branch or owner a followup record holds is busy, even when
+ * its owner is dead. Never call it holding the git lock.
  */
 export async function claimExecutionWorktreePath(input: {
   projectRoot: string;

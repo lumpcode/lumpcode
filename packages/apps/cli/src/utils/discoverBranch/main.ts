@@ -152,7 +152,7 @@ async function readLine(input: {
 }
 
 /**
- * The branch discovery child's body (decisions 4, 5a): brings a discovery worktree slot to the
+ * The branch discovery child's body: brings a discovery worktree slot to the
  * branch's latest sha (`ensureDiscoveryWorktreeLatest`, which takes the slot lock), then with the
  * slot as the tree the configs load from, reads each lump once per trigger: config, disabled,
  * discovery rules, context sourcing with the trigger, statuses, the `toDo` contexts whose
@@ -221,7 +221,7 @@ export async function discoverBranch(
 }
 
 /**
- * Dedicated-mode inspection on a slot at the lump's discovery branch (decision 7): `lump-plan`
+ * Dedicated-mode inspection on a slot at the lump's discovery branch: `lump-plan`
  * (`planLumpFromJsConfig`), `lump-status` (`buildContextStatusRecord`) and `context-status`
  * (`setContextToFinishedStatus`, then the record). With `explicitBranch: false`, a lump whose
  * first discovery branch is another one gets `redirect` back. The slot lock is released on

@@ -96,7 +96,7 @@ export async function settleDueItem(ctx: Pick<PlannerContext, 'executionQueue' |
   return { requeue: true };
 }
 
-/** Re-queues the due queue's orphans, or completes one already planned (decision 10): the planner before each batch, the supervisor at its start. */
+/** Re-queues the due queue's orphans, or completes one already planned: the planner before each batch, the supervisor at its start. */
 export async function recoverDueOrphans(ctx: Pick<PlannerContext, 'dueQueue' | 'executionQueue' | 'logger'>): Promise<void> {
   await ctx.dueQueue.recoverOrphans((item) => settleDueItem(ctx, item));
 }
@@ -123,7 +123,7 @@ async function workerExecutionCount(queue: ExecutionQueue): Promise<number> {
 }
 
 /**
- * One batch of the planner (decisions 4, 4a, 4b, 6, 10, 12): recovers the due queue's orphans,
+ * One batch of the planner: recovers the due queue's orphans,
  * claims the first n due items (`dueAt`, group, `cyclePosition`), n = `maxParallelRun` minus the
  * worker's LumpExecutions queued or running; runs branch discovery for each candidate branch
  * of their lumps (the watched branches where the lump folder exists); then, under the context
@@ -303,7 +303,7 @@ export type PlannerLoop = {
 };
 
 /**
- * The planner loop (decision 4): woken by the due queue's watch, a change in the execution
+ * The planner loop: woken by the due queue's watch, a change in the execution
  * queue (an executor's end) or `wake()`; after a batch that claimed items it plans again at once.
  * A batch is planned once: a late branch discovery child ending wakes nothing.
  */

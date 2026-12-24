@@ -18,7 +18,6 @@ import {
   stubContexts,
 } from './testHelpers';
 
-// Post-impl: jsConfigToRunLumpInput gains optional effectiveDiscoveryBranch (concrete discovery bind).
 describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBranch (B*)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -153,7 +152,6 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
     expect(data.baseBranch).toBe(DISCOVERY);
   });
 
-  // contexts: unskip in the impl stage. B6 to B10 read RunLumpInput.contexts through sourceContexts.
   it('B6: author contexts function invoked once after bind, however often the contexts are sourced', async () => {
     const projectRoot = await makeProjectRoot();
     let authorCalls = 0;

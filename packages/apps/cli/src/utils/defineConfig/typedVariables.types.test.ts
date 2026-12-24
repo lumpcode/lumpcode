@@ -60,11 +60,10 @@ describe('defineConfig types (CLI)', () => {
       lumpVariables: { anything: 1 },
       workflow: async () => ({ variables: { alsoAnything: true } }),
     });
-    // lumpVariables is inferred since contexts (no NoInfer): V is the literal's type, not LumpVariables.
+    // lumpVariables is inferred directly (no NoInfer): V is the literal's type, not LumpVariables.
     expectTypeOf(untyped).toExtend<LumpJsConfig<{ anything: number }>>();
   });
 
-  // Compiled at run time: contexts and the inference only exist after the impl. contexts: unskip in the impl stage.
   it('infers lumpVariables and context variables like the cli-types defineConfig', () => {
     expect(semanticErrors(`import { defineConfig } from './main';
 import { matchFiles } from '../matchFiles';

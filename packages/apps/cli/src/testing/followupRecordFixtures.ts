@@ -53,8 +53,8 @@ export function deadOwnerForTest(n = 0): { pid: number; startId: string } {
 }
 
 /**
- * A complete `version: 1` followup record as `followupRegistry` stores it (the full shape of the
- * `followup-host` ticket), with a dead owner. `overrides` replace top-level fields.
+ * A complete `version: 1` followup record as `followupRegistry` stores it, with a dead owner.
+ * `overrides` replace top-level fields.
  */
 export function followupRecordForTest(input: {
   id: string;

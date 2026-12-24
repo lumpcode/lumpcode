@@ -18,9 +18,6 @@ import { writeJsonFile } from '../writeJsonFile';
 import type { resolvedProjectLocalConfigSchema } from './main';
 import { readProjectLocalConfig, resetWorkspaceStrategyWarnings, WORKSPACE_STRATEGY_REMOVED_WARNING } from './main';
 
-/**
- * clean-local-project-json-config M* / T* — skipped until merge + Zod land.
- */
 describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
   let dir: string;
 
@@ -222,19 +219,13 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
     expect(result.success).toBe(true);
     if (!result.success) throw new Error('unreachable');
     expect(result.data.primaryBranch).toBe('main');
-    // Per-key merge: local did not set primaryBranches, so project's array remains
-    // unless implementation treats primary as a group — assert per-key local-wins:
-    // local singular present; project's array still present when local omitted that key.
+    // Per-key merge (local wins): local sets singular primaryBranch, project's primaryBranches remains.
     expect(result.data.primaryBranches).toEqual(['dev', 'main']);
     // resolvePrimaryBranches: non-empty array wins over singular
     expect(resolvePrimaryBranches(result.data)).toEqual(['dev', 'main']);
   });
 });
 
-/**
- * daemon-primary-branch-refresh-command M13–M16.
- * Skipped until merge includes refreshCommand (local wins).
- */
 describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-command M*)', () => {
   let dir: string;
 
@@ -369,7 +360,6 @@ describe('ResolvedProjectLocalConfig types (clean-local-project-json-config T*)'
   });
 
   it('T3: LocalConfig / ProjectConfig align with new file shapes', () => {
-    // After implementation: prefer type-alias LocalConfig = LocalJsonConfig.
     expectTypeOf<LocalConfig>().toMatchTypeOf<LocalJsonConfig>();
     expectTypeOf<ProjectConfig>().toMatchTypeOf<Partial<ProjectJsonConfig>>();
   });

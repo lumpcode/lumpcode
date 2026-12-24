@@ -4,7 +4,7 @@ import { listLiveWorkerProcessLockHolders } from '../utils/workerLocks';
 import { readWorkerState } from '../utils/workerState';
 import { expectCliOk, runE2eCli, useE2eProjects } from './harness';
 
-/** Decision 1a: only start and restart launch the worker; other commands warn when it should run but does not. */
+/** Only start and restart launch the worker; other commands warn when it should run but does not. */
 describe('E2E worker warning', () => {
   const { createProject } = useE2eProjects({ stopWorkerOnTeardown: true });
 

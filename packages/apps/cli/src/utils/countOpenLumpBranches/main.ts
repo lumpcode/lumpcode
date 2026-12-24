@@ -37,11 +37,11 @@ import { lumpBranchGlob } from '../lumpBranchGlob';
  * If `git ls-remote` fails (e.g. no `origin`, network error), only `extraBranchNames` count.
  */
 export async function countOpenLumpBranches(input: {
-  /** Execution workspace (git repo root): project copy in shared mode, checkout in dedicated. */
+  /** Execution workspace (git repo root). */
   executionWorkspacePath: string;
   lumpName: string;
   /**
-     * Branches of LumpExecutions queued, running or pushed since the `ls-remote` (decision 4):
+     * Branches of LumpExecutions queued, running or pushed since the `ls-remote`:
      * they join the count by name, once, whether or not the remote already has them.
      */
   extraBranchNames?: string[];

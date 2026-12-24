@@ -52,8 +52,9 @@ export function firstExactDiscoveryRule(rules: string[]): string | undefined {
 }
 
 /**
- * Flagless concrete discovery for a lump: first exact rule, or Failure when pattern-only.
- * Shared mode always returns primary.
+ * Flagless concrete discovery for a lump: returns the first exact rule, or throws when
+ * `discoveryBranch` and `discoveryBranches` are both set or the rules are pattern-only.
+ * Shared mode always returns `primaryBranch`.
  */
 export function resolveLumpDiscoveryBranch(input: {
   lumpConfig: DiscoveryRulesConfig;

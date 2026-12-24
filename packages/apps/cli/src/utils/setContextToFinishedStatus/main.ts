@@ -10,7 +10,7 @@ export async function setContextToFinishedStatus(input: {
   contextName: string;
   lumpName: string;
   baseBranch: string;
-  /** Dedicated mode: the push runs under the git lock (5e), like every push beside the worker. */
+  /** Dedicated mode: the push runs under the git lock, like every push beside the worker. */
   gitLock?: GitCommonDirLockContext;
 }): Promise<Success<void> | Failure<string>> {
   const { projectRoot, contextName, lumpName, baseBranch } = input;

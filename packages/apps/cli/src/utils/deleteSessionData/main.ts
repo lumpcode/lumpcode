@@ -54,7 +54,7 @@ export async function deleteSessionData(input: {
 }
 
 /**
- * Where a record's command module is loaded from outside its scope (D13), in `getCommandPath`'s
+ * Where a record's command module is loaded from outside its scope, in `getCommandPath`'s
  * order: `<projectConfigFolderPath>/commands/`, then `~/.lumpcode/commands/`, then the installed
  * presets of this CLI version. `projectConfigFolderPath` is the `.lumpcode/` folder of the tree
  * the record's discovery branch is checked out in (`deleteSessionsOutOfProcess` passes its slot's);
@@ -90,7 +90,7 @@ export async function loadSessionCommandModule(input: {
 }
 
 /**
- * The deletion child's body (D13): records grouped by discovery branch; in dedicated mode each
+ * The deletion child's body: records grouped by discovery branch; in dedicated mode each
  * group takes one discovery worktree slot moved to the latest `origin/<discoveryBranch>` (waiting
  * for a free slot), deletes its records' data with the modules of that tree, then releases the
  * slot. Shared mode reads the current checkout. When no slot can be had (the branch was deleted

@@ -19,7 +19,6 @@ vi.mock('@lumpcode/core', async () => {
 
 const SHARED_WARNING = 'Followup is not started in shared mode; continuing without followup.';
 
-// followup-api: unskip in the impl stage.
 describe('runLumpFromJsConfig: followup in shared mode', () => {
   let projectRoot: string;
   let remoteDir: string;

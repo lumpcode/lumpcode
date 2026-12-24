@@ -43,7 +43,7 @@ const cronObjectSchema = z
   .strict();
 
 /**
- * A group file (decision 13), strict: `discoveryBranch` exact (no `*` or `?`), weights integers
+ * A group file, strict: `discoveryBranch` exact (no `*` or `?`), weights integers
  * 1 to 10, `cron` a string (UTC) or `{ expression, timezone? }`. Normalized: `cron` always
  * `{ expression, timezone }` (default every 5 minutes in UTC), `disabled` a boolean, `$schema`
  * dropped. A daemon's `maxRunsPerTrigger` is accepted and ignored (`parseGroupConfigFile` warns).

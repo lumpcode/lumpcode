@@ -37,7 +37,6 @@ describe('jsConfigToRunLumpInput', () => {
     expect(typeof data.teardownWorkspaceFn).toBe('function');
   });
 
-  // contexts: unskip in the impl stage.
   it('sets RunLumpInput.contexts and the concrete discoveryBranch', async () => {
     const data = assertSuccess(await resolveJsConf({})) as RunLumpInputWithContexts;
     expect(data.contexts).toBeDefined();
@@ -210,7 +209,6 @@ describe('jsConfigToRunLumpInput', () => {
       expect(data.gitPushFn).toBeUndefined();
     });
 
-    // push-per-context: unskip in the impl stage.
     it('spreads gitDiscardFn with the gated pair when gitLock is set, omits it when unset', async () => {
       const gated = assertSuccess(await jsConfigToRunLumpInput({
         config: makeConfig({}),
@@ -274,7 +272,6 @@ describe('jsConfigToRunLumpInput', () => {
       expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('init');
     });
 
-    // push-per-context: unskip in the impl stage.
     it('shared mode installs a no-op discard that leaves a dirty tree dirty', async () => {
       const data = await resolveInMode('shared');
       await fs.writeFile(path.join(projectRoot, 'dirty.txt'), 'kept');

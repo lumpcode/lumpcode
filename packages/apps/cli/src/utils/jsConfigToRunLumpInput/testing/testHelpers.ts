@@ -50,7 +50,7 @@ export function resolveJsConf(
     trigger?: 'cron' | 'run';
     branchSuffix?: string;
     executionWorktreePath?: string;
-    /** Post-impl: concrete discovery branch bound before author context source + baseBranch resolve. */
+    /** Concrete discovery branch bound before author context sourcing and baseBranch resolution. */
     effectiveDiscoveryBranch?: string;
     localConfig?: LocalConfig;
   } = {},
@@ -151,7 +151,7 @@ export async function makeGitProject(files: Record<string, string> = {}): Promis
   return projectRoot;
 }
 
-/** RunLumpInput after the contexts impl: `contexts` and the concrete `discoveryBranch`. */
+/** `RunLumpInput` with optional test access to `contexts` and `discoveryBranch`. */
 export type RunLumpInputWithContexts = RunLumpInput & { contexts?: unknown; discoveryBranch?: string };
 
 /** Sources `RunLumpInput.contexts` the way core does (`sourceContexts`), on a real tree. Throws on a failure. */

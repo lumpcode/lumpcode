@@ -16,7 +16,8 @@ export function workerDirPath(input: WorkerDirInput): string {
 
 /**
  * `locks/<name>/` in the worker folder: a folder that is itself one lock (workspaceFileLock
- * folder spec). `name` is `supervisor`, `orchestrator`, `contextReservation` or `discoveryWorktreeSlots/<index>`.
+ * folder spec). `name` is `supervisor`, `orchestrator`, `contextReservation`, `sessions`,
+ * `discoveryWorktreeSlots/<index>`, `followups/<id>`, or `followupHosts/<id>`.
  */
 export function workerLocksDirPath(input: WorkerDirInput & { name: string }): string {
   return path.join(workerDirPath(input), 'locks', ...input.name.split('/'));

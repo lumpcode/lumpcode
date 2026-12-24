@@ -4,9 +4,6 @@ import type { LumpJsConfig } from '../../types/LumpJsConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { applyLumpConfigDefaults } from './main';
 
-/**
- * clean-local-project-json-config D* — skipped until applyLumpConfigDefaults lands.
- */
 describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
   const baseResolved: ResolvedProjectLocalConfig = {
     projectName: 'demo',
@@ -19,7 +16,7 @@ describe('applyLumpConfigDefaults (clean-local-project-json-config)', () => {
     verbose: true,
   };
 
-  /** The lump's agent field (agent-config) and the result read through it. */
+  /** The lump's agent field and the result read through it. */
   type AgentConfig = { command?: unknown; model?: string; extraArgs?: string[]; options?: Record<string, unknown> };
   type WithAgent = LumpJsConfig & { agent?: AgentConfig };
 

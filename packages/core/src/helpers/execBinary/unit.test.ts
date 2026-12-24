@@ -25,10 +25,7 @@ import { execBinary, type ExecBinaryIsolation } from './main';
 
 const scopeSupport = await detectSystemdScope();
 
-/**
- * Future object API for kill-spawned-command-on-timeout-abort.
- * Cast until execBinary is refactored off the positional signature.
- */
+/** Input subset used by the timeout/abort test cases below. */
 type ExecBinaryObjectInput = {
   binaryPath: string;
   args: string[];

@@ -302,7 +302,6 @@ describe('getToDoContextList', () => {
     expect(triggers).toEqual(['run', 'cron']);
   });
 
-  // contexts: unskip in the impl stage.
   describe('through contexts', () => {
     it('runs a function that skips files() on a projectRoot whose scan would fail', async () => {
       const outsideGit = await mkdtemp(join(tmpdir(), 'todo-ctx-nogit-'));

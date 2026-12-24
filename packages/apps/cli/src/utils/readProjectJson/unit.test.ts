@@ -6,9 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_JSON_FILE_NAME, readProjectJson } from './main';
 
-/**
- * clean-local-project-json-config P* — skipped until readProjectJson lands.
- */
 describe('readProjectJson (clean-local-project-json-config)', () => {
   let dir: string;
 

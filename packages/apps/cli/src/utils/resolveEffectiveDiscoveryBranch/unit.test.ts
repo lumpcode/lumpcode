@@ -14,11 +14,7 @@ import { gitCommitAllAndPush } from '../gitCommitAllAndPush';
 import { writeJsonFile } from '../writeJsonFile';
 import { resolveEffectiveDiscoveryBranch } from './main';
 
-/**
- * dynamic-discovery-branch E1–E7.
- * Skipped until concrete-flag / first-exact / pattern-only rules land.
- * Fixture default branch is `main`.
- */
+/** Fixture default branch is `main`. */
 describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => {
   let projectRoot: string;
   let remoteDir: string;

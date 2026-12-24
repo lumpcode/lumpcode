@@ -29,7 +29,7 @@ const NO_WORKER_WARNING_COMMANDS = new Set(['start', 'restart', 'stop', 'setup',
 /**
  * Before a command that resolves a project: one line on stderr (so `--json` stays parseable)
  * when `state.json` says the worker should run and no supervisor holds its lock. Never
- * launches anything: only `start` and `restart` do (decision 1a).
+ * launches anything: only `start` and `restart` do.
  */
 async function warnWhenWorkerShouldRun(input: { commandName: string; projectRoot: string; globalConfigFolderPath: string }): Promise<void> {
   if (NO_WORKER_WARNING_COMMANDS.has(input.commandName)) return;

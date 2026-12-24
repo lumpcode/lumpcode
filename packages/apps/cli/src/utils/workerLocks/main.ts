@@ -201,7 +201,7 @@ export async function signalWorkerLockHolder(holder: { pid: number; startId: str
 }
 
 /**
- * Stops processes the way every wait on a long-lived worker process does (decision 1a): SIGTERM,
+ * Stops long-lived worker processes: SIGTERM,
  * wait up to `waitMs` for each to exit, then SIGKILL the ones left (start id re-checked before
  * each signal). Returns the pids that needed SIGKILL.
  */

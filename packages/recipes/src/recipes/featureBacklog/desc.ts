@@ -116,7 +116,7 @@ export function parseFeatureWorkflow(itemName: string, raw: unknown): FeatureBac
   return parseStageList(itemName, 'workflow', record.workflow);
 }
 
-/** Reads `stages` (or its deprecated `workflow` alias, warning once). Setting both throws. */
+/** Reads `stages` (or its deprecated `workflow` alias, warning on each use). Setting both throws. */
 export function parseFeatureStages(itemName: string, raw: unknown): FeatureBacklogWorkflow | undefined {
   const record = asDescRecord(raw);
   if (record === undefined) {

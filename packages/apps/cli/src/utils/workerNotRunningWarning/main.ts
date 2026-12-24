@@ -4,7 +4,7 @@ import { readWorkerState } from '../workerState';
 export const WORKER_NOT_RUNNING_WARNING = 'Warning: the worker should run but does not: run `lumpcode start`.';
 
 /**
- * The one-line warning (decision 1a) when `state.json` says `desired: running` and no
+ * The one-line warning when `state.json` says `desired: running` and no
  * supervisor holds its lock; `undefined` otherwise (no `state.json`, `stopped`, a live holder,
  * an unreadable state). Nothing is launched: only `start` and `restart` launch the worker.
  */

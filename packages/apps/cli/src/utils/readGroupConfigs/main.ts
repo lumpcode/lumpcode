@@ -39,7 +39,7 @@ const cache = new Map<string, BranchGroupsRead>();
 
 /**
  * Reads `.lumpcode/groups/*.{json,yml,yaml}` of one watched branch at `sha` with `git ls-tree`
- * and `git show <sha>:<path>`: no worktree, no refresh, no user code (decision 13). Cached by
+ * and `git show <sha>:<path>`: no worktree, no refresh, no user code. Cached by
  * sha. A file whose `discoveryBranch` names another branch is an inert copy (one verbose line);
  * an invalid file is reported in `invalid`, never thrown. A git failure is a Failure: the
  * caller keeps that branch's last read.
@@ -105,7 +105,7 @@ export type WatchedGroup = {
 };
 
 /**
- * Merges the groups of every watched branch (decision 13): the same id kept on two branches,
+ * Merges the groups of every watched branch: the same id kept on two branches,
  * or in two files of one branch, marks every copy `duplicateId` and none runs; a `disabled` group is listed and does not fire;
  * an invalid file is listed as `invalidFile` with its error. Pass each branch's last successful
  * read, so a branch whose fetch failed keeps its groups. When `implicitPrimaryBranch` is passed

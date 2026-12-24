@@ -26,7 +26,7 @@ describe('countOpenLumpBranches', () => {
     await removeTempTestDirs({ projectRoot, remoteDir });
   });
 
-  it('returns 0 when no lump branches exist', async () => { // TODO : need a test with worktree strategy
+  it('returns 0 when no lump branches exist', async () => {
     const count = await countOpenLumpBranches({ executionWorkspacePath: projectRoot, lumpName: 'my-lump' });
     expect(count).toBe(0);
   });

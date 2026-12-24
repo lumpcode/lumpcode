@@ -1,6 +1,6 @@
 /**
- * define* helpers from @lumpcode/cli-utils (canonical consumer home) — D1–D10.
- * D4 / D6 (defineCommand / defineCommandModule) are in defineCommandOptions.types.test.ts.
+ * `define*` helpers from `@lumpcode/cli-utils` (canonical consumer home).
+ * `defineCommand` / `defineCommandModule` are in `defineCommandOptions.types.test.ts`.
  */
 import * as path from 'node:path';
 
@@ -111,7 +111,7 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
       contexts: [],
       workflow: async () => ({ variables: { alsoAnything: true } }),
     });
-    // lumpVariables is inferred since contexts (no NoInfer): V is the literal's type, not LumpVariables.
+    // lumpVariables is inferred directly (no NoInfer): V is the literal's type, not LumpVariables.
     expectTypeOf(cfg).toExtend<LumpJsConfig<{ anything: number }>>();
   });
 
@@ -126,8 +126,6 @@ describe('define* helpers @lumpcode/cli-utils (D1–D10)', () => {
   });
 });
 
-// Compiled at run time: contexts, matchFiles, fromPathTemplate and the inference only exist after the impl.
-// contexts: unskip in the impl stage.
 describe('defineConfig infers context variables and lumpVariables (contexts)', () => {
   it('types context.variables in workflow from a list, matchFiles, fromPathTemplate, or an inline function first', () => {
     expect(semanticErrors(`${probeHeader}
@@ -268,7 +266,6 @@ export const explicitWrong = defineConfig<V, RV, CV>({
   }, 60_000);
 });
 
-// Compiled at run time: contexts is optional until the impl.
 describe('defineConfig requires contexts (contexts-migrate)', () => {
   it('a config without contexts is a type error; a list or a function compiles', () => {
     expect(semanticErrors(`${probeHeader}

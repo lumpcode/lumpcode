@@ -13,9 +13,6 @@ import {
   useE2eProjects,
 } from './harness';
 
-/**
- * clean-local-project-json-config E* — skipped until scaffold + inherited command land.
- */
 describe('E2E project/local config (clean-local-project-json-config)', () => {
   const { createProject } = useE2eProjects();
 

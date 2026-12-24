@@ -1,6 +1,6 @@
 /**
- * Backlog cli-bundled-authoring-packages: a repo with no package.json runs TypeScript lumps that import
- * `lumpcode`, with only the `lumpcode` package installed; `@lumpcode/*` imports need a project install.
+ * A repo with no package.json runs TypeScript lumps that import `lumpcode`, with only the
+ * `lumpcode` package installed; `@lumpcode/*` imports need a project install.
  * Spawns the `lumpcode` (cli-meta) bin, which passes its own folder to `@lumpcode/cli` as LUMPCODE_LIBRARY_DIR.
  */
 import { spawnSync } from 'node:child_process';

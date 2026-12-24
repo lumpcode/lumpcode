@@ -1,5 +1,5 @@
 /**
- * git-input: `jsConfigToRunLumpInput` wires `RunLumpInput.createGit` to `createCliGit` (`role: 'workflow'`).
+ * `jsConfigToRunLumpInput` wires `RunLumpInput.createGit` to `createCliGit` (`role: 'workflow'`).
  */
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -14,7 +14,6 @@ import { assertSuccess, resolveJsConf } from './testHelpers';
 
 const WORK_BRANCH = 'lump/my-lump/ctx';
 
-/** `RunLumpInput.createGit` lands with the impl; read it through this until then. */
 type WithCreateGit = RunLumpInput & { createGit?: (input: CreateGitInput) => Git };
 
 describe('jsConfigToRunLumpInput createGit', () => {

@@ -239,7 +239,7 @@ export async function moveSlot(input: {
  * Runs a move with one timeout and the caller's abort. On either, the move is aborted (its
  * `refreshCommand` process group is killed) and given up to `MOVE_STOP_GRACE_MS` to stop before
  * the failure is returned, so the slot lock is not released while the move still writes to the
- * slot (decision 5a).
+ * slot.
  */
 export async function moveWithTimeout(input: {
   move: (signal: AbortSignal) => Promise<CommitSha>;

@@ -17,7 +17,7 @@ export type BacklogItemResolution<StageName extends string> =
   | {
     stage: StageName;
     contextName?: string;
-    /** Context variables (not lump/step variable bags). */
+    /** Context variables merged onto the emitted `Context` (not `lumpVariables` or workflow result variables). */
     variables?: LumpVariables;
     additionalDependsOnContexts?: string[];
   };

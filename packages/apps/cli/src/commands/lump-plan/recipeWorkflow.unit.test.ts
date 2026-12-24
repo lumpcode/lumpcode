@@ -18,7 +18,6 @@ const WORKFLOW_LUMPS = [
   'abstractionImplementer',
 ] as const;
 
-// Skipped until the impl stage moves these lumps onto the workflow recipes. Unskip; do not rewrite.
 describe('lump-plan workflow recipes', () => {
   it('plans the six lumps as workflow runs', async () => {
     const repoRoot = findRepoRoot(path.dirname(fileURLToPath(import.meta.url)));

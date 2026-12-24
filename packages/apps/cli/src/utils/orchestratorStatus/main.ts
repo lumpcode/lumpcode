@@ -32,7 +32,7 @@ export type OrchestratorStatus = {
   updatedAt: string;
   /** `primaryBranches`, expanded. */
   watchedBranches: Array<{ branch: string; remoteSha?: string }>;
-  /** The discovery worktree pool (decision 5). */
+  /** The discovery worktree pool. */
   discoveryWorktreeSlots: OrchestratorSlotStatus[];
   groups: OrchestratorGroupStatus[];
 };
@@ -48,7 +48,7 @@ export type OrchestratorStatusHandle = {
 };
 
 /**
- * The orchestrator's one in-memory status (types.md `OrchestratorStatus`): the tick and the
+ * The orchestrator's one in-memory `OrchestratorStatus`: the tick and the
  * planner patch their part and every patch rewrites the whole file (temp file, then rename),
  * one write at a time, so a reader never sees a half-written file nor an older state last.
  */

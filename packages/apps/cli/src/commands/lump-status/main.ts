@@ -78,7 +78,7 @@ function committedLumpNames(input: { projectRoot: string; primaryBranch: string 
 }
 
 /**
- * Dedicated mode (decision 7): each lump's record is computed in the branch discovery child on a
+ * Dedicated mode: each lump's record is computed in the branch discovery child on a
  * discovery worktree slot at the lump's discovery branch, then written in the main worktree.
  */
 async function dedicatedStatusByLump(input: {

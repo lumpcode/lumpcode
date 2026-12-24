@@ -12,7 +12,7 @@ import { runRefreshCommand } from '../utils/runRefreshCommand';
 import { type E2eProject, expectCliOk, runE2eCli } from './harness';
 
 /**
- * Goal 7 of `migration-and-docs`: this repo's lumps load on a worker with no template preparation.
+ * This repo's lumps load on a worker with no template preparation.
  * A fresh execution worktree of this repo, prepared with only `project.json` `envFiles` and
  * `refreshCommand` (as an executor does before loading the config), loads every lump with
  * `lump-plan`. Opt-in: `npm install && npm run build` in a fresh worktree takes minutes.

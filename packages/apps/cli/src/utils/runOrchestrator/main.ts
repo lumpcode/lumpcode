@@ -26,7 +26,7 @@ export type RunOrchestratorInput = {
   verbose?: boolean;
   /** Also receives every line (tests). */
   logger?: Logger;
-  /** Tests: the tick period (default 30 s), the 4b delay, branch discovery and executors in process, queue watch period. */
+  /** Tests: the tick period (default 30 s), branch discovery ready delay, branch discovery and executors in process, queue watch period. */
   tickIntervalMs?: number;
   readyDelayMs?: number;
   runBranchDiscovery?: BranchDiscoveryRunner;
@@ -62,7 +62,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * The orchestrator process body (decisions 3, 4, 9): one per project, held by the
+ * The orchestrator process body: one per project, held by the
  * `locks/orchestrator/` process lock (a second copy returns a Failure and exits). Reads
  * `project.json` at `origin/<primary>` and `local.json` once (frozen until restart), then runs
  * three loops sharing one `OrchestratorStatus`: the tick (every 30 s), the planner and the

@@ -12,7 +12,6 @@ class Point {
   constructor(public x: number) {}
 }
 
-// contexts: unskip in the impl stage.
 describe('validateContexts', () => {
   it('returns the list when every context is valid', () => {
     const contexts = [

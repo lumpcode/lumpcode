@@ -1,6 +1,6 @@
 /**
  * `ResolvedProjectLocalConfig` is a plain TypeScript type (so `@lumpcode/cli-types` typings carry no `zod`
- * import), and must stay equal to what the CLI schema parses. Backlog: cli-bundled-authoring-packages.
+ * import), and must stay equal to what the CLI schema parses.
  */
 import { describe, expectTypeOf, it } from 'vitest';
 import type * as z from 'zod';

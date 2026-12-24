@@ -26,7 +26,7 @@ import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryB
 export type TickState = {
   /** Last successful `ls-remote --heads origin`: every head and its sha. */
   remoteShas: Map<BranchName, CommitSha>;
-  /** When that `ls-remote` ran (ms): branch counting adds LumpExecutions pushed after it (decision 4). */
+  /** When that `ls-remote` ran (ms): branch counting adds LumpExecutions pushed after it. */
   lsRemoteAt?: number;
   /** `primaryBranches`, globs expanded against the last `ls-remote`; the primary first. */
   watchedBranches: BranchName[];
@@ -44,7 +44,7 @@ export function createTickState(): TickState {
   return { remoteShas: new Map(), watchedBranches: [], branchReads: new Map(), groups: [], readComplete: false };
 }
 
-/** The tick's `ls-remote` fails after this, so a hung remote never stops the crons (decision 3). */
+/** The tick's `ls-remote` fails after this, so a hung remote never stops the crons. */
 export const TICK_LS_REMOTE_TIMEOUT_MS = 60_000;
 
 function git(cwd: string, args: string[], timeoutMs?: number, signal?: AbortSignal): Promise<Success<string> | Failure<string>> {

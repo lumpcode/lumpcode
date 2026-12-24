@@ -138,7 +138,7 @@ export async function refreshRemoteTrackingRefs(input: {
   if (filter?.size === 0) return success(undefined);
 
   // The tracking refs are read before ls-remote: a branch pushed while ls-remote runs is then
-  // missing from the first read, so it is never classed as gone (5f).
+  // missing from the first read, so it is never classed as gone.
   const firstRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
   if (!firstRead.success) return firstRead;
   const local = firstRead.data;

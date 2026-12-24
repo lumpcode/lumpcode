@@ -1,6 +1,5 @@
 /**
- * Type contracts for the agent adapter (agent-command-module / module-type).
- * Replaces the CommandFn cases of typedVariables.types.test.ts (C2, optional sessionId, the null cast).
+ * Type contracts for `AgentCommandInput`, `AgentCommandFn`, `AgentSession`, and `Agent`.
  */
 import * as path from 'node:path';
 
@@ -138,7 +137,6 @@ describe('agent command types (module-type)', () => {
   });
 });
 
-// Compiled at run time: Agent<Options> and WorkflowInput's AO land with the impl.
 describe('Agent<Options> types the default command (agent-prompt-options)', () => {
   it('prompt(), session() and session({ model }) take the default Options', () => {
     expect(semanticErrors(`${probeHeader}

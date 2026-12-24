@@ -1,6 +1,6 @@
 /**
- * Type contracts for the open-pr-once kit helpers: `openPr` / `listenPrComments` are exported from
- * `@lumpcode/recipes` and `lumpcode`, and compile inside a `claude-code` preset lump's `followup`.
+ * Type contracts for the PR kit helpers: `openPr` / `listenPrComments` are exported from
+ * `@lumpcode/recipes` and `lumpcode`, and compile inside a `claude-code` preset lump's `finish` and `followup`.
  */
 import { describe, expect, it } from 'vitest';
 

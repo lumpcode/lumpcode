@@ -72,7 +72,7 @@ function errorText(error: unknown): string {
 }
 
 /**
- * The supervisor process body (decisions 1a, 6a, 10, 14): one per project, no user code, no
+ * The supervisor process body: one per project, no user code, no
  * network. Checks git, takes `locks/supervisor/` (a second copy exits), exits at once without
  * `state.json` or with `desired: stopped`. Then: SIGTERMs a live orchestrator left by an earlier
  * supervisor and waits for it (bounded, then SIGKILL; executors are never touched), recovers

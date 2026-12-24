@@ -81,7 +81,6 @@ describe('makeGatedGitFns', () => {
     expect(result.data.length).toBeGreaterThan(0);
   });
 
-  // push-per-context: unskip in the impl stage.
   describe('gitDiscardFn', () => {
     const gitLock = () => ({ globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'test-lump', lockMode: 'fail' as const });
     const discardInput = (workspacePath: string) => ({

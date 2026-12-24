@@ -1,7 +1,7 @@
 /**
- * Soft-align: same define* call patterns against @lumpcode/cli-types (S1–S2).
- * Package must remain importable; signatures match cli-utils.
- * defineCommand / defineCommandModule are in defineCommandOptions.types.test.ts.
+ * Same `define*` call patterns against `@lumpcode/cli-types`:
+ * package must remain importable and signatures match `@lumpcode/cli-utils`.
+ * `defineCommand` / `defineCommandModule` are in `defineCommandOptions.types.test.ts`.
  */
 import {
   defineConfig,

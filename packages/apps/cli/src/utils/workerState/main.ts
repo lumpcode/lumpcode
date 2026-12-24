@@ -7,7 +7,7 @@ import { type Failure, failure, nodeErrnoCode, type Success, success } from '@lu
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { workerStatePath } from '../workerPaths';
 
-/** `state.json` in the worker folder (types.md). Written only by `start`, `stop` and `restart` (`startWorker`). */
+/** `state.json` in the worker folder. Written only by `start`, `stop` and `restart` (`startWorker`). */
 export type WorkerState = {
   version: 1;
   /** Only `start` / `restart` launch the worker; other commands warn when `running` and no supervisor runs. */

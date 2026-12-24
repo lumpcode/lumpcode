@@ -99,10 +99,6 @@ describe('runLumpFromLumpName', () => {
     expect(core.runLump).not.toHaveBeenCalled();
   });
 
-  /**
-     * Target abort wiring for kill-spawned-command-on-timeout-abort.
-     * Skipped until runLumpFromLumpName forwards AbortSignal into core.runLump.
-     */
   describe('abort signal wiring (W1)', () => {
     it('W1: runLumpFromLumpName passes signal to runLump', async () => {
       await writeMinimalLump(projectRoot, 'my-lump');
@@ -127,9 +123,7 @@ describe('runLumpFromLumpName', () => {
     });
   });
 
-  /**
-     * clean-local-project-json-config W1: project defaults apply before runLumpFromJsConfig.
-     */
+  /** Project defaults apply before `runLumpFromJsConfig`. */
   describe('lump defaults wiring (clean-local-project-json-config W1)', () => {
     it('W1: applies project command as agent.command when the lump omits it', async () => {
       await writeJsonFile({

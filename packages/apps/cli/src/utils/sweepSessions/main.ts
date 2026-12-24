@@ -51,7 +51,7 @@ async function followupHeldKeys(input: { globalConfigFolderPath: string; project
 }
 
 /**
- * The sweep (D12): reads the registry, the owners' liveness and the 'context' records' statuses,
+ * The session sweep: reads the registry, the owners' liveness and the 'context' records' statuses,
  * then under the registry lock takes every ephemeral record with a dead owner, 'context' record
  * idle past its `maxIdleDays`, or 'context' record whose context is `finished` (unless an active
  * followup holds its lump, context and cwd: the followup's close deletes it); logs one line per

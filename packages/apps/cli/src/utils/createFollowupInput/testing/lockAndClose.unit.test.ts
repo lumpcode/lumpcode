@@ -4,7 +4,6 @@ import { buildFollowupInput, createFollowupInputFixture, deferred, type Followup
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-// followup-api: unskip in the impl stage.
 describe('createFollowupInput: lock, close and onClose', () => {
   let f: FollowupInputFixture;
 

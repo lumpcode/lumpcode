@@ -38,8 +38,8 @@ const SLOT_POLL_MS = 250;
 const DEFAULT_SLOT_WAIT_MS = REFRESH_COMMAND_TIMEOUT_MS + 60_000;
 
 /**
- * Gives a discovery worktree slot at `branch`'s latest sha, refreshed, with its lock held
- * (decisions 5, 5a). Picks the slot holding the branch, else the least recently read free
+ * Gives a discovery worktree slot at `branch`'s latest sha, refreshed, with its lock held.
+ * Picks the slot holding the branch, else the least recently read free
  * slot (slot 0 is the main worktree, slots 1+ live at `.lumpcode/discovery/<n>/`, at most
  * `maxDiscoveryWorktrees`), else waits up to `slotWaitTimeoutMs`. Under the slot lock it resolves
  * the target with `ls-remote`; when the `lumpcode-refreshed` marker already names it, nothing

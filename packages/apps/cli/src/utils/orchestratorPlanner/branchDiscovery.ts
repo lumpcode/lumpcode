@@ -26,7 +26,7 @@ export type BranchDiscoveryRunner = (input: {
 
 type ChildOutcome = Success<BranchDiscoveryResult> | Failure<string>;
 
-/** One branch discovery child; a late one outlives its batch (decision 4b). `startedAt` (ms) tells whether its read is fresh. */
+/** One branch discovery child; a late one outlives its batch. `startedAt` (ms) tells whether its read is fresh. */
 type Child = { lumps: Set<LumpName>; startedAt: number; promise: Promise<ChildOutcome>; outcome?: ChildOutcome };
 
 /**
@@ -123,7 +123,7 @@ async function refreshSlotStatuses(ctx: BranchDiscoveryContext, poolSize: number
 }
 
 /**
- * Branch discovery for a batch (decisions 4, 4b, 5a): one child per branch and at most
+ * Branch discovery for a batch: one child per branch and at most
  * `maxDiscoveryWorktrees` children at once, a late child of an earlier batch included. Each is
  * awaited at most `readyDelayMs` from its start (a branch that cannot start a child within
  * `readyDelayMs` of the batch is not ready either). A late child is never stopped: the next

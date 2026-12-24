@@ -128,9 +128,8 @@ export async function copyEnvFiles(input: {
 }
 
 /**
- * After the execution worktree switched to the base branch: removes every copied env file the
- * base branch does not ignore, so that `git add .` never commits it (5c, "only files ignored in
- * the target branch"). Returns the removed paths.
+ * After the execution worktree switches to the base branch: removes every copied env file the
+ * base branch does not ignore, so that `git add .` never commits it. Returns the removed paths.
  */
 export async function removeEnvFilesNotIgnored(input: {
   targetRoot: string;

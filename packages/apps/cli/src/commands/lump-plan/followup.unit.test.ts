@@ -21,7 +21,6 @@ ${followupLine}
 `;
 }
 
-// followup-api: unskip in the impl stage.
 describe('lump-plan command: followup', () => {
   let projectRoot: string;
   let globalConfigFolderPath: string;

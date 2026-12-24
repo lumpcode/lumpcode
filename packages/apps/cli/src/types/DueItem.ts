@@ -1,7 +1,7 @@
 import type { DiscoveredLine } from './BranchDiscovery';
 
 /**
- * One lump's turn in a group's cycle (decisions 3, 4a): "lump X of group G is due since dueAt".
+ * One lump's turn in a group's cycle: "lump X of group G is due since dueAt".
  * Not work yet: the planner turns it into one LumpExecution, or ends it nothingToDo.
  */
 export type DueItem = {
@@ -37,5 +37,5 @@ export type PlanningQueueEntry = {
   contextNames: string[];
 };
 
-/** A lump's next LumpExecutions, in order (decisions 4, 12). In memory only. */
+/** A lump's next LumpExecutions, in order. In memory only. */
 export type PlanningQueue = PlanningQueueEntry[];

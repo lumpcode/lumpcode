@@ -33,14 +33,16 @@ function heldNote(lumpName: string, contextName: string, reservation: ContextRes
 }
 
 /**
- * The reserving part of `lumpcode run` (decision 7), under the context reservation lock only:
+ * The reserving part of `lumpcode run`, under the context reservation lock only:
  * recovers the execution queue's orphans (`killExecutionLeftovers`, then `done/` as orphaned),
  * excludes the contexts of every `queued/` and `running/` LumpExecution of the lump, picks the
  * `discoveryBranch` line or the best one (strict priority, ties in discovery rule order), takes
  * up to `numberOfContextsPerBranch` free contexts or the one `contextName`, checks
- * `maximumNumberOfConcurrentBranches` as decision 4 counts it (reached: Failure naming the cap
- * and the branches), and writes the LumpExecution straight into `running/` under `owner`.
- * Never writes a due item. Lines come from branch discovery; this loads no user code.
+ * `maximumNumberOfConcurrentBranches` via `openLumpBranches` (unmerged remote `lump/<lump>/*`
+ * heads plus queued/running LumpExecutions and executions pushed at or after the `ls-remote`;
+ * reached: Failure naming the cap and the branches), and writes the LumpExecution straight into
+ * `running/` under `owner`. Never writes a due item. Lines come from branch discovery; this
+ * loads no user code.
  */
 export async function planIndependentLumpExecution(input: {
   projectRoot: string;

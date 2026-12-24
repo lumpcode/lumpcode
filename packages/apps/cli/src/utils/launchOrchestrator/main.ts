@@ -16,9 +16,9 @@ export async function readLiveOrchestratorPid(input: WorkerInput): Promise<numbe
 export type LaunchedOrchestrator = { pid: number; exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }> };
 
 /**
- * Launches the project's orchestrator (decision 9) for the supervisor: the `orchestrator`
- * internal entry, a child of the supervisor in its process group (not detached), output
- * appended to `worker.log`. It returns the child so the supervisor sees its exit (decision 1a).
+ * Launches the project's orchestrator for the supervisor: the `orchestrator` internal entry,
+ * a child of the supervisor in its process group (not detached), output appended to
+ * `worker.log`. Returns `{ pid, exited }` so the supervisor observes its exit.
  * The orchestrator reads `state.json` and `local.json` itself at its start.
  */
 export function launchOrchestrator(input: WorkerInput & {

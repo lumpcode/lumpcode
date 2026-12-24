@@ -1,7 +1,6 @@
 /**
- * Closed preset contracts (P1–P12 copilot/grok; T1–T9 claude-code/opencode/codex): per-call options.
- * Since agent-config the lump sets them in agent.options (LumpAgentConfig.types.test.ts), not in lumpVariables.
- * Source files live under cli-utils/src/presets/ (barrel-exported from package root).
+ * Closed preset option contracts for built-in agent presets (per-call and `agent.options`, not `lumpVariables`).
+ * Types are defined in `packages/apps/cli/src/types/PresetOptions.ts` and re-exported from `@lumpcode/cli-types`, `@lumpcode/cli-utils`, and `lumpcode`.
  */
 import * as path from 'node:path';
 
@@ -268,7 +267,6 @@ function semanticErrors(source: string): string[] {
     .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
 }
 
-// Compiled at run time: PresetOptions.ts in cli-types lands with the impl.
 describe('preset option types move to cli-types (agent-config)', () => {
   it('the lumpcode root, cli-utils and cli-types export the same preset option types and tag map', () => {
     const names = [

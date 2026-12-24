@@ -18,7 +18,6 @@ import {
 type ReleaseFn = () => Promise<void>;
 type FollowupLockFn = (input: { globalConfigFolderPath: string; projectName: string; id: string; mode?: 'wait' | 'fail'; waitTimeoutMs?: number })
 => Promise<{ success: true; data: ReleaseFn } | { success: false; data: { code: string; reason?: string } }>;
-/** The followup locks the `followup-host` impl stage adds. */
 const followupLocks = workerLocks as unknown as { acquireFollowupRecordLock: FollowupLockFn; acquireFollowupHostLock: FollowupLockFn };
 
 const projectName = 'demo';

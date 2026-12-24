@@ -4,10 +4,6 @@ import type { LumpJsConfig } from '../../types';
 import * as validateModule from './main';
 import { MIGRATE_0_12_DOCS_URL, validateLumpJsConfigFields, WORKFLOW_REQUIRED } from './main';
 
-/**
- * testImpl: REMOVED_IN_0_12, removedFieldsMessage and MODULE_PATH_FIELDS land with the impl
- * stage; read them through the namespace so this file loads before they exist.
- */
 type RemovedLumpField = { field: string; replacement: string };
 const {
   REMOVED_IN_0_12,
@@ -20,7 +16,7 @@ const {
 };
 
 const workflow = async () => ({ message: 'ok' });
-/** A sourcing field, so a config is complete before and after the contexts impl. */
+/** Minimal valid `contexts` value for test configs. */
 const contexts: unknown[] = [];
 
 function validate(config: Record<string, unknown>) {

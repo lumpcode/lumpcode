@@ -1,5 +1,5 @@
 /**
- * Type contracts for `followup` in `LumpJsConfig` / `defineConfig` (followup-api): `V`, `CV`, `RV`
+ * Type contracts for `followup` in `LumpJsConfig` / `defineConfig`: `V`, `CV`, `RV`
  * and `AgentOptionsOf<C>` flow into `FollowupInput`, and every package exports the `Followup*` types.
  */
 import * as path from 'node:path';
@@ -42,7 +42,6 @@ function semanticErrors(source: string): string[] {
 
 const EQUAL = 'type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;';
 
-// Compiled at run time: `followup` and the `Followup*` types land with the impl. followup-api: unskip in the impl stage.
 describe('followup types (followup-api)', () => {
   it('exports every Followup* type from core, cli-types, cli-utils and lumpcode, the same types', () => {
     expect(semanticErrors(`${EQUAL}

@@ -13,7 +13,7 @@ async function realPathOrSelf(target: string): Promise<string> {
 }
 
 /**
- * Supervisor cleanup (decision 6a): lists worktrees with `git worktree list --porcelain`
+ * Supervisor cleanup: lists worktrees with `git worktree list --porcelain`
  * (without the git lock) and removes the stale ones under `.lumpcode/worktrees/`: locked by a
  * dead owner (pid and start id of its `WorktreeLockReason`), or unlocked. Each goes through
  * `removeExecutionWorktree`, whose own git-lock section re-reads the worktree before removing it

@@ -132,9 +132,6 @@ function planOk(
   });
 }
 
-/**
- * Skipped until `lumpcode setup` lands (setup-first-pr-drive).
- */
 describe('setup command', () => {
   it('fails when stdin is not a TTY and points at project-setup', async () => {
     const result = await makeHandler({ isInteractive: () => false })({

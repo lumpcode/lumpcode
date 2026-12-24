@@ -411,9 +411,6 @@ export default {
     expect(branchAfter).toBe(branchBefore);
   });
 
-  /**
-     * clean-local-project-json-config W2 / C4 — skipped until plan path applies lump defaults.
-     */
   describe('plan lump defaults (clean-local-project-json-config W2/C4)', () => {
     it('W2: plan inherits agent.command from project via applyLumpConfigDefaults', async () => {
       const { applyLumpConfigDefaults } = await import('../applyLumpConfigDefaults');
@@ -656,7 +653,6 @@ export default {
     });
   });
 
-  // contexts: unskip in the impl stage.
   describe('contexts field', () => {
     async function writeConfig(body: string) {
       await fs.writeFile(

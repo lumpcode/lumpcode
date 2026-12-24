@@ -1,5 +1,5 @@
 /**
- * Type contracts for the lump's `agent` field (agent-config, lean-api decision 6): `agent.options`
+ * Type contracts for the lump's `agent` field: `agent.options`
  * is typed by the preset tag or the imported module, and the top-level `command` is gone.
  */
 import * as path from 'node:path';
@@ -53,7 +53,6 @@ function expectTypeError(snippet: string, mention: string | RegExp): void {
   expect(errors.join('\n'), snippet).toMatch(mention);
 }
 
-// Compiled at run time: LumpJsConfig.agent and the options typing land with the impl.
 describe('LumpJsConfig.agent (agent-config)', () => {
   it('a built-in tag types options by its preset: claude-code accepts bypassPermissions', () => {
     expect(semanticErrors(`${header}
@@ -156,7 +155,7 @@ export const custom = defineConfig({
 });
 export const modelOnly = defineConfig({ agent: { model: 'm', options: { tier: 'x' } }, contexts: [], workflow });
 type Options = NonNullable<NonNullable<LumpJsConfig['agent']>['options']>;
-// agent-prompt-options: options are Partial<AgentOptionsOf<C>>, so a custom tag gives Partial<JsonObject>.
+// options are Partial<AgentOptionsOf<C>>, so a custom tag gives Partial<JsonObject>.
 export const json: Equal<Options, Partial<JsonObject>> = true;
 `)).toEqual([]);
     expectTypeError(`export const c = defineConfig({ agent: { command: 'my-agent', options: { fn: () => 1 } }, contexts: [], workflow });`, /fn|=>/);

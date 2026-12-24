@@ -50,7 +50,7 @@ type EntryIo = {
   readInput?: () => Promise<string>;
   /** Default: `process.exit`. */
   exit?: (code: number) => void;
-  /** Where SIGTERM and SIGINT arrive. Default: `process`. */
+  /** Where process signals (SIGTERM, SIGINT, and for long-lived entries SIGHUP / SIGUSR1) arrive. Default: `process`. */
   signals?: Pick<NodeJS.Process, 'on' | 'off'>;
   /** Error output. Default: stderr. */
   writeError?: (text: string) => void;
@@ -120,7 +120,7 @@ function stderrLogger(input: { writeError: (text: string) => void; verbose: bool
 }
 
 /**
- * The branch discovery child (decisions 4, 5a, 7): loads user code (lump configs, context
+ * The branch discovery child: loads user code (lump configs, context
  * sourcing, `refreshCommand`) so its parent never does. The result is one stdout line with
  * `BRANCH_DISCOVERY_RESULT_PREFIX`; user code that prints to stdout is moved to stderr.
  */
@@ -182,7 +182,7 @@ async function branchDiscoveryEntry(input: BranchDiscoveryEntryInput, io: Requir
 }
 
 /**
- * The orchestrator (decision 9): tick, planner and dispatcher loops until SIGTERM, SIGINT or
+ * The orchestrator: tick, planner and dispatcher loops until SIGTERM, SIGINT or
  * SIGHUP. A second copy exits on the process lock. It never loads user code itself; it reads
  * `state.json` and `local.json` at its start.
  */
@@ -219,7 +219,7 @@ async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<Ent
 }
 
 /**
- * The supervisor (decision 1a): keeps the orchestrator alive and cleans leftovers until
+ * The supervisor: keeps the orchestrator alive and cleans leftovers until
  * SIGTERM, SIGINT or SIGHUP (it then stops its orchestrator, `desired` untouched) or the end
  * of a drain. Exits at once with no `state.json` or `desired: stopped`, or when another holds its lock.
  */
@@ -255,7 +255,7 @@ async function supervisorEntry(input: SupervisorEntryInput, io: Required<EntryIo
 }
 
 /**
- * The deletion child (D13): deletes the agent data of the records it is given (they already
+ * The deletion child: deletes the agent data of the records it is given (they already
  * left the registry), loading each command module as its run did, then exits. Logs to worker.log.
  */
 async function sessionDeletionEntry(input: SessionDeletionEntryInput, io: Required<EntryIo>): Promise<number> {
@@ -315,7 +315,7 @@ const ENTRIES: Record<InternalEntryName, (input: never, io: Required<EntryIo>) =
  * Runs an internal process entry: `main.ts` calls it before Commander when
  * `LUMPCODE_INTERNAL_ENTRY` is set, with the input as JSON on stdin. No command, nothing in help.
  *
- * Why processes (decision 1b): user code runs only in short-lived children, because Node never
+ * Why processes: user code runs only in short-lived children, because Node never
  * drops an imported ESM module (a long-lived process would keep the first build of a lump) and a
  * crash, hang or memory blow-up in user code must kill only that child; the executor is detached
  * and must outlive the orchestrator. Why this entry: every such process re-runs the one CLI

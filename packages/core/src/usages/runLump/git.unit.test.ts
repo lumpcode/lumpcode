@@ -1,5 +1,5 @@
 /**
- * git-input: `WorkflowInput.git` threaded by `runLump` (unlocked core fallback, `RunLumpInput.createGit`).
+ * `WorkflowInput.git` threaded by `runLump` (unlocked core fallback and `RunLumpInput.createGit`).
  */
 import { execSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -20,7 +20,6 @@ import { runLump } from './main';
 
 const WORK_BRANCH = 'lump/test/ctx';
 
-/** `WorkflowInput.git` lands with the impl; read it through this until then. */
 type WithGit = WorkflowInput & { git: Git };
 
 describe('runLump workflow git (git-input)', () => {

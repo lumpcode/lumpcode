@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 /**
  * `.lumpcode/project.json` as committed on `origin/<primaryBranch>` (`git show`), so whatever
  * branch the main worktree (discovery worktree slot 0) holds never changes the committed config
- * a worker process reads (decision 5).
+ * a worker process reads.
  */
 export async function readCommittedProjectJson(input: {
   projectRoot: string;

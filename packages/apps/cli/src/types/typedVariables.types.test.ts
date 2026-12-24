@@ -1,6 +1,5 @@
 /**
- * Type-level contracts for CLI authoring types (A1–A6; A4 is in AgentCommandModule.types.test.ts).
- * Source of truth: backlog typed-lump-and-step-variables testPlan §5.3.
+ * Type-level contracts for CLI authoring types (`AgentCommandModule<Options>` is in `AgentCommandModule.types.test.ts`).
  */
 import * as path from 'node:path';
 
@@ -70,7 +69,7 @@ export const branch: LumpJsConfig = { baseBranch: 'main', contexts: [], workflow
 `)).toEqual([]);
   }, 60_000);
 
-  // Compiled at run time: the @ts-expect-error lines only hold once setup / teardown are gone.
+  // Compiled at run time: the @ts-expect-error lines check the removed setup / teardown hooks.
   it('A4: an AgentCommandModule literal with setup or teardown is a type error', () => {
     expect(semanticErrors(`import type { AgentCommandModule } from './AgentCommandModule';
 const command = () => null;
@@ -96,7 +95,7 @@ export const current: AgentCommandModule = { command, createSession: async () =>
     expectTypeOf(mod).toMatchTypeOf<AgentCommandModule>();
   });
 
-  // Compiled at run time: the @ts-expect-error lines only hold once the workspace hooks are gone.
+  // Compiled at run time: the @ts-expect-error lines check the removed workspace hooks.
   it('LumpJsConfig has no postSetupWorkspace* or postTeardownWorkspace* hooks', () => {
     expect(semanticErrors(`import type { LumpJsConfig } from './LumpJsConfig';
 const workflow = async () => {};

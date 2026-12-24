@@ -78,9 +78,7 @@ describe('project-setup command', () => {
     }
   });
 
-  /**
-     * clean-local-project-json-config S* — primary on project.json; local mode-only.
-     */
+  /** Scaffold writes primary branch on project.json and keeps local.json mode-only. */
   describe('project-setup scaffold (clean-local-project-json-config S*)', () => {
     it('S1: default scaffold writes projectName+primaryBranch on project; mode-only local', async () => {
       const handle = makeHandler();

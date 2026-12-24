@@ -284,7 +284,6 @@ describe('generateSeoFiles install prompt', () => {
     expect(ignored).toBe('packages/apps/website/public/install-prompt.md')
   })
 
-  // docs (lean-api) goal 2: the website shows no removed lump field, the llms.txt facts included.
   it('shows no removed lump field in the llms.txt facts or the site examples (docs)', () => {
     generateSeoFiles({ websiteRoot })
     const llms = readWebsite('public/llms.txt')

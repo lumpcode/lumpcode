@@ -218,11 +218,7 @@ describe('lump-plan command', () => {
   });
 });
 
-/**
- * dynamic-discovery-branch F1–F4.
- * Skipped until lump-plan wires discoveryBranch resolution (mirrors run C1–C4).
- * Fixture default branch is `main`.
- */
+/** Discovery branch resolution for `lump-plan` (fixture default branch is `main`). */
 describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
   let projectRoot: string;
   let remoteDir: string;

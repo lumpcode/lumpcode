@@ -66,7 +66,7 @@ async function candidateBranches(input: {
 }
 
 /**
- * `lumpcode run` in dedicated mode, independent of the worker (decision 7), and `setup`'s first
+ * `lumpcode run` in dedicated mode, independent of the worker, and `setup`'s first
  * run. Without the context reservation lock: refreshes the remote-tracking refs, then runs
  * branch discovery in a child for each candidate discovery branch (trigger `'run'`), so this
  * process loads no user code. Then `planIndependentLumpExecution` (under the lock: orphan

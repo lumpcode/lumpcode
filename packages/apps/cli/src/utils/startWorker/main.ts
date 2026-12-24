@@ -47,13 +47,13 @@ async function waitForSupervisor(input: { globalConfigFolderPath: string; projec
 }
 
 /**
- * The only way the worker is launched (decisions 1a, 14), by `start`, `restart` and an accepted
+ * The only way the worker is launched, by `start`, `restart` and an accepted
  * `setup`: checks git (2.33), refuses while a 0.11 daemon or supervisor is alive (naming
  * `lumpcode stop`) and removes dead 0.11 files, writes `state.json` (`desired: running`), then
  * launches the supervisor detached (the `supervisor` internal entry, output appended to
  * `worker.log`) unless one already holds its lock ("already running": the new `desired` cancels
  * a drain). It reports `started` only once a supervisor holds its lock: two supervisors started
- * together may both exit (1a), so with no holder after `WORKER_START_LOCK_WAIT_MS` it launches
+ * together may both exit, so with no holder after `WORKER_START_LOCK_WAIT_MS` it launches
  * one more, and fails naming `worker.log` when that one does not hold it either.
  */
 export async function startWorker(input: {
@@ -114,7 +114,7 @@ export async function startWorker(input: {
     let pid = await waitForSupervisor({ ...worker, waitMs });
     if (pid === undefined) {
       logger?.warn('no supervisor holds its lock after the launch: launching one more');
-      // Two starts at once launch two supervisors that may both exit (decision 1a); without a
+      // Two starts at once launch two supervisors that may both exit; without a
       // random delay their second launches meet again the same way.
       await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * RELAUNCH_JITTER_MS)));
       if ((pid = await waitForSupervisor({ ...worker, waitMs: 0 })) !== undefined) return success<StartWorkerOutput>({ status: 'started', pid });

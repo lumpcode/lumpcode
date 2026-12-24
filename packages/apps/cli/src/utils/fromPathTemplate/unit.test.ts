@@ -147,7 +147,6 @@ const userCardContext: Context = {
   },
 };
 
-// contexts: unskip in the impl stage (cases moved from makeGetContextListFnFromTemplate).
 describe('fromPathTemplate', () => {
   it('matches every template case, from the paths files() returns', async () => {
     for (const { template, paths, expectedOutput } of cases) {

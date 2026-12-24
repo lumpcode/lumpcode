@@ -75,11 +75,7 @@ describe('resolvePrimaryBranch', () => {
   });
 });
 
-/**
- * dynamic-discovery-branch P1–P6.
- * Primary = first **exact** entry; all-glob configs fail.
- * Skipped until resolvePrimaryBranch / validation lands.
- */
+/** Primary = first exact entry; all-glob configs fail. */
 describe('resolvePrimaryBranches first-exact primary (dynamic-discovery-branch P*)', () => {
   it('P1: first exact amid leading globs', () => {
     const localConfig: LocalConfig = {
@@ -132,10 +128,6 @@ describe('resolvePrimaryBranches first-exact primary (dynamic-discovery-branch P
   });
 });
 
-/**
- * clean-local-project-json-config R* — feed merged primary fields (ResolvedProjectLocalConfig Pick).
- * Skipped until helper input type is documented as merged T; behavior already matches.
- */
 describe('resolvePrimaryBranches from merged T (clean-local-project-json-config R*)', () => {
   it('R1: merged singular primaryBranch', () => {
     const merged = { mode: 'dedicated' as const, primaryBranch: 'dev' };

@@ -11,7 +11,7 @@ import { type FollowupRecord, openFollowupRegistry } from '../../utils/followupR
 import { readOwnStartId } from '../../utils/processStartId';
 import { command as mainCommand } from './main';
 
-/** The `--json` row `followup-list` emits, as the requirements pin it. */
+/** The `--json` row `followup-list` emits. */
 type ListedFollowup = {
   id: string;
   lumpName: string;

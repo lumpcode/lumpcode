@@ -1,8 +1,6 @@
 /**
- * defineCommand / defineCommandModule generic over Options (agent-command-module / module-type),
- * from @lumpcode/cli-utils and from @lumpcode/cli-types. Replaces D4 / D6 of
- * defineHelpers.types.test.ts and the defineCommand / defineCommandModule part of S1 in
- * defineHelpers.cli-types.types.test.ts.
+ * `defineCommand` / `defineCommandModule` generic over `Options`,
+ * tested from both `@lumpcode/cli-utils` and `@lumpcode/cli-types`.
  */
 import {
   type AgentCommandModule as AgentCommandModuleFromTypes,

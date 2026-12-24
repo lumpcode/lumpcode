@@ -51,14 +51,7 @@ describe('resolveLumpBranches', () => {
   });
 });
 
-/**
- * dynamic-discovery-branch N1–N8.
- * discoveryBranches plural, mutual exclusion, pattern eligibility.
- * Skipped until rule normalize / match helpers land.
- *
- * Helpers under test may be private to resolveLumpBranches or exported —
- * assert via resolve APIs / eligibility helper once implemented.
- */
+/** `discoveryBranches` plural, mutual exclusion, and pattern eligibility. */
 describe('resolveLumpBranches discovery rules (dynamic-discovery-branch N*)', () => {
   const primaryBranch = 'main';
 
@@ -81,7 +74,6 @@ describe('resolveLumpBranches discovery rules (dynamic-discovery-branch N*)', ()
   });
 
   it('N3: scan matches exact rule → eligible (via discovery match helper)', async () => {
-    // Post-impl: export or reuse match helper from resolveLumpBranches / discover filter.
     const { branchMatchesGitGlob } = await import('../branchMatchesGitGlob');
     const { isGitRefGlob } = await import('../isGitRefGlob');
     const rules = ['dev', 'feature/*'];

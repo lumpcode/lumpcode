@@ -1,6 +1,5 @@
 /**
- * Type-level contracts for dual-bag `<V, RV>` and lump-only `<V>` generics.
- * Source of truth: backlog typed-lump-and-step-variables testPlan §5.1–5.2.
+ * Type-level contracts for `<V, RV>` and lump-only `<V>` generics across core types.
  */
 import * as path from 'node:path';
 
@@ -147,8 +146,6 @@ describe('core lump-only <V> (C9–C12)', () => {
 });
 
 describe('dynamic-discovery-branch core type guards (G3t/G4t)', () => {
-  // Compiled at run time: ContextsInput replaces GetContextListFnInput in the impl stage.
-  // contexts: unskip in the impl stage.
   it('C10, G3t, G5t: ContextsInput carries projectRoot, discoveryBranch, trigger, files() and refines lumpVariables', () => {
     expect(semanticErrors(`import type { BranchName, CodeBasePath, ContextsFn, ContextsInput, LumpTrigger, ProjectRoot } from './index';
 type V = { model?: string; myHookFlag: boolean };
@@ -174,7 +171,6 @@ export const fn: ContextsFn<{ FILE: string }, V> = async ({ files, lumpVariables
 
 describe('workflow API types', () => {
   it('WorkflowFn infers lumpVariables and variables', () => {
-    // Without the sourcing field, which the contexts impl stage renames.
     const workflowOnly: Omit<RunLumpInput<V, RV>, 'getContextListFn' | 'contexts'> = {
       projectRoot: '/tmp',
       baseBranch: 'main',
@@ -215,7 +211,6 @@ describe('workflow API types', () => {
     type _NoSteps = RunLumpInput['steps'];
   });
 
-  // Compiled at run time: the @ts-expect-error lines only hold once contextRunState is gone.
   it('WorkflowInput, CreateAgentInput and BranchFn carry no context run state', () => {
     expect(semanticErrors(`import type { BranchFn, CreateAgentInput, WorkflowInput } from './index';
 // @ts-expect-error contextRunState was removed in 0.12.0
@@ -257,8 +252,6 @@ export const hasFinishResult: Equal<typeof follow.finishResult, FR | undefined> 
 `)).toEqual([]);
   }, 60_000);
 
-  // Compiled at run time: Contexts, CV and JSON context variables land in the impl stage.
-  // contexts: unskip in the impl stage.
   it('Contexts<CV, LV> is a list or a function, WorkflowInput<V, CV> types context.variables, variables are JSON', () => {
     expect(semanticErrors(`import type { Context, Contexts, JsonObject, WorkflowInput } from './index';
 import type { RunLumpInput } from '../usages/runLump/main';
