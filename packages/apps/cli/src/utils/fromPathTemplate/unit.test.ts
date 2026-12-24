@@ -115,15 +115,15 @@ const cases: TemplateCase[] = [
       { isDir: false, path: 'src/anotherThing/index.ts' },
     ],
     expectedOutput: [
-      { name: 'src/components/button/index', variables: { MAIN: 'src/components/button/index.ts' } },
+      { name: 'src/anotherThing/index', variables: { MAIN: 'src/anotherThing/index.ts' } },
       { name: 'src/components/button/Button', variables: { MAIN: 'src/components/button/Button.ts' } },
-      { name: 'src/components/importantForm/index', variables: { MAIN: 'src/components/importantForm/index.ts' } },
+      { name: 'src/components/button/index', variables: { MAIN: 'src/components/button/index.ts' } },
       {
         name: 'src/components/importantForm/ImportantForm',
         variables: { MAIN: 'src/components/importantForm/ImportantForm.ts' },
       },
+      { name: 'src/components/importantForm/index', variables: { MAIN: 'src/components/importantForm/index.ts' } },
       { name: 'src/somethingElse/index', variables: { MAIN: 'src/somethingElse/index.ts' } },
-      { name: 'src/anotherThing/index', variables: { MAIN: 'src/anotherThing/index.ts' } },
     ],
   },
 ];
@@ -180,6 +180,19 @@ describe('fromPathTemplate', () => {
     );
 
     expect(out).toEqual([{ name: 'README', variables: { NAME: 'README.md' } }]);
+  });
+
+  it('orders contexts by name, whatever order files() lists their paths in', async () => {
+    const out = await fromPathTemplate({ FILE: 'src/{NAME}.ts' })(
+      contextsInput([
+        { isDir: false, path: 'src/Zeta.ts' },
+        { isDir: false, path: 'src/gamma.ts' },
+        { isDir: false, path: 'src/beta.ts' },
+        { isDir: false, path: 'src/alpha.ts' },
+      ]),
+    );
+
+    expect(out.map((context) => context.name)).toEqual(['alpha', 'beta', 'gamma', 'Zeta']);
   });
 
   it('emits no context for a no-placeholder template value', async () => {
