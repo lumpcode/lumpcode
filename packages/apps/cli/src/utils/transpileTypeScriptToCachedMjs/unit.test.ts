@@ -280,6 +280,25 @@ describe('transpileTypeScriptToCachedMjs', () => {
     });
   });
 
+  it('T8d gives each bundled module its own import.meta.url', async () => {
+    await withTsLumpProject(async ({ lumpDir, localConfigFolderPath }) => {
+      const helperPath = path.join(localConfigFolderPath, 'helpers', 'paths.ts');
+      await fs.mkdir(path.dirname(helperPath), { recursive: true });
+      await fs.writeFile(helperPath, 'export const helperUrl: string = import.meta.url;\n', 'utf-8');
+      const sourcePath = path.join(lumpDir, 'config.ts');
+      await fs.writeFile(
+        sourcePath,
+        'import { helperUrl } from "../../helpers/paths";\nexport default { helperUrl, entryUrl: import.meta.url };\n',
+        'utf-8',
+      );
+
+      const outPath = assertSuccess(await transpileTypeScriptToCachedMjs(sourcePath));
+      const value = await importDefault(outPath) as { helperUrl: string; entryUrl: string };
+      expect(value.entryUrl).toBe(pathToFileURL(sourcePath).href);
+      expect(value.helperUrl).toBe(pathToFileURL(helperPath).href);
+    });
+  });
+
   it('T8c bundles a .js entry whose only relative import is a side-effect .ts import', async () => {
     await withTsLumpProject(async ({ lumpDir }) => {
       await fs.writeFile(
