@@ -65,21 +65,21 @@ async function candidateBranches(input: {
   return success(branches);
 }
 
-/**
- * `lumpcode run` in dedicated mode, independent of the worker, and `setup`'s first
- * run. Without the context reservation lock: refreshes the remote-tracking refs, then runs
- * branch discovery in a child for each candidate discovery branch (trigger `'run'`), so this
- * process loads no user code. Then `planIndependentLumpExecution` (under the lock: orphan
- * recovery with `killExecutionLeftovers` of dead runs, exclusion, the branch cap, `enqueueClaimed`
- * under this process), and the lock released, it executes the LumpExecution itself as an
- * executor, operational lines on `logger`, the transcript live. Never writes a due item.
- */
-export async function runIndependentLumpExecution(
-  input: RunIndependentLumpExecutionInput,
-): Promise<Success<RunIndependentLumpExecutionOutput> | Failure<string>> {
-  const { lumpName, projectRoot, globalConfigFolderPath, logger, signal } = input;
-  const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
+type DiscoveryResult = {
+  lines: DiscoveredLine[];
+  errors: string[];
+  skipped: Array<{ reason: string; message: string }>;
+};
 
+/** Refreshes the remote-tracking refs, then reads the project config from the origin primary branch. */
+async function readOriginProjectConfig(input: {
+  projectRoot: string;
+  globalConfigFolderPath: string;
+  lumpName: string;
+  logger: Logger;
+}): Promise<Success<ResolvedProjectLocalConfig> | Failure<string>> {
+  const { projectRoot, globalConfigFolderPath, lumpName, logger } = input;
+  const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
   const onDisk = await readProjectLocalConfig({ localConfigFolderPath });
   if (!onDisk.success) return onDisk;
   const refreshed = await refreshRemoteTrackingRefs({
@@ -87,36 +87,45 @@ export async function runIndependentLumpExecution(
     gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName, lockMode: 'wait', projectName: onDisk.data.projectName, logger },
   });
   if (!refreshed.success) return failure(`Cannot read the remote state: ${refreshed.data}`);
-  const configResult = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
-  if (!configResult.success) return configResult;
-  const localConfig = configResult.data;
+  return readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
+}
 
-  let branches: string[];
-  if (input.discoveryBranch !== undefined) {
-    if (isGitRefGlob(input.discoveryBranch)) {
-      return failure(`--discoveryBranch must be a concrete branch name, not a pattern (got "${input.discoveryBranch}")`);
+/** `--discoveryBranch` when allowed for this lump, else every candidate branch holding the lump at origin. */
+async function resolveDiscoveryBranches(input: {
+  projectRoot: string;
+  lumpName: string;
+  localConfig: ResolvedProjectLocalConfig;
+  discoveryBranch: string | undefined;
+}): Promise<Success<string[]> | Failure<string>> {
+  const { projectRoot, lumpName, localConfig, discoveryBranch } = input;
+  if (discoveryBranch !== undefined) {
+    if (isGitRefGlob(discoveryBranch)) {
+      return failure(`--discoveryBranch must be a concrete branch name, not a pattern (got "${discoveryBranch}")`);
     }
     const allowed = validateLumpDiscoveryBranchAllowlist({
       mode: localConfig.mode,
       lumpName,
-      resolvedDiscoveryBranch: input.discoveryBranch,
+      resolvedDiscoveryBranch: discoveryBranch,
       effectivePrimaryBranches: resolvePrimaryBranches(localConfig),
     });
     if (!allowed.success) return allowed;
-    branches = [input.discoveryBranch];
-  } else {
-    const candidates = await candidateBranches({ projectRoot, lumpName, localConfig });
-    if (!candidates.success) return candidates;
-    branches = candidates.data;
-    if (branches.length === 0) {
-      return failure(`No lump named "${lumpName}" on any primary branch at origin (looked for .lumpcode/lumps/${lumpName}).`);
-    }
+    return success([discoveryBranch]);
   }
+  const candidates = await candidateBranches({ projectRoot, lumpName, localConfig });
+  if (!candidates.success) return candidates;
+  if (candidates.data.length === 0) {
+    return failure(`No lump named "${lumpName}" on any primary branch at origin (looked for .lumpcode/lumps/${lumpName}).`);
+  }
+  return candidates;
+}
 
-  const lines: DiscoveredLine[] = [];
-  const errors: string[] = [];
-  const skipped: Array<{ reason: string; message: string }> = [];
-  for (const branch of branches) {
+/** Runs branch discovery in a child for each branch (trigger `'run'`) and collects this lump's lines, errors and skips. */
+async function discoverLumpLines(
+  input: RunIndependentLumpExecutionInput & { branches: string[] },
+): Promise<Success<DiscoveryResult> | Failure<string>> {
+  const { lumpName, projectRoot, globalConfigFolderPath, logger, signal } = input;
+  const result: DiscoveryResult = { lines: [], errors: [], skipped: [] };
+  for (const branch of input.branches) {
     if (signal?.aborted) return failure('cancelled before planning');
     const discovered = await spawnBranchDiscovery({
       projectRoot,
@@ -130,22 +139,58 @@ export async function runIndependentLumpExecution(
     });
     if (!discovered.success) return failure(`Lump "${lumpName}" on ${branch}: ${discovered.data}`);
     if (!discovered.data.ok) {
-      errors.push(`${branch}: ${discovered.data.stage} failed: ${discovered.data.error}`);
+      result.errors.push(`${branch}: ${discovered.data.stage} failed: ${discovered.data.error}`);
       continue;
     }
     for (const line of discovered.data.lines) {
-      if (line.error !== undefined) errors.push(`Lump "${lumpName}" on ${branch}: ${line.error}`);
-      else lines.push(line);
+      if (line.error !== undefined) result.errors.push(`Lump "${lumpName}" on ${branch}: ${line.error}`);
+      else result.lines.push(line);
     }
-    skipped.push(...(discovered.data.skipped ?? []).filter((entry) => entry.lumpName === lumpName));
+    result.skipped.push(...(discovered.data.skipped ?? []).filter((entry) => entry.lumpName === lumpName));
   }
-  for (const error of errors) logger.warn(error);
-  if (lines.length === 0) {
-    if (errors.length > 0) return failure(errors.join('\n'));
-    const disabled = skipped.find((entry) => entry.reason === 'disabled');
-    if (disabled) return success({ kind: 'disabled' as const, message: disabled.message });
-    if (skipped.length > 0) return failure(skipped.map((entry) => entry.message).join('\n'));
-    return failure(`Lump "${lumpName}" gave no line on ${branches.join(', ')}.`);
+  return success(result);
+}
+
+/** Why discovery gave no line: discovery errors first, then a disabled lump (not a failure), then other skips. */
+function explainNoLines(input: {
+  lumpName: string;
+  branches: string[];
+  discovery: DiscoveryResult;
+}): Success<{ kind: 'disabled'; message: string }> | Failure<string> {
+  const { errors, skipped } = input.discovery;
+  if (errors.length > 0) return failure(errors.join('\n'));
+  const disabled = skipped.find((entry) => entry.reason === 'disabled');
+  if (disabled) return success({ kind: 'disabled' as const, message: disabled.message });
+  if (skipped.length > 0) return failure(skipped.map((entry) => entry.message).join('\n'));
+  return failure(`Lump "${input.lumpName}" gave no line on ${input.branches.join(', ')}.`);
+}
+
+/**
+ * `lumpcode run` in dedicated mode, independent of the worker, and `setup`'s first
+ * run. Without the context reservation lock: refreshes the remote-tracking refs, then runs
+ * branch discovery in a child for each candidate discovery branch (trigger `'run'`), so this
+ * process loads no user code. Then `planIndependentLumpExecution` (under the lock: orphan
+ * recovery with `killExecutionLeftovers` of dead runs, exclusion, the branch cap, `enqueueClaimed`
+ * under this process), and the lock released, it executes the LumpExecution itself as an
+ * executor, operational lines on `logger`, the transcript live. Never writes a due item.
+ */
+export async function runIndependentLumpExecution(
+  input: RunIndependentLumpExecutionInput,
+): Promise<Success<RunIndependentLumpExecutionOutput> | Failure<string>> {
+  const { lumpName, projectRoot, globalConfigFolderPath, logger, signal } = input;
+
+  const configResult = await readOriginProjectConfig({ projectRoot, globalConfigFolderPath, lumpName, logger });
+  if (!configResult.success) return configResult;
+  const localConfig = configResult.data;
+
+  const branches = await resolveDiscoveryBranches({ projectRoot, lumpName, localConfig, discoveryBranch: input.discoveryBranch });
+  if (!branches.success) return branches;
+
+  const discovery = await discoverLumpLines({ ...input, branches: branches.data });
+  if (!discovery.success) return discovery;
+  for (const error of discovery.data.errors) logger.warn(error);
+  if (discovery.data.lines.length === 0) {
+    return explainNoLines({ lumpName, branches: branches.data, discovery: discovery.data });
   }
 
   const owner: ProcessOwner = { pid: process.pid, startId: await readOwnStartId() };
@@ -154,7 +199,7 @@ export async function runIndependentLumpExecution(
     globalConfigFolderPath,
     projectName: localConfig.projectName,
     lumpName,
-    lines,
+    lines: discovery.data.lines,
     owner,
     logger,
     ...(input.discoveryBranch !== undefined ? { discoveryBranch: input.discoveryBranch } : {}),
