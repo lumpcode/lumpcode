@@ -127,11 +127,13 @@ const lumps = [
     {
         name: 'polisher',
         skill: POLISHER_SKILL,
-        task: 'make the one change it describes',
+        task: 'land the one cohesive structural polish it describes',
         check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
         prompt: [
             `Follow @${POLISHER_SKILL}`,
-            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('polisher')} and make the one change it describes.`,
+            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('polisher')} and land the one cohesive structural polish it describes.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('polisher')}) and stop.`,
         ].join('\n'),
     },
     {
@@ -149,15 +151,17 @@ const lumps = [
     {
         name: 'writer',
         skill: WRITER_SKILL,
-        task: 'make the one wording change it describes',
+        task: 'land the full page audit and fixes it describes',
         extraReading: [
             '.agents/memory/writing/docs.md',
             '.agents/memory/writing/website.md',
         ],
+        allowNoChange: true,
         prompt: [
             `Follow @${WRITER_SKILL}`,
             'Read @.agents/memory/writing/docs.md and @.agents/memory/writing/website.md before you edit.',
-            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('writer')} and make the one wording change it describes.`,
+            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('writer')} and land the full page audit and fixes it describes.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('writer')}) and stop.`,
         ].join('\n'),
     },
 ];
