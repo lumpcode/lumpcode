@@ -39,7 +39,7 @@ Switch freely when a grilled decision reopens the space. Keep a short running li
 
 Agree with me, one decision at a time:
 
-1. **Split**: one item, or a group with children and dependencies (`write-tickets` has the slicing rules).
+1. **Split**: separate top-level items for independent verticals that can ship to `dev` alone, or an umbrella group with vertical child tickets for one big vertical (or a coherent set that must land together on `feature/<parent>`). Follow `write-tickets` for slicing rules.
 2. **Destination** of each item, from the ones `spec-format` lists.
 3. **Depth** of each item, from the levels `spec-format` lists. Mixes are normal: a group specified in full whose children are only captured, or one item with a memo and a diagram.
 4. **Run path** of each item: which stages it goes through once filed, coherent with its depth. Propose it with a one-line reason; do not assume the full default.

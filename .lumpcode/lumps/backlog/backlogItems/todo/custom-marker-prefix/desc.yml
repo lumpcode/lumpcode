@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: custom-marker-prefix
+task: >-
+  Allow projects to override the LUMP commit trailer key via markerPrefix
+  (single RFC-822 token or ordered list, always keeping LUMP recognized) in
+  committed project.json, wired across @lumpcode/core status/followup helpers,
+  CLI status/run/clean/sweep callers, and @lumpcode/cli-utils getContextStatus.
+  See requirements.md and expect.yml.
+priority: 44
+stages:
+  - testImpl
+  - impl
+dependsOn:
+  - custom-commit-message-trailers

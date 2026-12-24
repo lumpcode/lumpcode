@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: custom-commit-message-trailers
+task: >-
+  Let teams and workflows author clean commit messages (Conventional Commits,
+  ticket prefixes, or per-context summaries) while Lumpcode attaches its LUMP
+  status marker and followup attribution as git trailers in the commit body.
+  See requirements.md for the full contract.
+priority: 40
+stages:
+  - testImpl
+  - impl

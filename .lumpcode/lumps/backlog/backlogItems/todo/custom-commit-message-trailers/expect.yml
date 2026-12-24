@@ -1,0 +1,164 @@
+desc: "Separate human-facing commit messages from git-trailer LUMP and LUMP-Followup markers across core, CLI, and shared review."
+files:
+  packages/core/src/helpers/appendCommitTrailer/main.ts:
+    desc: "New canonical helper: append a git trailer to a commit message (joining existing trailer blocks only when paragraphs >= 2)."
+    "-": 0
+    "+": 45
+    symbols:
+      appendCommitTrailer: create
+  packages/core/src/helpers/appendCommitTrailer/index.ts:
+    desc: "Barrel re-export for appendCommitTrailer."
+    "-": 0
+    "+": 1
+  packages/core/src/helpers/appendCommitTrailer/unit.test.ts:
+    desc: "Unit tests for plain subject, single-line Conventional Commit / Jira subject, multi-paragraph body, existing trailer block, CRLF, and empty input."
+    "-": 0
+    "+": 95
+  packages/core/src/helpers/index.ts:
+    desc: "Export appendCommitTrailer from core helpers barrel."
+    "-": 0
+    "+": 1
+  packages/core/src/helpers/followupCommitMarker/main.ts:
+    desc: "Write LUMP-Followup trailer via appendCommitTrailer (deduped via parseFollowupCommitContexts); parse both LUMP-Followup: and legacy LUMP followup: in one pass, deduplicated in order."
+    "-": 8
+    "+": 28
+    symbols:
+      LUMP_FOLLOWUP_TRAILER_KEY: create
+      formatFollowupCommitMessage: update
+      parseFollowupCommitContexts: update
+  packages/core/src/helpers/followupCommitMarker/unit.test.ts:
+    desc: "Update formatting expectations to LUMP-Followup trailer and deduped parse order; cover legacy LUMP followup: parsing and non-collision with LUMP:."
+    "-": 22
+    "+": 65
+  packages/core/src/types/Workflow.ts:
+    desc: "Add optional commitMessage field on WorkflowResult."
+    "-": 0
+    "+": 2
+    symbols:
+      WorkflowResult: update
+  packages/core/src/types/ContextResult.ts:
+    desc: "Include commitMessage in ContextResult['result'] Pick from WorkflowResult."
+    "-": 1
+    "+": 1
+    symbols:
+      ContextResult: update
+  packages/core/src/helpers/runContextList/contextWorkflow.ts:
+    desc: "Preserve WorkflowResult.commitMessage (when defined) in normalizeWorkflowResult."
+    "-": 0
+    "+": 2
+    symbols:
+      runContextWorkflow: update
+  packages/core/src/helpers/runContextList/gitHooks.ts:
+    desc: "When creating the context commit, write workflow commitMessage + marker trailer via appendCommitTrailer (or marker alone when omitted or already marked)."
+    "-": 4
+    "+": 14
+    symbols:
+      commitContextChanges: update
+  packages/core/src/helpers/runContextList/main.ts:
+    desc: "Pass outcome.record.result.commitMessage into commitContextChanges."
+    "-": 1
+    "+": 2
+    symbols:
+      runContextList: update
+  packages/core/src/helpers/runContextList/testing/commitMessage.unit.test.ts:
+    desc: "New sibling unit test (general.unit.test.ts is at 492/500 lines): WorkflowResult.commitMessage with trailer, whitespace/omitted fallback without duplicate trailer, and no amend of workflow commits."
+    "-": 0
+    "+": 65
+  packages/apps/cli/src/types/LumpJsConfig.ts:
+    desc: "Add LumpCommitMessageFnInput, LumpCommitMessageFn, and method-syntax bivariant commitMessage field on LumpJsConfig."
+    "-": 0
+    "+": 24
+    symbols:
+      LumpCommitMessageFnInput: create
+      LumpCommitMessageFn: create
+      LumpJsConfig: update
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Re-export LumpCommitMessageFn and LumpCommitMessageFnInput from @lumpcode/cli-types."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/main.ts:
+    desc: "Validate optional commitMessage as a function (without adding it to MODULE_PATH_FIELDS)."
+    "-": 0
+    "+": 4
+    symbols:
+      validateLumpJsConfigFields: update
+  packages/apps/cli/src/utils/validateLumpJsConfigFields/unit.test.ts:
+    desc: "Cover valid function commitMessage and rejection of string or non-function values with 'commitMessage must be a function.'."
+    "-": 0
+    "+": 25
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/helpers.ts:
+    desc: "Add wrapWorkflowWithCommitMessage helper to populate WorkflowResult.commitMessage from LumpJsConfig.commitMessage (normalizing workflow return, omitting whitespace)."
+    "-": 0
+    "+": 28
+    symbols:
+      wrapWorkflowWithCommitMessage: create
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "Destructure commitMessage before ...rest and call wrapWorkflowWithCommitMessage when set."
+    "-": 1
+    "+": 8
+    symbols:
+      jsConfigToRunLumpInput: update
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/general.unit.test.ts:
+    desc: "Test WorkflowResult.commitMessage precedence over LumpJsConfig.commitMessage, skip on dedicated push: false / throw, and shared-mode invocation."
+    "-": 0
+    "+": 70
+  packages/apps/cli/src/utils/commitSharedRunReview/main.ts:
+    desc: "Accept optional contextResults; for single-context runs with result.commitMessage, append LUMP: trailer via appendCommitTrailer."
+    "-": 4
+    "+": 22
+    symbols:
+      commitSharedRunReview: update
+  packages/apps/cli/src/utils/commitSharedRunReview/unit.test.ts:
+    desc: "Test single-context result.commitMessage + trailer, multi-context default preserved, and unconfigured default."
+    "-": 4
+    "+": 55
+  packages/apps/cli/src/commands/run/main.ts:
+    desc: "Pass runSuccess.result.contextResults into commitSharedRunReview."
+    "-": 1
+    "+": 3
+    symbols:
+      handlerMaker: update
+  packages/apps/cli/src/commands/run/unit.test.ts:
+    desc: "Verify handlerMaker passes contextResults into commitSharedRunReview."
+    "-": 0
+    "+": 20
+  packages/apps/cli/src/utils/createCliGit/testing/followupRole.integration.test.ts:
+    desc: "Update line-1 LUMP followup assertion to check clean subject (%s) and LUMP-Followup trailer (%B)."
+    "-": 4
+    "+": 10
+  packages/apps/cli/src/utils/createFollowupInput/testing/branch.integration.test.ts:
+    desc: "Update line-1 LUMP followup assertion to check clean subject (%s) and LUMP-Followup trailer (%B)."
+    "-": 4
+    "+": 8
+  packages/apps/cli/src/utils/createFollowupInput/testing/contexts.integration.test.ts:
+    desc: "Add LUMP-Followup trailer resolution test alongside legacy LUMP followup: compatibility."
+    "-": 0
+    "+": 35
+  packages/apps/cli/src/utils/runLumpFromJsConfig/commitMessageTrailers.integration.test.ts:
+    desc: "New integration test: dedicated run with custom commitMessage, getContextStatus after merge and simulated multi-commit GitHub squash (with Co-authored-by), and countOpenLumpBranches."
+    "-": 0
+    "+": 110
+  packages/recipes/src/kit/prFollowupLoop.integration.test.ts:
+    desc: "Update line-1 LUMP followup subject assertion to clean subject (%s) and LUMP-Followup trailer."
+    "-": 2
+    "+": 6
+  packages/apps/cli/DOCS/config/lump.md:
+    desc: "Document LumpJsConfig.commitMessage and WorkflowResult.commitMessage with LUMP: trailer behavior."
+    "-": 2
+    "+": 25
+  packages/apps/cli/DOCS/author/workflows.md:
+    desc: "Add commitMessage to the WorkflowResult return fields documentation."
+    "-": 0
+    "+": 6
+  packages/apps/cli/DOCS/config/types.md:
+    desc: "Add commitMessage to WorkflowResult/result types and document LumpCommitMessageFn."
+    "-": 0
+    "+": 12
+  packages/apps/cli/DOCS/author/followups.md:
+    desc: "Update followup commit attribution from line-1 suffix to LUMP-Followup: trailer."
+    "-": 4
+    "+": 8
+  packages/apps/cli/DOCS/start/terms.md:
+    desc: "Note that the LUMP: marker line can live as a trailer and must be kept when squashing."
+    "-": 2
+    "+": 5
