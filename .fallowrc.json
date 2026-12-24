@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": [
+    "packages/apps/cli/src/root.ts",
+    "packages/apps/cli/src/presets/commands/*.js",
+    ".lumpcode/lumps/*/config.ts",
+    ".lumpcode/helpers/manualReqTodo.mjs",
+    "scripts/publish-npm.mjs",
+    "scripts/set-npm-versions.mjs",
+    "scripts/nightly-release.mjs",
+    "packages/apps/website/app/router.options.ts"
+  ],
+  "ignorePatterns": [
+    "videos/**",
+    "packages/apps/website/brand/**"
+  ],
+  "ignoreDependencies": [
+    "@vercel/ncc",
+    "tslib"
+  ]
+}
