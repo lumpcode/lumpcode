@@ -9,11 +9,13 @@ export default defineLump({
     maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
+    agent: { extraArgs: ['--effort', 'high'] },
     contexts: ephemeralContextListFn(),
     workflow: reportWorkflow({
         lumpName: 'trimmer',
         skill: '.agents/skills/trimmer/SKILL.md',
-        task: 'make the one removal it describes',
+        task: 'land the one cohesive trim it describes',
         check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
     }),
 });

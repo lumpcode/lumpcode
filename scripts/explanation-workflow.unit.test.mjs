@@ -121,7 +121,7 @@ const lumps = [
         prompt: [
             `Follow @${BUGHUNTER_SKILL}`,
             `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('bugHunter')} and fix the one bug it describes with a regression test.`,
-            `If you cannot find a real, reproducible issue outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('bugHunter')}) and stop.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('bugHunter')}) and stop.`,
         ].join('\n'),
     },
     {
@@ -137,11 +137,13 @@ const lumps = [
     {
         name: 'trimmer',
         skill: TRIMMER_SKILL,
-        task: 'make the one removal it describes',
+        task: 'land the one cohesive trim it describes',
         check: ALL_UNITS_VALIDATE_COMMAND,
+        allowNoChange: true,
         prompt: [
             `Follow @${TRIMMER_SKILL}`,
-            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('trimmer')} and make the one removal it describes.`,
+            `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('trimmer')} and land the one cohesive trim it describes.`,
+            `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('trimmer')}) and stop.`,
         ].join('\n'),
     },
     {
@@ -243,7 +245,7 @@ describe('reportWorkflow', () => {
         expect(result).toEqual({
             succeeded: true,
             push: false,
-            message: 'No reproducible issue found; nothing to push.',
+            message: 'No qualifying change found; nothing to push.',
         });
         expect(runtime.calls).toEqual([]);
         expect(runtime.prompts).toHaveLength(1);
