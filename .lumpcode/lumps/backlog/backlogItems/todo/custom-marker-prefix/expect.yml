@@ -1,0 +1,216 @@
+desc: "Add project.json markerPrefix (single RFC-822 key or ordered list, always keeping LUMP recognized), resolve via a zero-zod originPrimary leaf helper, and wire across core, CLI, followups, and cli-utils."
+files:
+  packages/core/src/types/GitCommitMessageFn.ts:
+    desc: "Allow GitCommitMessageFn to return string or readonly string[] (entry 0 written, all matched)."
+    "-": 2
+    "+": 4
+    symbols:
+      GitCommitMessageFn: update
+  packages/core/src/helpers/getContextStatus/main.ts:
+    desc: "Normalize multi-marker return, guard empty list as 'toDo', and issue one git log with repeated --grep flags."
+    "-": 8
+    "+": 24
+    symbols:
+      getContextStatus: update
+  packages/core/src/helpers/getContextStatus/unit.test.ts:
+    desc: "Test multi-marker branchPushed/finished matching and empty-marker 'toDo' guard."
+    "-": 0
+    "+": 60
+  packages/core/src/helpers/runContextList/gitHooks.ts:
+    desc: "Use entry 0 when gitCommitMessageFn returns a marker list."
+    "-": 2
+    "+": 6
+    symbols:
+      commitContextChanges: update
+  packages/core/src/helpers/followupCommitMarker/main.ts:
+    desc: "Accept optional markerKey/markerKeys to write <Key>-Followup: (deduped via [markerKey, 'LUMP']) and parse all recognized keys plus legacy LUMP followup:."
+    "-": 8
+    "+": 30
+    symbols:
+      formatFollowupCommitMessage: update
+      parseFollowupCommitContexts: update
+  packages/core/src/helpers/followupCommitMarker/unit.test.ts:
+    desc: "Test custom markerKey formatting, custom-key dedup, and multi-key followup parsing."
+    "-": 0
+    "+": 50
+  packages/apps/cli/src/schemas/projectConfig.schema.json:
+    desc: "Add project-only markerPrefix (string or unique non-empty RFC-822 token array) schema."
+    "-": 0
+    "+": 22
+  packages/apps/cli/src/types/ResolvedProjectLocalConfig.ts:
+    desc: "Add optional markerPrefix?: string | string[] | undefined to ResolvedProjectLocalConfig."
+    "-": 0
+    "+": 1
+    symbols:
+      ResolvedProjectLocalConfig: update
+  packages/apps/cli/src/types/ProjectJsonConfig.ts:
+    desc: "Pick markerPrefix on ProjectJsonConfig."
+    "-": 0
+    "+": 1
+    symbols:
+      ProjectJsonConfig: update
+  packages/apps/cli/src/utils/projectLocalConfigSchema/main.ts:
+    desc: "Validate string-or-array markerPrefix RFC-822 keys and uniqueness (project-only)."
+    "-": 0
+    "+": 28
+    symbols:
+      projectJsonConfigSchema: update
+      resolvedProjectLocalConfigSchema: update
+  packages/apps/cli/src/utils/readProjectLocalConfig/main.ts:
+    desc: "Carry project-only markerPrefix through mergeProjectAndLocalConfig."
+    "-": 0
+    "+": 2
+    symbols:
+      mergeProjectAndLocalConfig: update
+  packages/apps/cli/src/utils/readProjectLocalConfig/unit.test.ts:
+    desc: "Test string/array markerPrefix validation, duplicate/invalid key rejection, and local.json rejection."
+    "-": 0
+    "+": 50
+  packages/apps/cli/src/utils/resolveMarkerPrefixes/main.ts:
+    desc: "New zero-zod canonical owner: resolveMarkerPrefixes, lumpCommitPrefixesForLump, and resolveMarkerPrefixesForProject (git-common-dir + originPrimary with disk fallback)."
+    "-": 0
+    "+": 85
+    symbols:
+      MarkerPrefixes: create
+      resolveMarkerPrefixes: create
+      lumpCommitPrefixesForLump: create
+      resolveMarkerPrefixesForProject: create
+  packages/apps/cli/src/utils/resolveMarkerPrefixes/index.ts:
+    desc: "Barrel re-export for resolveMarkerPrefixes."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/resolveMarkerPrefixes/unit.test.ts:
+    desc: "Unit tests for defaults, string vs array normalization, implicit LUMP inclusion, linked-worktree --git-common-dir originPrimary resolution, and disk fallback."
+    "-": 0
+    "+": 95
+  packages/apps/cli/src/utils/index.ts:
+    desc: "Export resolveMarkerPrefixes helpers from CLI utils barrel."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/getGitCommitMessage/main.ts:
+    desc: "Accept optional markerKey (default LUMP) in getGitCommitMessage and getLumpCommitPrefixForLump."
+    "-": 4
+    "+": 10
+    symbols:
+      getGitCommitMessage: update
+      getLumpCommitPrefixForLump: update
+  packages/apps/cli/src/utils/makeGitCommitMessageFnFromLumpName/main.ts:
+    desc: "Accept optional markerKeys; return plain string when length is 1 and readonly string[] when > 1."
+    "-": 4
+    "+": 18
+    symbols:
+      makeGitCommitMessageFnFromLumpName: update
+  packages/apps/cli/src/utils/makeGitCommitMessageFnFromLumpName/unit.test.ts:
+    desc: "Test single-key string return and multi-key array return (including cross-lump context names)."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/utils/getContextStatus/main.ts:
+    desc: "Accept optional markerKeys; when omitted, default via zero-zod resolveMarkerPrefixesForProject (imported directly from ../resolveMarkerPrefixes/main, covering sweepSessions, followupHost/sweep, orchestratorTick, createFollowupInput/branch, and featureBacklog)."
+    "-": 2
+    "+": 10
+    symbols:
+      getContextStatuses: update
+      getContextStatus: update
+  packages/apps/cli/src/utils/getContextStatus/unit.test.ts:
+    desc: "New unit test for getContextStatuses auto-resolution (originPrimary on linked worktree + disk fallback) and explicit markerKeys."
+    "-": 0
+    "+": 60
+  packages/apps/cli/src/utils/countOpenLumpBranches/main.ts:
+    desc: "Accept optional recognizedMarkerKeys (defaulting via resolveMarkerPrefixesForProject) and scan all recognized marker prefixes."
+    "-": 8
+    "+": 20
+    symbols:
+      countOpenLumpBranches: update
+      listOpenLumpBranches: update
+  packages/apps/cli/src/utils/countOpenLumpBranches/unit.test.ts:
+    desc: "Test multi-key markerPrefix open-branch counting."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/utils/buildContextStatusRecord/main.ts:
+    desc: "Accept optional MarkerPrefixes (defaulting via resolveMarkerPrefixesForProject after fetch); grep all recognizedMarkerKeys and record activeMarkerKey."
+    "-": 8
+    "+": 20
+    symbols:
+      buildContextStatusRecord: update
+  packages/apps/cli/src/utils/buildContextStatusRecord/unit.test.ts:
+    desc: "Test multi-key markerPrefix status records."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/utils/setContextToFinishedStatus/main.ts:
+    desc: "Accept optional MarkerPrefixes (defaulting via resolveMarkerPrefixesForProject); check status with recognizedMarkerKeys and commit with activeMarkerKey."
+    "-": 4
+    "+": 12
+    symbols:
+      setContextToFinishedStatus: update
+  packages/apps/cli/src/utils/setContextToFinishedStatus/unit.test.ts:
+    desc: "Test custom markerPrefix writing and multi-key already-finished check."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/utils/commitSharedRunReview/main.ts:
+    desc: "Accept optional markerKey (default LUMP) when writing shared-mode markers/trailers."
+    "-": 2
+    "+": 8
+    symbols:
+      commitSharedRunReview: update
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/main.ts:
+    desc: "Pass resolved recognizedMarkerKeys into makeGitCommitMessageFnFromLumpName."
+    "-": 2
+    "+": 5
+    symbols:
+      jsConfigToRunLumpInput: update
+  packages/apps/cli/src/commands/clean/main.ts:
+    desc: "Resolve MarkerPrefixes via resolveMarkerPrefixesForProject after fetch and match all recognizedMarkerKeys in discoverByContext (keeping <= 300 lines)."
+    "-": 6
+    "+": 10
+    symbols:
+      command: update
+  packages/apps/cli/src/commands/clean/unit.test.ts:
+    desc: "Test clean --contextName across custom and implicit LUMP marker keys."
+    "-": 0
+    "+": 30
+  packages/apps/cli/src/commands/run/main.ts:
+    desc: "Pass activeMarkerKey into commitSharedRunReview."
+    "-": 1
+    "+": 3
+    symbols:
+      handlerMaker: update
+  packages/apps/cli/src/utils/createCliGit/main.ts:
+    desc: "Pass optional activeMarkerKey into formatFollowupCommitMessage for followup commits."
+    "-": 2
+    "+": 6
+    symbols:
+      createCliGit: update
+  packages/apps/cli/src/utils/createFollowupInput/contexts.ts:
+    desc: "Match recognizedMarkerKeys for both status and followup trailers in contexts.ofCommit."
+    "-": 4
+    "+": 16
+    symbols:
+      followupContexts: update
+  packages/apps/cli/src/utils/createFollowupInput/testing/contexts.integration.test.ts:
+    desc: "Cover contexts.ofCommit across custom active/legacy status and followup marker keys plus LUMP."
+    "-": 0
+    "+": 45
+  packages/apps/cli/src/utils/createFollowupInput/main.ts:
+    desc: "Thread MarkerPrefixes into createCliGit and followupContexts."
+    "-": 2
+    "+": 6
+    symbols:
+      createFollowupInput: update
+  packages/apps/cli/src/utils/followupHost/main.ts:
+    desc: "Pass resolved MarkerPrefixes from originPrimary config into createFollowupInput."
+    "-": 2
+    "+": 6
+    symbols:
+      runFollowupHost: update
+  packages/apps/cli/src/utils/runLumpFromJsConfig/customMarkerPrefix.integration.test.ts:
+    desc: "New integration test: migration from LUMP: to AUTO:, linked-worktree getContextStatus originPrimary fallback, and secondary marker drop."
+    "-": 0
+    "+": 100
+  packages/apps/cli/DOCS/config/project.md:
+    desc: "Document markerPrefix (string or list, RFC-822 token rules, origin/<primaryBranch> source, implicit LUMP recognition)."
+    "-": 0
+    "+": 22
+  packages/apps/cli/DOCS/start/terms.md:
+    desc: "Note that the marker trailer key defaults to LUMP and follows project.json markerPrefix."
+    "-": 2
+    "+": 5

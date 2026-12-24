@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: custom-branch-prefix
+task: >-
+  Allow projects to override the default lump/ work-branch prefix via a single
+  branchPrefix string in committed project.json (read from
+  origin/<primaryBranch> in dedicated mode and workers), wired across CLI
+  commands, worker execution/cleanup, and openPr. See requirements.md and
+  expect.yml.
+priority: 42
+stages:
+  - testImpl
+  - impl

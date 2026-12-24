@@ -87,14 +87,6 @@
     then project.json. One name, not a list of remotes.
   priority: 42
   tags: [git, config]
-- name: lump-marker-prefix-override
-  task: >-
-    project.json only. Override the lump/ branch prefix and the LUMP marker
-    prefix. Each value is a list. The first entry is the prefix in use. Later
-    entries are previous prefixes still recognized on branches and marker lines.
-    Dropping an old prefix means those older branches and markers stop counting.
-  priority: 44
-  tags: [git, config]
 - name: dynamic-base-branch-from-context-list
   task: >-
     baseBranch may be a function of the context list for that run. Discovery

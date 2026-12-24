@@ -26,9 +26,11 @@ If not done yet, read the code the work touches. Use the project's vocabulary in
 
 </vertical-slice-rules>
 
+**Umbrella vs top-level items.** Use an umbrella for one big vertical or a coherent set of verticals that must land together on `feature/<parent>` before reaching `dev`; cut each child ticket as vertically as possible. When features are independent verticals that can ship to `dev` on their own, make them separate top-level items instead of an umbrella.
+
 Give each ticket its **blocking edges**: the tickets that must finish before it starts. A ticket with no blockers can start at once.
 
-**Wide refactors are the exception.** A wide refactor is one mechanical change (rename a column, retype a shared symbol) whose blast radius breaks thousands of call sites at once, so no vertical slice lands green. Sequence it as **expand–contract**: expand (add the new form beside the old), migrate call sites in batches sized by blast radius (per package, per directory), each blocked by the expand and green on its own, then contract (delete the old form) blocked by every batch. When even batches cannot stay green alone, let them share an integration branch that blocks a final integrate-and-verify ticket.
+**Wide refactors are the exception.** Always split by vertical capability first. Only fall back to **expand–contract** when a single indivisible vertical is still a mechanical change (rename a column, retype a shared symbol, thread a config value across dozens of callers) whose blast radius does not fit one slice: expand (add the new form beside the old), migrate call sites in batches sized by blast radius (per package, per directory), each blocked by the expand and green on its own, then contract (delete the old form) blocked by every batch. When even batches cannot stay green alone, let them share an integration branch that blocks a final integrate-and-verify ticket.
 
 ## 4. Quiz me
 

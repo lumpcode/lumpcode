@@ -79,7 +79,9 @@ Signals to stop and propose a split instead of one expect:
 
 - More than about 8 production files (barrels and tiny tests do not count against this as hard)
 - Two separable intents (extract + migrate, docs + engine, two packages with no shared contract)
-- A wide mechanical fan-out (expand–contract batches, not one expect)
+- A wide mechanical fan-out (split by vertical capability first; only use expand–contract batches when one indivisible vertical is still too wide)
+
+Before splitting a wide expect, check for **pass-through bloat**: if 3+ listed files only forward a new parameter (`Pass X into Y`), simplify the design first (let the leaf owner resolve X from context it already receives, or carry X on an existing envelope) instead of accepting the plumbing fan-out.
 
 Present the split, then write one expect per approved slice.
 
