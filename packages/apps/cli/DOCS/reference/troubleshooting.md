@@ -4,7 +4,7 @@ Status that looks wrong, busy workspaces, a worker that skips a lump, and other 
 
 ## Status looks `toDo` after I merged
 
-The marker string `LUMP: <lumpName> - <contextName>` is missing from git history on `origin/<baseBranch>`. Squash and rebase drop the subject unless you keep that line in the squash message.
+The marker string `LUMP: <lumpName> - <contextName>` is missing from git history on `origin/<baseBranch>`. Lumpcode looks for it anywhere in a commit message, so a rebase merge keeps it, but a squash merge replaces the messages: keep that line in the squash message.
 
 Fix: put the string back, or:
 
@@ -27,7 +27,7 @@ They do not answer each other. [Commands](commands.md#three-commands-named-statu
 
 ## `workspacePathBusy` / `gitCommonDirBusy`
 
-On a laptop, another `run` holds this checkout or the shared git lock, and `run` fails fast. On a worker clone, a run whose execution worktree is held by another live process ends `failed` (`worktree busy`) and its contexts are planned again later.
+`workspacePathBusy`: on a laptop, another `run` holds this checkout, and `run` fails fast. `gitCommonDirBusy`: another Lumpcode process held the repo's shared git database lock for 15 minutes while this one waited, logging every 30 seconds, so it gave up. On a worker clone, a run whose execution worktree is held by another live process ends `failed` (`worktree busy`) and its contexts are planned again later.
 
 If you just `stop --force`d, the next process removes a stale lock when the PID is dead. You should not delete lock files by hand.
 
@@ -48,11 +48,12 @@ The worker reads `local.json`, and `project.json` from your git remote's primary
 ## Worker does not pick up my new lump
 
 1. The lump must be on a branch the worker watches (usually the primary). Push and merge, then wait for the next fire of its group (every five minutes for `global`).
-2. No group covers it: check `include` / `exclude` in your [groups](../config/groups.md), and that a group exists at all (`lumpcode worker-status`). See [A group never fires](#a-group-never-fires).
-3. Lump `"disabled": true` soft-skips (exit 0). Local `"disabled": true` pauses every lump on that machine.
-4. `maximumNumberOfConcurrentBranches` can skip while older `lump/<name>/*` branches are still open. A branch stops counting when its `LUMP:` lines are already on a non-lump branch, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
-5. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Check `lumpcode worker-log --process orchestrator:planner`.
-6. The lump fails to load in the worker's worktrees: a missing `.env` file or dependency needs [`envFiles` or `refreshCommand`](../config/project.md#prepare-every-worktree); a missing package, see [Cannot import a package](#cannot-import-a-package). A failed `refreshCommand` shows in `worker-status` under the discovery worktrees.
+2. No group covers it: check `include` / `exclude` in your [groups](../config/groups.md). With no group file at all, the implicit `default` group covers every lump, but any group file, or a 0.11 file left in `.lumpcode/daemons/`, turns it off. `lumpcode worker-status` lists the groups it read. See [A group never fires](#a-group-never-fires).
+3. Lump `"disabled": true` soft-skips (exit 0). Local `"disabled": true` pauses every lump on that machine (after `lumpcode restart`).
+4. The lump's `maxParallelRuns` is reached: its earlier runs are still queued or running.
+5. `maximumNumberOfConcurrentBranches` can skip while older `lump/<name>/*` branches are still open. A branch stops counting when its `LUMP:` lines are already on a non-lump branch, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
+6. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Check `lumpcode worker-log --process orchestrator:planner`.
+7. The lump fails to load in the worker's worktrees: a missing `.env` file or dependency needs [`envFiles` or `refreshCommand`](../config/project.md#prepare-every-worktree); a missing package, see [Cannot import a package](#cannot-import-a-package). A failed `refreshCommand` shows in `worker-status` under the discovery worktrees.
 
 ## Cannot import a package
 
@@ -74,7 +75,7 @@ The project installs its own copy of a Lumpcode package, and it is not the CLI's
 
 ## `lump-plan` printed no contexts
 
-The path templates or matcher did not hit any files in this repo. `fromPathTemplate` only creates a context when every path of its template resolves to a real file. Change the paths to files that exist here, or start from the [README smoke test](../examples/building-blocks.md#smoke-test).
+The path templates or matcher did not hit any files in this repo. `fromPathTemplate` only creates a context when every path of its template resolves to a real file. Change the paths to files that exist here, or start from the [smoke test](../examples/building-blocks.md#smoke-test).
 
 Captures that include dots or spaces become illegal context names. Slug them in your `contexts` function or `matchFiles` callback.
 
@@ -102,18 +103,18 @@ Names must match `^[a-zA-Z0-9_-]+$` and be unique. No `/` in a context `name`. U
 
 ## Too many open branches
 
-The cap is **per lump name**, across every discovery line. A dedicated worker now picks the strongest remaining batch first (context `priority`), so a hotter `feature/*` line is not stuck behind the primary. You can still skip when the cap is already full of open `lump/<name>/*` branches. Keeping the `LUMP:` line is what frees a squashed branch. Merge, raise the cap, or split lumps. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
+The cap is **per lump name**, across every discovery branch. A dedicated worker picks the highest-`priority` batch first, so a hotter `feature/*` branch is not stuck behind the primary. A run can still be skipped when the cap is already full of open `lump/<name>/*` branches. Keeping the `LUMP:` line is what frees a squashed branch. Merge, raise the cap, or split lumps. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
 
 ## A group never fires
 
 Groups only run on a **dedicated worker**; shared mode ignores them. `lumpcode worker-status` lists every group it read, with its state. File shape: [Groups](../config/groups.md#file-shape).
 
-1. **Not listed.** The file is not on a branch the worker watches, or not pushed. Groups are read from your git remote, never from the clone's files.
+1. **Not listed.** The file is not on a branch the worker watches, or not pushed. Groups are read from your git remote, never from the clone's files. If `worker-status` says the worker schedules nothing, a 0.11 `.lumpcode/daemons/` folder may be turning off the implicit `default` group: [convert it](migrate-0-12.md#convert-daemon-files).
 2. **`invalidFile`.** The file does not parse or has an unknown key (`cronSetup` or `maxParallelRun` left from 0.11, for example: see [Migrate to 0.12](migrate-0-12.md#convert-daemon-files)). The error names the field.
 3. **`duplicateId`.** The same file name on two branches, or `<id>.json` beside `<id>.yml`. No copy runs: rename one.
 4. **Ignored copy.** `discoveryBranch` must equal the branch the file is committed on, exactly. A copy on another branch, for example a feature branch cut from `dev`, does nothing.
 5. **`disabled`.** The group has `"disabled": true`.
-6. **Fired, ran nothing.** Its lumps had nothing to do, were disabled, or hit `maximumNumberOfConcurrentBranches`. A new or re-enabled group also waits for its next occurrence. `lumpcode worker-log --process orchestrator` says which.
+6. **Fired, ran nothing.** Its lumps had nothing to do, were disabled, or hit `maxParallelRuns` or `maximumNumberOfConcurrentBranches`. A new or re-enabled group also waits for its next occurrence. `lumpcode worker-log --process orchestrator` says which.
 
 Follow one run with `lumpcode worker-log --execution <id>`, the id from `worker-status` or `transcript --list`.
 
