@@ -169,11 +169,39 @@ describe('planIndependentLumpExecution', () => {
     expect(underCap.success && underCap.data.kind).toBe('planned');
   });
 
+  it('fails when maxParallelRuns is reached by queued and running LumpExecutions of the lump, not by done ones or other lumps', async () => {
+    await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-running000000000', lumpName: 'lump', contextNames: ['r'] }), owner);
+    await project.queue.enqueue(project.lumpExecution({ id: 'le-otherlump0000000', lumpName: 'other', contextNames: ['o'] }));
+    await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-pushed0000000000', lumpName: 'lump', contextNames: ['p'] }), owner);
+    await project.queue.complete('le-pushed0000000000', { status: 'pushed', finishedAt: new Date().toISOString(), pushedAt: new Date().toISOString(), branch: 'lump/lump/p' });
+
+    const atCap = await plan({ lines: [line({ maxParallelRuns: 1, maximumNumberOfConcurrentBranches: 5, contexts: [['new', 0]] })] });
+    expect(atCap.success).toBe(false);
+    if (!atCap.success) {
+      expect(atCap.data).toContain('maxParallelRuns (1)');
+      expect(atCap.data).toContain('lump/lump/r');
+      expect(atCap.data).not.toContain('lump/lump/p');
+    }
+
+    const underCap = await plan({ lines: [line({ maxParallelRuns: 2, contexts: [['new', 0]] })] });
+    expect(underCap.success && underCap.data.kind).toBe('planned');
+  });
+
   it('never reserves the same context twice when two planners run at once', async () => {
     const lines = [line({ contexts: [['a', 0], ['b', 1]] })];
     const [first, second] = await Promise.all([planned({ lines }), planned({ lines })]);
     expect(new Set([...first.contextNames, ...second.contextNames])).toEqual(new Set(['a', 'b']));
     const third = await plan({ lines });
     expect(third.success && third.data.kind).toBe('nothingToDo');
+  });
+
+  it('plans one LumpExecution and fails the other when two planners race on maxParallelRuns 1', async () => {
+    const lines = [line({ maxParallelRuns: 1, contexts: [['a', 0], ['b', 1]] })];
+    const results = await Promise.all([plan({ lines }), plan({ lines })]);
+    expect(results.filter((result) => result.success && result.data.kind === 'planned')).toHaveLength(1);
+    const failed = results.filter((result) => !result.success);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]!.data).toContain('maxParallelRuns (1)');
+    expect(await project.queue.list('running')).toHaveLength(1);
   });
 });

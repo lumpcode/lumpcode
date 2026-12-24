@@ -227,8 +227,11 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
       openBranches.set(lumpName, open.length);
     }
 
-    const capped = new Set<LumpName>();
-    const queues = buildPlanningQueues({ lines: discovered.lines, reserved, openBranches, demand, onCap: (lumpName) => capped.add(lumpName) });
+    const activeRuns = new Map([...reservations.branches].map(([lumpName, branches]) => [lumpName, branches.length]));
+    const cappedBy = new Map<LumpName, 'maximumNumberOfConcurrentBranches' | 'maxParallelRuns'>();
+    const onCap = (lumpName: LumpName) => cappedBy.set(lumpName, 'maximumNumberOfConcurrentBranches');
+    const onParallelCap = (lumpName: LumpName) => cappedBy.set(lumpName, 'maxParallelRuns');
+    const queues = buildPlanningQueues({ lines: discovered.lines, reserved, openBranches, activeRuns, demand, onCap, onParallelCap });
 
     for (const item of live) {
       const reason = groupCancellation(tickState, item);
@@ -258,8 +261,9 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
         const notReady = itemLumpName !== undefined
           ? (candidateBranchesByLump.get(itemLumpName) ?? []).filter((branch) => discovered.notReady.includes(branch))
           : [];
-        const message = itemLumpName !== undefined && capped.has(itemLumpName)
-          ? `maximumNumberOfConcurrentBranches reached for lump ${item.lumpName}`
+        const cap = itemLumpName !== undefined ? cappedBy.get(itemLumpName) : undefined;
+        const message = cap !== undefined
+          ? `${cap} reached for lump ${item.lumpName}`
           : lumpLines.length === 0 && notReady.length > 0
             ? `no ready line for lump ${item.lumpName} (${notReady.join(', ')} not ready)`
             : `no free context for lump ${item.lumpName}`;

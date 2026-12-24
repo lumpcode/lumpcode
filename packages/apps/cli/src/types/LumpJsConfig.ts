@@ -97,6 +97,8 @@ export type LumpJsConfig<
   contexts: Contexts<CV, V>;
   disabled?: boolean | (() => MaybePromise<boolean>);
   maximumNumberOfConcurrentBranches?: number;
+  /** At most this many queued or running executions of the lump at once (positive integer). Omitted: no per-lump limit. */
+  maxParallelRuns?: number;
   /** Runs once per batch after workspace setup and before the workflow loop. Its return value is passed as `prepareResult` to `workflow` and `finish`. */
   prepare?: LumpPrepareFn<V, CV, P>;
   /** The lump's work: one function per context. */

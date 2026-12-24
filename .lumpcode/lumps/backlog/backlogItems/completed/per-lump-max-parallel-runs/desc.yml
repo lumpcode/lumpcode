@@ -1,0 +1,9 @@
+name: per-lump-max-parallel-runs
+task: >-
+  Add optional `maxParallelRuns` to lump config so a lump can keep multiple open
+  branches (`maximumNumberOfConcurrentBranches: 2`) while running at most N
+  executions simultaneously on a worker with `maxParallelRun > 1`.
+priority: 10
+stages:
+  - impl
+completedAt: '2026-12-24T03:02:13.610Z'

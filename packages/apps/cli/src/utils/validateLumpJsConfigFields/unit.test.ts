@@ -281,6 +281,24 @@ describe('validateLumpJsConfigFields', () => {
     });
   });
 
+  describe('maxParallelRuns', () => {
+    it('accepts a positive integer', () => {
+      for (const maxParallelRuns of [1, 2, 10]) {
+        const config = { workflow, contexts, maxParallelRuns };
+        expect(validate(config)).toEqual({ success: true, data: config });
+      }
+    });
+
+    it('rejects 0, negatives, floats and non-numbers, naming maxParallelRuns', () => {
+      for (const [maxParallelRuns, shown] of [[0, '0'], [-1, '-1'], [1.5, '1.5'], ['2', '"2"'], [null, 'null'], [Number.NaN, 'NaN']] as const) {
+        expect(validate({ workflow, contexts, maxParallelRuns })).toEqual({
+          success: false,
+          data: `maxParallelRuns must be a positive integer (got ${shown}).`,
+        });
+      }
+    });
+  });
+
   describe('contexts required, the old sourcing fields removed', () => {
     const { CONTEXTS_REQUIRED } = validateModule as unknown as { CONTEXTS_REQUIRED: string };
     const list = [{ name: 'a', variables: {} }];

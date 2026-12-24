@@ -156,15 +156,20 @@ function compareCandidates(a: Candidate, b: Candidate): number {
  * row. `reserved` contexts (by lump) are excluded and each entry reserves its own; a context
  * whose `dependsOnContexts` names a context still to do on its own line waits, so it never
  * shares a LumpExecution with its dependency. `openBranches[lump]` starts the
- * `maximumNumberOfConcurrentBranches` count and each entry adds one branch.
+ * `maximumNumberOfConcurrentBranches` count and each entry adds one branch; `activeRuns[lump]`
+ * (its queued and running LumpExecutions) starts the `maxParallelRuns` count the same way.
+ * Whichever cap is reached first ends the lump's queue.
  */
 export function buildPlanningQueues(input: {
   lines: DiscoveredLine[];
   reserved: Map<LumpName, Set<ContextName>>;
   openBranches?: Map<LumpName, number>;
+  activeRuns?: Map<LumpName, number>;
   demand?: Map<LumpName, number>;
   /** Called once for a lump whose queue stopped on `maximumNumberOfConcurrentBranches`. */
   onCap?: (lumpName: LumpName) => void;
+  /** Called once for a lump whose queue stopped on `maxParallelRuns`. */
+  onParallelCap?: (lumpName: LumpName) => void;
 }): Map<LumpName, PlanningQueue> {
   const byLump = new Map<LumpName, DiscoveredLine[]>();
   for (const line of input.lines) {
@@ -180,6 +185,7 @@ export function buildPlanningQueues(input: {
     const runnable = (line: DiscoveredLine) => (context: DiscoveredLine['contexts'][number]) =>
       !taken.has(context.name) && !context.dependsOnContexts.some((dependency) => pendingOn.get(line)!.has(dependency));
     let branches = input.openBranches?.get(lumpName) ?? 0;
+    let activeRuns = input.activeRuns?.get(lumpName) ?? 0;
     const demand = input.demand?.get(lumpName) ?? Number.POSITIVE_INFINITY;
     const queue: PlanningQueue = [];
     while (queue.length < demand) {
@@ -193,10 +199,16 @@ export function buildPlanningQueues(input: {
         input.onCap?.(lumpName);
         break;
       }
+      const parallelCap = best.line.maxParallelRuns;
+      if (parallelCap !== undefined && activeRuns >= parallelCap) {
+        input.onParallelCap?.(lumpName);
+        break;
+      }
       const contextNames = best.free.slice(0, Math.max(1, best.line.numberOfContextsPerBranch ?? 1)).map((context) => context.name);
       for (const name of contextNames) taken.add(name);
       queue.push({ line: best.line, contextNames });
       branches++;
+      activeRuns++;
     }
     queues.set(lumpName, queue);
   }

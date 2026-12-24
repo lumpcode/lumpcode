@@ -40,6 +40,7 @@ export type DiscoveredLine = {
   /** From the lump config, read in the child (the planner loads no user code). */
   numberOfContextsPerBranch?: number;
   maximumNumberOfConcurrentBranches?: number;
+  maxParallelRuns?: number;
 };
 
 export type BranchDiscoveryLines = {

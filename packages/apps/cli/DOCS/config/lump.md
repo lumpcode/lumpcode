@@ -83,6 +83,7 @@ agent: { command: myAgent },
 | `discoveryBranch` / `discoveryBranches` | Where a dedicated worker finds this lump. Mutually exclusive. Globs allowed. Ignored for `run` in shared mode. |
 | `numberOfContextsPerBranch` | Default `1`. Raise it to group small diffs. |
 | `maximumNumberOfConcurrentBranches` | Skip the run when that many `lump/<name>/*` branches on origin are still open; in `dedicated` mode `lumpcode run` exits with an error naming the cap and the open branches. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a non-lump branch, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
+| `maxParallelRuns` | Dedicated mode only. Positive integer: at most that many runs of this lump queued or running at once, whatever the worker's `maxParallelRun`. Unlike `maximumNumberOfConcurrentBranches`, a pushed branch waiting for review does not count, so with `maximumNumberOfConcurrentBranches: 2` and `maxParallelRuns: 1` the next run can start once the previous one has finished, while its branch waits for review. When it is reached, the worker plans nothing more for the lump and `lumpcode run` exits with an error naming the cap. Omitted: no per-lump limit. |
 | `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean or function. |
 | `keepHistory` | Write each call's prompt and output as YAML per context. Gitignored. |
 | `writeTranscripts` | Worker clone only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |

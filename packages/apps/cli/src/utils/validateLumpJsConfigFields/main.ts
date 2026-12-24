@@ -7,6 +7,8 @@ export const MIGRATE_0_12_DOCS_URL = 'https://www.lumpcode.com/docs/reference/mi
 
 export const WORKFLOW_REQUIRED = 'workflow is required.';
 
+export const MAX_PARALLEL_RUNS_INVALID = 'maxParallelRuns must be a positive integer';
+
 export const CONTEXTS_REQUIRED = 'contexts is required: a list of contexts or a function returning one.';
 
 /** A lump field removed in 0.12.0 and what replaces it (plain text, lower case, no final period). */
@@ -89,8 +91,9 @@ export function modulePathFieldsMessage(found: readonly { field: string; value: 
 
 /**
  * Fails, first failure wins, on removed fields, then a bad `agent`, then module path strings in function fields,
- * then a non-function `prepare`, `finish`, or `followup`, then a missing `workflow`, then a missing `contexts`, then
- * a `contexts` that is neither a list nor a function. Unknown keys and `lumpVariables` keys are never checked.
+ * then a `maxParallelRuns` that is not a positive integer, then a non-function `prepare`, `finish`, or `followup`,
+ * then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list nor a function.
+ * Unknown keys and `lumpVariables` keys are never checked.
  */
 export function validateLumpJsConfigFields(input: {
   config: LumpJsConfig;
@@ -111,6 +114,11 @@ export function validateLumpJsConfigFields(input: {
     return typeof value === 'string' ? [{ field, value }] : [];
   });
   if (modulePaths.length > 0) return failure(modulePathFieldsMessage(modulePaths));
+
+  const { maxParallelRuns } = fields;
+  if (maxParallelRuns !== undefined && !(typeof maxParallelRuns === 'number' && Number.isInteger(maxParallelRuns) && maxParallelRuns >= 1)) {
+    return failure(`${MAX_PARALLEL_RUNS_INVALID} (got ${typeof maxParallelRuns === 'number' ? maxParallelRuns : JSON.stringify(maxParallelRuns) ?? String(maxParallelRuns)}).`);
+  }
 
   if (fields.prepare !== undefined && typeof fields.prepare !== 'function') {
     return failure('prepare must be a function.');
