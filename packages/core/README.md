@@ -2,13 +2,11 @@
 
 The core engine of Lumpcode, mainly exporting the `runLump` function.
 
-`runLump` drives one **agent loop** over a context list in a single invocation. Each context is a unit of work (often a file or a logical group of files). Lumpcode scans your codebase, builds a list of contexts, filters out those already completed (each completed context is materialized as exactly one normalized commit on a remote branch), then runs your workflow on the rest, managing git branches and commits and tracking progress via normalized commit messages.
-
-**Agent loop campaigns** (`.lumpcode/lumps/` configs, worker scheduling, `lump-status`, `clean`) are CLI-only. Core runs one agent loop per `runLump` call; use your own scheduler or the CLI to manage campaigns.
+`runLump` drives one **agent loop** over a context list in a single invocation. Each context is a unit of work: a file, a component and its test, a ticket, a package. Lumpcode scans your codebase, builds a list of contexts, filters out those already completed (each completed context is materialized as exactly one normalized commit on a remote branch), then runs your workflow on the rest, managing git branches and commits and tracking progress via normalized commit messages.
 
 `runLump` is very configurable but comes with sensible default behaviors.
 
-> **Important:** `@lumpcode/core` is the engine only. For **agent loop campaign** management (project bootstrap, `.lumpcode/lumps/` configs, background worker, status, and cleanup), use the [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI (`npm i -g lumpcode`).
+> **Important:** `@lumpcode/core` is the engine only and runs one agent loop per `runLump` call. **Lumps** (`.lumpcode/lumps/` configs, project bootstrap, the background worker, `lump-status`, `clean`) live in the [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI (`npm i -g lumpcode`). Use it, or your own scheduler, to run a campaign.
 
 ## Installation
 
@@ -52,7 +50,7 @@ const runResult = await runLump({
 });
 
 if (runResult.success) {
-  // result.data.result: { branchName, contextNames, contextResults }
+  // runResult.data.result: { branchName, contextNames, contextResults, finishResult }
   console.log("Done:", runResult.data.result);
 } else {
   console.error("Failed:", runResult.data.message);
@@ -76,8 +74,8 @@ interface Context<V extends JsonObject = JsonObject> {
 }
 ```
 
-- `**priority**` — Lower values are processed first. Defaults to `0`.
-- `**dependsOnContexts**` — Context names that must be `finished` before this context is eligible. If any dependency is still `toDo` or `branchPushed`, the context is excluded from the current batch. Core resolves each entry marker commit with your `gitCommitMessageFn`. [@lumpcode/cli](https://www.npmjs.com/package/@lumpcode/cli) can wire **cross-lump** dependencies between lumps in the same project — see [CLI contexts](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/contexts.md#order-and-dependencies).
+- **`priority`**: Lower values are processed first. Defaults to `0`.
+- **`dependsOnContexts`**: Context names that must be `finished` before this context is eligible. If any dependency is still `toDo` or `branchPushed`, the context is excluded from the current batch. Core resolves each entry marker commit with your `gitCommitMessageFn`. The [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI can wire **cross-lump** dependencies between lumps in the same project. See [CLI contexts](https://github.com/lumpcode/lumpcode/blob/main/packages/apps/cli/DOCS/author/contexts.md#order-and-dependencies).
 
 ### CodeBasePath
 
@@ -104,7 +102,7 @@ One async function per context: `workflow({ context, agent, shell, git, log, pre
 
 Absolute path to the root of the project Lumpcode will operate on. `files()` lists this tree's `CodeBasePath` entries.
 
-We recommend pointing `projectRoot` to a **separate copy** of your project rather than the directory you are manually working in, so that Lumpcode's git operations don't interfere with your own work. Where prompts and git commands actually run is determined by `[setupWorkspaceFn](#setupworkspacefn)` (see `workspacePath` there). [@lumpcode/cli](https://www.npmjs.com/package/@lumpcode/cli) handles this isolated copy for you.
+We recommend pointing `projectRoot` to a **separate copy** of your project rather than the directory you are manually working in, so that Lumpcode's git operations don't interfere with your own work. Where prompts and git commands actually run is determined by [`setupWorkspaceFn`](#setupworkspacefn) (see `workspacePath` there). The [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI handles this isolated copy for you.
 
 #### `baseBranch`
 
@@ -151,15 +149,27 @@ Generates the git branch name for a batch of contexts. Called once per branch.
 
 **Type:** `WorkflowFn`
 
-Required. The function to run for each context. See [Workflow](#workflow).
+Required. The function to run for each context. See [Workflow, `prepare` and `finish`](#workflow-prepare-and-finish).
+
+**Optional**
+
+#### `prepare` and `finish`
+
+**Type:** `PrepareFn` / `FinishFn`
+
+`prepare` runs once per batch before the first workflow; `finish` runs once per batch after the push. See [Workflow, `prepare` and `finish`](#workflow-prepare-and-finish).
 
 #### `timeoutMillis`
 
 **Type:** `number` -- **Default:** `7200000` (2 hours)
 
-Limit for the whole workflow of one context.
+Limit for the whole workflow of one context, and for `prepare`.
 
-**Optional**
+#### `finishTimeoutMillis`
+
+**Type:** `number` -- **Default:** `300000` (5 minutes)
+
+Limit for `finish`. A `finish` that runs past it is logged and never fails the run.
 
 #### `numberOfContextsPerBranch`
 
@@ -271,7 +281,7 @@ Cleans up the workspace after all contexts on a branch are done. The default swi
 
 ## Logging
 
-Operational runtime output uses a small shared `**Logger`** type exported from `@lumpcode/core`:
+Operational runtime output uses a small shared **`Logger`** type exported from `@lumpcode/core`:
 
 ```typescript
 type Logger = {
@@ -283,11 +293,10 @@ type Logger = {
 };
 ```
 
-- `**createConsoleLogger({ verbose?, json?, prefix? })**` — console-backed implementation (`error` always prints; `verbose` gated by `verbose`; when `json: true`, non-error levels are suppressed).
-- `**noopLogger**` — no-op logger for tests.
-- `**formatExecFailureMessage({ label, failure })**` — user-facing shell/git failure strings.
+- **`createConsoleLogger({ verbose?, json?, prefix? })`**: console-backed implementation (`error` always prints; `verbose` gated by `verbose`; when `json: true`, non-error levels are suppressed).
+- **`formatExecFailureMessage({ label, failure })`**: user-facing shell/git failure strings.
 
-Pass `**logger**` on `RunLumpInput`. When omitted, the engine uses `createConsoleLogger({})` (operational errors/warnings/progress only; no verbose detail unless the logger you pass enables it).
+Pass **`logger`** on `RunLumpInput`. When omitted, the engine uses `createConsoleLogger({})` (operational errors/warnings/progress only; no verbose detail unless the logger you pass enables it).
 
 ## Return Value
 
@@ -300,6 +309,7 @@ Promise<
         branchName: string;
         contextNames: string[];
         contextResults?: ContextResult[];
+        finishResult?: JsonValue; // what `finish` returned
       };
     }>
   | Failure<RunLumpFailureData>
@@ -312,20 +322,20 @@ Check the `success` field to discriminate:
 const result = await runLump({ ... });
 
 if (result.success) {
-  const { branchName, contextNames, contextResults } = result.data.result;
+  const { branchName, contextNames, contextResults, finishResult } = result.data.result;
 } else {
   console.error(result.data.message);
 }
 ```
 
-`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'workflowThrew' | 'gitAddCommitFailed' | 'gitDiscardFailed' | 'workspaceTeardownFailed'`.
+`RunLumpFailureData` is `{ message, reason?, contextResults? }`, with `reason` one of `'aborted' | 'prepareThrew' | 'workflowThrew' | 'gitAddCommitFailed' | 'gitDiscardFailed' | 'gitPushFailed' | 'workspaceTeardownFailed'`.
 A context that returns `push: false` is not a failure: `gitDiscardFn` (default `git reset --hard <commit the context started from> && git clean -fd`) discards its changes, commits the workflow made included, and the next context runs; the branch is pushed when at least one context was committed.
 
 ## Context Tracking with Git Commits
 
 Lumpcode uses normalized git commit messages to record which contexts have already been processed. Each completed context contributes **exactly one commit** whose message contains the string returned by `gitCommitMessageFn({ context, ... })` (written as the subject; still matched if squash moves it into the body). On every subsequent call to `runLump`, contexts whose marker is already present on a remote branch are skipped so the run only works on what remains. This lets you call `runLump` repeatedly (e.g. in a cron job) and each invocation picks up where the previous one left off, progressively working through the full context list without ever re-processing a context.
 
-> If you'd rather not wire up your own scheduler, [@lumpcode/cli](https://www.npmjs.com/package/@lumpcode/cli) ships a worker (`lumpcode start`) that runs lumps on the schedules of committed groups, with concurrent-branch limits and per-lump enable/disable already wired in.
+> If you'd rather not wire up your own scheduler, the [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI ships a worker (`lumpcode start`) that runs lumps on the schedules of committed groups, with concurrent-branch limits and per-lump enable/disable already wired in.
 
 ### Commit message naming
 
@@ -335,7 +345,7 @@ By default, a context named `my_component_ts` produces a commit with the subject
 LUMP:my_component_ts
 ```
 
-You can customize this via the `[gitCommitMessageFn](#gitcommitmessagefn)` parameter. The returned string **must be unique per context** -- it is the only thing tying the commit back to its context. Status matches that string anywhere in the full commit message, as long as it is not a prefix of a longer `[A-Za-z0-9_-]*` token (`foo` does not match `foo-bar`).
+You can customize this via the [`gitCommitMessageFn`](#gitcommitmessagefn) parameter. The returned string **must be unique per context** -- it is the only thing tying the commit back to its context. Status matches that string anywhere in the full commit message, as long as it is not a prefix of a longer `[A-Za-z0-9_-]*` token (`foo` does not match `foo-bar`).
 
 ### Context statuses
 
@@ -424,8 +434,8 @@ flowchart TD
 
 | Package | npm | Role |
 | ------- | --- | ---- |
-| `@lumpcode/cli` | [npm](https://www.npmjs.com/package/@lumpcode/cli) | CLI: project setup, run, worker, status |
-| `@lumpcode/cli-types` | [npm](https://www.npmjs.com/package/@lumpcode/cli-types) | Typed `config.ts` / `config.js` and command-module helpers |
-| `lumpcode` | [npm](https://www.npmjs.com/package/lumpcode) | Unscoped npm alias for `@lumpcode/cli` |
+| `lumpcode` | [npm](https://www.npmjs.com/package/lumpcode) | The install (`npm i -g lumpcode`): the `lumpcode` CLI plus the authoring library (`defineConfig`, kit, recipes) imported `from 'lumpcode'` |
+| `@lumpcode/cli` | [npm](https://www.npmjs.com/package/@lumpcode/cli) | The CLI implementation behind `lumpcode`: project setup, run, worker, status |
+| `@lumpcode/recipes` | [npm](https://www.npmjs.com/package/@lumpcode/recipes) | Recipes and kit helpers, re-exported by `lumpcode` |
 
 
