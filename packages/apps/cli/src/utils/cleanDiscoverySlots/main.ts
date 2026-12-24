@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -6,15 +5,8 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 
 import { discoverySlotPath } from '../ensureDiscoveryWorktreeLatest';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import { runGitCommand } from '../runGitCommand';
 import { acquireDiscoveryWorktreeSlotLock } from '../workerLocks';
-
-function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
-      resolve(error ? failure(`git ${args.join(' ')} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-    });
-  });
-}
 
 /** Slot indexes present on disk: 0 (the main worktree) and every `.lumpcode/discovery/<n>/`. */
 async function listSlotIndexes(projectRoot: string): Promise<number[]> {
@@ -57,21 +49,21 @@ export async function cleanDiscoverySlots(input: {
         lock: { ...input.gitLock, gitCwd: projectRoot },
         fn: async (): Promise<Success<void> | Failure<string>> => {
           if (index !== 0 && index >= input.poolSize) {
-            const removed = await runGit(projectRoot, ['worktree', 'remove', '-f', '-f', slotPath]);
+            const removed = await runGitCommand({ cwd: projectRoot, args: ['worktree', 'remove', '-f', '-f', slotPath] });
             await fs.rm(slotPath, { recursive: true, force: true });
-            await runGit(projectRoot, ['worktree', 'prune']);
+            await runGitCommand({ cwd: projectRoot, args: ['worktree', 'prune'] });
             result.removed.push(index);
             logger?.info(`removed discovery worktree slot ${index} (pool size ${input.poolSize})${removed.success ? '' : `: ${removed.data}`}`);
             return success(undefined);
           }
           // A folder that is not a worktree would resolve to the main repo's HEAD.
           if (index !== 0 && !(await fs.stat(path.join(slotPath, '.git')).then(() => true, () => false))) return success(undefined);
-          const head = await runGit(slotPath, ['symbolic-ref', '--short', '-q', 'HEAD']);
+          const head = await runGitCommand({ cwd: slotPath, args: ['symbolic-ref', '--short', '-q', 'HEAD'] });
           const branch = head.success ? head.data.trim() : '';
           if (!branch) return success(undefined);
-          const track = await runGit(slotPath, ['for-each-ref', '--format=%(upstream:track)', `refs/heads/${branch}`]);
+          const track = await runGitCommand({ cwd: slotPath, args: ['for-each-ref', '--format=%(upstream:track)', `refs/heads/${branch}`] });
           if (!track.success || track.data.trim() !== '[gone]') return success(undefined);
-          const detached = await runGit(slotPath, ['switch', '--detach', '--discard-changes', '-q']);
+          const detached = await runGitCommand({ cwd: slotPath, args: ['switch', '--detach', '--discard-changes', '-q'] });
           if (!detached.success) return detached;
           result.detached.push(index);
           logger?.info(`discovery worktree slot ${index}: ${branch} is gone on the remote, slot detached`);

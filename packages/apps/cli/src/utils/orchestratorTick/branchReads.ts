@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 
 import {
   type BranchName,
   type CommitSha,
   type Failure,
-  failure,
   isBranchName,
   isCommitSha,
   isLumpName,
@@ -21,6 +19,7 @@ import { isGitRefGlob } from '../isGitRefGlob';
 import { type BranchGroupsRead, readBranchGroups, type WatchedGroup } from '../readGroupConfigs';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryBranches';
+import { runGitCommand } from '../runGitCommand';
 
 /** What the tick knows between runs; the planner reads it (groups, lump names, last `ls-remote`). */
 export type TickState = {
@@ -47,26 +46,8 @@ export function createTickState(): TickState {
 /** The tick's `ls-remote` fails after this, so a hung remote never stops the crons. */
 export const TICK_LS_REMOTE_TIMEOUT_MS = 60_000;
 
-function git(cwd: string, args: string[], timeoutMs?: number, signal?: AbortSignal): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile(
-      'git',
-      args,
-      { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...(timeoutMs !== undefined ? { timeout: timeoutMs, killSignal: 'SIGKILL' as const } : {}), ...(signal ? { signal } : {}) },
-      (error, stdout, stderr) => {
-        const timedOut = error && (error as { killed?: boolean }).killed && timeoutMs !== undefined;
-        resolve(
-          error
-            ? failure(timedOut ? `git ${args[0]} timed out after ${timeoutMs} ms` : `git ${args[0]} failed: ${String(stderr).trim() || error.message}`)
-            : success(String(stdout)),
-        );
-      },
-    );
-  });
-}
-
 export async function lsRemoteHeads(projectRoot: string, timeoutMs: number, signal?: AbortSignal): Promise<Success<Map<BranchName, CommitSha>> | Failure<string>> {
-  const listed = await git(projectRoot, ['ls-remote', '--heads', 'origin'], timeoutMs, signal);
+  const listed = await runGitCommand({ cwd: projectRoot, args: ['ls-remote', '--heads', 'origin'], timeoutMs, signal });
   if (!listed.success) return listed;
   const heads = new Map<BranchName, CommitSha>();
   for (const line of listed.data.split('\n')) {
@@ -80,7 +61,7 @@ export async function lsRemoteHeads(projectRoot: string, timeoutMs: number, sign
 
 /** Lump folder names under `.lumpcode/lumps/` at `ref` (`git ls-tree`, no worktree). */
 export async function listLumpNamesAt(input: { projectRoot: string; ref: string }): Promise<Success<LumpName[]> | Failure<string>> {
-  const listed = await git(input.projectRoot, ['ls-tree', input.ref, '.lumpcode/lumps/']);
+  const listed = await runGitCommand({ cwd: input.projectRoot, args: ['ls-tree', input.ref, '.lumpcode/lumps/'] });
   if (!listed.success) return listed;
   const names: LumpName[] = [];
   for (const line of listed.data.split('\n')) {
@@ -111,7 +92,7 @@ function isWatchedBranchName(localConfig: ResolvedProjectLocalConfig, branch: st
 
 /** The branches with a local `refs/remotes/origin/<branch>` tracking ref (`origin/HEAD` aside). */
 async function listTrackedBranches(projectRoot: string): Promise<BranchName[]> {
-  const listed = await git(projectRoot, ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/']);
+  const listed = await runGitCommand({ cwd: projectRoot, args: ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/'] });
   if (!listed.success) return [];
   const prefix = 'refs/remotes/origin/';
   return listed.data
@@ -160,7 +141,7 @@ export async function readChangedBranches(input: {
     );
   }
   for (const branch of toRead) {
-    const sha = await git(projectRoot, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`]);
+    const sha = await runGitCommand({ cwd: projectRoot, args: ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`] });
     if (!sha.success) {
       logger.warn(`origin/${branch} cannot be read, keeping its last groups: ${sha.data}`);
       continue;

@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -7,6 +6,7 @@ import { type Failure, failure, type Success, success } from '@lumpcode/core';
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import { runGitCommand } from '../runGitCommand';
 
 /** `.lumpcode/worktrees/<branch>/` in the main worktree: the final path of a LumpExecution's worktree. */
 export function executionWorktreePath(input: { projectRoot: string; branch: string }): string {
@@ -28,14 +28,6 @@ export type ListedWorktree = {
   /** The lock reason when it parses as a `WorktreeLockReason`. */
   owner?: WorktreeLockReason;
 };
-
-function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) => {
-      resolve(error ? failure(`git ${args[0]} ${args[1] ?? ''} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-    });
-  });
-}
 
 /** Undoes git's C-style quoting (`"..."` with `\"`, `\\`, `\n`, `\t` and octal escapes). */
 export function cUnquote(value: string): string {
@@ -80,7 +72,7 @@ function parseLockReason(reason: string | undefined): WorktreeLockReason | undef
 
 /** Every worktree of the repo (`git worktree list --porcelain`), lock reasons unquoted and parsed. */
 export async function listExecutionWorktrees(input: { projectRoot: string }): Promise<Success<ListedWorktree[]> | Failure<string>> {
-  const listed = await runGit(input.projectRoot, ['worktree', 'list', '--porcelain']);
+  const listed = await runGitCommand({ cwd: input.projectRoot, args: ['worktree', 'list', '--porcelain'] });
   if (!listed.success) return listed;
   const worktrees: ListedWorktree[] = [];
   let current: ListedWorktree | undefined;
@@ -152,7 +144,7 @@ export async function addLockedExecutionWorktree(input: {
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async () => {
       await fs.mkdir(path.dirname(worktreePath), { recursive: true });
-      return runGit(projectRoot, [
+      return runGitCommand({ cwd: projectRoot, args: [
         'worktree',
         'add',
         '--detach',
@@ -161,7 +153,7 @@ export async function addLockedExecutionWorktree(input: {
         JSON.stringify(reason),
         worktreePath,
         sha,
-      ]);
+      ] });
     },
   });
   if (!locked.success) return lockFailure(locked.data);
@@ -198,7 +190,7 @@ export async function removeExecutionWorktree(input: {
       const worktree = found.data;
       if (worktree === undefined) {
         await fs.rm(worktreePath, { recursive: true, force: true });
-        await runGit(projectRoot, ['worktree', 'prune']);
+        await runGitCommand({ cwd: projectRoot, args: ['worktree', 'prune'] });
         if (input.branch?.startsWith(LUMP_BRANCH_PREFIX)) await deleteBranchIfFree(projectRoot, input.branch);
         return success<RemoveExecutionWorktreeOutcome>('absent');
       }
@@ -208,7 +200,7 @@ export async function removeExecutionWorktree(input: {
       if (expectedLumpExecutionId !== undefined && worktree.owner?.lumpExecutionId !== expectedLumpExecutionId) {
         return success<RemoveExecutionWorktreeOutcome>('otherOwner');
       }
-      const removed = await runGit(projectRoot, ['worktree', 'remove', '-f', '-f', worktree.path]);
+      const removed = await runGitCommand({ cwd: projectRoot, args: ['worktree', 'remove', '-f', '-f', worktree.path] });
       if (!removed.success) return removed;
       for (const branch of new Set([worktree.branch, input.branch])) {
         if (branch?.startsWith(LUMP_BRANCH_PREFIX)) await deleteBranchIfFree(projectRoot, branch);
@@ -223,5 +215,5 @@ export async function removeExecutionWorktree(input: {
 async function deleteBranchIfFree(projectRoot: string, branch: string): Promise<void> {
   const listed = await listExecutionWorktrees({ projectRoot });
   if (listed.success && listed.data.some((worktree) => worktree.branch === branch)) return;
-  await runGit(projectRoot, ['branch', '-D', branch]);
+  await runGitCommand({ cwd: projectRoot, args: ['branch', '-D', branch] });
 }

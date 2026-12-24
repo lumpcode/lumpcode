@@ -1,22 +1,13 @@
-import { execFile } from 'node:child_process';
-
-import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
+import { type Failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import { DEFAULT_GROUP_CRON, groupIdFromPath, type NormalizedGroupConfig, parseGroupConfigFile } from '../groupConfig';
+import { runGitCommand } from '../runGitCommand';
 
 const GROUPS_TREE_PATH = '.lumpcode/groups';
 const LEGACY_DAEMONS_TREE_PATH = '.lumpcode/daemons';
 
 /** Group id of the implicit default group synthesized when no group files (and no legacy daemons) exist on any watched branch. */
 export const DEFAULT_IMPLICIT_GROUP_ID = 'default';
-
-function git(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-      resolve(error ? failure(`git ${args.join(' ')} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-    });
-  });
-}
 
 /** One group file kept on its branch (its `discoveryBranch` equals the branch read). */
 export type BranchGroup = { id: string; path: string; config: NormalizedGroupConfig };
@@ -55,9 +46,9 @@ export async function readBranchGroups(input: {
   const cached = cache.get(key);
   if (cached) return success(cached);
 
-  const listed = await git(projectRoot, ['ls-tree', '--name-only', sha, `${GROUPS_TREE_PATH}/`]);
+  const listed = await runGitCommand({ cwd: projectRoot, args: ['ls-tree', '--name-only', sha, `${GROUPS_TREE_PATH}/`] });
   if (!listed.success) return listed;
-  const legacyDaemons = await git(projectRoot, ['ls-tree', '--name-only', sha, `${LEGACY_DAEMONS_TREE_PATH}/`]);
+  const legacyDaemons = await runGitCommand({ cwd: projectRoot, args: ['ls-tree', '--name-only', sha, `${LEGACY_DAEMONS_TREE_PATH}/`] });
   if (!legacyDaemons.success) return legacyDaemons;
   const read: BranchGroupsRead = {
     branch,
@@ -72,7 +63,7 @@ export async function readBranchGroups(input: {
     const id = groupIdFromPath(filePath);
     if (id === undefined) continue;
     read.hasGroupFiles = true;
-    const shown = await git(projectRoot, ['show', `${sha}:${filePath}`]);
+    const shown = await runGitCommand({ cwd: projectRoot, args: ['show', `${sha}:${filePath}`] });
     if (!shown.success) return shown;
     const parsed = parseGroupConfigFile({ path: filePath, text: shown.data });
     if (!parsed.success) {

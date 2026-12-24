@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -6,7 +5,6 @@ import {
   type BranchName,
   type CommitSha,
   type Failure,
-  failure,
   isBranchName,
   isCommitSha,
   isWorkspacePath,
@@ -20,6 +18,7 @@ import type { BranchMoveFailure } from '../../types/BranchDiscovery';
 import { copyEnvFiles } from '../copyEnvFiles';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { runGitCommand } from '../runGitCommand';
 import { runRefreshCommand } from '../runRefreshCommand';
 
 /** In the slot's private git dir: `{ branch, sha }` of the last finished refresh. */
@@ -64,19 +63,6 @@ export class BranchTaken extends Error {
   }
 }
 
-export function runGit(cwd: string, args: string[]): Promise<Success<string> | Failure<string>> {
-  return new Promise((resolve) => {
-    execFile(
-      'git',
-      args,
-      { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
-      (error, stdout, stderr) => {
-        resolve(error ? failure(`git ${args.join(' ')} failed: ${String(stderr).trim() || error.message}`) : success(String(stdout)));
-      },
-    );
-  });
-}
-
 /** Slot 0 is the main worktree; slot n is `.lumpcode/discovery/<n>/`. */
 export function discoverySlotPath(input: { projectRoot: string; index: number }): WorkspacePath {
   if (!Number.isInteger(input.index) || input.index < 0) throw new Error(`invalid discovery worktree slot ${input.index}`);
@@ -86,7 +72,7 @@ export function discoverySlotPath(input: { projectRoot: string; index: number })
 }
 
 export async function privateGitDir(slotPath: string): Promise<string | undefined> {
-  const result = await runGit(slotPath, ['rev-parse', '--absolute-git-dir']);
+  const result = await runGitCommand({ cwd: slotPath, args: ['rev-parse', '--absolute-git-dir'] });
   return result.success ? result.data.trim() : undefined;
 }
 
@@ -112,7 +98,7 @@ export async function readSlot(projectRoot: string, index: number): Promise<Slot
   const slotPath = discoverySlotPath({ projectRoot, index });
   const exists = index === 0 || (await isWorktree(slotPath));
   if (!exists) return { index, path: slotPath, exists, lastReadAt: 0 };
-  const head = await runGit(slotPath, ['symbolic-ref', '--short', '-q', 'HEAD']);
+  const head = await runGitCommand({ cwd: slotPath, args: ['symbolic-ref', '--short', '-q', 'HEAD'] });
   const gitDir = await privateGitDir(slotPath);
   const lastRead = gitDir ? await fs.readFile(path.join(gitDir, LAST_READ_MARKER), 'utf8').catch(() => '') : '';
   const lastReadAt = Date.parse(lastRead.trim());
@@ -138,7 +124,7 @@ export function candidateOrder(slots: SlotState[], branch: string): SlotState[] 
 }
 
 async function appendGitInfoExclude(projectRoot: string): Promise<void> {
-  const commonDir = await runGit(projectRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const commonDir = await runGitCommand({ cwd: projectRoot, args: ['rev-parse', '--path-format=absolute', '--git-common-dir'] });
   if (!commonDir.success) return;
   const excludePath = path.join(commonDir.data.trim(), 'info', 'exclude');
   const content = await fs.readFile(excludePath, 'utf8').catch(() => '');
@@ -156,7 +142,7 @@ export async function realPath(target: string): Promise<string> {
 
 /** The worktree other than `exceptPath` that has `branch` checked out, from `git worktree list --porcelain`. */
 async function worktreeHoldingBranch(input: { projectRoot: string; branch: string; exceptPath: string }): Promise<string | undefined> {
-  const listed = await runGit(input.projectRoot, ['worktree', 'list', '--porcelain']);
+  const listed = await runGitCommand({ cwd: input.projectRoot, args: ['worktree', 'list', '--porcelain'] });
   if (!listed.success) return undefined;
   const except = await realPath(input.exceptPath);
   let current: string | undefined;
@@ -180,7 +166,7 @@ export async function moveSlot(input: {
   const { projectRoot, slot, branch, gitLock, logger, signal } = input;
   const refreshed = await refreshRemoteTrackingRefs({ projectRoot, branches: [branch], gitLock });
   if (!refreshed.success) throw new MoveFailure('fetch', refreshed.data);
-  const tip = await runGit(projectRoot, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`]);
+  const tip = await runGitCommand({ cwd: projectRoot, args: ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`] });
   if (!tip.success) throw new MoveFailure('fetch', `origin/${branch} not found`);
   const sha = tip.data.trim();
   if (!isCommitSha(sha)) throw new MoveFailure('fetch', `origin/${branch} returned an invalid sha: ${sha}`);
@@ -196,21 +182,21 @@ export async function moveSlot(input: {
       if (!slot.exists) {
         await appendGitInfoExclude(projectRoot);
         // A folder left without its worktree (pruned, or a crash in add) is replaced.
-        await runGit(projectRoot, ['worktree', 'prune']);
+        await runGitCommand({ cwd: projectRoot, args: ['worktree', 'prune'] });
         await fs.rm(slot.path, { recursive: true, force: true });
         await fs.mkdir(path.dirname(slot.path), { recursive: true });
-        const added = await runGit(projectRoot, ['worktree', 'add', '-B', branch, slot.path, `refs/remotes/origin/${branch}`]);
+        const added = await runGitCommand({ cwd: projectRoot, args: ['worktree', 'add', '-B', branch, slot.path, `refs/remotes/origin/${branch}`] });
         return added.success ? success({}) : added;
       }
       // A move that dies after the reset is redone: the marker no longer matches.
       const gitDir = await privateGitDir(slot.path);
       if (gitDir) await fs.rm(path.join(gitDir, REFRESHED_MARKER), { force: true });
-      const hasLocal = await runGit(slot.path, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
+      const hasLocal = await runGitCommand({ cwd: slot.path, args: ['rev-parse', '--verify', '-q', `refs/heads/${branch}`] });
       const switched = hasLocal.success
-        ? await runGit(slot.path, ['switch', '--discard-changes', branch])
-        : await runGit(slot.path, ['switch', '--discard-changes', '-c', branch, '--track', `origin/${branch}`]);
+        ? await runGitCommand({ cwd: slot.path, args: ['switch', '--discard-changes', branch] })
+        : await runGitCommand({ cwd: slot.path, args: ['switch', '--discard-changes', '-c', branch, '--track', `origin/${branch}`] });
       if (!switched.success) return switched;
-      const reset = await runGit(slot.path, ['reset', '-q', '--hard', `refs/remotes/origin/${branch}`]);
+      const reset = await runGitCommand({ cwd: slot.path, args: ['reset', '-q', '--hard', `refs/remotes/origin/${branch}`] });
       return reset.success ? success({}) : reset;
     },
   });
