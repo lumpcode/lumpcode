@@ -40,9 +40,10 @@ function heldNote(lumpName: string, contextName: string, reservation: ContextRes
  * up to `numberOfContextsPerBranch` free contexts or the one `contextName`, checks
  * `maximumNumberOfConcurrentBranches` via `openLumpBranches` (unmerged remote `lump/<lump>/*`
  * heads plus queued/running LumpExecutions and executions pushed at or after the `ls-remote`;
- * reached: Failure naming the cap and the branches), and writes the LumpExecution straight into
- * `running/` under `owner`. Never writes a due item. Lines come from branch discovery; this
- * loads no user code.
+ * reached: Failure naming the cap and the branches) and `maxParallelRuns` against the lump's
+ * queued and running LumpExecutions (reached: Failure naming the cap and their branches), and
+ * writes the LumpExecution straight into `running/` under `owner`. Never writes a due item.
+ * Lines come from branch discovery; this loads no user code.
  */
 export async function planIndependentLumpExecution(input: {
   projectRoot: string;
@@ -127,21 +128,32 @@ export async function planIndependentLumpExecution(input: {
           done: (await queue.list('done')).map(({ item }) => item),
         })
       : [];
-    let capped = false;
+    const active = reservations.branches.get(lumpName) ?? [];
+    let branchCap: number | undefined;
+    let parallelCap: number | undefined;
     const entry = buildPlanningQueues({
       lines: candidates,
       reserved: new Map([[lumpName, new Set(reserved.keys())]]),
       openBranches: new Map([[lumpName, open.length]]),
+      activeRuns: new Map([[lumpName, active.length]]),
       demand: new Map([[lumpName, 1]]),
-      onCap: () => {
-        capped = true;
+      onCap: (_lumpName, cap) => {
+        branchCap = cap;
+      },
+      onParallelCap: (_lumpName, cap) => {
+        parallelCap = cap;
       },
     }).get(lumpName)?.[0];
-    if (capped) {
-      const cap = candidates.find((line) => line.maximumNumberOfConcurrentBranches !== undefined)?.maximumNumberOfConcurrentBranches;
+    if (branchCap !== undefined) {
       return failure(
         `Lump "${lumpName}" has ${open.length} open branch(es) (${open.join(', ')}), `
-        + `which meets or exceeds maximumNumberOfConcurrentBranches (${cap}). Merge or close one, then run again.`,
+        + `which meets or exceeds maximumNumberOfConcurrentBranches (${branchCap}). Merge or close one, then run again.`,
+      );
+    }
+    if (parallelCap !== undefined) {
+      return failure(
+        `Lump "${lumpName}" has ${active.length} queued or running execution(s) (${active.join(', ')}), `
+        + `which meets or exceeds maxParallelRuns (${parallelCap}). Wait for one to finish, then run again.`,
       );
     }
     if (!entry) {

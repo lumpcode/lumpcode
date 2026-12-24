@@ -102,6 +102,7 @@ export async function jsConfigToRunLumpInput({
     disabled: _disabled,
     keepHistory,
     maximumNumberOfConcurrentBranches: _maximumNumberOfConcurrentBranches,
+    maxParallelRuns: _maxParallelRuns,
     verbose: _configVerbose,
     prepare: rawPrepare,
     workflow: rawWorkflow,

@@ -3,22 +3,19 @@ import * as path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createSpyLogger, type SpyLogger } from '../../testing/createSpyLogger';
+import { createSpyLogger } from '../../testing/createSpyLogger';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
+import { inProcessBranchDiscovery, plannerTestContext, readPlannerTick } from '../../testing/plannerTestContext';
 import type { BranchDiscoveryLines } from '../../types/BranchDiscovery';
 import type { DueItem } from '../../types/DueItem';
-import { discoverBranch } from '../discoverBranch';
 import { execGit } from '../execGit';
 import type { ProcessOwner } from '../fileQueue';
-import { createTickState, runOrchestratorTick, type TickState } from '../orchestratorTick';
+import { runOrchestratorTick } from '../orchestratorTick';
 import { readProcessStartId } from '../processStartId';
-import { type BranchDiscoveryRunner, createPlannerState, planBatch, type PlannerContext } from './main';
+import { type BranchDiscoveryRunner, planBatch, type PlannerContext } from './main';
 
 const DEAD: ProcessOwner = { pid: 999_999_999, startId: '1' };
-
-/** Branch discovery in this process (Vitest has no CLI bundle to re-run), on the real pool. */
-const inProcess: BranchDiscoveryRunner = (input) => discoverBranch({ ...input, slotWaitTimeoutMs: 30_000 });
 
 describe('planBatch', () => {
   let project: OrchestratorProject;
@@ -31,40 +28,8 @@ describe('planBatch', () => {
     project = await createOrchestratorProject({ prefix: 'orchestrator-planner-', ...input });
   }
 
-  async function readTick(): Promise<TickState> {
-    const state = createTickState();
-    await runOrchestratorTick({
-      projectRoot: project.projectRoot,
-      globalConfigFolderPath: project.globalConfigFolderPath,
-      projectName: EXECUTOR_TEST_PROJECT,
-      localConfig: await project.localConfig(),
-      state,
-      dueQueue: project.dueQueue,
-      logger: createSpyLogger(),
-      // Far from any fire: the tests write their due items themselves.
-      now: new Date('2026-12-13T10:01:00Z'),
-    });
-    return state;
-  }
-
-  async function context(fields: Partial<PlannerContext> = {}): Promise<PlannerContext & { logger: SpyLogger }> {
-    const localConfig = await project.localConfig();
-    return {
-      projectRoot: project.projectRoot,
-      globalConfigFolderPath: project.globalConfigFolderPath,
-      projectName: EXECUTOR_TEST_PROJECT,
-      localConfig,
-      maxParallelRun: localConfig.maxParallelRun ?? 1,
-      owner: { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' },
-      dueQueue: project.dueQueue,
-      executionQueue: project.queue,
-      tickState: fields.tickState ?? (await readTick()),
-      state: createPlannerState(),
-      logger: createSpyLogger(),
-      runBranchDiscovery: inProcess,
-      ...fields,
-    } as PlannerContext & { logger: SpyLogger };
-  }
+  const readTick = () => readPlannerTick(project);
+  const context = (fields: Partial<PlannerContext> = {}) => plannerTestContext(project, fields);
 
   async function enqueue(...items: DueItem[]) {
     for (const item of items) await project.dueQueue.enqueue(item);
@@ -208,7 +173,7 @@ describe('planBatch', () => {
       };
       calls.push(call);
       if (input.discovery.branch === 'feature/slow') await new Promise((resolve) => setTimeout(resolve, 2_500));
-      const result = await inProcess(input);
+      const result = await inProcessBranchDiscovery(input);
       call.end = Date.now();
       return result;
     };
@@ -257,7 +222,7 @@ describe('planBatch', () => {
     await fs.writeFile(path.join(nested, 'docs', 'phantom.md'), 'phantom');
 
     const read = async () => {
-      const result = await inProcess({
+      const result = await inProcessBranchDiscovery({
         projectRoot: project.projectRoot,
         globalConfigFolderPath: project.globalConfigFolderPath,
         logger: createSpyLogger(),
@@ -288,7 +253,7 @@ describe('planBatch', () => {
     const calls: string[] = [];
     const counting: BranchDiscoveryRunner = (input) => {
       calls.push(input.discovery.branch);
-      return inProcess(input);
+      return inProcessBranchDiscovery(input);
     };
     const ctx = await context({ runBranchDiscovery: counting });
     await enqueue(project.dueItem({ lumpName: 'm', cyclePosition: 0 }));
@@ -308,7 +273,7 @@ describe('planBatch', () => {
     const ctx = await context();
     const [batch, run] = await Promise.all([
       planBatch(ctx),
-      inProcess({
+      inProcessBranchDiscovery({
         projectRoot: project.projectRoot,
         globalConfigFolderPath: project.globalConfigFolderPath,
         logger: createSpyLogger(),
@@ -411,20 +376,6 @@ describe('planBatch', () => {
     expect(await doneDue()).toEqual({ [items[0]!.id]: expect.objectContaining({ status: 'planned' }) });
   });
 
-  it('maximumNumberOfConcurrentBranches reached plans nothing more for that lump', async () => {
-    await setup({ localJson: { maxParallelRun: 3 } });
-    await project.lump('capped', contextsLumpConfig({ contexts: [['x', 1], ['y', 2]], extra: `  maximumNumberOfConcurrentBranches: 1,` }));
-    await project.group('g', { discoveryBranch: 'main' });
-    // An open lump branch on the remote (not merged anywhere).
-    await project.push('lump/capped/old', { 'old.txt': 'old' });
-    const item = project.dueItem({ lumpName: 'capped' });
-    await enqueue(item);
-
-    const result = await planBatch(await context());
-    expect(result.planned).toEqual([]);
-    expect((await doneDue())[item.id]).toMatchObject({ status: 'nothingToDo', message: 'maximumNumberOfConcurrentBranches reached for lump capped' });
-  });
-
   describe('fresh at the moment of acting', () => {
     /** A runner whose children on `branch` return only once `open()` is called; `started` resolves when one is running. */
     function gated(branch: string) {
@@ -436,7 +387,7 @@ describe('planBatch', () => {
       let gatedOnce = false;
       const runner: BranchDiscoveryRunner = async (input) => {
         calls.push({ branch: input.discovery.branch, lumps: input.discovery.lumps.map((lump) => lump.lumpName) });
-        const read = await inProcess(input);
+        const read = await inProcessBranchDiscovery(input);
         if (input.discovery.branch === branch && !gatedOnce) {
           gatedOnce = true;
           started();

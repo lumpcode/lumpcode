@@ -148,6 +148,7 @@ async function readLine(input: {
     ...(lump.jsConfig.maximumNumberOfConcurrentBranches !== undefined
       ? { maximumNumberOfConcurrentBranches: lump.jsConfig.maximumNumberOfConcurrentBranches }
       : {}),
+    ...(lump.jsConfig.maxParallelRuns !== undefined ? { maxParallelRuns: lump.jsConfig.maxParallelRuns } : {}),
   };
 }
 

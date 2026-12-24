@@ -92,6 +92,7 @@ lumpcode followup-close <id>         # end one now: its onClose handlers run, th
 - Pause a lump with `"disabled": true`, push, merge. The worker skips it and stays up.
 - Change when lumps run, or give one a bigger share, with a [group](../config/groups.md). Push it; no restart.
 - Cap a lump's branches on the remote with `maximumNumberOfConcurrentBranches` so the worker waits for your reviews. A branch stops counting once the worker has fetched a non-lump branch that contains its tip, or that already has every `LUMP: <lumpName> - <context>` line from that branch. Keep those lines when you squash or rebase. A branch with no line, or a squash that drops one, still counts until you delete it (`lumpcode clean --lumpName <name>`, or the host's delete-branch-on-merge).
+- Run a lump one execution at a time with `maxParallelRuns: 1`, while other lumps still use the worker's `maxParallelRun`. A pushed branch does not count toward it, so pair it with `maximumNumberOfConcurrentBranches` to let a few branches wait for review. See [lump config](../config/lump.md).
 
 Changed `.lumpcode/local.json` on the worker, pushed a `project.json` change, or upgraded the CLI? Run `lumpcode restart`. Lumps and groups are re-read from git; the worker reads its own config once, when it starts.
 

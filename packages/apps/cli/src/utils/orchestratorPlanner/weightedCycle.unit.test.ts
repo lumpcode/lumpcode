@@ -131,6 +131,37 @@ describe('buildPlanningQueues', () => {
     expect(capped).toEqual(['lump']);
   });
 
+  it('maxParallelRuns caps the queue at maxParallelRuns minus the active runs', () => {
+    const parallelCapped: string[] = [];
+    const lines = [line({ maxParallelRuns: 3, contexts: [['a', 1], ['b', 2], ['c', 3], ['d', 4]] })];
+    const queues = buildPlanningQueues({
+      lines,
+      reserved: new Map(),
+      activeRuns: new Map([['lump', 1]]),
+      onParallelCap: (lumpName) => parallelCapped.push(lumpName),
+    });
+    expect(summary(queues)).toEqual(['main:a', 'main:b']);
+    expect(parallelCapped).toEqual(['lump']);
+    expect(summary(buildPlanningQueues({ lines, reserved: new Map() }))).toEqual(['main:a', 'main:b', 'main:c']);
+  });
+
+  it('the stricter of maxParallelRuns and maximumNumberOfConcurrentBranches wins, each calling its own hook', () => {
+    const hits = (input: { maxParallelRuns: number; maximumNumberOfConcurrentBranches: number }) => {
+      const calls: string[] = [];
+      const queues = buildPlanningQueues({
+        lines: [line({ ...input, contexts: [['a', 1], ['b', 2], ['c', 3]] })],
+        reserved: new Map(),
+        openBranches: new Map([['lump', 1]]),
+        activeRuns: new Map([['lump', 0]]),
+        onCap: () => calls.push('branches'),
+        onParallelCap: () => calls.push('parallel'),
+      });
+      return { planned: summary(queues), calls };
+    };
+    expect(hits({ maxParallelRuns: 1, maximumNumberOfConcurrentBranches: 3 })).toEqual({ planned: ['main:a'], calls: ['parallel'] });
+    expect(hits({ maxParallelRuns: 3, maximumNumberOfConcurrentBranches: 2 })).toEqual({ planned: ['main:a'], calls: ['branches'] });
+  });
+
   it('skips lines with an error', () => {
     const queues = buildPlanningQueues({ lines: [line({ error: 'boom', contexts: [['a', 1]] })], reserved: new Map() });
     expect(queues.get('lump')).toBeUndefined();
