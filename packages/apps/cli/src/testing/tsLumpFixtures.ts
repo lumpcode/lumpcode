@@ -86,13 +86,6 @@ export async function writeLumpConfigTs(lumpDir: string, body: string): Promise<
   return configPath;
 }
 
-export async function writeLumpHookTs(lumpDir: string, name: string, body: string): Promise<string> {
-  const hookPath = path.join(lumpDir, name);
-  await fs.mkdir(path.dirname(hookPath), { recursive: true });
-  await fs.writeFile(hookPath, body, 'utf-8');
-  return hookPath;
-}
-
 export async function writeCommandModuleTs(commandsDir: string, name: string, body: string): Promise<string> {
   await fs.mkdir(commandsDir, { recursive: true });
   const commandPath = path.join(commandsDir, `${name}.ts`);

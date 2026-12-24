@@ -3,13 +3,11 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { pathExists } from '@lumpcode/core';
-import { expect } from 'vitest';
 
 import type { LocalConfig } from '../types/LocalConfig';
 import type { ProjectJsonConfig } from '../types/ProjectJsonConfig';
 import {
   appendMissingGitignoreLines,
-  createTempTestDirs,
   execGit,
   gitCommitAllAndPush,
   initBareRemoteAndCheckout as initBareRemoteAndCheckoutUtil,
@@ -78,10 +76,6 @@ export async function writeMinimalLump(
 
 export function gitCurrentBranch(cwd: string): string {
   return execGit('rev-parse --abbrev-ref HEAD', cwd);
-}
-
-export function assertCheckoutBranch(cwd: string, expected: string): void {
-  expect(gitCurrentBranch(cwd)).toBe(expected);
 }
 
 export async function createIntegrationBranch(input: {
@@ -185,49 +179,4 @@ async function commitLumpcodeMetadataOnCurrentBranch(projectRoot: string): Promi
   } catch {
     execGit('push -u origin HEAD', projectRoot);
   }
-}
-
-export async function scaffoldMultiBranchProject(input: {
-  projectName: string;
-  localConfig: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>;
-  mainLumps?: MultiBranchLumpSpec[];
-  integrationBranches?: Array<{
-    branchName: string;
-    lumpSpecs?: MultiBranchLumpSpec[];
-    extraFiles?: Record<string, string>;
-  }>;
-}): Promise<{
-  projectRoot: string;
-  remoteDir: string;
-  globalConfigFolderPath: string;
-  localConfigFolderPath: string;
-}> {
-  const { projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-mbb-' });
-
-  initBareRemoteAndCheckout(projectRoot, remoteDir);
-  await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-  await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: input.projectName } });
-  await writeLocalJson(localConfigFolderPath, input.localConfig);
-
-  for (const spec of input.mainLumps ?? []) {
-    await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
-  }
-
-  if ((input.mainLumps ?? []).length > 0 || Object.keys(input.localConfig).length > 0) {
-    execGit('add -A', projectRoot);
-    execGit('commit -m "main lumps"', projectRoot);
-    execGit('push origin main', projectRoot);
-  }
-
-  for (const branch of input.integrationBranches ?? []) {
-    await createIntegrationBranch({
-      projectRoot,
-      remoteDir,
-      branchName: branch.branchName,
-      lumpSpecs: branch.lumpSpecs,
-      extraFiles: branch.extraFiles,
-    });
-  }
-
-  return { projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath };
 }

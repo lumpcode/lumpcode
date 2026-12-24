@@ -38,15 +38,6 @@ export async function startGroupWithOrphan(input: {
   throw new Error(`timed out waiting for ${readyFile}`);
 }
 
-/** Polls until `pid` is gone, or throws after `timeoutMs`. */
-export async function waitUntilPidGone(pid: number, timeoutMs = 5000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (isProcessAlive(pid, { onProbeError: 'dead' })) {
-    if (Date.now() > deadline) throw new Error(`pid ${pid} still alive`);
-    await sleep(20);
-  }
-}
-
 export function killBestEffort(pids: number[]): void {
   for (const pid of pids) {
     try {
