@@ -68,6 +68,7 @@ export async function recoverExecutionOrphans(input: {
 export async function readReservations(queue: ExecutionQueue): Promise<Reservations> {
   const contexts = new Map<LumpName, Map<ContextName, ContextReservation>>();
   const branches = new Map<LumpName, BranchName[]>();
+  const seen = new Set<LumpExecutionId>();
   for (const folder of ['queued', 'running'] as const) {
     for (const { item } of await queue.list(folder)) {
       if (!isLumpName(item.lumpName) || !isLumpExecutionId(item.id)) continue;
@@ -76,6 +77,8 @@ export async function readReservations(queue: ExecutionQueue): Promise<Reservati
         if (isContextName(name)) held.set(name, { lumpExecutionId: item.id, queued: folder === 'queued' });
       }
       contexts.set(item.lumpName, held);
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
       const branch = lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix });
       if (isBranchName(branch)) {
         branches.set(item.lumpName, [...(branches.get(item.lumpName) ?? []), branch]);
@@ -167,9 +170,9 @@ export function buildPlanningQueues(input: {
   activeRuns?: Map<LumpName, number>;
   demand?: Map<LumpName, number>;
   /** Called once for a lump whose queue stopped on `maximumNumberOfConcurrentBranches`. */
-  onCap?: (lumpName: LumpName) => void;
+  onCap?: (lumpName: LumpName, cap: number) => void;
   /** Called once for a lump whose queue stopped on `maxParallelRuns`. */
-  onParallelCap?: (lumpName: LumpName) => void;
+  onParallelCap?: (lumpName: LumpName, cap: number) => void;
 }): Map<LumpName, PlanningQueue> {
   const byLump = new Map<LumpName, DiscoveredLine[]>();
   for (const line of input.lines) {
@@ -196,12 +199,12 @@ export function buildPlanningQueues(input: {
       if (!best) break;
       const cap = best.line.maximumNumberOfConcurrentBranches;
       if (cap !== undefined && branches >= cap) {
-        input.onCap?.(lumpName);
+        input.onCap?.(lumpName, cap);
         break;
       }
       const parallelCap = best.line.maxParallelRuns;
       if (parallelCap !== undefined && activeRuns >= parallelCap) {
-        input.onParallelCap?.(lumpName);
+        input.onParallelCap?.(lumpName, parallelCap);
         break;
       }
       const contextNames = best.free.slice(0, Math.max(1, best.line.numberOfContextsPerBranch ?? 1)).map((context) => context.name);

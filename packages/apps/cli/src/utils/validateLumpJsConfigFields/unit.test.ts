@@ -290,7 +290,20 @@ describe('validateLumpJsConfigFields', () => {
     });
 
     it('rejects 0, negatives, floats and non-numbers, naming maxParallelRuns', () => {
-      for (const [maxParallelRuns, shown] of [[0, '0'], [-1, '-1'], [1.5, '1.5'], ['2', '"2"'], [null, 'null'], [Number.NaN, 'NaN']] as const) {
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+      const cases = [
+        [0, '0'],
+        [-1, '-1'],
+        [1.5, '1.5'],
+        [Number.NaN, 'NaN'],
+        [Number.POSITIVE_INFINITY, 'Infinity'],
+        ['2', '"2"'],
+        [null, 'null'],
+        [1n, '1'],
+        [circular, '[object Object]'],
+      ] as const;
+      for (const [maxParallelRuns, shown] of cases) {
         expect(validate({ workflow, contexts, maxParallelRuns })).toEqual({
           success: false,
           data: `maxParallelRuns must be a positive integer (got ${shown}).`,

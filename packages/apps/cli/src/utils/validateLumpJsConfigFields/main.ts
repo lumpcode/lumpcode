@@ -51,6 +51,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function formatInvalidValue(value: unknown): string {
+  if (typeof value === 'number') return String(value);
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
 /** The lump's `agent` shape: undefined when valid, else the failure line. */
 function agentFieldError(agent: unknown): string | undefined {
   if (agent === undefined) return undefined;
@@ -117,7 +126,7 @@ export function validateLumpJsConfigFields(input: {
 
   const { maxParallelRuns } = fields;
   if (maxParallelRuns !== undefined && !(typeof maxParallelRuns === 'number' && Number.isInteger(maxParallelRuns) && maxParallelRuns >= 1)) {
-    return failure(`${MAX_PARALLEL_RUNS_INVALID} (got ${typeof maxParallelRuns === 'number' ? maxParallelRuns : JSON.stringify(maxParallelRuns) ?? String(maxParallelRuns)}).`);
+    return failure(`${MAX_PARALLEL_RUNS_INVALID} (got ${formatInvalidValue(maxParallelRuns)}).`);
   }
 
   if (fields.prepare !== undefined && typeof fields.prepare !== 'function') {

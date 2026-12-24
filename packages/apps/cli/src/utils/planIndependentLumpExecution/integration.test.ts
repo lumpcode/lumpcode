@@ -170,21 +170,45 @@ describe('planIndependentLumpExecution', () => {
   });
 
   it('fails when maxParallelRuns is reached by queued and running LumpExecutions of the lump, not by done ones or other lumps', async () => {
+    await project.queue.enqueue(project.lumpExecution({ id: 'le-queued0000000000', lumpName: 'lump', contextNames: ['q'] }));
     await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-running000000000', lumpName: 'lump', contextNames: ['r'] }), owner);
     await project.queue.enqueue(project.lumpExecution({ id: 'le-otherlump0000000', lumpName: 'other', contextNames: ['o'] }));
     await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-pushed0000000000', lumpName: 'lump', contextNames: ['p'] }), owner);
     await project.queue.complete('le-pushed0000000000', { status: 'pushed', finishedAt: new Date().toISOString(), pushedAt: new Date().toISOString(), branch: 'lump/lump/p' });
 
-    const atCap = await plan({ lines: [line({ maxParallelRuns: 1, maximumNumberOfConcurrentBranches: 5, contexts: [['new', 0]] })] });
+    const atCap = await plan({ lines: [line({ maxParallelRuns: 2, maximumNumberOfConcurrentBranches: 5, contexts: [['new', 0]] })] });
     expect(atCap.success).toBe(false);
     if (!atCap.success) {
-      expect(atCap.data).toContain('maxParallelRuns (1)');
+      expect(atCap.data).toContain('maxParallelRuns (2)');
+      expect(atCap.data).toContain('lump/lump/q');
       expect(atCap.data).toContain('lump/lump/r');
       expect(atCap.data).not.toContain('lump/lump/p');
     }
 
-    const underCap = await plan({ lines: [line({ maxParallelRuns: 2, contexts: [['new', 0]] })] });
+    const underCap = await plan({ lines: [line({ maxParallelRuns: 3, contexts: [['new', 0]] })] });
     expect(underCap.success && underCap.data.kind).toBe('planned');
+  });
+
+  it('names the winning line cap when discovery branches disagree on maxParallelRuns or maximumNumberOfConcurrentBranches', async () => {
+    await project.queue.enqueueClaimed(project.lumpExecution({ id: 'le-running000000000', lumpName: 'lump', contextNames: ['r'] }), owner);
+
+    const parallel = await plan({
+      lines: [
+        line({ discoveryBranch: 'feature/a', discoveryRuleIndex: 0, maxParallelRuns: 5, contexts: [['a', 10]] }),
+        line({ discoveryBranch: 'feature/b', discoveryRuleIndex: 1, maxParallelRuns: 1, contexts: [['b', 1]] }),
+      ],
+    });
+    expect(parallel.success).toBe(false);
+    if (!parallel.success) expect(parallel.data).toContain('maxParallelRuns (1)');
+
+    const branches = await plan({
+      lines: [
+        line({ discoveryBranch: 'feature/a', discoveryRuleIndex: 0, maximumNumberOfConcurrentBranches: 5, contexts: [['a', 10]] }),
+        line({ discoveryBranch: 'feature/b', discoveryRuleIndex: 1, maximumNumberOfConcurrentBranches: 1, contexts: [['b', 1]] }),
+      ],
+    });
+    expect(branches.success).toBe(false);
+    if (!branches.success) expect(branches.data).toContain('maximumNumberOfConcurrentBranches (1)');
   });
 
   it('never reserves the same context twice when two planners run at once', async () => {

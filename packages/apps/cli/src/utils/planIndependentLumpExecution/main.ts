@@ -129,33 +129,31 @@ export async function planIndependentLumpExecution(input: {
         })
       : [];
     const active = reservations.branches.get(lumpName) ?? [];
-    let capped = false;
-    let parallelCapped = false;
+    let branchCap: number | undefined;
+    let parallelCap: number | undefined;
     const entry = buildPlanningQueues({
       lines: candidates,
       reserved: new Map([[lumpName, new Set(reserved.keys())]]),
       openBranches: new Map([[lumpName, open.length]]),
       activeRuns: new Map([[lumpName, active.length]]),
       demand: new Map([[lumpName, 1]]),
-      onCap: () => {
-        capped = true;
+      onCap: (_lumpName, cap) => {
+        branchCap = cap;
       },
-      onParallelCap: () => {
-        parallelCapped = true;
+      onParallelCap: (_lumpName, cap) => {
+        parallelCap = cap;
       },
     }).get(lumpName)?.[0];
-    if (capped) {
-      const cap = candidates.find((line) => line.maximumNumberOfConcurrentBranches !== undefined)?.maximumNumberOfConcurrentBranches;
+    if (branchCap !== undefined) {
       return failure(
         `Lump "${lumpName}" has ${open.length} open branch(es) (${open.join(', ')}), `
-        + `which meets or exceeds maximumNumberOfConcurrentBranches (${cap}). Merge or close one, then run again.`,
+        + `which meets or exceeds maximumNumberOfConcurrentBranches (${branchCap}). Merge or close one, then run again.`,
       );
     }
-    if (parallelCapped) {
-      const cap = candidates.find((line) => line.maxParallelRuns !== undefined)?.maxParallelRuns;
+    if (parallelCap !== undefined) {
       return failure(
         `Lump "${lumpName}" has ${active.length} queued or running execution(s) (${active.join(', ')}), `
-        + `which meets or exceeds maxParallelRuns (${cap}). Wait for one to finish, then run again.`,
+        + `which meets or exceeds maxParallelRuns (${parallelCap}). Wait for one to finish, then run again.`,
       );
     }
     if (!entry) {
