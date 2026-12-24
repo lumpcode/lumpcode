@@ -70,7 +70,6 @@ type ExecutionQueue = ReturnType<typeof openExecutionQueue>;
 type DueQueue = ReturnType<typeof openDueQueue>;
 type Queues = { executionQueue: ExecutionQueue; dueQueue: DueQueue };
 type Selector = { lumpName: string } | { id: string };
-/** A signalled executor `--force` kills if it does not stop in time. */
 type KillTarget = { candidate: Candidate; owner: ProcessOwner };
 type TargetResult = { outcome: CancelOutcome; killTarget?: KillTarget };
 
