@@ -1,7 +1,6 @@
 import * as path from 'node:path';
 
 import type {
-  Context,
   Failure,
   Logger,
   LumpName,
@@ -9,7 +8,7 @@ import type {
   RunLumpInput,
   Success,
 } from '@lumpcode/core';
-import { failure, sourceContexts, success } from '@lumpcode/core';
+import { success } from '@lumpcode/core';
 
 import type {
   AgentCommandModule,
@@ -21,21 +20,16 @@ import { createCliAgent } from '../createCliAgent';
 import { createCliGit } from '../createCliGit';
 import { ensurePresetCommandsInstalled } from '../ensurePresetCommandsInstalled';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
-import { isGitRefGlob } from '../isGitRefGlob';
 import { createLiveStepOutput } from '../lumpTranscriptFilePath';
-import { makeGatedGitFns } from '../makeGatedGitFns';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
 import { makeLumpWorkspaceFns } from '../makeLumpWorkspaceFns';
 import { noopLogger } from '../noopLogger';
-import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
-import { rejectCommandLifecycleExports } from '../rejectCommandLifecycleExports';
-import { resolveLumpDiscoveryBranch } from '../resolveLumpBranches';
-import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
+import { resolveConcreteDiscoveryBranch, resolveRunBaseBranch } from './branches';
 import {
   loadWorkflowCommandModule,
   makeBranchFn,
-  makeSharedNoopGitFns,
-  resolveConcreteBaseBranch,
+  makeRunGitFns,
+  preloadDefaultAgentCommand,
   resolveContextsField,
   resolveFinishField,
   resolveGetKeepHistoryFilePathFn,
@@ -58,7 +52,7 @@ export async function jsConfigToRunLumpInput({
   afterExecutionWorktreeSwitch,
   logger = noopLogger,
   localConfig,
-  effectiveDiscoveryBranch: providedEffectiveDiscoveryBranch,
+  effectiveDiscoveryBranch,
   gitLock,
   liveStepWrite,
 }: {
@@ -97,7 +91,7 @@ export async function jsConfigToRunLumpInput({
   liveStepWrite?: (text: string) => void;
 }): Promise<Success<RunLumpInput> | Failure<string>> {
   const {
-    baseBranch: lumpBaseBranchOverride,
+    baseBranch: _baseBranch,
     agent,
     timeoutMillis: configTimeoutMillis,
     finishTimeoutMillis: configFinishTimeoutMillis,
@@ -123,64 +117,32 @@ export async function jsConfigToRunLumpInput({
   if (!workflowResult.success) return workflowResult;
   const workflow = workflowResult.data;
 
-  let concreteDiscovery: string;
-  if (providedEffectiveDiscoveryBranch !== undefined) {
-    concreteDiscovery = providedEffectiveDiscoveryBranch;
-  } else if (localConfig) {
-    try {
-      concreteDiscovery = resolveLumpDiscoveryBranch({
-        lumpConfig: config,
-        primaryBranch: resolvePrimaryBranch(localConfig, logger),
-        mode: localConfig.mode,
-      });
-    } catch (err) {
-      return failure(err instanceof Error ? err.message : String(err));
-    }
-  } else if (
-    typeof config.discoveryBranch === 'string'
-    && !isGitRefGlob(config.discoveryBranch)
-  ) {
-    concreteDiscovery = config.discoveryBranch;
-  } else {
-    concreteDiscovery = projectBaseBranch;
-  }
+  const discoveryResult = resolveConcreteDiscoveryBranch({
+    config,
+    localConfig,
+    logger,
+    effectiveDiscoveryBranch,
+    projectBaseBranch,
+  });
+  if (!discoveryResult.success) return discoveryResult;
+  const concreteDiscovery = discoveryResult.data;
 
   const contextsResult = resolveContextsField(contextsField);
   if (!contextsResult.success) return contextsResult;
   const contexts = contextsResult.data;
 
-  let baseBranch: string;
-  if (resolvedBaseBranch !== undefined) {
-    baseBranch = resolvedBaseBranch;
-  } else {
-    let rawContextsForBaseBranch: Context[] = [];
-    if (typeof lumpBaseBranchOverride === 'function') {
-      try {
-        const sourced = await sourceContexts({
-          contexts,
-          projectRoot,
-          discoveryBranch: concreteDiscovery,
-          lumpVariables: config.lumpVariables ?? {},
-          trigger,
-        });
-        if (!sourced.success) return sourced;
-        rawContextsForBaseBranch = sourced.data;
-      } catch (error) {
-        return failure(error instanceof Error ? error.message : String(error));
-      }
-    }
-
-    const baseBranchResult = await resolveConcreteBaseBranch({
-      lumpBaseBranchOverride,
-      config,
-      localConfig,
-      logger,
-      concreteDiscovery,
-      rawContexts: rawContextsForBaseBranch,
-    });
-    if (!baseBranchResult.success) return baseBranchResult;
-    baseBranch = baseBranchResult.data;
-  }
+  const baseBranchResult = await resolveRunBaseBranch({
+    resolvedBaseBranch,
+    config,
+    localConfig,
+    logger,
+    concreteDiscovery,
+    contexts,
+    projectRoot,
+    trigger,
+  });
+  if (!baseBranchResult.success) return baseBranchResult;
+  const baseBranch = baseBranchResult.data;
 
   const resolvedExecutionWorkspacePath = path.resolve(executionWorkspacePath);
   const mode = localConfig?.mode;
@@ -192,35 +154,14 @@ export async function jsConfigToRunLumpInput({
     ...(afterExecutionWorktreeSwitch ? { afterExecutionWorktreeSwitch } : {}),
   });
 
-  const gitCommitMessageFn = makeGitCommitMessageFnFromLumpName(lumpName);
-  const gatedGitFns = mode === 'shared'
-    ? makeSharedNoopGitFns()
-    : gitLock
-      ? makeGatedGitFns({ gitLock })
-      : undefined;
-  const refreshRemoteTrackingRefsFn: RunLumpInput['refreshRemoteTrackingRefsFn'] = gitLock
-    ? ({ projectRoot: refreshRoot }) => refreshRemoteTrackingRefs({ projectRoot: refreshRoot, gitLock })
-    : undefined;
-
   const commandModules = new Map<string, AgentCommandModule>();
   const configPaths: CommandConfigPaths = { localConfigFolderPath, globalConfigFolderPath };
-
-  // Load the agent.command tag now, so a wrong tag fails at load (lump-plan, an executor)
-  // rather than at the first agent call. Other commands still load on first use.
-  const defaultCommand = agent?.command;
-  if (typeof defaultCommand === 'string') {
-    try {
-      await loadWorkflowCommandModule({ commandName: defaultCommand, commandModules, configPaths });
-    } catch (error) {
-      return failure(error instanceof Error ? error.message : String(error));
-    }
-  } else if (typeof defaultCommand === 'object' && defaultCommand !== null) {
-    const rejected = rejectCommandLifecycleExports({
-      module: defaultCommand,
-      name: defaultCommand.command?.commandName || 'command',
-    });
-    if (!rejected.success) return rejected;
-  }
+  const preloaded = await preloadDefaultAgentCommand({
+    defaultCommand: agent?.command,
+    commandModules,
+    configPaths,
+  });
+  if (!preloaded.success) return preloaded;
 
   const branchFnResult = await makeBranchFn({
     lumpName,
@@ -253,9 +194,8 @@ export async function jsConfigToRunLumpInput({
     branchFn: branchFnResult.data,
     contexts,
     discoveryBranch: concreteDiscovery,
-    gitCommitMessageFn,
-    ...(gatedGitFns ?? {}),
-    ...(refreshRemoteTrackingRefsFn ? { refreshRemoteTrackingRefsFn } : {}),
+    gitCommitMessageFn: makeGitCommitMessageFnFromLumpName(lumpName),
+    ...makeRunGitFns({ mode, gitLock }),
     ...(prepare ? { prepare: prepare as RunLumpInput['prepare'] } : {}),
     workflow,
     ...(finish ? { finish: finish as RunLumpInput['finish'] } : {}),
