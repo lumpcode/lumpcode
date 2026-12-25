@@ -7,8 +7,8 @@ import { detectSystemdScope, systemdScopeUnitName } from '../../utils';
 import { execBinary } from '../execBinary';
 import type { CallStreamController, LiveCall } from './callStream';
 
-/** setTimeout delays above this are clamped to 1ms. */
-const MAX_TIMEOUT_MILLIS = 2_147_483_647;
+/** Node fires a longer timer delay after 1 ms (`AbortSignal.timeout` throws above 2^32 - 1). */
+export const MAX_TIMEOUT_MILLIS = 2_147_483_647;
 
 export type ProcessOutcome = {
   output: string;
