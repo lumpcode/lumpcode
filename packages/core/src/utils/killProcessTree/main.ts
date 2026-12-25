@@ -9,40 +9,86 @@ import { success } from '../success';
 
 const execFileAsync = promisify(execFile);
 
+type UnixProcessTable = {
+  childrenByParent: Map<number, number[]>;
+  startTimeByPid: Map<number, string>;
+};
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function listUnixProcessTreePids(rootPid: number): Promise<number[]> {
-  const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=']);
+export function parseUnixProcesses(stdout: string): UnixProcessTable {
   const childrenByParent = new Map<number, number[]>();
+  const startTimeByPid = new Map<number, string>();
 
   for (const line of stdout.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const parts = trimmed.split(/\s+/);
-    if (parts.length < 2) continue;
-    const pid = Number.parseInt(parts[0] ?? '', 10);
-    const ppid = Number.parseInt(parts[1] ?? '', 10);
+    const match = /^\s*(\d+)\s+(\d+)(?:\s+(.+?))?\s*$/.exec(line);
+    if (!match) continue;
+    const pid = Number.parseInt(match[1] ?? '', 10);
+    const ppid = Number.parseInt(match[2] ?? '', 10);
     if (Number.isNaN(pid) || Number.isNaN(ppid)) continue;
+
     const siblings = childrenByParent.get(ppid) ?? [];
     siblings.push(pid);
     childrenByParent.set(ppid, siblings);
+    startTimeByPid.set(pid, match[3]?.trim() ?? '');
   }
 
+  return { childrenByParent, startTimeByPid };
+}
+
+async function listUnixProcesses(): Promise<UnixProcessTable> {
+  const env = { ...process.env, LC_ALL: 'C' };
+  try {
+    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,lstart='], { env });
+    return parseUnixProcesses(stdout);
+  } catch {
+    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid='], { env });
+    return parseUnixProcesses(stdout);
+  }
+}
+
+function collectDescendantPids(
+  roots: readonly number[],
+  childrenByParent: ReadonlyMap<number, number[]>,
+): number[] {
   const ordered: number[] = [];
-  const queue = [rootPid];
+  const visited = new Set<number>();
+  const queue: number[] = [];
+
+  for (const root of roots) {
+    if (visited.has(root)) continue;
+    visited.add(root);
+    queue.push(root);
+  }
+
   while (queue.length > 0) {
     const pid = queue.shift();
     if (pid === undefined) break;
     ordered.push(pid);
-    const children = childrenByParent.get(pid) ?? [];
-    for (const childPid of children) {
+    for (const childPid of childrenByParent.get(pid) ?? []) {
+      if (visited.has(childPid)) continue;
+      visited.add(childPid);
       queue.push(childPid);
     }
   }
 
   return ordered;
+}
+
+export function selectRemainingUnixPids(input: {
+  alive: readonly number[];
+  before: UnixProcessTable;
+  after: UnixProcessTable;
+}): number[] {
+  const { alive, before, after } = input;
+  const surviving = alive.filter(
+    (pid) => before.startTimeByPid.has(pid)
+      && after.startTimeByPid.has(pid)
+      && after.startTimeByPid.get(pid) === before.startTimeByPid.get(pid),
+  );
+  return collectDescendantPids(surviving, after.childrenByParent);
 }
 
 function killPid(pid: number, signal: NodeJS.Signals): void {
@@ -57,28 +103,32 @@ function killPid(pid: number, signal: NodeJS.Signals): void {
 }
 
 async function killUnixProcessTreeImmediate(rootPid: number): Promise<void> {
-  const pids = await listUnixProcessTreePids(rootPid);
+  const { childrenByParent } = await listUnixProcesses();
+  const pids = collectDescendantPids([rootPid], childrenByParent);
   for (let index = pids.length - 1; index >= 0; index -= 1) {
     killPid(pids[index]!, 'SIGKILL');
   }
 }
 
 async function killUnixProcessTreeWithGrace(rootPid: number, graceMs: number): Promise<void> {
-  const pids = await listUnixProcessTreePids(rootPid);
+  const before = await listUnixProcesses();
+  const pids = collectDescendantPids([rootPid], before.childrenByParent);
   for (let index = pids.length - 1; index >= 0; index -= 1) {
     killPid(pids[index]!, 'SIGTERM');
   }
 
+  let alive = pids;
   const deadline = Date.now() + graceMs;
   while (Date.now() < deadline) {
-    const anyAlive = pids.some((pid) => isProcessAlive(pid, { onProbeError: 'dead' }));
-    if (!anyAlive) {
-      return;
-    }
+    alive = alive.filter((pid) => isProcessAlive(pid, { onProbeError: 'dead' }));
+    if (alive.length === 0) return;
     await sleep(25);
   }
 
-  const remaining = await listUnixProcessTreePids(rootPid);
+  // Skip PIDs that exited or were recycled during grace, then walk descendants from every
+  // survivor so children spawned by a reparented process are also SIGKILLed.
+  const after = await listUnixProcesses();
+  const remaining = selectRemainingUnixPids({ alive, before, after });
   for (let index = remaining.length - 1; index >= 0; index -= 1) {
     killPid(remaining[index]!, 'SIGKILL');
   }
