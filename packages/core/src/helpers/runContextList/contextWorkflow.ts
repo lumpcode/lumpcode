@@ -29,6 +29,22 @@ export function abortedFailure(): Failure<RunLumpFailureData> {
   };
 }
 
+export type ContextWorkflowOutcome<RV extends JsonObject> = {
+  record: Pick<ContextResult<RV>, 'outcome' | 'result'>;
+  failure: Failure<RunLumpFailureData> | undefined;
+};
+
+/** The outcome of a context the run never started because it was already aborted. */
+export function abortedContextOutcome<RV extends JsonObject>(): ContextWorkflowOutcome<RV> {
+  return {
+    record: {
+      outcome: 'aborted',
+      result: { succeeded: false, push: false, message: ABORT_MESSAGE },
+    },
+    failure: abortedFailure(),
+  };
+}
+
 export function isAbortError(error: unknown): boolean {
   return (
     typeof error === 'object'
@@ -50,10 +66,10 @@ function normalizeWorkflowResult<RV extends JsonObject>(
   };
 }
 
-export async function runContextWorkflow<
+export type ContextWorkflowInput<
   V extends LumpVariables,
   RV extends JsonObject,
->(input: {
+> = {
   context: Context;
   lumpVariables: V;
   projectRoot: ProjectRoot;
@@ -70,10 +86,12 @@ export async function runContextWorkflow<
   lumpName: string | undefined;
   getKeepHistoryFilePathFn: NonNullable<RunLumpInput<V, RV>['getKeepHistoryFilePathFn']>;
   prepareResult: unknown;
-}): Promise<{
-  record: Pick<ContextResult<RV>, 'outcome' | 'result'>;
-  failure: Failure<RunLumpFailureData> | undefined;
-}> {
+};
+
+export async function runContextWorkflow<
+  V extends LumpVariables,
+  RV extends JsonObject,
+>(input: ContextWorkflowInput<V, RV>): Promise<ContextWorkflowOutcome<RV>> {
   const {
     context,
     lumpVariables,
@@ -93,10 +111,7 @@ export async function runContextWorkflow<
     prepareResult,
   } = input;
 
-  let record: Pick<ContextResult<RV>, 'outcome' | 'result'> = {
-    outcome: 'aborted',
-    result: { succeeded: false, push: false, message: ABORT_MESSAGE },
-  };
+  let { record } = abortedContextOutcome<RV>();
   let contextFailure: Failure<RunLumpFailureData> | undefined;
 
   async function writeHistory(entry: HistoryEntry<V, RV>): Promise<void> {
