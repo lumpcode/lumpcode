@@ -52,14 +52,25 @@ function formatEsbuildError(sourceAbsolutePath: string, error: unknown): string 
 /** Keep npm deps external; relative lump-local modules are bundled. Output is unchanged for entries with no relative import. */
 const ESBUILD_PACKAGES_EXTERNAL = 'external' as const;
 
-function patchImportMetaUrl(source: string, sourceAbsolutePath: string): string {
-  if (!source.includes('import.meta.url')) return source;
-
-  return [
-    `import { pathToFileURL as __lumpPathToFileURL } from 'node:url';`,
-    `const __lumpImportMetaUrl = __lumpPathToFileURL(${JSON.stringify(sourceAbsolutePath)}).href;`,
-    source.split('import.meta.url').join('__lumpImportMetaUrl'),
-  ].join('\n');
+/**
+ * The bundle runs from the cache folder: each bundled file's `import.meta.url` becomes its own
+ * source file URL, so a shared helper resolves paths beside itself, not beside the entry.
+ */
+function importMetaUrlPlugin(): Plugin {
+  return {
+    name: 'lumpcode-import-meta-url',
+    setup(build) {
+      build.onLoad({ filter: /\.[cm]?[jt]s$/ }, async (args) => {
+        const source = await fs.readFile(args.path, 'utf-8');
+        if (!source.includes('import.meta.url')) return undefined;
+        return {
+          contents: source.split('import.meta.url').join(JSON.stringify(pathToFileURL(args.path).href)),
+          loader: /\.[cm]?ts$/.test(args.path) ? 'ts' : 'js',
+          resolveDir: path.dirname(args.path),
+        };
+      });
+    },
+  };
 }
 
 /**
@@ -103,7 +114,7 @@ async function runEsbuildTranspile(input: {
     write: false,
     outfile: path.join(input.cacheDir, 'out.mjs'),
     logLevel: 'silent',
-    plugins: [authoringPackagesPlugin(authoringImports)],
+    plugins: [authoringPackagesPlugin(authoringImports), importMetaUrlPlugin()],
   });
   const output = result.outputFiles?.find((file) => file.path.endsWith('.mjs')) ?? result.outputFiles?.[0];
   if (!output) throw new Error('esbuild produced no output');
@@ -165,7 +176,7 @@ export async function transpileTypeScriptModule(
       buildKey,
     });
     await fs.mkdir(path.dirname(outPath), { recursive: true });
-    await fs.writeFile(outPath, patchImportMetaUrl(code, absolutePath), 'utf-8');
+    await fs.writeFile(outPath, code, 'utf-8');
 
     const meta: CacheMeta = {
       sourcePath: absolutePath,
