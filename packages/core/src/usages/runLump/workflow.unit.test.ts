@@ -335,6 +335,58 @@ describe('runLump workflow', () => {
     }
   });
 
+  it('does not commit or push a workflow that catches its timeout and returns', async () => {
+    const ready = join(projectRoot, 'deadline-caught.json');
+    const events: string[] = [];
+    const { input } = captured({
+      ...recordingGitFns(events),
+      timeoutMillis: 2000,
+      workflow: async ({ shell }) => {
+        try {
+          await shell(hangCommand(ready));
+          return { succeeded: true };
+        } catch (error) {
+          return { succeeded: false, message: String(error) };
+        }
+      },
+    });
+    const resultPromise = runLump(input);
+    const { pids } = await waitForReadyFile(ready);
+    for (const pid of pids) activePids.add(pid);
+
+    const result = await resultPromise;
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.data.reason).toBe('aborted');
+    expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
+    expect(events).not.toContain('gitAddCommit');
+    expect(events).not.toContain('gitPush');
+    for (const pid of pids) {
+      await waitForPidGone(pid);
+      activePids.delete(pid);
+    }
+  });
+
+  it('does not push when the run signal aborts during a workflow that returns anyway', async () => {
+    const events: string[] = [];
+    const controller = new AbortController();
+    const { input } = captured({
+      ...recordingGitFns(events),
+      signal: controller.signal,
+      workflow: async () => {
+        controller.abort();
+        return { succeeded: true };
+      },
+    });
+
+    const result = await runLump(input);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.data.reason).toBe('aborted');
+    expect(result.data.contextResults?.[0]?.outcome).toBe('aborted');
+    expect(events).not.toContain('gitPush');
+  });
+
   it('records shell and workflow history, variables, and output events', async () => {
     const info: string[] = [];
     const events: CommandOutputEvent[] = [];

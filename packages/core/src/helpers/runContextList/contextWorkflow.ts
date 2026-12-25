@@ -162,12 +162,19 @@ export async function runContextWorkflow<
       git,
       log: runtime.log,
     });
-    const normalized = normalizeWorkflowResult(returned);
-    record = {
-      outcome: normalized.push ? 'pushed' : 'notPushed',
-      result: normalized,
-    };
-    await settleWorkflow(normalized);
+    // A workflow that returns after its deadline or the run's abort (e.g. it caught the
+    // AbortError) is still timed out or aborted: never commit or push it.
+    if (runtime.signal.aborted) {
+      await settleWorkflow(record.result);
+      contextFailure = abortedFailure();
+    } else {
+      const normalized = normalizeWorkflowResult(returned);
+      record = {
+        outcome: normalized.push ? 'pushed' : 'notPushed',
+        result: normalized,
+      };
+      await settleWorkflow(normalized);
+    }
   } catch (error) {
     if (isAbortError(error)) {
       await settleWorkflow(record.result);
