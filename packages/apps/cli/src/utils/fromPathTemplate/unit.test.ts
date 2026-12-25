@@ -210,6 +210,22 @@ describe('fromPathTemplate', () => {
     ]);
   });
 
+  it('joins keys whose paths list the same captures in a different order into one context', async () => {
+    const out = await fromPathTemplate({
+      SOURCE: 'src/{FEATURE}/{NAME}.ts',
+      TEST: 'test/{NAME}.{FEATURE}.test.ts',
+    })(
+      contextsInput([
+        { isDir: false, path: 'src/auth/login.ts' },
+        { isDir: false, path: 'test/login.auth.test.ts' },
+      ]),
+    );
+
+    expect(out).toEqual([
+      { name: 'auth-login', variables: { SOURCE: 'src/auth/login.ts', TEST: 'test/login.auth.test.ts' } },
+    ]);
+  });
+
   it('emits no context for a no-placeholder template value', async () => {
     const out = await fromPathTemplate({ FILE: 'README.md' })(
       contextsInput([{ isDir: false, path: 'README.md' }]),
