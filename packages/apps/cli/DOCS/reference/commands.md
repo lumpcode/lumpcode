@@ -114,7 +114,7 @@ Prints the worker log and follows it live. Each line starts with its process: `s
 
 ### `lumpcode transcript`
 
-Prints and follows the agent transcript of one LumpExecution: `--execution <id>` (a unique prefix is enough), or the latest of `--lumpName`. `--list` lists LumpExecutions (id, lump, contexts, branch, result), newest first; with `--lumpName`, only that lump's. `--noFollow` and `--lines` work as on `worker-log`. With `writeTranscripts: false` there is no transcript, and it says so.
+Prints and follows the agent transcript of one LumpExecution: `--execution <id>` (a unique prefix is enough), or the latest of `--lumpName`. `--list` lists LumpExecutions (id, lump, contexts, branch, result), oldest first; with `--lumpName`, only that lump's. `--noFollow` and `--lines` work as on `worker-log`. With `writeTranscripts: false` there is no transcript, and it says so.
 
 ### `lumpcode cancel [id]`
 
