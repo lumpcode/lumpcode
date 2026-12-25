@@ -3,6 +3,7 @@ import type {
   ContextList,
   ContextResult,
   Failure,
+  FinishContext,
   FinishFn,
   JsonObject,
   JsonValue,
@@ -16,15 +17,8 @@ import type { GitDiscardFn } from '../../types/GitDiscardFn';
 import type { RunLumpInput } from '../../usages';
 import { defaultGitDiscardFn } from '../../usages/runLump/defaultInjectedFns';
 import { createConsoleLogger, failure, isBranchName, isProjectRoot, success } from '../../utils';
-import { ABORT_MESSAGE, abortedFailure, runContextWorkflow } from './contextWorkflow';
-import {
-  commitContextChanges,
-  discardContextChanges,
-  pushBranchChanges,
-  readWorkspaceHeadSha,
-  setupWorkspace,
-  teardownWorkspace,
-} from './gitHooks';
+import { type ContextLoopOutcome, runContextsAndPush } from './contextLoop';
+import { setupWorkspace, teardownWorkspace } from './gitHooks';
 import { runFinish, runPrepare } from './lifecycleHooks';
 
 export type RunContextListParams<
@@ -133,160 +127,77 @@ export async function runContextList<
   });
   if (!setupResult.success) return setupResult;
   const workspacePath = setupResult.data;
-  const injectedGitAndWorkspaceFnsInput: GitAndWorkspaceFnsInput = {
-    ...setupFnsInput,
+  const fnsInput: GitAndWorkspaceFnsInput = { ...setupFnsInput, workspacePath };
+  const hookRuntime = {
+    lumpVariables,
+    projectRoot,
+    workflowProjectRoot,
     workspacePath,
+    onCommandOutput,
+    logger,
+    lumpName,
   };
 
   let runFailure: Failure<RunLumpFailureData> | undefined;
-  let prepareResult: P = undefined as P;
-  let prepared = false;
-  let branchPushed = false;
   let finishResult: JsonValue | undefined;
 
   try {
-    if (prepare) {
-      const prep = await runPrepare({
-        prepare,
-        contexts: contextList as unknown as readonly Context<CV>[],
-        lumpVariables,
-        projectRoot,
-        workflowProjectRoot,
-        workspacePath,
-        timeoutMillis,
-        signal,
-        onCommandOutput,
-        logger,
-        lumpName,
-      });
-      if (prep.failure) {
-        runFailure = prep.failure;
-      } else {
-        prepareResult = prep.value as P;
-        prepared = true;
-      }
+    const prep = prepare
+      ? await runPrepare({
+          ...hookRuntime,
+          prepare,
+          contexts: contextList as unknown as readonly Context<CV>[],
+          timeoutMillis,
+          signal,
+        })
+      : { value: undefined };
+
+    if (prep.failure) {
+      runFailure = prep.failure;
     } else {
-      prepared = true;
-    }
-
-    if (!runFailure) {
+      const prepareResult = prep.value as P;
+      let loop: ContextLoopOutcome = { runFailure: undefined, branchPushed: false };
       try {
-        for (let i = 0; i < contextList.length; i++) {
-          if (signal?.aborted) {
-            runFailure = abortedFailure();
-            break;
-          }
-
-          const context = contextList[i];
-          logger.info(
-            contextList.length > 1
-              ? `Running context "${context.name}" (${i + 1}/${contextList.length})`
-              : `Running context "${context.name}"`,
-          );
-
-          const headShaBeforeContext = signal?.aborted
-            ? undefined
-            : await readWorkspaceHeadSha(workspacePath);
-          const outcome = signal?.aborted
-            ? {
-                record: {
-                  outcome: 'aborted' as const,
-                  result: { succeeded: false, push: false, message: ABORT_MESSAGE },
-                },
-                failure: abortedFailure(),
-              }
-            : await runContextWorkflow({
-                context,
-                lumpVariables,
-                projectRoot,
-                workflowProjectRoot,
-                workspacePath,
-                workflow: workflow as RunLumpInput<V, RV>['workflow'],
-                timeoutMillis,
-                signal,
-                onCommandOutput,
-                logger,
-                createAgent,
-                createGit,
-                workBranch: branchName,
-                lumpName,
-                getKeepHistoryFilePathFn,
-                prepareResult,
-              });
-
-          injectedGitAndWorkspaceFnsInput.contextResults.push({ context, ...outcome.record });
-
-          if (outcome.failure) {
-            runFailure = outcome.failure;
-            break;
-          }
-
-          if (outcome.record.outcome === 'notPushed') {
-            runFailure = await discardContextChanges({
-              gitDiscardFn,
-              fnsInput: injectedGitAndWorkspaceFnsInput,
-              context,
-              headShaBeforeContext,
-              workspacePath,
-              logger,
-            });
-            if (runFailure) break;
-            continue;
-          }
-
-          runFailure = await commitContextChanges({
-            gitAddCommitFn,
-            gitCommitMessageFn,
-            fnsInput: injectedGitAndWorkspaceFnsInput,
-            context,
-            lumpVariables,
-            baseBranch,
-            workspacePath,
-            logger,
-          });
-          if (runFailure) break;
-        }
-
-        const anyPushed = injectedGitAndWorkspaceFnsInput.contextResults
-          .some((entry) => entry.outcome === 'pushed');
-        if (!runFailure && anyPushed) {
-          runFailure = await pushBranchChanges({
-            gitPushFn,
-            fnsInput: injectedGitAndWorkspaceFnsInput,
-            branchName,
-            workspacePath,
-            logger,
-          });
-          if (!runFailure) branchPushed = true;
-        }
-      } finally {
-        if (finish && prepared) {
-          finishResult = await runFinish({
-            finish,
-            branch: branchPushed ? { name: branchName, baseBranch } : undefined,
-            contexts: injectedGitAndWorkspaceFnsInput.contextResults.map((entry) => ({
-              context: entry.context as unknown as Context<CV>,
-              result: entry.result as unknown as ContextResult<RV>['result'],
-              pushed: branchPushed && entry.outcome === 'pushed',
-            })),
+        loop = await runContextsAndPush<V, RV>({
+          contextList,
+          fnsInput,
+          workflowInput: {
+            ...hookRuntime,
+            workflow: workflow as RunLumpInput<V, RV>['workflow'],
+            timeoutMillis,
+            signal,
+            createAgent,
+            createGit,
+            workBranch: branchName,
+            getKeepHistoryFilePathFn,
             prepareResult,
-            failed: runFailure !== undefined,
-            lumpVariables,
-            projectRoot,
-            workflowProjectRoot,
-            workspacePath,
+          },
+          gitAddCommitFn,
+          gitCommitMessageFn,
+          gitDiscardFn,
+          gitPushFn,
+          baseBranch,
+          branchName,
+        });
+      } finally {
+        if (finish) {
+          finishResult = await runFinish({
+            ...hookRuntime,
+            finish,
+            branch: loop.branchPushed ? { name: branchName, baseBranch } : undefined,
+            contexts: toFinishContexts<CV, RV>(fnsInput.contextResults, loop.branchPushed),
+            prepareResult,
+            failed: loop.runFailure !== undefined,
             finishTimeoutMillis,
-            onCommandOutput,
-            logger,
-            lumpName,
           });
         }
       }
+      runFailure = loop.runFailure;
     }
   } finally {
     runFailure = await teardownWorkspace({
       teardownWorkspaceFn,
-      fnsInput: injectedGitAndWorkspaceFnsInput,
+      fnsInput,
       workspacePath,
       logger,
       existingFailure: runFailure,
@@ -294,18 +205,27 @@ export async function runContextList<
   }
 
   if (runFailure) {
-    return failure({
-      ...runFailure.data,
-      contextResults: injectedGitAndWorkspaceFnsInput.contextResults,
-    });
+    return failure({ ...runFailure.data, contextResults: fnsInput.contextResults });
   }
 
   return success({
     branchName,
     contextNames,
-    contextResults: injectedGitAndWorkspaceFnsInput.contextResults,
+    contextResults: fnsInput.contextResults,
     ...(finishResult !== undefined ? { finishResult } : {}),
   });
+}
+
+/** A context counts as pushed to `finish` only when the branch push itself succeeded. */
+function toFinishContexts<CV extends JsonObject, RV extends JsonObject>(
+  contextResults: GitAndWorkspaceFnsInput['contextResults'],
+  branchPushed: boolean,
+): FinishContext<CV, RV>[] {
+  return contextResults.map((entry) => ({
+    context: entry.context as unknown as Context<CV>,
+    result: entry.result as unknown as ContextResult<RV>['result'],
+    pushed: branchPushed && entry.outcome === 'pushed',
+  }));
 }
 
 export type RunContextListResult = Awaited<ReturnType<typeof runContextList>>;
