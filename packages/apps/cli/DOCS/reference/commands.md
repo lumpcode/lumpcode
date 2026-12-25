@@ -27,7 +27,7 @@ Validate and preview. Does **not** reset git, run the agent, call the workflow, 
 
 | Option | Role |
 | --- | --- |
-| `--contexts` | Print resolved names and variables. |
+| `--contexts` | Print resolved context names (variables too with `--json`). |
 | `--todoOnly` | Filter the listed contexts. |
 | `--plan` | Dry-run of the branch, git strings, and batch `run` would pick next (remote todo). |
 | `--contextName` | One context. |
