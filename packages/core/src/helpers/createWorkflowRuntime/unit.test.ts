@@ -219,6 +219,21 @@ describe('createWorkflowRuntime', () => {
     expect(again.output).toContain('still-open');
   });
 
+  it('keeps a timeoutMillis beyond the 32-bit timer range as a long limit, not an immediate timeout', async () => {
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+    const runtime = createWorkflowRuntime(runtimeInput({ timeoutMillis: thirtyDays }));
+    const result = await runtime.shell('sleep 0.2', { timeoutMillis: thirtyDays });
+    expect(result).toMatchObject({ succeeded: true, timedOut: false });
+    expect(runtime.signal.aborted).toBe(false);
+  });
+
+  it('accepts Infinity as a workflow and call timeoutMillis', async () => {
+    const runtime = createWorkflowRuntime(runtimeInput({ timeoutMillis: Number.POSITIVE_INFINITY }));
+    const result = await runtime.shell('sleep 0.2', { timeoutMillis: Number.POSITIVE_INFINITY });
+    expect(result).toMatchObject({ succeeded: true, timedOut: false });
+    expect(runtime.signal.aborted).toBe(false);
+  });
+
   it('aborts in-flight calls when the workflow times out', async () => {
     const ready = join(projectRoot, 'workflow-timeout.json');
     const runtime = createWorkflowRuntime(runtimeInput({ timeoutMillis: 2000 }));

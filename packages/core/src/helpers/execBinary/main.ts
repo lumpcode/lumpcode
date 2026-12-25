@@ -15,6 +15,8 @@ import {
 export type ExecBinaryFailureReason = 'timeout' | 'aborted' | 'exit' | 'spawn';
 
 const STDERR_MESSAGE_PREVIEW_CHARS = 300;
+/** Largest timer delay Node honors (signed 32-bit); anything longer, `Infinity` included, fires after 1 ms. */
+export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 function stderrMessagePreview(stderr: string): string {
   if (stderr.length <= STDERR_MESSAGE_PREVIEW_CHARS) return stderr;
@@ -194,7 +196,7 @@ export function execBinary(
           'timeout',
           `Process timed out after ${timeoutMillis} milliseconds`,
         );
-      }, timeoutMillis);
+      }, Math.min(timeoutMillis, MAX_TIMER_DELAY_MS));
     });
 
     const appendChunk = (stream: 'stdout' | 'stderr', data: unknown) => {

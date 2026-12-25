@@ -4,11 +4,8 @@ import type {
   Logger,
 } from '../../types';
 import { detectSystemdScope, systemdScopeUnitName } from '../../utils';
-import { execBinary } from '../execBinary';
+import { execBinary, MAX_TIMER_DELAY_MS } from '../execBinary';
 import type { CallStreamController, LiveCall } from './callStream';
-
-/** setTimeout delays above this are clamped to 1ms. */
-const MAX_TIMEOUT_MILLIS = 2_147_483_647;
 
 export type ProcessOutcome = {
   output: string;
@@ -71,7 +68,7 @@ export async function runRuntimeBinary(input: {
     binaryPath: executable,
     args,
     cwd,
-    timeoutMillis: timeoutMillis ?? MAX_TIMEOUT_MILLIS,
+    timeoutMillis: timeoutMillis ?? MAX_TIMER_DELAY_MS,
     stdio: ['inherit', 'pipe', 'pipe'],
     signal,
     logger,
