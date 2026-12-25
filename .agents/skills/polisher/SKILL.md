@@ -24,6 +24,15 @@ Pick the **highest-impact** cohesive polish inside one package or module family:
 - **Break a circular dependency cycle**: untangle a real import cycle between production modules cleanly without inventing speculative indirection.
 - **Module-level clarity & error-message pass**: clarify misleading names, tangled branching, contradicting comments, and unhelpful operator error strings across an entire command or utility module (not just a single line).
 
+## Decomposition discipline
+
+Breaking up a complex function should make the code smaller to reason about, not inflate it with boilerplate:
+
+- **Simplify state before extracting**: before lifting mutable variables into a new helper or file, check whether any flag, timer set, or coordination method can be deleted by changing the representation (for example clearing a handle before signalling instead of keeping a `stopping` boolean, or returning a deadline instead of threading a timer callback). Do not freeze accidental state into new interfaces.
+- **Stay in the same file when it fits**: prefer module-private helpers inside the existing file (under ESLint's 300 effective-line cap) over creating new files. Split out a new file only when a cohesive stateful unit genuinely warrants it or the file would exceed 300 effective lines. Never create micro-files (<30 lines) or grab-bag files for single-caller helpers.
+- **Avoid single-caller ceremony**: do not export types, factories, or helpers with only one caller; infer internal return types (`ReturnType<typeof ...>`) and share one compact internal context type across sibling helpers instead of repeating the same parameter object on every signature. Never import several helpers from a new file into `main.ts` just to wire them together and pass them back into another function from that same file. Do not split a single-caller timing/guard check from the action it guards.
+- **Self-trim before finishing**: check `git diff --stat` and compare total production LOC and file count before vs after. If a behavior-preserving refactor adds more than ~35% LOC, do a tightening pass to collapse redundant wrappers, types, and files without increasing `fallow health` complexity.
+
 The change preserves observable behavior. CLI error wording may become clearer and more actionable when still accurate.
 
 Leave these for the other lumps:
@@ -48,7 +57,7 @@ Write the PR report to the scratch path named in the prompt before you finish (i
 # <one line>
 
 ## What changed
-Which function/cycle/module was polished and how (include before/after complexity or cycle info when applicable).
+Which function/cycle/module was polished and how (include before/after complexity or cycle info, plus before/after file count and total production LOC).
 
 ## Why it is better
 Concrete readability, maintainability, or operator-clarity win, and why behavior is preserved.

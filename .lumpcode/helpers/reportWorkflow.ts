@@ -106,6 +106,8 @@ export function reportWorkflow<
     check?: string;
     maxAttempts?: number;
     allowNoChange?: boolean;
+    /** Optional fresh second agent session run after edits (when the working tree has changes) and before checks. */
+    reviewPrompt?: (input: { reportPath: string; skill: string }) => string;
     loadPendingReports?: LoadPendingPrReportsFn;
 }): WorkflowFn<V, RV> {
     const {
@@ -116,6 +118,7 @@ export function reportWorkflow<
         check,
         maxAttempts = 2,
         allowNoChange = false,
+        reviewPrompt,
         loadPendingReports = readOpenPrReports,
     } = input;
 
@@ -159,10 +162,33 @@ export function reportWorkflow<
                 return { succeeded: false, message: `Missing PR report at ${reportPath}.` };
             }
 
+            let activeSession = session;
+            if (reviewPrompt !== undefined) {
+                const reviewer = await agent.session();
+                mustSucceed(await reviewer.prompt(reviewPrompt({ reportPath, skill }), { label: 'review' }));
+                if (allowNoChange && !(await hasWorkingTreeChanges(workspacePath))) {
+                    return {
+                        succeeded: true,
+                        push: false,
+                        message: 'Reviewer reverted change; nothing to push.',
+                    };
+                }
+                const reviewedArtifact = await requireArtifact({
+                    session: reviewer,
+                    workspacePath,
+                    path: reportPath,
+                });
+                if (!reviewedArtifact.succeeded) {
+                    return { succeeded: false, message: `Missing PR report at ${reportPath} after review.` };
+                }
+                // The reviewer changed the code last, so it fixes any failing checks.
+                activeSession = reviewer;
+            }
+
             let succeeded = true;
             if (check !== undefined) {
                 const result = await retryUntilGreen({
-                    session,
+                    session: activeSession,
                     shell,
                     check,
                     maxAttempts,
