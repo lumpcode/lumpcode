@@ -4,15 +4,11 @@ import type {
   Contexts,
   ContextsFn,
   Failure,
-  GitAddCommitFn,
-  GitDiscardFn,
-  GitPushFn,
-  Logger,
   RunLumpInput,
   Success,
   WorkflowFn,
 } from '@lumpcode/core';
-import { execAsync, failure, isBranchName, pathExists, success } from '@lumpcode/core';
+import { execAsync, failure, pathExists, success } from '@lumpcode/core';
 
 import type {
   AgentCommandModule,
@@ -23,15 +19,15 @@ import type { LocalConfig } from '../../types/LocalConfig';
 import type { Mode } from '../../types/Mode';
 import { newLumpExecutionId } from '../executionQueue';
 import { getCommandPath, removedPresetMessage } from '../getCommandPath';
-import { isGitRefGlob } from '../isGitRefGlob';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { lumpBranchName, lumpExecutionBranchSuffix } from '../lumpBranchName';
 import { isCommandFileRef } from '../lumpConfigPathRef';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
+import { makeGatedGitFns } from '../makeGatedGitFns';
 import { readProjectJson } from '../readProjectJson';
+import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { rejectCommandLifecycleExports } from '../rejectCommandLifecycleExports';
 import { resolveImportable } from '../resolveImportable';
-import { resolveLumpBaseBranch } from '../resolveLumpBranches';
-import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { AGENT_COMMAND_FILE_PATH, CONTEXTS_REQUIRED, WORKFLOW_REQUIRED } from '../validateLumpJsConfigFields';
 
 export function resolveWorkflowField(workflowFn: unknown): Success<WorkflowFn> | Failure<string> {
@@ -41,70 +37,6 @@ export function resolveWorkflowField(workflowFn: unknown): Success<WorkflowFn> |
     return failure(`workflow must be a function (got ${kind}).`);
   }
   return success(workflowFn as WorkflowFn);
-}
-
-export async function resolveConcreteBaseBranch(input: {
-  lumpBaseBranchOverride: LumpJsConfig['baseBranch'];
-  config: LumpJsConfig;
-  localConfig?: LocalConfig;
-  logger: Logger;
-  concreteDiscovery: string;
-  rawContexts: Context[];
-}): Promise<Success<string> | Failure<string>> {
-  const {
-    lumpBaseBranchOverride,
-    config,
-    localConfig,
-    logger,
-    concreteDiscovery,
-    rawContexts,
-  } = input;
-
-  if (lumpBaseBranchOverride === undefined) {
-    if (localConfig) {
-      return success(
-        resolveLumpBaseBranch({
-          lumpConfig: {
-            discoveryBranch: config.discoveryBranch,
-            discoveryBranches: config.discoveryBranches,
-          },
-          primaryBranch: resolvePrimaryBranch(localConfig, logger),
-          mode: localConfig.mode,
-          effectiveDiscoveryBranch: concreteDiscovery,
-        }),
-      );
-    }
-    return success(concreteDiscovery);
-  }
-
-  if (typeof lumpBaseBranchOverride === 'string') {
-    if (isGitRefGlob(lumpBaseBranchOverride)) {
-      return failure(
-        `baseBranch must be a concrete branch name, not a pattern (got "${lumpBaseBranchOverride}")`,
-      );
-    }
-    return success(lumpBaseBranchOverride);
-  }
-
-  if (!isBranchName(concreteDiscovery)) {
-    return failure(`effectiveDiscoveryBranch must be a concrete branch name (got "${concreteDiscovery}")`);
-  }
-
-  const resolved = await lumpBaseBranchOverride({
-    effectiveDiscoveryBranch: concreteDiscovery,
-    contexts: rawContexts,
-  });
-  return checkBaseBranchFnResult(resolved);
-}
-
-function checkBaseBranchFnResult(resolved: unknown): Success<string> | Failure<string> {
-  if (typeof resolved !== 'string' || !resolved.trim() || isGitRefGlob(resolved)) {
-    const got = typeof resolved === 'string' ? `"${resolved}"` : typeof resolved;
-    return failure(
-      `baseBranch function must return a non-empty concrete branch name, not a pattern (got ${got})`,
-    );
-  }
-  return success(resolved.trim());
 }
 
 export function resolveGetKeepHistoryFilePathFn({
@@ -148,10 +80,32 @@ export async function makeBranchFn(input: {
   }));
 }
 
-/** Shared mode never commits, pushes or resets the developer's tree. */
-export function makeSharedNoopGitFns(): { gitAddCommitFn: GitAddCommitFn; gitDiscardFn: GitDiscardFn; gitPushFn: GitPushFn } {
-  const noop = async () => success(undefined);
-  return { gitAddCommitFn: noop, gitDiscardFn: noop, gitPushFn: noop };
+type RunGitFns = Partial<Pick<
+  RunLumpInput,
+  'gitAddCommitFn' | 'gitDiscardFn' | 'gitPushFn' | 'refreshRemoteTrackingRefsFn'
+>>;
+
+/**
+ * The run's git overrides. Shared mode never commits, pushes or resets the developer's tree;
+ * otherwise a git lock gates add+commit, discard, push and remote-tracking refreshes.
+ * Without either, core runs git directly.
+ */
+export function makeRunGitFns({
+  mode,
+  gitLock,
+}: {
+  mode?: Mode;
+  gitLock?: GitCommonDirLockContext;
+}): RunGitFns {
+  const refreshFns: RunGitFns = gitLock
+    ? { refreshRemoteTrackingRefsFn: ({ projectRoot }) => refreshRemoteTrackingRefs({ projectRoot, gitLock }) }
+    : {};
+  if (mode === 'shared') {
+    const noop = async () => success(undefined);
+    return { gitAddCommitFn: noop, gitDiscardFn: noop, gitPushFn: noop, ...refreshFns };
+  }
+  if (gitLock) return { ...makeGatedGitFns({ gitLock }), ...refreshFns };
+  return {};
 }
 
 /** The author's `contexts`: a list as is, a function called once per RunLumpInput. */
@@ -225,6 +179,37 @@ export async function loadWorkflowCommandModule({
   const mod = commandModules.get(commandName);
   if (mod === undefined) throw new Error(`Command module not found: ${commandName}`);
   return mod;
+}
+
+/**
+ * Loads the `agent.command` tag now, so a wrong tag fails at load (lump-plan, an executor)
+ * rather than at the first agent call; an inline command module is checked the same way.
+ * Other commands still load on first use.
+ */
+export async function preloadDefaultAgentCommand({
+  defaultCommand,
+  commandModules,
+  configPaths,
+}: {
+  defaultCommand: NonNullable<LumpJsConfig['agent']>['command'] | undefined;
+  commandModules: Map<string, AgentCommandModule>;
+  configPaths: CommandConfigPaths;
+}): Promise<Success<void> | Failure<string>> {
+  if (typeof defaultCommand === 'string') {
+    try {
+      await loadWorkflowCommandModule({ commandName: defaultCommand, commandModules, configPaths });
+      return success(undefined);
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : String(error));
+    }
+  }
+  if (typeof defaultCommand === 'object' && defaultCommand !== null) {
+    return rejectCommandLifecycleExports({
+      module: defaultCommand,
+      name: defaultCommand.command?.commandName || 'command',
+    });
+  }
+  return success(undefined);
 }
 
 /** The project of the session registry: the resolved local config's, else `project.json`'s; undefined: sessions run unrecorded. */
