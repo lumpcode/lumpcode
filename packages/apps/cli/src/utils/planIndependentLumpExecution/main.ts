@@ -1,4 +1,4 @@
-import { type ContextName, type Failure, failure, isContextName, isLumpName, type Logger, type Success, success } from '@lumpcode/core';
+import { type ContextName, type Failure, failure, isContextName, isLumpName, type Logger, type LumpName, type Success, success } from '@lumpcode/core';
 
 import type { DiscoveredLine } from '../../types/BranchDiscovery';
 import type { LumpExecution, LumpExecutionFile } from '../../types/LumpExecution';
@@ -30,6 +30,74 @@ function heldNote(lumpName: string, contextName: string, reservation: ContextRes
     ? `Context "${contextName}" of lump "${lumpName}" is reserved by queued LumpExecution ${reservation.lumpExecutionId}; `
     + `run \`lumpcode cancel ${reservation.lumpExecutionId}\` to release it.`
     : `Context "${contextName}" of lump "${lumpName}" is running in LumpExecution ${reservation.lumpExecutionId}.`;
+}
+
+function notToDoMessage(lumpName: string, contextName: string, discoveryBranch: string | undefined): string {
+  return `Context "${contextName}" of lump "${lumpName}" is not toDo with its dependsOnContexts finished`
+    + `${discoveryBranch ? ` on ${discoveryBranch}` : ''}.`;
+}
+
+/**
+ * The lines to plan from, with the notes to show: every line, noting each context a queued
+ * LumpExecution holds, or with `contextName` only the lines offering that context. Returns the
+ * nothingToDo message when `contextName` is reserved or not toDo.
+ */
+function selectCandidates(input: {
+  lines: DiscoveredLine[];
+  lumpName: string;
+  contextName: string | undefined;
+  discoveryBranch: string | undefined;
+  reserved: Map<ContextName, ContextReservation>;
+}): { notes: string[] } & ({ candidates: DiscoveredLine[] } | { nothingToDo: string }) {
+  const { lines, lumpName, contextName, reserved } = input;
+  const holderOf = (name: string) => (isContextName(name) ? reserved.get(name) : undefined);
+  if (contextName === undefined) {
+    const notes = lines.flatMap((line) => line.contexts).flatMap((context) => {
+      const holder = holderOf(context.name);
+      return holder?.queued ? [heldNote(lumpName, context.name, holder)] : [];
+    });
+    return { candidates: lines, notes: [...new Set(notes)] };
+  }
+  const holder = holderOf(contextName);
+  if (holder) {
+    const note = heldNote(lumpName, contextName, holder);
+    return { nothingToDo: note, notes: [note] };
+  }
+  const candidates = lines
+    .map((line) => ({ ...line, contexts: line.contexts.filter((context) => context.name === contextName) }))
+    .filter((line) => line.contexts.length > 0);
+  return candidates.length > 0
+    ? { candidates, notes: [] }
+    : { nothingToDo: notToDoMessage(lumpName, contextName, input.discoveryBranch), notes: [] };
+}
+
+/** The lump's next planning entry (undefined: nothing runnable), or a Failure naming the branch or parallel cap it meets. */
+function pickEntry(input: {
+  candidates: DiscoveredLine[];
+  lumpName: LumpName;
+  reserved: Map<ContextName, ContextReservation>;
+  open: string[];
+  active: string[];
+}) {
+  const { candidates, lumpName, reserved, open, active } = input;
+  // buildPlanningQueues stops on the first cap it meets, before taking an entry.
+  let capReached: string | undefined;
+  const entry = buildPlanningQueues({
+    lines: candidates,
+    reserved: new Map([[lumpName, new Set(reserved.keys())]]),
+    openBranches: new Map([[lumpName, open.length]]),
+    activeRuns: new Map([[lumpName, active.length]]),
+    demand: new Map([[lumpName, 1]]),
+    onCap: (_lumpName, cap) => {
+      capReached = `Lump "${lumpName}" has ${open.length} open branch(es) (${open.join(', ')}), `
+        + `which meets or exceeds maximumNumberOfConcurrentBranches (${cap}). Merge or close one, then run again.`;
+    },
+    onParallelCap: (_lumpName, cap) => {
+      capReached = `Lump "${lumpName}" has ${active.length} queued or running execution(s) (${active.join(', ')}), `
+        + `which meets or exceeds maxParallelRuns (${cap}). Wait for one to finish, then run again.`;
+    },
+  }).get(lumpName)?.[0];
+  return capReached === undefined ? success(entry) : failure(capReached);
 }
 
 /**
@@ -87,36 +155,10 @@ export async function planIndependentLumpExecution(input: {
     const reservations = await readReservations(queue);
     const reserved = reservations.contexts.get(lumpName) ?? new Map<ContextName, ContextReservation>();
 
-    const notes: string[] = [];
+    const selected = selectCandidates({ lines: scoped, lumpName, contextName, discoveryBranch: input.discoveryBranch, reserved });
+    const { notes } = selected;
     const nothing = (message: string) => success<PlanIndependentLumpExecutionResult>({ kind: 'nothingToDo', message, notes });
-
-    let candidates = scoped;
-    if (contextName !== undefined) {
-      const holder = isContextName(contextName) ? reserved.get(contextName) : undefined;
-      if (holder) {
-        notes.push(heldNote(lumpName, contextName, holder));
-        return nothing(notes[notes.length - 1]!);
-      }
-      candidates = scoped
-        .map((line) => ({ ...line, contexts: line.contexts.filter((context) => context.name === contextName) }))
-        .filter((line) => line.contexts.length > 0);
-      if (candidates.length === 0) {
-        return nothing(
-          `Context "${contextName}" of lump "${lumpName}" is not toDo with its dependsOnContexts finished`
-          + `${input.discoveryBranch ? ` on ${input.discoveryBranch}` : ''}.`,
-        );
-      }
-    } else {
-      for (const line of scoped) {
-        for (const context of line.contexts) {
-          const holder = isContextName(context.name) ? reserved.get(context.name) : undefined;
-          if (holder?.queued) {
-            const note = heldNote(lumpName, context.name, holder);
-            if (!notes.includes(note)) notes.push(note);
-          }
-        }
-      }
-    }
+    if ('nothingToDo' in selected) return nothing(selected.nothingToDo);
 
     const open = remote
       ? await openLumpBranches({
@@ -128,39 +170,13 @@ export async function planIndependentLumpExecution(input: {
           done: (await queue.list('done')).map(({ item }) => item),
         })
       : [];
-    const active = reservations.branches.get(lumpName) ?? [];
-    let branchCap: number | undefined;
-    let parallelCap: number | undefined;
-    const entry = buildPlanningQueues({
-      lines: candidates,
-      reserved: new Map([[lumpName, new Set(reserved.keys())]]),
-      openBranches: new Map([[lumpName, open.length]]),
-      activeRuns: new Map([[lumpName, active.length]]),
-      demand: new Map([[lumpName, 1]]),
-      onCap: (_lumpName, cap) => {
-        branchCap = cap;
-      },
-      onParallelCap: (_lumpName, cap) => {
-        parallelCap = cap;
-      },
-    }).get(lumpName)?.[0];
-    if (branchCap !== undefined) {
-      return failure(
-        `Lump "${lumpName}" has ${open.length} open branch(es) (${open.join(', ')}), `
-        + `which meets or exceeds maximumNumberOfConcurrentBranches (${branchCap}). Merge or close one, then run again.`,
-      );
-    }
-    if (parallelCap !== undefined) {
-      return failure(
-        `Lump "${lumpName}" has ${active.length} queued or running execution(s) (${active.join(', ')}), `
-        + `which meets or exceeds maxParallelRuns (${parallelCap}). Wait for one to finish, then run again.`,
-      );
-    }
+    const picked = pickEntry({ candidates: selected.candidates, lumpName, reserved, open, active: reservations.branches.get(lumpName) ?? [] });
+    if (!picked.success) return picked;
+    const entry = picked.data;
     if (!entry) {
       return nothing(
         contextName !== undefined
-          ? `Context "${contextName}" of lump "${lumpName}" is not toDo with its dependsOnContexts finished`
-          + `${input.discoveryBranch ? ` on ${input.discoveryBranch}` : ''}.`
+          ? notToDoMessage(lumpName, contextName, input.discoveryBranch)
           : `No toDo context to run for lump "${lumpName}".`,
       );
     }
