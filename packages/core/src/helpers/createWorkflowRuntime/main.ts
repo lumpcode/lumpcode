@@ -17,7 +17,7 @@ import type {
   ShellResult,
   WorkspacePath,
 } from '../../types';
-import { createCallStreamController } from './callStream';
+import { createCallStreamController, type LiveCall } from './callStream';
 import { createDefaultAgent, defaultPromptLabel } from './defaultAgent';
 import {
   abortError,
@@ -127,9 +127,10 @@ export function createWorkflowRuntime<
     });
   }
 
-  function emitEnd(outcome: ProcessOutcome | undefined): void {
+  function emitEnd(call: LiveCall, outcome: ProcessOutcome | undefined): void {
     emit({
       kind: 'end',
+      callId: call.id,
       contextName: context.name,
       succeeded: outcome?.succeeded ?? false,
       exitCode: outcome?.exitCode ?? null,
@@ -150,7 +151,7 @@ export function createWorkflowRuntime<
     const label = options?.label ?? commandText;
     const call = stream.beginCall();
 
-    emit({ kind: 'start', contextName: context.name, executable, callKind: 'shell', label, lumpVariables });
+    emit({ kind: 'start', callId: call.id, contextName: context.name, executable, callKind: 'shell', label, lumpVariables });
 
     let outcome: ProcessOutcome | undefined;
     try {
@@ -169,7 +170,7 @@ export function createWorkflowRuntime<
       });
     } finally {
       stream.finishCall(call);
-      emitEnd(outcome);
+      emitEnd(call, outcome);
     }
 
     if (!outcome) throw abortError();
@@ -214,6 +215,7 @@ export function createWorkflowRuntime<
         started = true;
         emit({
           kind: 'start',
+          callId: call.id,
           contextName: context.name,
           executable: descriptor.executable,
           callKind: 'prompt',
@@ -242,7 +244,7 @@ export function createWorkflowRuntime<
     } finally {
       stream.finishCall(call);
       promptsInFlight.delete(callInput.sessionId);
-      if (started) emitEnd(outcome);
+      if (started) emitEnd(call, outcome);
     }
 
     if (!outcome) throw abortError();

@@ -57,7 +57,7 @@ Each prompt and command of a [workflow](../author/workflows.md) gets its own lab
 ══ UserCard · workflow: succeeded, pushed · "Ported to Vue 3." ══
 ```
 
-The label is the call's `label` option, or the first line of the prompt or the command text. The session id prefix shows which prompts share a conversation.
+The label is the call's `label` option, or the first line of the prompt or the command text. The session id prefix shows which prompts share a conversation. [Parallel calls](../author/workflows.md#parallel-calls) print their output when they end, each under its own label, repeated when another call printed in between.
 
 Too noisy? Set `agent: { options: { outputDetail: 'quiet' } }` on the lump to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
 

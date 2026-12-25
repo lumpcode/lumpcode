@@ -322,6 +322,23 @@ describe('createWorkflowRuntime', () => {
     await releasePids([...readyAPids.pids, ...readyBPids.pids]);
   });
 
+  it('tags each parallel call\'s start, chunks and end with the same callId', async () => {
+    const runtime = createWorkflowRuntime(runtimeInput());
+    await Promise.all([runtime.shell('echo AAA'), runtime.shell('echo BBB')]);
+
+    const idOf = (label: string) => events.find((event) => event.kind === 'start' && event.label === label)?.callId;
+    const [aId, bId] = [idOf('echo AAA'), idOf('echo BBB')];
+    expect(typeof aId).toBe('number');
+    expect(typeof bId).toBe('number');
+    expect(aId).not.toBe(bId);
+    const chunkIds = (token: string) => [...new Set(events.flatMap((event) => (
+      event.kind === 'chunk' && event.chunk.includes(token) ? [event.callId] : []
+    )))];
+    expect(chunkIds('AAA')).toEqual([aId]);
+    expect(chunkIds('BBB')).toEqual([bId]);
+    expect(events.filter((event) => event.kind === 'end').map((event) => event.callId).sort()).toEqual([aId, bId].sort());
+  });
+
   it('opens sessions from a function argument or from options.command', async () => {
     const seen: SeenCall[] = [];
     const commandFn = makeCommand('echo-agent', seen);
