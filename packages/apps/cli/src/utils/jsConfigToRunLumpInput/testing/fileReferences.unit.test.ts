@@ -45,4 +45,11 @@ describe('jsConfigToRunLumpInput command file references (agent-config)', () => 
       args: ['--from-file'],
     });
   });
+
+  it('loads a project command module from its .ts file', async () => {
+    const result = await resolveWithFixtures({ agent: { command: 'test-agent' } });
+    if (!result.success) throw new Error(result.data);
+    const commandFn = await agentCommandOf(result.data);
+    expect((await commandFn(commandFnCallArgs))?.executable).toBe('local-agent');
+  });
 });

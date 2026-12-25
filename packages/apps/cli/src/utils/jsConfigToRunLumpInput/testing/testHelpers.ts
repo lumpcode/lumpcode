@@ -1,4 +1,3 @@
-import { execSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -11,25 +10,17 @@ import type { LocalConfig, LumpJsConfig } from '../../../types';
 import { initLocalGitRepo } from '../../initLocalGitRepo';
 import { jsConfigToRunLumpInput } from '../main';
 
-export const FIXTURES_DIR = path.resolve(__dirname, '..', '__fixtures__');
+const FIXTURES_DIR = path.resolve(__dirname, '..', '__fixtures__');
 export const LOCAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'local-config');
-export const GLOBAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'global-config');
+const GLOBAL_CONFIG_PATH = path.join(FIXTURES_DIR, 'global-config');
 
 export const DEFAULT_TEST_LOCAL_CONFIG = path.join('/tmp', 'project', '.lumpcode');
 export const DEFAULT_TEST_GLOBAL_CONFIG = path.join('/tmp', 'project', '.lumpcode-global-fixture');
 export const DEFAULT_TEST_WORKSPACE = path.join('/tmp', 'project');
 export const DEFAULT_TEST_PROJECT_BASE_BRANCH = 'main';
 
-export const stubCommandFn: AgentCommandFn = () => ({ executable: 'test-cli', args: ['-p'] });
 export const stubContexts: Context[] = [{ name: 'ctx1', variables: { FILE: 'a.ts' } }];
 export const stubWorkflow: WorkflowFn = async () => ({ message: 'done' });
-
-export function initTestGitRepo(projectRoot: string) {
-  execSync(
-    'git init && git config user.email "test@test.com" && git config user.name "Test" && git commit --allow-empty -m "init"',
-    { cwd: projectRoot, stdio: 'pipe' },
-  );
-}
 
 export function makeConfig(overrides: Partial<LumpJsConfig> = {}): LumpJsConfig {
   return {
