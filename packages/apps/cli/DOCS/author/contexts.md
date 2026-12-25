@@ -83,7 +83,7 @@ export default defineConfig({
 })
 ```
 
-With `src/components/UserCard/` and `src/components/DataTable/` both holding the two files, that is two contexts, `UserCard` and `DataTable`. A folder missing its test is skipped. Several captures are joined with `-` in the name. Write paths without a leading `./`.
+With `src/components/UserCard/` and `src/components/DataTable/` both holding the two files, that is two contexts, `UserCard` and `DataTable`. A folder missing its test is skipped. Several captures are joined with `-` in the name. A capture used twice in one path matches only where both places hold the same text: `src/app/{NAME}/{NAME}.component.ts` skips `src/app/foo/bar.component.ts`. Write paths without a leading `./`.
 
 When file names follow a naming convention, a modifier makes the on-disk text match the transformed capture:
 

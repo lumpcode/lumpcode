@@ -195,6 +195,21 @@ describe('fromPathTemplate', () => {
     expect(out.map((context) => context.name)).toEqual(['alpha', 'beta', 'gamma', 'Zeta']);
   });
 
+  it('matches a repeated placeholder only where every occurrence captures the same text', async () => {
+    const out = await fromPathTemplate({ COMPONENT: 'src/app/{NAME}/{NAME}.component.ts' })(
+      contextsInput([
+        { isDir: false, path: 'src/app/bar/bar.component.ts' },
+        { isDir: false, path: 'src/app/foo/bar.component.ts' },
+        { isDir: false, path: 'src/app/foo/foo.component.ts' },
+      ]),
+    );
+
+    expect(out).toEqual([
+      { name: 'bar', variables: { COMPONENT: 'src/app/bar/bar.component.ts' } },
+      { name: 'foo', variables: { COMPONENT: 'src/app/foo/foo.component.ts' } },
+    ]);
+  });
+
   it('emits no context for a no-placeholder template value', async () => {
     const out = await fromPathTemplate({ FILE: 'README.md' })(
       contextsInput([{ isDir: false, path: 'README.md' }]),
