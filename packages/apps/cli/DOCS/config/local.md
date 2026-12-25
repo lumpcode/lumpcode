@@ -2,7 +2,7 @@
 
 `.lumpcode/local.json` is per machine and gitignored. It says whether this clone is a laptop (`shared`) or a worker (`dedicated`). `run` and `start` refuse to start without it.
 
-`lumpcode setup` and `project-setup` scaffold `{ "mode": "shared" }` and gitignore the file. Edit it on this machine; do not commit it.
+`lumpcode setup` asks which mode this machine uses; `lumpcode project-setup` writes `--mode` (default `shared`). Both gitignore the file. Edit it on this machine; do not commit it.
 
 ```json .lumpcode/local.json
 {
@@ -26,7 +26,7 @@ There is no `--mode` on `run` or `start`. Change this file instead. The worker r
 
 ### `shared`
 
-This clone is the execution workspace. `lumpcode run` writes on the current named branch. A dirty tree is allowed. The walk does not commit or push unless you type `c` after a successful run (commit only). `lumpcode start` is dedicated-only.
+This clone is the execution workspace. `lumpcode run` writes on the current named branch. A dirty tree is allowed. The walk does not commit or push unless you type `c` after a successful run (commit only). `lumpcode start`, `restart` and `dashboard` refuse to run here: they need a dedicated clone.
 
 Use on laptops. Walkthrough: [First PR](../start/first-pr.md).
 
@@ -57,17 +57,19 @@ Use on a [worker](../start/worker.md) you do not develop in. How it uses its wor
 
 `command` (filling in the lump's `agent.command`), `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). `refreshCommand` here overrides the project's on this machine. Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.
 
-Misplaced keys such as `projectName` fail the parse. Unknown keys fail.
+Unknown keys fail the parse, including project-only keys such as `projectName`.
 
 ## Several primary branches
 
-`primaryBranches` is a **dedicated-worker** feature: one worker can scan `dev` and every remote `feature/*`. Shared mode logs once and uses only the exact primary; globs are not expanded.
+`primaryBranches` is a **dedicated-worker** feature: one worker can scan `dev` and every remote `feature/*`. Set it in `project.json` for every clone, or here to override it on one machine. Shared mode uses only the primary branch and does not expand globs.
 
 Rules, short:
 
 - The primary is the first **exact** entry. An all-glob list is invalid.
-- Each lump `discoveryBranch` rule must be allowlisted against the configured (unexpanded) list.
-- Same lump name on two different scan branches is fine. Two lumps with the same name on one scan branch fail worker launch.
+- On a worker, each lump `discoveryBranch` must match the configured list: an exact name equal to an entry or matched by one of its globs, or a glob written exactly as an entry. Otherwise the lump is not planned there.
+- A lump name may exist on several scanned branches; each copy runs on its own branch.
+
+How discovery and base branches resolve: [Several branches](../start/run.md#several-branches).
 
 Committed [groups](groups.md) under `.lumpcode/groups/` are dedicated-only: they choose which lumps the worker runs and when. A group's `discoveryBranch` must be one of the branches `primaryBranches` expands to.
 
