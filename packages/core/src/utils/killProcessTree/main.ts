@@ -78,7 +78,9 @@ async function killUnixProcessTreeWithGrace(rootPid: number, graceMs: number): P
     await sleep(25);
   }
 
-  const remaining = await listUnixProcessTreePids(rootPid);
+  // A parent that exited on SIGTERM reparents its children out of `rootPid`'s tree: SIGKILL
+  // every pid signalled above, plus any descendant started since.
+  const remaining = [...new Set([...pids, ...(await listUnixProcessTreePids(rootPid))])];
   for (let index = remaining.length - 1; index >= 0; index -= 1) {
     killPid(remaining[index]!, 'SIGKILL');
   }

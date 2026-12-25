@@ -15,6 +15,9 @@ const processTreeChildScript = fileURLToPath(
 const sigtermIgnorantScript = fileURLToPath(
   new URL('../../testing/sigtermIgnorantTreeChild.cjs', import.meta.url),
 );
+const sigtermIgnorantGrandchildScript = fileURLToPath(
+  new URL('../../testing/sigtermIgnorantGrandchildTree.cjs', import.meta.url),
+);
 
 async function spawnProcessTree(depth: number): Promise<{ rootPid: number; pids: number[] }> {
   const readyFile = path.join(
@@ -41,12 +44,12 @@ async function spawnProcessTree(depth: number): Promise<{ rootPid: number; pids:
   return { rootPid, pids };
 }
 
-async function spawnSigtermIgnorantTree(): Promise<{ rootPid: number; pids: number[] }> {
+async function spawnSigtermIgnorantTree(script = sigtermIgnorantScript): Promise<{ rootPid: number; pids: number[] }> {
   const readyFile = path.join(
     await fs.mkdtemp(path.join(os.tmpdir(), 'lump-core-sigterm-ready-')),
     'ready.json',
   );
-  const child = spawn(process.execPath, [sigtermIgnorantScript], {
+  const child = spawn(process.execPath, [script], {
     detached: true,
     stdio: 'ignore',
     env: {
@@ -65,7 +68,7 @@ async function spawnSigtermIgnorantTree(): Promise<{ rootPid: number; pids: numb
   return { rootPid, pids };
 }
 
-describe('killProcessTree (K1–K8)', () => {
+describe('killProcessTree (K1–K9)', () => {
   const activePids = new Set<number>();
 
   afterEach(async () => {
@@ -190,6 +193,24 @@ describe('killProcessTree (K1–K8)', () => {
 
       for (const pid of pids) {
         await waitForPidGone(pid);
+        activePids.delete(pid);
+      }
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'K9: graceMs > 0 SIGKILLs a SIGTERM-ignorant child whose parent exited on SIGTERM',
+    async () => {
+      const { rootPid, pids } = await spawnSigtermIgnorantTree(sigtermIgnorantGrandchildScript);
+      for (const pid of pids) activePids.add(pid);
+      expect(pids).toHaveLength(2);
+
+      const result = await killProcessTree({ pid: rootPid, graceMs: 300 });
+      expect(result.success).toBe(true);
+      if (!result.success) throw new Error('unreachable');
+
+      for (const pid of pids) {
+        await waitForPidGone(pid, 2000);
         activePids.delete(pid);
       }
     },
