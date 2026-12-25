@@ -15,8 +15,8 @@ import {
 export type ExecBinaryFailureReason = 'timeout' | 'aborted' | 'exit' | 'spawn';
 
 const STDERR_MESSAGE_PREVIEW_CHARS = 300;
-/** Node fires a longer `setTimeout` delay (`Infinity` included) after 1 ms. */
-const MAX_TIMER_DELAY_MS = 2_147_483_647;
+/** Largest timer delay Node honors (signed 32-bit); anything longer, `Infinity` included, fires after 1 ms. */
+export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 function stderrMessagePreview(stderr: string): string {
   if (stderr.length <= STDERR_MESSAGE_PREVIEW_CHARS) return stderr;

@@ -17,11 +17,11 @@ import type {
   ShellResult,
   WorkspacePath,
 } from '../../types';
+import { MAX_TIMER_DELAY_MS } from '../execBinary';
 import { createCallStreamController, type LiveCall } from './callStream';
 import { createDefaultAgent, defaultPromptLabel } from './defaultAgent';
 import {
   abortError,
-  MAX_TIMEOUT_MILLIS,
   mergeEnv,
   type ProcessOutcome,
   recordedSettings,
@@ -90,7 +90,7 @@ export function createWorkflowRuntime<
 
   const timeoutSignal = timeoutMillis === null
     ? undefined
-    : (createTimeoutSignal ?? ((millis: number) => AbortSignal.timeout(millis)))(Math.min(timeoutMillis ?? TWO_HOURS_MS, MAX_TIMEOUT_MILLIS));
+    : (createTimeoutSignal ?? ((millis: number) => AbortSignal.timeout(millis)))(Math.min(timeoutMillis ?? TWO_HOURS_MS, MAX_TIMER_DELAY_MS));
   const signals = [runSignal, timeoutSignal].filter((s): s is AbortSignal => s !== undefined);
   const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
 
