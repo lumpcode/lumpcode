@@ -5,13 +5,12 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LUMP_BRANCH_PREFIX, REFS_HEADS_PREFIX } from '../../consts';
-import { createLumpWorkBranch, gitCurrentBranch, writeLocalJson } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject, gitCurrentBranch, writeLocalJson } from '../../testing';
 import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
-import { createTempTestDirs, execGit, initBareRemoteAndCheckout, removeTempTestDirs } from '../../utils';
+import { execGit, removeTempTestDirs } from '../../utils';
 import { executionWorktreePath } from '../../utils/executionWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { acquireGitCommonDirLock } from '../../utils/gitCommonDirLock';
-import { writeJsonFile } from '../../utils/writeJsonFile';
 import { command } from './main';
 
 describe('clean command', () => {
@@ -20,24 +19,11 @@ describe('clean command', () => {
   let globalConfigFolderPath: string;
 
   beforeEach(async () => {
-    const dirs = await createTempTestDirs({ prefix: 'lump-clean-' });
-    projectRoot = dirs.projectRoot;
-    bareDir = dirs.remoteDir;
-    globalConfigFolderPath = dirs.globalConfigFolderPath;
-    const lumpcodeDir = dirs.localConfigFolderPath;
-
-    initBareRemoteAndCheckout({ projectRoot, remoteDir: bareDir });
-
-    await Promise.all([
-      writeJsonFile({
-        filePath: path.join(lumpcodeDir, 'project.json'),
-        data: { projectName: 'clean-test' },
-      }),
-      writeJsonFile({
-        filePath: path.join(lumpcodeDir, 'local.json'),
-        data: { mode: 'dedicated', primaryBranch: 'main' },
-      }),
-    ]);
+    ({ projectRoot, remoteDir: bareDir, globalConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-clean-',
+      projectName: 'clean-test',
+      local: { mode: 'dedicated', primaryBranch: 'main' },
+    }));
   });
 
   afterEach(async () => {

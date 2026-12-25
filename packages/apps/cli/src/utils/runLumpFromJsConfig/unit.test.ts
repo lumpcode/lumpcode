@@ -4,11 +4,10 @@ import * as path from 'node:path';
 import * as core from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLumpWorkBranch } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject } from '../../testing';
 import type { LumpJsConfig } from '../../types';
-import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
-import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { noopLogger } from '../noopLogger';
 import { acquireWorkspacePathLock } from '../workspacePathLock';
 import { writeJsonFile } from '../writeJsonFile';
@@ -32,12 +31,12 @@ describe('runLumpFromJsConfig', () => {
   let globalConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-from-js-' }));
     // runLumpFromJsConfig serves shared mode only (dedicated runs go through `lumpcode run`).
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-from-js-test' } });
-
-    initBareRemoteAndCheckout({ projectRoot, remoteDir });
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-run-from-js-',
+      projectName: 'run-from-js-test',
+      local: { mode: 'shared', primaryBranch: 'main' },
+    }));
 
     vi.mocked(core.runLump).mockReset();
   });

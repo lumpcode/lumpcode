@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createIntegrationBranch,
+  createRemoteTestProject,
   gitCurrentBranch,
   writeLocalJson,
   writeMinimalLump,
   writeRunnableLumpConfigTs,
 } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
-import { createTempTestDirs, execGit, initBareRemoteAndCheckout, removeTempTestDirs } from '../../utils';
+import { execGit, removeTempTestDirs } from '../../utils';
 import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 import { command } from './main';
@@ -20,24 +21,18 @@ describe('lump-status command', () => {
   let projectRoot: string;
   let bareDir: string;
   let localConfigFolderPath: string;
+  let globalConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir: bareDir, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-status-', global: false }));
-
-    initBareRemoteAndCheckout({ projectRoot, remoteDir: bareDir });
-
-    await writeJsonFile({
-      filePath: path.join(localConfigFolderPath, 'project.json'),
-      data: { projectName: 'status-project' },
-    });
-    await writeJsonFile({
-      filePath: path.join(localConfigFolderPath, 'local.json'),
-      data: { mode: 'shared', primaryBranch: 'main' },
-    });
+    ({ projectRoot, remoteDir: bareDir, localConfigFolderPath, globalConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-status-',
+      projectName: 'status-project',
+      local: { mode: 'shared', primaryBranch: 'main' },
+    }));
   }, 60_000);
 
   afterEach(async () => {
-    await removeTempTestDirs({ projectRoot, remoteDir: bareDir });
+    await removeTempTestDirs({ projectRoot, remoteDir: bareDir, globalConfigFolderPath });
   }, 60_000);
 
   async function writeLump(lumpName: string) {
@@ -191,19 +186,18 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
   let projectRoot: string;
   let bareDir: string;
   let localConfigFolderPath: string;
+  let globalConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir: bareDir, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-status-ddb-', global: false }));
-    initBareRemoteAndCheckout({ projectRoot, remoteDir: bareDir });
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-    await writeJsonFile({
-      filePath: path.join(localConfigFolderPath, 'project.json'),
-      data: { projectName: 'status-ddb-test' },
-    });
+    ({ projectRoot, remoteDir: bareDir, localConfigFolderPath, globalConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-status-ddb-',
+      projectName: 'status-ddb-test',
+      lumpsDir: true,
+    }));
   }, 60_000);
 
   afterEach(async () => {
-    await removeTempTestDirs({ projectRoot, remoteDir: bareDir });
+    await removeTempTestDirs({ projectRoot, remoteDir: bareDir, globalConfigFolderPath });
   }, 60_000);
 
   function makeHandler(runner = inProcessBranchInspection({ projectRoot })) {

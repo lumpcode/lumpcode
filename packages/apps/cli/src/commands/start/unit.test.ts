@@ -3,9 +3,9 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { writeLocalJson, writeMinimalLump } from '../../testing';
+import { createRemoteTestProject, writeLocalJson, writeMinimalLump } from '../../testing';
 import { killFixtures, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
-import { createTempTestDirs, execGit, initBareRemoteAndCheckout, MIGRATE_DAEMONS_TO_GROUPS_URL, removeTempTestDirs, sharedModeNoWorkerMessage, writeJsonFile } from '../../utils';
+import { createTempTestDirs, execGit, MIGRATE_DAEMONS_TO_GROUPS_URL, removeTempTestDirs, sharedModeNoWorkerMessage, writeJsonFile } from '../../utils';
 import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
 import { readWorkerState } from '../../utils/workerState';
 import { command } from './main';
@@ -19,11 +19,12 @@ describe('start command', () => {
   const localConfigFolderPath = () => path.join(projectRoot, '.lumpcode');
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-start-' }));
-    initBareRemoteAndCheckout({ projectRoot, remoteDir });
-    await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
+    ({ projectRoot, remoteDir, globalConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-start-',
+      projectName: PROJECT,
+      lumpsDir: true,
+    }));
     await fs.writeFile(path.join(projectRoot, 'README.md'), '# test\n', 'utf-8');
-    await writeJsonFile({ filePath: path.join(projectRoot, '.lumpcode', 'project.json'), data: { projectName: PROJECT } });
   });
 
   afterEach(async () => {

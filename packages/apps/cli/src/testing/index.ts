@@ -1,10 +1,10 @@
 export { createLumpWorkBranch } from './createLumpWorkBranch';
+export { createRemoteTestProject, type RemoteTestProject } from './createRemoteTestProject';
 export { createSpyLogger } from './createSpyLogger';
 export { createWorkerCommandTestProject } from './createWorkerCommandTestProject';
 export {
   createIntegrationBranch,
   gitCurrentBranch,
-  initBareRemoteAndCheckout,
   writeLocalJson,
   writeMinimalLump,
 } from './multiBranchFixtures';

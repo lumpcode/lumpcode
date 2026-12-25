@@ -4,9 +4,8 @@ import * as path from 'node:path';
 import * as core from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLumpWorkBranch, writeMinimalLump } from '../../testing';
-import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
-import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
+import { createLumpWorkBranch, createRemoteTestProject, writeMinimalLump } from '../../testing';
+import { removeTempTestDirs } from '../createTempTestDirs';
 import { noopLogger } from '../noopLogger';
 import { writeJsonFile } from '../writeJsonFile';
 import { runLumpFromLumpName } from './main';
@@ -26,11 +25,11 @@ describe('runLumpFromLumpName', () => {
   let globalConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-from-name-' }));
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'shared', primaryBranch: 'main' } });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-from-name-test' } });
-
-    initBareRemoteAndCheckout({ projectRoot, remoteDir });
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-run-from-name-',
+      projectName: 'run-from-name-test',
+      local: { mode: 'shared', primaryBranch: 'main' },
+    }));
 
     vi.mocked(core.runLump).mockReset();
   });

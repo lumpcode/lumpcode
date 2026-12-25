@@ -4,14 +4,13 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  createRemoteTestProject,
   createSpyLogger,
-  initBareRemoteAndCheckout,
   writeLocalJson,
   writeMinimalLump,
 } from '../../testing';
-import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { removeTempTestDirs } from '../createTempTestDirs';
 import { gitCommitAllAndPush } from '../gitCommitAllAndPush';
-import { writeJsonFile } from '../writeJsonFile';
 import { resolveEffectiveDiscoveryBranch } from './main';
 
 /** Fixture default branch is `main`. */
@@ -19,20 +18,20 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
   let projectRoot: string;
   let remoteDir: string;
   let localConfigFolderPath: string;
+  let globalConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-eff-discovery-', global: false }));
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
+    ({ projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-eff-discovery-',
+      projectName: 'eff-discovery-test',
+      lumpsDir: true,
+      ignoreLocalJson: true,
+    }));
     await fs.writeFile(path.join(projectRoot, 'README.md'), '# test\n', 'utf-8');
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await writeJsonFile({
-      filePath: path.join(localConfigFolderPath, 'project.json'),
-      data: { projectName: 'eff-discovery-test' },
-    });
   });
 
   afterEach(async () => {
-    await removeTempTestDirs({ projectRoot, remoteDir });
+    await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath });
   });
 
   it('E1: dedicated concrete flag allowlisted and matching lump', async () => {
