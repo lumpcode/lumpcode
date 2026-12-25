@@ -46,19 +46,13 @@ import {
 } from './messages';
 
 export {
-  formatWorkspaceFileStillWaitingMessage,
-  formatWorkspaceFileWaitMessage,
   isWorkspaceFileBusyError,
   type ReleaseWorkspaceFileLockFn,
-  WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS,
-  WORKSPACE_LOCK_WAIT_TIMEOUT_MS,
   type WorkspaceFileBusyError,
   type WorkspaceFileLockSpec,
   workspaceLegacyLockFilePath,
-  type WorkspaceLockHolder,
   type WorkspaceLockMode,
   workspaceLocksDirPath,
-  type WorkspaceLockWaitTimeoutReason,
 } from './messages';
 
 const WAIT_POLL_MS = 500;

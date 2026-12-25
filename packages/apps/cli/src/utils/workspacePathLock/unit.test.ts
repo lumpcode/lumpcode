@@ -4,12 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  acquireWorkspacePathLock,
-  isWorkspacePathBusyError,
-  workspacePathLegacyLockFilePath,
-  workspacePathLocksDirPath,
-} from './main';
+import { acquireWorkspacePathLock } from './main';
 
 describe('workspacePathLock', () => {
   let globalConfigFolderPath: string;
@@ -24,10 +19,6 @@ describe('workspacePathLock', () => {
   });
 
   it('uses workspace-path-locks subdir and workspacePathBusy code', async () => {
-    expect(workspacePathLocksDirPath({ globalConfigFolderPath })).toBe(
-      path.join(globalConfigFolderPath, 'workspace-path-locks'),
-    );
-
     const acquired = await acquireWorkspacePathLock({
       globalConfigFolderPath,
       workspacePath,
@@ -37,18 +28,7 @@ describe('workspacePathLock', () => {
     expect(acquired.success).toBe(true);
     if (!acquired.success) throw new Error('unreachable');
 
-    const lockFilePath = workspacePathLegacyLockFilePath({
-      globalConfigFolderPath,
-      workspacePath,
-    });
-    expect(lockFilePath).toContain('workspace-path-locks');
-    expect(lockFilePath.endsWith('.lock.json')).toBe(true);
-    expect(lockFilePath).toBe(
-      workspacePathLegacyLockFilePath({
-        globalConfigFolderPath,
-        workspacePath: path.resolve(workspacePath),
-      }),
-    );
+    expect(await fs.readdir(path.join(globalConfigFolderPath, 'workspace-path-locks'))).not.toHaveLength(0);
 
     const second = await acquireWorkspacePathLock({
       globalConfigFolderPath,
@@ -58,8 +38,6 @@ describe('workspacePathLock', () => {
     });
     expect(second.success).toBe(false);
     if (second.success) throw new Error('unreachable');
-    expect(isWorkspacePathBusyError(second.data)).toBe(true);
-    if (!isWorkspacePathBusyError(second.data)) throw new Error('unreachable');
     expect(second.data.code).toBe('workspacePathBusy');
     expect(second.data.workspacePath).toBe(path.resolve(workspacePath));
 

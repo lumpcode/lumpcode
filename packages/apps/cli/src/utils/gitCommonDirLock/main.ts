@@ -3,13 +3,9 @@ import { type Failure, type Logger, type Success, success } from '@lumpcode/core
 import { resolveGitCommonDir } from '../resolveGitCommonDir';
 import {
   acquireWorkspaceFileLock,
-  isWorkspaceFileBusyError,
-  removeWorkspaceFileLocksHeldByDeadPid,
   type WorkspaceFileBusyError,
   type WorkspaceFileLockSpec,
-  workspaceLegacyLockFilePath,
   type WorkspaceLockMode,
-  workspaceLocksDirPath,
 } from '../workspaceFileLock';
 
 const GIT_COMMON_DIR_LOCK_SPEC = {
@@ -42,36 +38,6 @@ export type GitCommonDirLockContext = {
   waitTimeoutMs?: number;
   waitLogIntervalMs?: number;
 };
-
-export function gitCommonDirLocksDirPath(input: { globalConfigFolderPath: string }): string {
-  return workspaceLocksDirPath({
-    globalConfigFolderPath: input.globalConfigFolderPath,
-    spec: GIT_COMMON_DIR_LOCK_SPEC,
-  });
-}
-
-export function gitCommonDirLegacyLockFilePath(input: {
-  globalConfigFolderPath: string;
-  gitCommonDir: string;
-}): string {
-  return workspaceLegacyLockFilePath({
-    globalConfigFolderPath: input.globalConfigFolderPath,
-    workspacePath: input.gitCommonDir,
-    spec: GIT_COMMON_DIR_LOCK_SPEC,
-  });
-}
-
-export async function removeGitCommonDirLocksHeldByDeadPid(input: {
-  globalConfigFolderPath: string;
-  pid: number;
-  logger?: Logger;
-}): Promise<void> {
-  await removeWorkspaceFileLocksHeldByDeadPid({ ...input, spec: GIT_COMMON_DIR_LOCK_SPEC });
-}
-
-export function isGitCommonDirBusyError(data: unknown): data is GitCommonDirBusyError {
-  return isWorkspaceFileBusyError(data, GIT_COMMON_DIR_LOCK_SPEC.busyCode);
-}
 
 export async function acquireGitCommonDirLock(
   input: GitCommonDirLockContext,

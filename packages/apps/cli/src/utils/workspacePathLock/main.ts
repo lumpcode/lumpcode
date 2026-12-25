@@ -1,15 +1,11 @@
-import { type Failure, type Logger, type Success } from '@lumpcode/core';
+import type { Failure, Success } from '@lumpcode/core';
 
 import {
   acquireWorkspaceFileLock,
-  isWorkspaceFileBusyError,
   type ReleaseWorkspaceFileLockFn,
-  removeWorkspaceFileLocksHeldByDeadPid,
   type WorkspaceFileBusyError,
   type WorkspaceFileLockSpec,
-  workspaceLegacyLockFilePath,
   type WorkspaceLockMode,
-  workspaceLocksDirPath,
 } from '../workspaceFileLock';
 
 const WORKSPACE_PATH_LOCK_SPEC = {
@@ -26,36 +22,6 @@ export type WorkspacePathBusyError = WorkspaceFileBusyError<typeof WORKSPACE_PAT
 export type ReleaseWorkspacePathLockFn = ReleaseWorkspaceFileLockFn;
 
 export type WorkspacePathLockMode = WorkspaceLockMode;
-
-export function workspacePathLocksDirPath(input: { globalConfigFolderPath: string }): string {
-  return workspaceLocksDirPath({
-    globalConfigFolderPath: input.globalConfigFolderPath,
-    spec: WORKSPACE_PATH_LOCK_SPEC,
-  });
-}
-
-export function workspacePathLegacyLockFilePath(input: {
-  globalConfigFolderPath: string;
-  workspacePath: string;
-}): string {
-  return workspaceLegacyLockFilePath({
-    globalConfigFolderPath: input.globalConfigFolderPath,
-    workspacePath: input.workspacePath,
-    spec: WORKSPACE_PATH_LOCK_SPEC,
-  });
-}
-
-export async function removeWorkspacePathLocksHeldByDeadPid(input: {
-  globalConfigFolderPath: string;
-  pid: number;
-  logger?: Logger;
-}): Promise<void> {
-  await removeWorkspaceFileLocksHeldByDeadPid({ ...input, spec: WORKSPACE_PATH_LOCK_SPEC });
-}
-
-export function isWorkspacePathBusyError(data: unknown): data is WorkspacePathBusyError {
-  return isWorkspaceFileBusyError(data, WORKSPACE_PATH_LOCK_SPEC.busyCode);
-}
 
 export async function acquireWorkspacePathLock(input: {
   globalConfigFolderPath: string;
