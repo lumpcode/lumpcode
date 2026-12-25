@@ -35,7 +35,7 @@ Every worker run writes the agent's live output to a transcript file, one per Lu
 ```bash
 lumpcode transcript --lumpName backlog          # the latest of this lump: last 10 lines, then live
 lumpcode transcript --lumpName backlog --lines 0 --noFollow   # whole file
-lumpcode transcript --list                      # every LumpExecution with its result, newest first
+lumpcode transcript --list                      # every LumpExecution with its result, oldest first
 lumpcode transcript --execution <id>            # one LumpExecution (a unique prefix is enough)
 ```
 
@@ -59,7 +59,7 @@ Each prompt and command of a [workflow](../author/workflows.md) gets its own lab
 
 The label is the call's `label` option, or the first line of the prompt or the command text. The session id prefix shows which prompts share a conversation. [Parallel calls](../author/workflows.md#parallel-calls) print their output when they end, each under its own label, repeated when another call printed in between.
 
-Too noisy? Set `agent: { options: { outputDetail: 'quiet' } }` on the lump to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Old transcripts are deleted after 14 days; change that with `logRetention` in [local config](../config/local.md).
+Too noisy? Set `agent: { options: { outputDetail: 'quiet' } }` on the lump to keep the agent's messages and drop tool activity. Turn files off with `"writeTranscripts": false` on the lump, `local.json`, or `project.json`. Transcripts older than 14 days are deleted, along with history files and finished queue records, and the worker log is rotated; change that with `logRetention` in [local config](../config/local.md).
 
 ## Worker status and log
 
@@ -74,7 +74,7 @@ lumpcode worker-log --process orchestrator
 
 `worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the LumpExecutions queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
 
-The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, and errors. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, or `executor <id>`. Filter with `--process` or `--execution`. The agent's output is in the transcript, not here.
+The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, and errors. Each line starts with its time, then its process in brackets: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, or `executor <id>`. Filter with `--process` or `--execution`. The agent's output is in the transcript, not here.
 
 ## Cancel a run
 
@@ -95,4 +95,4 @@ Each item is `toDo`, `branchPushed` (a branch with its marker is on the remote, 
 
 ## Keep a record per item
 
-`keepHistory: true` on a lump appends every prompt and command of a workflow, with its output, to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`, on the laptop and the worker. Useful when you tune a prompt across several items. It is gitignored; agent output can contain secrets.
+`keepHistory: true` on a lump appends every prompt and command of a workflow, with its output, to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml`, on the laptop and the worker. Useful when you tune a prompt across several items. It is gitignored, since agent output can contain secrets, and deleted after 14 days like transcripts (`logRetention`).
