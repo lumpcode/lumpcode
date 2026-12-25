@@ -1,0 +1,50 @@
+name: Build macOS (scheduled)
+
+# Runs the macOS E2E build against dev on a daily schedule (and on demand) so hosted macOS arm64
+# runner capacity outages never mark PRs into dev as failed in Build CLI.
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    defaults:
+      run:
+        working-directory: packages/apps/cli
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm i
+        working-directory: .
+
+      - name: Build workspace dependencies
+        working-directory: .
+        run: |
+          npm run build -w=@lumpcode/core
+          npm run build -w=@lumpcode/cli-types
+          npm run build -w=@lumpcode/cli-utils
+          npm run build -w=@lumpcode/recipes
+          npm run build -w=lumpcode
+
+      - name: Build bundle and run E2E scenarios with Node
+        shell: bash
+        env:
+          ENV: dev
+          API_URL: ${{ vars.API_URL || 'https://api.lumpcode.com' }}
+          HOME: ${{ runner.temp }}/lumpcode-e2e-home
+          USERPROFILE: ${{ runner.temp }}/lumpcode-e2e-home
+        run: npm run test:e2e:ci
