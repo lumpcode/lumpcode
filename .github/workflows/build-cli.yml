@@ -156,12 +156,14 @@ jobs:
           USERPROFILE: ${{ runner.temp }}/lumpcode-e2e-home
         run: npm run test:e2e:ci
 
-  # PRs into feature/* build on Ubuntu only (macOS runners queue for long); dev and main run both.
-  # Kept as a separate job so Dev-Protection can require build-macos independently of ci: a GitHub
-  # macOS runner outage stays grey (cancelled) while ci stays green on dev, whereas main fails red.
+  # Only runs on main (PRs or pushes) and release tags; dev and feature/* PRs skip macOS because
+  # hosted macOS arm64 runner capacity outages cancel the job after 15m and mark the workflow run
+  # failed even when ci passes. Daily dev macOS coverage runs in .github/workflows/build-macos.yml.
   build-macos:
     needs: [changes, unit-test]
-    if: needs.changes.outputs.code == 'true' && !startsWith(github.base_ref, 'feature/')
+    if: >-
+      needs.changes.outputs.code == 'true' &&
+      (github.base_ref == 'main' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     runs-on: macos-latest
 
     defaults:
@@ -200,9 +202,9 @@ jobs:
           USERPROFILE: ${{ runner.temp }}/lumpcode-e2e-home
         run: npm run test:e2e:ci
 
-  # Required check for branch protection ("ci"; Dev-Protection also requires "build-macos").
+  # Single required check name for branch protection ("ci").
   # Runs even when unit-test and builds are skipped (docs-only PR). On main and release tags,
-  # also requires build-macos to succeed so macOS runner outages still show red before release.
+  # also requires build-macos to succeed before release.
   ci:
     name: ci
     if: always()
