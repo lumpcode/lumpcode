@@ -92,7 +92,6 @@ export * from './orchestratorTick';
 export * from './planIndependentLumpExecution';
 export * from './planLumpFromJsConfig';
 export * from './pollUntil';
-export * from './projectCopiesRootPath';
 export * from './projectJsonPath';
 export * from './promptSharedRunReview';
 export * from './pruneLocalBranches';

@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as nodePath from 'node:path';
 
 import type { LumpExecutionFile } from '../../types/LumpExecution';
-import { pollUntil, pollUntilPathExists, workerDirPath, workerLogFilePath, workerQueueDirPath } from '../../utils';
+import { pollUntil, workerDirPath, workerLogFilePath, workerQueueDirPath } from '../../utils';
 import { parseRunningFileName } from '../../utils/fileQueue';
 import type { WorkerStatus } from '../../utils/readWorkerStatus';
 import { listLiveWorkerLockHolders, listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
@@ -25,11 +25,6 @@ export function workerPathsForProject(project: E2eProject) {
     executionQueueDir: workerQueueDirPath({ ...worker, queue: 'execution' }),
     dueQueueDir: workerQueueDirPath({ ...worker, queue: 'due' }),
   };
-}
-
-/** Polls until a file exists or the timeout elapses. */
-export async function waitForPath(filePath: string, timeoutMs = 60_000): Promise<void> {
-  await pollUntilPathExists({ filePath, timeoutMs, intervalMs: 100 });
 }
 
 /** Guards against accidentally pointing e2e runs at the real user profile directory. */

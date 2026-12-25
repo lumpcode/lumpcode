@@ -42,17 +42,3 @@ export function authoringVersionWarnings(entries: AuthoringPackageEntry[]): stri
         `${entry.name} ${entry.version} from the project differs from CLI ${CLI_VERSION}. Update it, or remove it to use the copy installed with lumpcode.`,
     );
 }
-
-const warnedLumps = new Set<string>();
-
-/** Returns version warnings for a lump at most once per `(localConfigFolderPath, lumpName)` in the current process. */
-export function authoringVersionWarningsOncePerProcess(input: {
-  localConfigFolderPath: string;
-  lumpName: string;
-}): string[] {
-  const key = `${path.resolve(input.localConfigFolderPath)}\u0000${input.lumpName}`;
-  if (warnedLumps.has(key)) return [];
-  const warnings = authoringVersionWarnings(lumpAuthoringPackages(input));
-  if (warnings.length > 0) warnedLumps.add(key);
-  return warnings;
-}
