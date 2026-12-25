@@ -7,15 +7,16 @@ Lumps that walk the codebase: one component, file, or module per context, until 
 Move every Vue component from scoped CSS to Tailwind classes. The matcher only picks components that **still** have a `<style>` block, so migrated ones drop out of the list and the campaign ends by itself.
 
 ```ts .lumpcode/lumps/cssToTailwind/config.ts
-import fs from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'copilot' },
-  contexts: matchFiles(({ isDir, path }) => {
+  contexts: matchFiles(({ isDir, path }, { projectRoot }) => {
     const match = /^src\/components\/([^/]+)\/\1\.vue$/.exec(path)
     if (isDir || match === null) return undefined
-    if (!fs.readFileSync(path, 'utf8').includes('<style')) return undefined
+    if (!readFileSync(join(projectRoot, path), 'utf8').includes('<style')) return undefined
     return { name: match[1]!, variables: { VUE_FILE: path } }
   }),
   async workflow({ context, agent }) {
@@ -39,6 +40,7 @@ Behavior and rendering must not change.
 ```
 
 - Three components per branch keeps each PR reviewable; two open branches at most keeps the queue from outrunning review.
+- `path` is relative to the repo, so the matcher reads it through `projectRoot`, the tree being scanned. A worker reads lumps in its own worktrees, not in the directory it started from ([The function's input](../author/contexts.md#a-function)).
 - The instructions are a file next to the config, so they read like a note to a colleague and diff cleanly. The prompt only points the agent at it.
 - The same shape works for React to Vue, class components to hooks, or one test runner to another. Change the matcher's "still to do" test.
 
@@ -47,14 +49,15 @@ Behavior and rendering must not change.
 Remove a dependency file by file. Each file is a context; ten share a branch, so the reviewer sees one PR per ten files instead of ten one-line PRs.
 
 ```ts .lumpcode/lumps/dropLodash/config.ts
-import fs from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'claude-code' },
-  contexts: matchFiles(({ isDir, path }) => {
+  contexts: matchFiles(({ isDir, path }, { projectRoot }) => {
     if (isDir || !/\.(ts|tsx|js|jsx)$/.test(path)) return undefined
-    if (!/from ['"]lodash/.test(fs.readFileSync(path, 'utf8'))) return undefined
+    if (!/from ['"]lodash/.test(readFileSync(join(projectRoot, path), 'utf8'))) return undefined
     return { name: path.replaceAll('/', '_').replaceAll('.', '_'), variables: { FILE: path } }
   }),
   async workflow({ context, agent }) {
@@ -142,22 +145,23 @@ export default defineConfig({
 })
 ```
 
-The matcher accepts both a folder (`src/utils/slugify/`) and a loose file (`src/utils/slugify.ts`), so already-clean and not-yet-clean utils share one context name: `matchFiles` merges matches with the same name.
+The matcher accepts both a folder (`src/utils/slugify`) and a loose file (`src/utils/slugify.ts`), so a util keeps the same context name before and after it moves into its folder. While both exist, `matchFiles` merges the two matches into one context, and the later one (the `.ts` file) sets `UTIL_PATH`.
 
 ## Tests where they are missing
 
 Every source file without a sibling `.test.ts` becomes a context. Once the test exists, the file stops matching.
 
 ```ts .lumpcode/lumps/addTests/config.ts
-import fs from 'node:fs'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig, matchFiles } from 'lumpcode'
 
 export default defineConfig({
   agent: { command: 'claude-code' },
-  contexts: matchFiles(({ isDir, path }) => {
+  contexts: matchFiles(({ isDir, path }, { projectRoot }) => {
     if (isDir || !path.startsWith('src/') || !path.endsWith('.ts')) return undefined
     if (path.endsWith('.test.ts') || path.endsWith('.d.ts')) return undefined
-    if (fs.existsSync(path.replace(/\.ts$/, '.test.ts'))) return undefined
+    if (existsSync(join(projectRoot, path.replace(/\.ts$/, '.test.ts')))) return undefined
     return { name: path.replaceAll('/', '_').replace(/\.ts$/, ''), variables: { SOURCE: path } }
   }),
   async workflow({ context, agent, shell }) {
@@ -173,4 +177,4 @@ export default defineConfig({
 })
 ```
 
-The workflow runs the new suite itself, so a missing or red test file never becomes a branch: the context stays to do and runs again on the next pass.
+The workflow runs the new suite itself. On a worker, `push: false` discards that context's changes, so a missing or red test file is never pushed: the context stays to do and runs again on a later run ([When a context is not pushed](../start/run.md#when-a-context-is-not-pushed)). On a laptop `run`, `push` is ignored and the review prompt decides.
