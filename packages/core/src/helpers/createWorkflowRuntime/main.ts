@@ -249,15 +249,17 @@ export function createWorkflowRuntime<
     }
 
     if (!outcome) throw abortError();
-    await recordCall({
-      kind: 'prompt',
-      label,
-      command: callInput.commandName,
-      prompt: callInput.prompt,
-      outcome,
-      sessionId: callInput.sessionId,
-      settings: callInput,
-    });
+    if (started) {
+      await recordCall({
+        kind: 'prompt',
+        label,
+        command: callInput.commandName,
+        prompt: callInput.prompt,
+        outcome,
+        sessionId: callInput.sessionId,
+        settings: callInput,
+      });
+    }
     if (outcome.aborted) throw abortError();
     return {
       output: outcome.output,
