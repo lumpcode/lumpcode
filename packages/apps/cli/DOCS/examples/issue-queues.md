@@ -54,7 +54,7 @@ export default defineConfig({
 
 - Secrets come from the worker's environment. Keep them out of the repo; a gitignored `.env` that the config loads is fine.
 - Five files per branch, two branches open at most: the worker produces about ten fixed files per review round, then waits for you.
-- The issue text goes straight into the prompt from a context variable, so the agent knows exactly what to fix and you can see it in `lump-plan --contexts`.
+- The issue text goes straight into the prompt from a context variable, so the agent knows exactly what to fix and you can see it in `lump-plan --contexts --json`.
 - A file that stays red is held back with `push: false`. The other files of its branch are still pushed: see [How a run works](../start/run.md#when-a-context-is-not-pushed).
 
 ## Labelled bugs, verified in a browser
