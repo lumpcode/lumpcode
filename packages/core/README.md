@@ -6,7 +6,7 @@ The core engine of Lumpcode, mainly exporting the `runLump` function.
 
 `runLump` is very configurable but comes with sensible default behaviors.
 
-> **Important:** `@lumpcode/core` is the engine only and runs one agent loop per `runLump` call. **Lumps** (`.lumpcode/lumps/` configs, project bootstrap, the background worker, `lump-status`, `clean`) live in the [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI (`npm i -g lumpcode`). Use it, or your own scheduler, to run a campaign.
+> **Important:** `@lumpcode/core` is the engine only and runs one agent loop per `runLump` call. **Lumps** (`.lumpcode/lumps/` configs, project bootstrap, the background worker, `lump-status`, `clean`) live in the [`lumpcode`](https://www.npmjs.com/package/lumpcode) CLI (`npm i -g lumpcode`). To run a campaign, use the CLI or call `runLump` repeatedly from your own scheduler.
 
 ## Installation
 
