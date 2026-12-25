@@ -8,6 +8,8 @@ import type { CommandOutputEvent } from '../../types';
 const SOLE_CALL_STREAM_DELAY_MS = 400;
 
 export type LiveCall = {
+  /** The `callId` of the call's events, unique per runtime. */
+  id: number;
   overlapped: boolean;
   streaming: boolean;
   settled: boolean;
@@ -25,9 +27,11 @@ export function createCallStreamController(
   emit: (event: CommandOutputEvent) => void,
 ): CallStreamController {
   const liveCalls = new Set<LiveCall>();
+  let lastCallId = 0;
 
   function beginCall(): LiveCall {
     const call: LiveCall = {
+      id: ++lastCallId,
       overlapped: false,
       streaming: false,
       settled: false,

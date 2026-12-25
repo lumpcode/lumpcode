@@ -6,6 +6,8 @@ import type { SessionId } from './SessionId';
 export type CommandOutputEvent =
   | {
     kind: 'start';
+    /** Same on a call's `start`, `chunk`s and `end`: parallel calls' events interleave. */
+    callId?: number;
     contextName: string;
     executable: string;
     commandName?: string;
@@ -20,12 +22,14 @@ export type CommandOutputEvent =
   }
   | {
     kind: 'chunk';
+    callId?: number;
     contextName: string;
     stream: 'stdout' | 'stderr';
     chunk: string;
   }
   | {
     kind: 'end';
+    callId?: number;
     contextName: string;
     succeeded: boolean;
     exitCode?: number | null;

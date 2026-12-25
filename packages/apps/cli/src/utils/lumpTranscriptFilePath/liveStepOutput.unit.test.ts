@@ -231,6 +231,19 @@ describe('createLiveStepOutput options', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/outputDetail[\s\S]*verbose/));
     expect(seen).toEqual(['loud']);
   });
+  it('writes a parallel call\'s exit line under its own header', () => {
+    const { lines, onCommandOutput } = sink();
+    const base = { contextName: 'ctx', executable: 'sh' };
+    onCommandOutput({ kind: 'start', ...base, callId: 1, callKind: 'shell', label: 'lint' });
+    onCommandOutput({ kind: 'start', ...base, callId: 2, callKind: 'shell', label: 'tsc' });
+    onCommandOutput({ kind: 'chunk', ...base, callId: 2, stream: 'stdout', chunk: 'types ok\n' });
+    onCommandOutput({ kind: 'end', ...base, callId: 2, succeeded: true, exitCode: 0 });
+    onCommandOutput({ kind: 'end', ...base, callId: 1, succeeded: false, exitCode: 1 });
+    expect(lines.join('')).toBe(
+      '── ctx · shell · lint ──\n── ctx · shell · tsc ──\ntypes ok\n── ctx · shell · lint ──\n✗ exit 1\n',
+    );
+  });
+
   it('starts the next marker on its own line when a call stops mid-line', () => {
     // Grok streams text as token chunks and closes the line only at its `end` event, which a
     // timeout or a signal never lets it send.

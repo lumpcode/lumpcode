@@ -85,6 +85,7 @@ export async function runRuntimeBinary(input: {
     onChunk: ({ stream: outputStream, chunk }) => {
       stream.pushChunk(call, {
         kind: 'chunk',
+        callId: call.id,
         contextName,
         stream: outputStream,
         chunk,

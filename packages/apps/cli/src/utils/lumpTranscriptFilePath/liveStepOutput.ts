@@ -22,6 +22,8 @@ function formatWorkflowEnd(event: Extract<CommandOutputEvent, { kind: 'workflowE
   return `══ ${event.contextName} · workflow: ${status}, ${pushed} · "${message}" ══\n`;
 }
 
+type LiveCall = { header: string; presenter?: PresentOutputFn; outputDetail: OutputDetail };
+
 export function createLiveStepOutput({
   write,
   logger,
@@ -34,8 +36,10 @@ export function createLiveStepOutput({
   setCommandModules: (modules: ReadonlyMap<string, AgentCommandModule>) => void;
 } {
   let modules: ReadonlyMap<string, AgentCommandModule> = new Map();
-  let presenter: PresentOutputFn | undefined;
-  let outputDetail: OutputDetail = 'loud';
+  /** By `callId`: parallel calls start together, then each one's output comes when it ends. */
+  const calls = new Map<number | undefined, LiveCall>();
+  /** The call whose header the output is under. */
+  let labelled: LiveCall | undefined;
 
   // A call can stop mid-line (Grok streams token chunks and closes the line at its `end`
   // event, which a timeout or a signal never lets it send): markers start on their own line.
@@ -54,6 +58,33 @@ export function createLiveStepOutput({
 
   const writeMarker = (text: string) => safeWrite(lineOpen ? `\n${text}` : text);
 
+  /** Writes the call's header again when the output above belongs to another call. */
+  const enter = (call: LiveCall) => {
+    if (labelled !== call) writeMarker(call.header);
+    labelled = call;
+  };
+
+  function startPresenter(event: Extract<CommandOutputEvent, { kind: 'start' }>): Pick<LiveCall, 'presenter' | 'outputDetail'> {
+    const factory = event.callKind === 'shell' || !event.commandName ? undefined : modules.get(event.commandName)?.presentOutput;
+    if (!factory) return { outputDetail: 'loud' };
+    const options = event.options ?? {};
+    const outputDetail = resolveOutputDetail({ options, logger });
+    try {
+      const presenter = factory({
+        lumpVariables: event.lumpVariables ?? {},
+        options,
+        contextName: event.contextName,
+        executable: event.executable,
+        ...(event.commandName !== undefined ? { commandName: event.commandName } : {}),
+      });
+      return { presenter, outputDetail };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(`presentOutput failed to start: ${message}`);
+      return { outputDetail };
+    }
+  }
+
   const onCommandOutput = (event: CommandOutputEvent) => {
     if (event.kind === 'log') {
       writeMarker(`· log: ${event.message}\n`);
@@ -66,34 +97,19 @@ export function createLiveStepOutput({
     }
 
     if (event.kind === 'start') {
-      writeMarker(formatWorkflowCallHeader(event));
-      presenter = undefined;
-      if (event.callKind === 'shell') return;
-      const commandName = event.commandName;
-      const factory = commandName ? modules.get(commandName)?.presentOutput : undefined;
-      if (!factory) return;
-      const options = event.options ?? {};
-      outputDetail = resolveOutputDetail({ options, logger });
-      try {
-        presenter = factory({
-          lumpVariables: event.lumpVariables ?? {},
-          options,
-          contextName: event.contextName,
-          executable: event.executable,
-          ...(event.commandName !== undefined ? { commandName: event.commandName } : {}),
-        });
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        logger.warn(`presentOutput failed to start: ${message}`);
-      }
+      const call: LiveCall = { header: formatWorkflowCallHeader(event), ...startPresenter(event) };
+      calls.set(event.callId, call);
+      enter(call);
       return;
     }
 
     if (event.kind === 'end') {
+      const call = calls.get(event.callId);
+      calls.delete(event.callId);
       if (event.succeeded === false) {
+        if (call) enter(call);
         writeMarker(event.timedOut ? '✗ timed out\n' : `✗ exit ${event.exitCode}\n`);
       }
-      presenter = undefined;
       return;
     }
 
@@ -101,16 +117,18 @@ export function createLiveStepOutput({
       return;
     }
 
-    if (!presenter) {
+    const call = calls.get(event.callId);
+    if (call) enter(call);
+    if (!call?.presenter) {
       safeWrite(event.chunk);
       return;
     }
 
     try {
-      const presented = presenter({
+      const presented = call.presenter({
         stream: event.stream,
         chunk: event.chunk,
-        outputDetail,
+        outputDetail: call.outputDetail,
       });
       if (typeof presented === 'string') safeWrite(presented);
     } catch (error: unknown) {
