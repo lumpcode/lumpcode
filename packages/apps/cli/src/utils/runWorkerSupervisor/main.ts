@@ -4,16 +4,13 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 
 import {
   DISCOVERY_SCAN_LOCK_HOLDER,
-  ORCHESTRATOR_HEALTHY_AFTER_MS,
-  ORCHESTRATOR_RESTART_BACKOFF_MAX_MS,
-  ORCHESTRATOR_RESTART_BACKOFF_MS,
   SUPERVISOR_PASS_INTERVAL_MS,
   WORKER_PROCESS_EXIT_WAIT_MS,
   WORKER_RETENTION_INTERVAL_MS,
 } from '../../consts';
 import { assertMinimumGitVersion } from '../assertMinimumGitVersion';
 import { cleanupWorkerLeftovers } from '../cleanupWorkerLeftovers';
-import { openExecutionQueue } from '../executionQueue';
+import { type ExecutionQueue, openExecutionQueue } from '../executionQueue';
 import { superviseFollowups } from '../followupHost';
 import { type LaunchedOrchestrator, launchOrchestrator } from '../launchOrchestrator';
 import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
@@ -25,6 +22,7 @@ import { launchSupervisorProcess } from '../startWorker';
 import { acquireWorkerProcessLock, listLiveWorkerProcessLockHolders, stopWorkerProcesses } from '../workerLocks';
 import { createWorkerLogLogger } from '../workerLog';
 import { readWorkerState, resolveWorkerCapacity } from '../workerState';
+import { createOrchestratorChild, type OrchestratorChild } from './orchestratorChild';
 
 /** Launches one orchestrator (default `launchOrchestrator`: the `orchestrator` internal entry, a child of the supervisor). */
 export type OrchestratorLauncher = (input: {
@@ -57,6 +55,15 @@ export type RunWorkerSupervisorInput = {
   env?: NodeJS.ProcessEnv;
 };
 
+type Context = {
+  input: RunWorkerSupervisorInput;
+  worker: { globalConfigFolderPath: string; projectName: string };
+  logger: Logger;
+  desiredIsRunning: () => Promise<boolean>;
+};
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.stack ?? error.message : String(error));
+
 function tee(primary: Logger, extra: Logger | undefined): Logger {
   if (!extra) return primary;
   const both = (level: 'error' | 'warn' | 'info' | 'verbose') => (message: string) => {
@@ -67,39 +74,20 @@ function tee(primary: Logger, extra: Logger | undefined): Logger {
   return logger;
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.stack ?? error.message : String(error);
-}
-
 /**
- * The supervisor process body: one per project, no user code, no
- * network. Checks git, takes `locks/supervisor/` (a second copy exits), exits at once without
- * `state.json` or with `desired: stopped`. Then: SIGTERMs a live orchestrator left by an earlier
- * supervisor and waits for it (bounded, then SIGKILL; executors are never touched), recovers
- * both queues' orphans, and loops:
- * - keeps the orchestrator alive: an exit while `desired` is `running` is a crash, relaunched
- *   after a backoff (5 s doubling to 5 min, back to 5 s once one stayed up 10 min). At each
- *   launch it computes the pool size the way the orchestrator will, for its slot cleanup;
- * - every pass, `cleanupWorkerLeftovers`;
- * - the drain: it watches `execution/running/` (fs.watch plus a periodic re-read); once
- *   `desired` is `stopped` and no worker executor is alive, it re-reads `desired` one last time
- *   (still holding its lock): still `stopped`, it stops the orchestrator, reads `desired` again
- *   and exits only if it is still `stopped`; `running` again (a `start` during the drain), it
- *   goes on (relaunching the orchestrator if it was stopped).
- * A `start` can still land between the supervisor's last read and the release of its lock (it
- * then sees a live supervisor and launches nothing): after a drained or not-desired exit, once
- * the lock is released, the supervisor reads `desired` once more and, `running` with no
- * supervisor alive, launches a new one, so `desired: running` never ends with no worker.
- * On `signal` it stops its orchestrator (bounded wait, then SIGKILL) and exits without writing
- * `desired`: only `start`, `stop` and `restart` write it.
+ * The supervisor process body: one per project, no user code, no network.
+ * Checks git, takes `locks/supervisor/`, stops any leftover orchestrator and recovers queue
+ * orphans, then loops: keeps the orchestrator alive (crash backoff), runs periodic leftover
+ * cleanup and followup supervision, and drains cleanly once `desired` is `stopped` and no worker
+ * executor runs. After a drained or not-desired exit and lock release, re-checks `desired` so a
+ * concurrent `start` never leaves no worker. On `signal`, stops the orchestrator without writing
+ * `desired`.
  */
 export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Promise<Success<SupervisorExit> | Failure<string>> {
-  const { projectRoot, globalConfigFolderPath, signal } = input;
-  const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
+  const localConfigFolderPath = path.join(input.projectRoot, '.lumpcode');
   const onDisk = await readProjectLocalConfig({ localConfigFolderPath });
   if (!onDisk.success) return onDisk;
-  const { projectName } = onDisk.data;
-  const worker = { globalConfigFolderPath, projectName };
+  const worker = { globalConfigFolderPath: input.globalConfigFolderPath, projectName: onDisk.data.projectName };
   const logger = tee(createWorkerLogLogger({ ...worker, process: 'supervisor', verbose: onDisk.data.verbose ?? false }), input.logger);
 
   const git = await assertMinimumGitVersion(input.env ? { env: input.env } : {});
@@ -113,212 +101,216 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
     return success<SupervisorExit>('busy');
   }
 
-  const exitWaitMs = input.processExitWaitMs ?? WORKER_PROCESS_EXIT_WAIT_MS;
-  const passIntervalMs = input.passIntervalMs ?? SUPERVISOR_PASS_INTERVAL_MS;
-  const firstBackoffMs = input.backoffMs ?? ORCHESTRATOR_RESTART_BACKOFF_MS;
-  const maxBackoffMs = input.backoffMaxMs ?? ORCHESTRATOR_RESTART_BACKOFF_MAX_MS;
-  const healthyAfterMs = input.healthyAfterMs ?? ORCHESTRATOR_HEALTHY_AFTER_MS;
-  const launcher: OrchestratorLauncher =
-    input.launchOrchestrator ?? ((launch) => launchOrchestrator({ ...launch, ...(input.entryScript ? { entryScript: input.entryScript } : {}) }));
-  const readDesired = async () => {
+  const readState = async () => {
     const state = await readWorkerState(worker);
     if (!state.success) logger.warn(state.data);
     return state.success ? state.data : undefined;
   };
-
-  let child: (LaunchedOrchestrator & { startedAt: number }) | undefined;
-  let stoppingChild = false;
-  let unwatch = () => undefined as void;
-  let notify: () => void = () => undefined;
-  let pending: boolean;
-  const wake = () => {
-    pending = true;
-    notify();
-  };
-  const timers = new Set<NodeJS.Timeout>();
-  const wakeAt = (ms: number) => {
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      wake();
-    }, Math.max(0, ms));
-    timers.add(timer);
-  };
-  signal.addEventListener('abort', wake);
-
-  function sendSignalBestEffort(pid: number, sig: NodeJS.Signals): void {
-    try {
-      process.kill(pid, sig);
-    } catch {
-      return;
-    }
-  }
-
-  async function stopChild(): Promise<void> {
-    const current = child;
-    if (!current) return;
-    stoppingChild = true;
-    logger.info(`stopping the orchestrator (pid ${current.pid})`);
-    sendSignalBestEffort(current.pid, 'SIGTERM');
-    const exited = await Promise.race([current.exited.then(() => true), new Promise<false>((resolve) => setTimeout(() => resolve(false), exitWaitMs))]);
-    if (!exited) {
-      logger.warn(`the orchestrator (pid ${current.pid}) did not exit ${Math.round(exitWaitMs / 1000)} s after SIGTERM: killed`);
-      sendSignalBestEffort(current.pid, 'SIGKILL');
-      await current.exited;
-    }
-    child = undefined;
-  }
+  const ctx: Context = { input, worker, logger, desiredIsRunning: async () => (await readState())?.desired === 'running' };
 
   let recheckStartAfterLockRelease = false;
   try {
-    const state = await readDesired();
+    const state = await readState();
     if (state?.desired !== 'running') {
       recheckStartAfterLockRelease = true;
       logger.info(state ? 'desired is stopped: exiting' : 'no state.json: exiting');
       return success<SupervisorExit>('notDesired');
     }
-    logger.info(`supervisor of "${projectName}" started (pid ${process.pid}, git ${git.data})`);
+    logger.info(`supervisor of "${worker.projectName}" started (pid ${process.pid}, git ${git.data})`);
 
-    const leftoverOrchestrators = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
-    if (leftoverOrchestrators.length > 0) {
-      logger.info(`an orchestrator left by an earlier supervisor runs (pid ${leftoverOrchestrators.map((holder) => holder.pid).join(', ')}): stopping it`);
-      await stopWorkerProcesses({ owners: leftoverOrchestrators, waitMs: exitWaitMs, logger, label: 'orchestrator' });
-    }
-
-    const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
-    const executionQueue = openExecutionQueue({ ...worker, ...watch });
-    const dueQueue = openDueQueue({ ...worker, ...watch });
-    const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: DISCOVERY_SCAN_LOCK_HOLDER, lockMode: 'wait' as const, projectName, logger };
-    await recoverDueOrphans({ dueQueue, executionQueue, logger }).catch((error: unknown) => logger.error(`due queue orphan recovery failed: ${errorText(error)}`));
-    await recoverExecutionOrphans({ queue: executionQueue, projectRoot, gitLock, logger }).catch((error: unknown) =>
-      logger.error(`execution queue orphan recovery failed: ${errorText(error)}`),
-    );
-    unwatch = executionQueue.watch(wake);
-
-    let poolSize = 1;
-    let backoffMs: number | undefined;
-    let relaunchAt = 0;
-    let nextPassAt = 0;
-    let nextRetentionAt = 0;
-    let loggedDrain = false;
-
-    const launch = async () => {
-      const current = await readDesired();
-      const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
-      poolSize = resolveWorkerCapacity({ state: current, localConfig: config.success ? config.data : onDisk.data }).poolSize;
-      const launched = launcher({ projectRoot, globalConfigFolderPath, projectName });
-      if (!launched.success) {
-        logger.error(launched.data);
-        onCrash(0);
-        return;
-      }
-      const started = { ...launched.data, startedAt: Date.now() };
-      child = started;
-      logger.info(`orchestrator launched (pid ${started.pid}, ${poolSize} discovery worktrees)`);
-      void started.exited.then(({ code, signal: exitSignal }) => {
-        if (child !== started) return;
-        child = undefined;
-        if (stoppingChild) return;
-        logger.warn(`the orchestrator (pid ${started.pid}) exited (code ${code}${exitSignal ? `, ${exitSignal}` : ''})`);
-        onCrash(Date.now() - started.startedAt);
-      });
-    };
-    const onCrash = (uptimeMs: number) => {
-      backoffMs = backoffMs === undefined || uptimeMs >= healthyAfterMs ? firstBackoffMs : Math.min(backoffMs * 2, maxBackoffMs);
-      relaunchAt = Date.now() + backoffMs;
-      logger.info(`the orchestrator is relaunched in ${backoffMs} ms if desired is still running`);
-      wakeAt(backoffMs);
-    };
-
-    let exit: SupervisorExit = 'signal';
-    while (!signal.aborted) {
-      pending = false;
-      const current = await readDesired();
-      if (current?.desired !== 'running') {
-        const { count } = await countWorkerRunningLumpExecutions(executionQueue);
-        if (count === 0) {
-          if ((await readDesired())?.desired !== 'running') {
-            logger.info('desired is stopped and no worker executor runs: stopping');
-            await stopChild();
-            if ((await readDesired())?.desired !== 'running') {
-              exit = 'drained';
-              recheckStartAfterLockRelease = true;
-              break;
-            }
-            logger.info('desired is running again: the drain is cancelled');
-            stoppingChild = false;
-            relaunchAt = 0;
-          }
-          loggedDrain = false;
-          continue;
-        }
-        if (!loggedDrain) logger.info(`draining: ${count} worker executor(s) running, the worker stops when they end`);
-        loggedDrain = true;
-      } else {
-        if (loggedDrain) logger.info('desired is running again: the drain is cancelled');
-        loggedDrain = false;
-        if (!child) {
-          // relaunchAt keeps other wakes (queue watch, pass, start) from relaunching during the backoff;
-          // the backoff timer set in onCrash is what relaunches. That timer can fire a little before
-          // Date.now() reaches relaunchAt (timers use a monotonic clock, Date.now() the wall clock, which
-          // can also be moved back), and nothing else would wake the loop until the next pass (30 s).
-          // So when the time has not come yet, wake again for exactly what is left: never early, never late.
-          const untilRelaunchMs = relaunchAt - Date.now();
-          if (untilRelaunchMs <= 0) await launch();
-          else wakeAt(untilRelaunchMs);
-        }
-      }
-      if (Date.now() >= nextPassAt) {
-        nextPassAt = Date.now() + passIntervalMs;
-        wakeAt(passIntervalMs);
-        const retention = Date.now() >= nextRetentionAt;
-        if (retention) nextRetentionAt = Date.now() + (input.retentionIntervalMs ?? WORKER_RETENTION_INTERVAL_MS);
-        await cleanupWorkerLeftovers({
-          projectRoot,
-          globalConfigFolderPath,
-          projectName,
-          poolSize,
-          retention,
-          ...(onDisk.data.logRetention ? { logRetentionMaxAgeDays: onDisk.data.logRetention.maxAgeDays } : {}),
-          logger,
-        }).catch((error: unknown) => logger.error(`cleanup failed: ${errorText(error)}`));
-        if (current?.desired === 'running') {
-          await superviseFollowups({ ...worker, projectRoot, logger, ...(input.entryScript ? { entryScript: input.entryScript } : {}) })
-            .catch((error: unknown) => logger.error(`followup supervision failed: ${errorText(error)}`));
-        }
-      }
-      if (signal.aborted || pending) continue;
-      await new Promise<void>((resolve) => (notify = resolve));
-      notify = () => undefined;
-    }
-    if (exit === 'signal') logger.info('signal received: stopping');
-    await stopChild();
+    const exitWaitMs = input.processExitWaitMs ?? WORKER_PROCESS_EXIT_WAIT_MS;
+    await stopLeftoverOrchestrators(ctx, exitWaitMs);
+    const executionQueue = await openQueuesAndRecoverOrphans(ctx);
+    const exit = await runSupervisorLoop({
+      ctx,
+      exitWaitMs,
+      executionQueue,
+      resolvePoolSize: async () => {
+        const currentState = await readState();
+        const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
+        return resolveWorkerCapacity({ state: currentState, localConfig: config.success ? config.data : onDisk.data }).poolSize;
+      },
+      logRetentionMaxAgeDays: onDisk.data.logRetention?.maxAgeDays,
+    });
+    if (exit === 'drained') recheckStartAfterLockRelease = true;
     logger.info('supervisor stopped');
     return success(exit);
   } catch (error) {
     logger.error(`supervisor failed: ${errorText(error)}`);
-    await stopChild().catch(() => undefined);
     return failure(`supervisor failed: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
-    signal.removeEventListener('abort', wake);
-    unwatch();
-    for (const timer of timers) clearTimeout(timer);
     await lock.data();
-    if (recheckStartAfterLockRelease) await honorStartAfterExit();
+    if (recheckStartAfterLockRelease) await honorStartAfterExit(ctx);
   }
+}
 
-  async function honorStartAfterExit(): Promise<void> {
-    try {
-      if ((await readDesired())?.desired !== 'running') return;
-      if ((await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' })).length > 0) return;
-      const pid = launchSupervisorProcess({
-        projectRoot,
-        ...worker,
-        ...(input.entryScript ? { entryScript: input.entryScript } : {}),
-        ...(input.env ? { env: input.env } : {}),
+function createWakeSignal() {
+  let pending = false;
+  let notify: (() => void) | undefined;
+  return {
+    wake: () => {
+      pending = true;
+      notify?.();
+    },
+    clearPending: () => {
+      pending = false;
+    },
+    sleepUntil: (deadlineMs: number, signal: AbortSignal): Promise<void> => {
+      if (signal.aborted || pending) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', done);
+          notify = undefined;
+          resolve();
+        };
+        const timer = setTimeout(done, Math.max(0, deadlineMs - Date.now()));
+        notify = done;
+        signal.addEventListener('abort', done, { once: true });
       });
-      logger.info(`a start came during this supervisor's exit: launched a new supervisor (pid ${pid})`);
-    } catch (error) {
-      logger.error(`could not launch a new supervisor after a start during the exit: ${errorText(error)}`);
+    },
+  };
+}
+
+function createDrain({ ctx, executionQueue, orchestrator }: { ctx: Context; executionQueue: ExecutionQueue; orchestrator: OrchestratorChild }) {
+  const { desiredIsRunning, logger } = ctx;
+  let loggedDrain = false;
+  const stopOnceIdle = async (): Promise<'drained' | 'recheck'> => {
+    loggedDrain = false;
+    if (await desiredIsRunning()) return 'recheck';
+    logger.info('desired is stopped and no worker executor runs: stopping');
+    await orchestrator.stop();
+    if (!(await desiredIsRunning())) return 'drained';
+    logger.info('desired is running again: the drain is cancelled');
+    return 'recheck';
+  };
+  return {
+    step: async (): Promise<'drained' | 'recheck' | 'waitingForExecutors'> => {
+      const { count } = await countWorkerRunningLumpExecutions(executionQueue);
+      if (count === 0) return stopOnceIdle();
+      if (!loggedDrain) logger.info(`draining: ${count} worker executor(s) running, the worker stops when they end`);
+      loggedDrain = true;
+      return 'waitingForExecutors';
+    },
+    cancel: () => {
+      if (loggedDrain) logger.info('desired is running again: the drain is cancelled');
+      loggedDrain = false;
+    },
+  };
+}
+
+function createPassRunner({ ctx, poolSize, logRetentionMaxAgeDays }: { ctx: Context; poolSize: () => number; logRetentionMaxAgeDays: number | undefined }) {
+  const { input, worker, logger } = ctx;
+  const passIntervalMs = input.passIntervalMs ?? SUPERVISOR_PASS_INTERVAL_MS;
+  const retentionIntervalMs = input.retentionIntervalMs ?? WORKER_RETENTION_INTERVAL_MS;
+  let nextPassAt = 0;
+  let nextRetentionAt = 0;
+  return async (desiredIsRunning: boolean): Promise<number> => {
+    const now = Date.now();
+    if (now < nextPassAt) return nextPassAt;
+    nextPassAt = now + passIntervalMs;
+    const retention = now >= nextRetentionAt;
+    if (retention) nextRetentionAt = now + retentionIntervalMs;
+    await cleanupWorkerLeftovers({
+      ...worker,
+      projectRoot: input.projectRoot,
+      poolSize: poolSize(),
+      retention,
+      ...(logRetentionMaxAgeDays !== undefined ? { logRetentionMaxAgeDays } : {}),
+      logger,
+    }).catch((error: unknown) => logger.error(`cleanup failed: ${errorText(error)}`));
+    if (desiredIsRunning) {
+      await superviseFollowups({ ...worker, projectRoot: input.projectRoot, logger, ...(input.entryScript ? { entryScript: input.entryScript } : {}) })
+        .catch((error: unknown) => logger.error(`followup supervision failed: ${errorText(error)}`));
     }
+    return nextPassAt;
+  };
+}
+
+async function runSupervisorLoop({ ctx, exitWaitMs, executionQueue, resolvePoolSize, logRetentionMaxAgeDays }: {
+  ctx: Context;
+  exitWaitMs: number;
+  executionQueue: ExecutionQueue;
+  resolvePoolSize: () => Promise<number>;
+  logRetentionMaxAgeDays: number | undefined;
+}): Promise<'drained' | 'signal'> {
+  const { input, worker, logger } = ctx;
+  const { projectRoot, signal } = input;
+  const wakes = createWakeSignal();
+  const orchestrator = createOrchestratorChild({
+    launch: () =>
+      input.launchOrchestrator
+        ? input.launchOrchestrator({ ...worker, projectRoot })
+        : launchOrchestrator({ ...worker, projectRoot, ...(input.entryScript ? { entryScript: input.entryScript } : {}) }),
+    resolvePoolSize,
+    backoffMs: input.backoffMs,
+    backoffMaxMs: input.backoffMaxMs,
+    healthyAfterMs: input.healthyAfterMs,
+    exitWaitMs,
+    onCrashWake: wakes.wake,
+    logger,
+  });
+  const drain = createDrain({ ctx, executionQueue, orchestrator });
+  const runPassIfDue = createPassRunner({ ctx, poolSize: orchestrator.poolSize, logRetentionMaxAgeDays });
+  const unwatch = executionQueue.watch(wakes.wake);
+  try {
+    while (!signal.aborted) {
+      wakes.clearPending();
+      const running = await ctx.desiredIsRunning();
+      let relaunchAt: number | undefined;
+      if (running) {
+        drain.cancel();
+        relaunchAt = await orchestrator.keepAlive();
+      } else {
+        const step = await drain.step();
+        if (step === 'drained') return 'drained';
+        if (step === 'recheck') continue;
+      }
+      const nextPassAt = await runPassIfDue(running);
+      await wakes.sleepUntil(Math.min(relaunchAt ?? Infinity, nextPassAt), signal);
+    }
+    logger.info('signal received: stopping');
+    await orchestrator.stop();
+    return 'signal';
+  } catch (error) {
+    await orchestrator.stop().catch(() => undefined);
+    throw error;
+  } finally {
+    unwatch();
+  }
+}
+
+async function stopLeftoverOrchestrators({ worker, logger }: Context, exitWaitMs: number): Promise<void> {
+  const leftover = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
+  if (leftover.length === 0) return;
+  logger.info(`an orchestrator left by an earlier supervisor runs (pid ${leftover.map((holder) => holder.pid).join(', ')}): stopping it`);
+  await stopWorkerProcesses({ owners: leftover, waitMs: exitWaitMs, logger, label: 'orchestrator' });
+}
+
+async function openQueuesAndRecoverOrphans({ input, worker, logger }: Context): Promise<ExecutionQueue> {
+  const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
+  const executionQueue = openExecutionQueue({ ...worker, ...watch });
+  const dueQueue = openDueQueue({ ...worker, ...watch });
+  const gitLock = { ...worker, gitCwd: input.projectRoot, lumpName: DISCOVERY_SCAN_LOCK_HOLDER, lockMode: 'wait' as const, logger };
+  await recoverDueOrphans({ dueQueue, executionQueue, logger }).catch((error: unknown) => logger.error(`due queue orphan recovery failed: ${errorText(error)}`));
+  await recoverExecutionOrphans({ queue: executionQueue, projectRoot: input.projectRoot, gitLock, logger }).catch((error: unknown) =>
+    logger.error(`execution queue orphan recovery failed: ${errorText(error)}`),
+  );
+  return executionQueue;
+}
+
+async function honorStartAfterExit({ input, worker, desiredIsRunning, logger }: Context): Promise<void> {
+  try {
+    if (!(await desiredIsRunning())) return;
+    if ((await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' })).length > 0) return;
+    const pid = launchSupervisorProcess({
+      projectRoot: input.projectRoot,
+      ...worker,
+      ...(input.entryScript ? { entryScript: input.entryScript } : {}),
+      ...(input.env ? { env: input.env } : {}),
+    });
+    logger.info(`a start came during this supervisor's exit: launched a new supervisor (pid ${pid})`);
+  } catch (error) {
+    logger.error(`could not launch a new supervisor after a start during the exit: ${errorText(error)}`);
   }
 }
