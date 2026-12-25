@@ -22,10 +22,7 @@ import { launchSupervisorProcess } from '../startWorker';
 import { acquireWorkerProcessLock, listLiveWorkerProcessLockHolders, stopWorkerProcesses } from '../workerLocks';
 import { createWorkerLogLogger } from '../workerLog';
 import { readWorkerState, resolveWorkerCapacity } from '../workerState';
-import { createDrain, createPassSchedule, runSupervisorLoop, runSupervisorPass } from './loopSteps';
-import { createOrchestratorChild } from './orchestratorChild';
-import { errorText, tee } from './supervisorLogger';
-import { createWakeSignal } from './wakeSignal';
+import { runSupervisorLoop, type SupervisorTimings } from './supervisorLoop';
 
 type Worker = { globalConfigFolderPath: string; projectName: string };
 
@@ -60,6 +57,18 @@ export type RunWorkerSupervisorInput = {
   env?: NodeJS.ProcessEnv;
 };
 
+const errorText = (error: unknown): string => (error instanceof Error ? error.stack ?? error.message : String(error));
+
+function tee(primary: Logger, extra: Logger | undefined): Logger {
+  if (!extra) return primary;
+  const both = (level: 'error' | 'warn' | 'info' | 'verbose') => (message: string) => {
+    primary[level](message);
+    extra[level](`[supervisor] ${message}`);
+  };
+  const logger: Logger = { error: both('error'), warn: both('warn'), info: both('info'), verbose: both('verbose'), child: () => logger };
+  return logger;
+}
+
 /**
  * The supervisor process body: one per project, no user code, no
  * network. Checks git, takes `locks/supervisor/` (a second copy exits), exits at once without
@@ -87,8 +96,7 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
   const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
   const onDisk = await readProjectLocalConfig({ localConfigFolderPath });
   if (!onDisk.success) return onDisk;
-  const { projectName } = onDisk.data;
-  const worker = { globalConfigFolderPath, projectName };
+  const worker: Worker = { globalConfigFolderPath, projectName: onDisk.data.projectName };
   const logger = tee(createWorkerLogLogger({ ...worker, process: 'supervisor', verbose: onDisk.data.verbose ?? false }), input.logger);
 
   const git = await assertMinimumGitVersion(input.env ? { env: input.env } : {});
@@ -102,84 +110,60 @@ export async function runWorkerSupervisor(input: RunWorkerSupervisorInput): Prom
     return success<SupervisorExit>('busy');
   }
 
-  const timings = resolveTimings(input);
-  const readDesired = async () => {
+  const readState = async () => {
     const state = await readWorkerState(worker);
     if (!state.success) logger.warn(state.data);
     return state.success ? state.data : undefined;
   };
-  const desiredIsRunning = async () => (await readDesired())?.desired === 'running';
-  const launcher: OrchestratorLauncher =
-    input.launchOrchestrator ?? ((launch) => launchOrchestrator({ ...launch, ...(input.entryScript ? { entryScript: input.entryScript } : {}) }));
-
-  const wakes = createWakeSignal();
-  const orchestrator = createOrchestratorChild({
-    launch: () => launcher({ projectRoot, globalConfigFolderPath, projectName }),
-    resolvePoolSize: async () => {
-      const state = await readDesired();
-      const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
-      return resolveWorkerCapacity({ state, localConfig: config.success ? config.data : onDisk.data }).poolSize;
-    },
-    backoff: timings.backoff,
-    exitWaitMs: timings.exitWaitMs,
-    wakeAt: wakes.wakeAt,
-    logger,
-  });
-  let unwatch = () => undefined as void;
-  signal.addEventListener('abort', wakes.wake);
+  const desiredIsRunning = async () => (await readState())?.desired === 'running';
 
   let recheckStartAfterLockRelease = false;
   try {
-    const state = await readDesired();
+    const state = await readState();
     if (state?.desired !== 'running') {
       recheckStartAfterLockRelease = true;
       logger.info(state ? 'desired is stopped: exiting' : 'no state.json: exiting');
       return success<SupervisorExit>('notDesired');
     }
-    logger.info(`supervisor of "${projectName}" started (pid ${process.pid}, git ${git.data})`);
+    logger.info(`supervisor of "${worker.projectName}" started (pid ${process.pid}, git ${git.data})`);
 
+    const timings = resolveTimings(input);
     await stopLeftoverOrchestrators({ worker, exitWaitMs: timings.exitWaitMs, logger });
-    const executionQueue = await openQueuesAndRecoverOrphans({ ...worker, projectRoot, watchIntervalMs: input.watchIntervalMs, logger });
-    unwatch = executionQueue.watch(wakes.wake);
+    const executionQueue = await openQueuesAndRecoverOrphans({ worker, projectRoot, watchIntervalMs: input.watchIntervalMs, logger });
 
     const exit = await runSupervisorLoop({
+      worker,
+      projectRoot,
       signal,
-      wakes,
+      executionQueue,
       desiredIsRunning,
-      orchestrator,
-      drain: createDrain({ executionQueue, desiredIsRunning, orchestrator, logger }),
-      passes: createPassSchedule({ passIntervalMs: timings.passIntervalMs, retentionIntervalMs: timings.retentionIntervalMs, wakeAt: wakes.wakeAt }),
-      runPass: ({ retention, desiredIsRunning: running }) =>
-        runSupervisorPass({
-          ...worker,
-          projectRoot,
-          poolSize: orchestrator.poolSize(),
-          retention,
-          logRetentionMaxAgeDays: onDisk.data.logRetention?.maxAgeDays,
-          desiredIsRunning: running,
-          entryScript: input.entryScript,
-          logger,
-        }),
+      launchOrchestrator: () =>
+        input.launchOrchestrator
+          ? input.launchOrchestrator({ ...worker, projectRoot })
+          : launchOrchestrator({ ...worker, projectRoot, ...(input.entryScript ? { entryScript: input.entryScript } : {}) }),
+      resolvePoolSize: async () => {
+        const currentState = await readState();
+        const config = await readProjectLocalConfig({ localConfigFolderPath, projectJsonSource: 'originPrimary' });
+        return resolveWorkerCapacity({ state: currentState, localConfig: config.success ? config.data : onDisk.data }).poolSize;
+      },
+      timings,
+      logRetentionMaxAgeDays: onDisk.data.logRetention?.maxAgeDays,
+      entryScript: input.entryScript,
+      logger,
     });
     if (exit === 'drained') recheckStartAfterLockRelease = true;
-    if (exit === 'signal') logger.info('signal received: stopping');
-    await orchestrator.stop();
     logger.info('supervisor stopped');
     return success(exit);
   } catch (error) {
     logger.error(`supervisor failed: ${errorText(error)}`);
-    await orchestrator.stop().catch(() => undefined);
     return failure(`supervisor failed: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
-    signal.removeEventListener('abort', wakes.wake);
-    unwatch();
-    wakes.dispose();
     await lock.data();
     if (recheckStartAfterLockRelease) await honorStartAfterExit({ worker, projectRoot, desiredIsRunning, entryScript: input.entryScript, env: input.env, logger });
   }
 }
 
-function resolveTimings(input: RunWorkerSupervisorInput) {
+function resolveTimings(input: RunWorkerSupervisorInput): SupervisorTimings {
   return {
     exitWaitMs: input.processExitWaitMs ?? WORKER_PROCESS_EXIT_WAIT_MS,
     passIntervalMs: input.passIntervalMs ?? SUPERVISOR_PASS_INTERVAL_MS,
@@ -201,16 +185,17 @@ async function stopLeftoverOrchestrators({ worker, exitWaitMs, logger }: { worke
 }
 
 /** Opens both queues and recovers their orphans (failures are logged); returns the execution queue the drain watches. */
-async function openQueuesAndRecoverOrphans(input: Worker & {
+async function openQueuesAndRecoverOrphans(input: {
+  worker: Worker;
   projectRoot: string;
   watchIntervalMs: number | undefined;
   logger: Logger;
 }): Promise<ExecutionQueue> {
-  const { globalConfigFolderPath, projectName, projectRoot, logger } = input;
+  const { worker, projectRoot, logger } = input;
   const watch = input.watchIntervalMs !== undefined ? { watchIntervalMs: input.watchIntervalMs } : {};
-  const executionQueue = openExecutionQueue({ globalConfigFolderPath, projectName, ...watch });
-  const dueQueue = openDueQueue({ globalConfigFolderPath, projectName, ...watch });
-  const gitLock = { globalConfigFolderPath, gitCwd: projectRoot, lumpName: DISCOVERY_SCAN_LOCK_HOLDER, lockMode: 'wait' as const, projectName, logger };
+  const executionQueue = openExecutionQueue({ ...worker, ...watch });
+  const dueQueue = openDueQueue({ ...worker, ...watch });
+  const gitLock = { ...worker, gitCwd: projectRoot, lumpName: DISCOVERY_SCAN_LOCK_HOLDER, lockMode: 'wait' as const, logger };
   await recoverDueOrphans({ dueQueue, executionQueue, logger }).catch((error: unknown) => logger.error(`due queue orphan recovery failed: ${errorText(error)}`));
   await recoverExecutionOrphans({ queue: executionQueue, projectRoot, gitLock, logger }).catch((error: unknown) =>
     logger.error(`execution queue orphan recovery failed: ${errorText(error)}`),
