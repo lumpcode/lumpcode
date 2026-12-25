@@ -1,8 +1,9 @@
 import path from 'node:path';
 
+import { pathExists } from '@lumpcode/core';
+
 import { CLI_VERSION } from '../cliVersion';
 import { resolveInstalledPresetsDir } from '../ensurePresetCommandsInstalled';
-import { getFirstExistingPath } from '../getFirstExistingPath';
 
 /** Bundled presets that were removed, with the message a lump still naming one fails with. */
 const REMOVED_PRESETS = new Map<string, string>([
@@ -20,7 +21,7 @@ export async function getCommandPath(
   params: { localConfigFolderPath?: string; globalConfigFolderPath: string },
 ) {
   const presetsDir = resolveInstalledPresetsDir({ globalConfigFolderPath: params.globalConfigFolderPath, version: CLI_VERSION });
-  return getFirstExistingPath([
+  const candidates = [
     ...(params.localConfigFolderPath === undefined
       ? []
       : [
@@ -30,5 +31,9 @@ export async function getCommandPath(
     path.join(params.globalConfigFolderPath, 'commands', command + '.ts'),
     path.join(params.globalConfigFolderPath, 'commands', command + '.js'),
     path.join(presetsDir, command + '.js'),
-  ]);
+  ];
+  for (const candidate of candidates) {
+    if (await pathExists(candidate)) return candidate;
+  }
+  return candidates[candidates.length - 1];
 }
