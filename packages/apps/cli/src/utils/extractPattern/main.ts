@@ -1,5 +1,6 @@
 /**
- * Extracts values from a string based on a pattern template with placeholders.
+ * Extracts values from a string based on a pattern template with placeholders. A placeholder
+ * used several times matches only where every occurrence captures the same text.
  *
  * @param pattern - A pattern string with {PLACEHOLDER} syntax, e.g. "https://my-link/{USER_ID}/{PROJECT_ID}"
  * @param input - The string to extract values from, e.g. "https://my-link/user-1234/project-1234"
@@ -36,9 +37,14 @@ export function extractPattern(
     part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
   );
 
+  // A repeated `{PLACEHOLDER}` back-references its first capture, so every occurrence holds the same text.
+  const firstGroupByName = new Map<string, number>();
   let regexStr = escapedParts[0];
   for (let i = 1; i < escapedParts.length; i++) {
-    regexStr += '(.+?)' + escapedParts[i];
+    const token = tokens[i - 1]!;
+    const firstGroup = token.type === 'placeholder' ? firstGroupByName.get(token.name) : undefined;
+    if (token.type === 'placeholder' && firstGroup === undefined) firstGroupByName.set(token.name, i);
+    regexStr += (firstGroup === undefined ? '(.+?)' : `(\\${firstGroup})`) + escapedParts[i];
   }
 
   const regex = new RegExp(`^${regexStr}$`);

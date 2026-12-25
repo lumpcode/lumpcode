@@ -101,6 +101,12 @@ describe('extractPattern', () => {
     expect(result).toEqual({});
   });
 
+  it('should match a repeated placeholder only when every occurrence captures the same text', () => {
+    expect(extractPattern('src/{NAME}/{NAME}.ts', 'src/foo/bar.ts')).toEqual({});
+    expect(extractPattern('src/{NAME}/{NAME}.ts', 'src/foo/foo.ts')).toEqual({ NAME: 'foo' });
+    expect(extractPattern('{A}-{A}', 'a-b-a-b')).toEqual({ A: 'a-b' });
+  });
+
   it('should work well with modifiers', () => {
     const result = extractPattern(
       'src/components/{COMPNAME}/$upperFirst{COMPNAME}.tsx',
