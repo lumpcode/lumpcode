@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createIntegrationBranch,
+  createRemoteTestProject,
   gitCurrentBranch,
-  initBareRemoteAndCheckout,
   writeLocalJson,
   writeMinimalLump,
 } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { LUMP_PLAN_COMMAND_CONFIG_TS } from '../../testing/tsLumpFixtures';
-import { createTempTestDirs, execGit, initLocalGitRepo, removeTempTestDirs } from '../../utils';
+import { execGit, initLocalGitRepo, removeTempTestDirs } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 import { command } from './main';
 
@@ -223,21 +223,21 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
   let projectRoot: string;
   let remoteDir: string;
   let localConfigFolderPath: string;
+  let tempGlobalDir: string;
   const globalConfigFolderPath = path.join(os.homedir(), '.lumpcode-test-plan-ddb-global');
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-plan-ddb-', global: false }));
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
+    ({ projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath: tempGlobalDir } = await createRemoteTestProject({
+      prefix: 'lump-plan-ddb-',
+      projectName: 'plan-ddb-test',
+      lumpsDir: true,
+      ignoreLocalJson: true,
+    }));
     await fs.mkdir(globalConfigFolderPath, { recursive: true });
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await writeJsonFile({
-      filePath: path.join(localConfigFolderPath, 'project.json'),
-      data: { projectName: 'plan-ddb-test' },
-    });
   });
 
   afterEach(async () => {
-    await removeTempTestDirs({ projectRoot, remoteDir });
+    await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath: tempGlobalDir });
   });
 
   function makeHandler() {

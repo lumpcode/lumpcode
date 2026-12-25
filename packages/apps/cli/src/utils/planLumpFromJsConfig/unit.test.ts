@@ -1,13 +1,12 @@
 import { execSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLumpWorkBranch, LUMP_PLAN_UTIL_CONFIG_TS } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject, LUMP_PLAN_UTIL_CONFIG_TS } from '../../testing';
+import { removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
-import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { seedGlobalConfigFixture } from '../jsConfigToRunLumpInput/testing/testHelpers';
 import { writeJsonFile } from '../writeJsonFile';
 import { planLumpFromJsConfig } from './main';
@@ -38,18 +37,16 @@ describe('planLumpFromJsConfig', () => {
   let remoteDir: string;
   let localConfigFolderPath: string;
   let globalConfigFolderPath: string;
+  let tempGlobalDir: string;
 
   beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-plan-util-'));
-    remoteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-plan-util-remote-'));
-    localConfigFolderPath = path.join(projectRoot, '.lumpcode');
+    ({ projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath: tempGlobalDir } = await createRemoteTestProject({
+      prefix: 'lump-plan-util-',
+      projectName: 'preview-project',
+      local: { mode: 'dedicated', primaryBranch: 'main' },
+    }));
     globalConfigFolderPath = await seedGlobalConfigFixture();
     await fs.mkdir(path.join(localConfigFolderPath, 'lumps', 'preview-lump'), { recursive: true });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'preview-project' } });
-
-    initBareRemoteAndCheckout({ projectRoot, remoteDir });
-
     await fs.writeFile(
       path.join(localConfigFolderPath, 'lumps', 'preview-lump', 'config.js'),
       LUMP_CONFIG_JS,
@@ -58,8 +55,7 @@ describe('planLumpFromJsConfig', () => {
   });
 
   afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
-    await fs.rm(remoteDir, { recursive: true, force: true });
+    await removeTempTestDirs({ projectRoot, remoteDir, globalConfigFolderPath: tempGlobalDir });
   });
 
   it('validate depth returns valid without contexts', async () => {

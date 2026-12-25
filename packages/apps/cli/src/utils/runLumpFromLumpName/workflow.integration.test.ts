@@ -4,31 +4,26 @@ import * as path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { createRemoteTestProject } from '../../testing';
+import { removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
-import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { noopLogger } from '../noopLogger';
 import { runLumpFromJsConfigFailureMessage } from '../runLumpFromJsConfig';
-import { writeJsonFile } from '../writeJsonFile';
 import { runLumpFromLumpName } from './main';
 
 describe('workflow config run', () => {
   it('runs on the checked-out branch and gives finish one entry per context', async () => {
-    const dirs = await createTempTestDirs({ prefix: 'lump-workflow-run-' });
-    const { projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = dirs;
+    const dirs = await createRemoteTestProject({
+      prefix: 'lump-workflow-run-',
+      projectName: 'workflow-run-test',
+      local: { mode: 'shared', primaryBranch: 'main' },
+    });
+    const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = dirs;
     const lumpName = 'wf-lump';
     const hookOut = path.join(os.tmpdir(), `lump-workflow-hook-${path.basename(projectRoot)}`);
     const lumpDir = path.join(localConfigFolderPath, 'lumps', lumpName);
     try {
       await fs.mkdir(lumpDir, { recursive: true });
-      await writeJsonFile({
-        filePath: path.join(localConfigFolderPath, 'local.json'),
-        data: { mode: 'shared', primaryBranch: 'main' },
-      });
-      await writeJsonFile({
-        filePath: path.join(localConfigFolderPath, 'project.json'),
-        data: { projectName: 'workflow-run-test' },
-      });
       await fs.writeFile(
         path.join(lumpDir, 'config.ts'),
         `import { writeFileSync } from 'node:fs';
@@ -55,14 +50,13 @@ export default {
 `,
         'utf-8',
       );
-      initBareRemoteAndCheckout({ projectRoot, remoteDir: remoteDir! });
       // Shared mode works in place on the checked-out branch; `lumpcode run` commits after review.
       execGit('checkout -b work', projectRoot);
 
       const result = await runLumpFromLumpName({
         lumpName,
         localConfigFolderPath,
-        globalConfigFolderPath: globalConfigFolderPath!,
+        globalConfigFolderPath,
         sourceProjectRoot: projectRoot,
         logger: noopLogger,
       });
@@ -92,20 +86,16 @@ export default {
   });
 
   it('shared mode ignores push: false: the three contexts run, nothing is reset, committed or pushed', async () => {
-    const dirs = await createTempTestDirs({ prefix: 'lump-workflow-shared-push-' });
+    const dirs = await createRemoteTestProject({
+      prefix: 'lump-workflow-shared-push-',
+      projectName: 'workflow-shared-push-test',
+      local: { mode: 'shared', primaryBranch: 'main' },
+    });
     const { projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = dirs;
     const lumpName = 'shared-push-lump';
     const lumpDir = path.join(localConfigFolderPath, 'lumps', lumpName);
     try {
       await fs.mkdir(lumpDir, { recursive: true });
-      await writeJsonFile({
-        filePath: path.join(localConfigFolderPath, 'local.json'),
-        data: { mode: 'shared', primaryBranch: 'main' },
-      });
-      await writeJsonFile({
-        filePath: path.join(localConfigFolderPath, 'project.json'),
-        data: { projectName: 'workflow-shared-push-test' },
-      });
       await fs.writeFile(
         path.join(lumpDir, 'config.ts'),
         `import { writeFileSync } from 'node:fs';
@@ -126,15 +116,14 @@ export default {
 `,
         'utf-8',
       );
-      initBareRemoteAndCheckout({ projectRoot, remoteDir: remoteDir! });
       execGit('checkout -b work', projectRoot);
       const headBefore = execGit('rev-parse HEAD', projectRoot);
-      const remoteRefsBefore = execGit('for-each-ref', remoteDir!);
+      const remoteRefsBefore = execGit('for-each-ref', remoteDir);
 
       const result = await runLumpFromLumpName({
         lumpName,
         localConfigFolderPath,
-        globalConfigFolderPath: globalConfigFolderPath!,
+        globalConfigFolderPath,
         sourceProjectRoot: projectRoot,
         logger: noopLogger,
       });
@@ -146,7 +135,7 @@ export default {
         expect(await fs.readFile(path.join(projectRoot, `${name}.txt`), 'utf8')).toBe(name);
       }
       expect(execGit('rev-parse HEAD', projectRoot)).toBe(headBefore);
-      expect(execGit('for-each-ref', remoteDir!)).toBe(remoteRefsBefore);
+      expect(execGit('for-each-ref', remoteDir)).toBe(remoteRefsBefore);
     } finally {
       await removeTempTestDirs(dirs);
     }

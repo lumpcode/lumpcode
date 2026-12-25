@@ -1,4 +1,3 @@
-import * as fsSync from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -10,7 +9,6 @@ import {
   appendMissingGitignoreLines,
   execGit,
   gitCommitAllAndPush,
-  initBareRemoteAndCheckout as initBareRemoteAndCheckoutUtil,
   writeJsonFile,
 } from '../utils';
 import { LOCAL_CONFIG_FILE_NAME } from '../utils/readLocalConfig';
@@ -21,24 +19,6 @@ export type MultiBranchLumpSpec = {
   name: string;
   configOverrides?: Record<string, unknown>;
 };
-
-/** Positional testing re-export; delegates git bootstrap to the util. */
-export function initBareRemoteAndCheckout(projectRoot: string, remoteDir: string): void {
-  initBareRemoteAndCheckoutUtil({ projectRoot, remoteDir });
-  // Keep machine-local config out of commits for callers that skip writeLocalJson.
-  const gitignorePath = path.join(projectRoot, '.gitignore');
-  try {
-    const existing = fsSync.readFileSync(gitignorePath, 'utf-8');
-    if (!existing.includes('.lumpcode/local.json')) {
-      fsSync.appendFileSync(
-        gitignorePath,
-        `${existing.endsWith('\n') ? '' : '\n'}.lumpcode/local.json\n`,
-      );
-    }
-  } catch {
-    fsSync.writeFileSync(gitignorePath, '.lumpcode/local.json\n');
-  }
-}
 
 export async function writeLocalJson(
   localConfigFolderPath: string,

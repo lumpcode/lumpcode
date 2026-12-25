@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createIntegrationBranch,
+  createRemoteTestProject,
   gitCurrentBranch,
-  initBareRemoteAndCheckout,
   writeLocalJson,
   writeMinimalLump,
 } from '../../testing';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 import type { LumpExecutionResult } from '../../types/LumpExecution';
-import { createTempTestDirs, execGit, removeTempTestDirs, type RunIndependentLumpExecutionFn } from '../../utils';
+import { execGit, removeTempTestDirs, type RunIndependentLumpExecutionFn } from '../../utils';
 import * as commitSharedRunReviewModule from '../../utils/commitSharedRunReview';
 import * as getJsConfigFromLumpNameModule from '../../utils/getJsConfigFromLumpName';
 import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
@@ -39,11 +39,13 @@ describe('run command — dedicated mode (independent-run)', () => {
   let localConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-cmd-' }));
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-cmd-test' } });
-    await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main', primaryBranches: ['main', 'ver/0.0.9'] });
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-run-cmd-',
+      projectName: 'run-cmd-test',
+      local: { mode: 'dedicated', primaryBranch: 'main', primaryBranches: ['main', 'ver/0.0.9'] },
+      lumpsDir: true,
+      ignoreLocalJson: true,
+    }));
     await writeMinimalLump(projectRoot, 'releaseLine', { discoveryBranch: 'ver/0.0.9', baseBranch: 'ver/0.0.9' });
   });
 
@@ -213,10 +215,12 @@ describe('run command — shared mode', () => {
   let localConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-shared-' }));
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-cmd-test' } });
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-run-shared-',
+      projectName: 'run-cmd-test',
+      lumpsDir: true,
+      ignoreLocalJson: true,
+    }));
     vi.mocked(core.runLump).mockResolvedValue(
       core.success({
         result: {
@@ -348,15 +352,13 @@ describe('run command — shared run review (shared-run-review)', () => {
   let localConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-review-' }));
-
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
-    await writeJsonFile({
-      filePath: path.join(localConfigFolderPath, 'project.json'),
-      data: { projectName: 'run-review-test' },
-    });
-    await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-run-review-',
+      projectName: 'run-review-test',
+      local: { mode: 'shared', primaryBranch: 'main' },
+      lumpsDir: true,
+      ignoreLocalJson: true,
+    }));
     await writeMinimalLump(projectRoot, 'reviewLump');
   });
 
@@ -502,10 +504,12 @@ describe('run command — authoring types (cli-bundled-authoring-packages)', () 
   let localConfigFolderPath: string;
 
   beforeEach(async () => {
-    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createTempTestDirs({ prefix: 'lump-run-types-' }));
-    initBareRemoteAndCheckout(projectRoot, remoteDir);
-    await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'run-types-test' } });
-    await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
+    ({ projectRoot, remoteDir, globalConfigFolderPath, localConfigFolderPath } = await createRemoteTestProject({
+      prefix: 'lump-run-types-',
+      projectName: 'run-types-test',
+      local: { mode: 'dedicated', primaryBranch: 'main' },
+      ignoreLocalJson: true,
+    }));
     await writeMinimalLump(projectRoot, 'typed');
   });
 
