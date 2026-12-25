@@ -372,6 +372,20 @@ describe('runOrchestratorTick', () => {
     expect(await cron('default')).toBeUndefined();
   });
 
+  it('an exact primaryBranches entry missing on the remote does not hold the read back: the implicit default group fires', async () => {
+    await project.cleanup();
+    project = await createOrchestratorProject({ prefix: 'orchestrator-tick-', localJson: { primaryBranches: ['main', 'release'] } });
+    await project.lump('a', LUMP);
+
+    expect(await tick('2026-12-13T10:02:00Z')).toEqual({ written: 0 });
+    expect(state.watchedBranches).toEqual(['main', 'release']);
+    expect(state.readComplete).toBe(true);
+    expect(state.groups.map((group) => [group.id, group.implicit, group.state])).toEqual([['default', true, 'ok']]);
+
+    expect(await tick('2026-12-13T10:05:10Z')).toEqual({ written: 1 });
+    expect((await project.dueQueue.list('queued')).map(({ item }) => [item.groupId, item.lumpName])).toEqual([['default', 'a']]);
+  });
+
   it('legacy .lumpcode/daemons/ without groups suppresses the implicit default group', async () => {
     await project.lump('a', LUMP);
     await project.push('main', { '.lumpcode/daemons/old.json': JSON.stringify({ discoveryBranch: 'main' }) });

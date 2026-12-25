@@ -75,13 +75,14 @@ async function refreshWatchedBranches(input: TickInput & { now: Date }): Promise
 /** Sets `readComplete` and the watched groups from the branch reads; the implicit group needs every branch read. */
 function resolveTickGroups(input: { state: TickState; localConfig: ResolvedProjectLocalConfig; logger: Logger }): void {
   const { state } = input;
-  state.readComplete = state.lsRemoteAt !== undefined && state.watchedBranches.every((branch) => state.branchReads.has(branch));
+  state.readComplete = state.lsRemoteAt !== undefined
+    && state.watchedBranches.every((branch) => !state.remoteShas.has(branch) || state.branchReads.has(branch));
   state.groups = resolveWatchedGroups(
     [...state.branchReads.values()].map((read) => read.groups),
     state.readComplete ? { implicitPrimaryBranch: resolvePrimaryBranch(input.localConfig) } : undefined,
   );
   if (!state.readComplete) {
-    const unread = state.watchedBranches.filter((branch) => !state.branchReads.has(branch));
+    const unread = state.watchedBranches.filter((branch) => state.remoteShas.has(branch) && !state.branchReads.has(branch));
     input.logger.warn(`not every watched branch is read yet (${unread.join(', ') || 'no ls-remote'}): no due item is cancelled for a group or lump not seen`);
   }
 }

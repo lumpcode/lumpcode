@@ -33,8 +33,9 @@ export type TickState = {
   branchReads: Map<BranchName, { sha: CommitSha; groups: BranchGroupsRead; lumpNames: LumpName[] }>;
   groups: WatchedGroup[];
   /**
-     * Every watched branch has been read at least once. Until then a group or lump missing from
-     * `groups` may only be unread (a restart during a fetch outage), so nothing is cancelled for it.
+     * Every watched branch on the remote (last `ls-remote`) has been read at least once; an exact
+     * `primaryBranches` entry missing there has nothing to read. Until then a group or lump missing
+     * from `groups` may only be unread (a restart during a fetch outage), so nothing is cancelled for it.
      */
   readComplete: boolean;
 };
