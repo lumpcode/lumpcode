@@ -4,9 +4,8 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { assertDedicatedWorkerRequired, createCliLogger, getProjectName, readProjectLocalConfig, readWorkerStatus, sharedModeNoWorkerMessage, type WorkerStatus } from '../../utils';
+import { assertDedicatedWorkerRequired, createCliLogger, getValidatedProjectName, readProjectLocalConfig, readWorkerStatus, sharedModeNoWorkerMessage, type WorkerStatus } from '../../utils';
 import { commandFailure } from '../../utils/commandFailure';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const DASHBOARD_DEFAULT_PORT = 4747;
 const DASHBOARD_DEFAULT_BIND = '127.0.0.1';
@@ -76,8 +75,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     prefix: '[lumpcode dashboard]',
   });
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
+  const nameResult = await getValidatedProjectName({ projectRoot, localConfigFolderPath });
+  if (!nameResult.success) return commandFailure(nameResult.data);
 
   const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!localConfigResult.success) return commandFailure(localConfigResult.data);
@@ -86,8 +85,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (!dedicatedRequired.success) {
     return failure({ messages: [dedicatedRequired.data.message], data: { code: dedicatedRequired.data.code } });
   }
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
-  if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
   const localConfig = localConfigResult.data;
 

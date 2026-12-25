@@ -12,7 +12,7 @@ import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpDirPath } from '../../utils/lumpDirPath';
 import { readLocalConfig } from '../../utils/readLocalConfig';
 import { readProjectJson } from '../../utils/readProjectJson';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { validateLumpcodeProjectRoot } from '../../utils/validateLumpcodeProjectRoot';
 import {
   ensureLumpcodeTsconfig,
   STUB_LUMP_CONFIG_TYPE_IMPORT,
@@ -124,7 +124,7 @@ async function fileBodyForFormat(format: LumpConfigFormat, localConfigFolderPath
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+  const validationResult = await validateLumpcodeProjectRoot({ cwd: projectRoot });
   if (!validationResult.success) return commandFailure(validationResult.data);
 
   const lumpName = input.arguments.lumpName;

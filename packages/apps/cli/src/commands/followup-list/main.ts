@@ -3,10 +3,9 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, createCliLogger, getProjectName } from '../../utils';
+import { commandFailure, createCliLogger, getValidatedProjectName } from '../../utils';
 import { type FollowupRecord, openFollowupRegistry } from '../../utils/followupRegistry';
 import { isOwnerProcessLive } from '../../utils/processStartId';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -98,9 +97,7 @@ async function toListed(record: FollowupRecord): Promise<ListedFollowup> {
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
 
   const { lump, context } = input.options;

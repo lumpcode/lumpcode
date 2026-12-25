@@ -6,11 +6,10 @@ import * as z from 'zod';
 import { FOLLOWUP_CLOSE_WAIT_MS } from '../../consts';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, createCliLogger, getProjectName } from '../../utils';
+import { commandFailure, createCliLogger, getValidatedProjectName } from '../../utils';
 import { forceCloseFollowup, requestFollowupClose, spawnFollowupHost } from '../../utils/followupHost';
 import { openFollowupRegistry } from '../../utils/followupRegistry';
 import { isOwnerProcessLive } from '../../utils/processStartId';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 import { listLiveWorkerLockHolders } from '../../utils/workerLocks';
 
 const inputSchema = z.object({
@@ -125,9 +124,7 @@ async function closeFollowup(input: Worker & {
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
 
   const { id } = input.arguments;

@@ -11,7 +11,7 @@ import { silenceConfigWarningsOnStderr } from '../readProjectLocalConfig';
 import { runExecutor } from '../runExecutor';
 import { runOrchestrator } from '../runOrchestrator';
 import { runWorkerSupervisor } from '../runWorkerSupervisor';
-import { validateCurrentLumpProjectRoot } from '../validateCurrentLumpProjectRoot';
+import { validateLumpcodeProjectRoot } from '../validateLumpcodeProjectRoot';
 import { createWorkerLogLogger } from '../workerLog';
 import {
   BRANCH_DISCOVERY_ABORT_GRACE_MS,
@@ -191,7 +191,7 @@ async function orchestratorEntry(input: OrchestratorEntryInput, io: Required<Ent
     io.writeError('orchestrator: input needs projectRoot\n');
     return 2;
   }
-  const valid = await validateCurrentLumpProjectRoot({ cwd: input.projectRoot });
+  const valid = await validateLumpcodeProjectRoot({ cwd: input.projectRoot });
   if (!valid.success) {
     io.writeError(`orchestrator: ${valid.data}\n`);
     return 2;
@@ -228,7 +228,7 @@ async function supervisorEntry(input: SupervisorEntryInput, io: Required<EntryIo
     io.writeError('supervisor: input needs projectRoot\n');
     return 2;
   }
-  const valid = await validateCurrentLumpProjectRoot({ cwd: input.projectRoot });
+  const valid = await validateLumpcodeProjectRoot({ cwd: input.projectRoot });
   if (!valid.success) {
     io.writeError(`supervisor: ${valid.data}\n`);
     return 2;

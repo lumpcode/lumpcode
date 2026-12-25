@@ -3,9 +3,8 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, getProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
+import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
 import type { WorkerProcessStatus, WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema,
@@ -105,12 +104,10 @@ export function formatWorkerStatus(status: WorkerStatus): string[] {
 /** Reads the worker's status, running or not; it never launches anything. */
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async () => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
+  const nameResult = await getValidatedProjectName({ projectRoot, localConfigFolderPath });
+  if (!nameResult.success) return commandFailure(nameResult.data);
   const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
   if (!localConfig.success) return commandFailure(localConfig.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
-  if (!nameResult.success) return commandFailure(nameResult.data);
 
   const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: localConfig.data });
   const legacyWarning = await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data });

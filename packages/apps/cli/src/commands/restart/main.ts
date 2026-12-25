@@ -8,7 +8,7 @@ import {
   assertDedicatedWorkerRequired,
   commandFailure,
   createCliLogger,
-  getProjectName,
+  getValidatedProjectName,
   listLiveWorkerProcessLockHolders,
   readProjectLocalConfig,
   readWorkerState,
@@ -17,7 +17,6 @@ import {
   stopWorkerProcesses,
   workerLogFilePath,
 } from '../../utils';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -62,8 +61,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const waitMs = injections.processExitWaitMs ?? WORKER_PROCESS_EXIT_WAIT_MS;
   const logger = createCliLogger({ verbose: !!input.options.verbose, json: input.options.json === true, prefix: '[lumpcode restart]' });
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
+  const nameResult = await getValidatedProjectName({ projectRoot, localConfigFolderPath });
+  if (!nameResult.success) return commandFailure(nameResult.data);
   const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!localConfigResult.success) return failure({ messages: [localConfigResult.data] });
   const dedicatedRequired = assertDedicatedWorkerRequired({ mode: localConfigResult.data.mode, command: 'restart' });
@@ -74,8 +73,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (cliMaxParallelRun !== undefined && (!Number.isInteger(cliMaxParallelRun) || cliMaxParallelRun < 1)) {
     return failure({ messages: ['--maxParallelRun must be a positive integer.'] });
   }
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
-  if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
   const worker = { globalConfigFolderPath, projectName };
 

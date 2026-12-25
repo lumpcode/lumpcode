@@ -3,7 +3,7 @@
 Project root, `.lumpcode/project.json`, and per-machine `.lumpcode/local.json`. Schemas: `packages/apps/cli/src/schemas/{projectConfig,localConfig}.schema.json`.
 
 ### Project root & `project.json`
-- **Project root**: directory with `.lumpcode/` and a git checkout (`validateCurrentLumpProjectRoot` checks `.lumpcode/` and `git rev-parse --git-dir` so linked worktrees with a `.git` file pass). Engine `projectRoot` is the parent of `.lumpcode/`.
+- **Project root**: directory with `.lumpcode/` and a git checkout (`validateLumpcodeProjectRoot` checks `.lumpcode/` and `git rev-parse --git-dir` so linked worktrees with a `.git` file pass). Engine `projectRoot` is the parent of `.lumpcode/`.
 - **`project.json`** (committed): `projectName` (`[a-zA-Z0-9_-]+`, names `~/.lumpcode/workers/<project>/`), plus optional team defaults (`primaryBranch`/`primaryBranches`, `command`, `maximumNumberOfConcurrentBranches`, `keepHistory`, `writeTranscripts`, `envFiles`, `refreshCommand`).
 - **Worker read source**: workers read `project.json` via `git show origin/<primary>:.lumpcode/project.json` (`readCommittedProjectJson`), never from main-worktree disk.
 

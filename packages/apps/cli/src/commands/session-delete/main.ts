@@ -8,11 +8,10 @@ import {
   createCliLogger,
   deleteSessionsOutOfProcess,
   describeSessionRecord,
-  getProjectName,
+  getValidatedProjectName,
   openSessionRegistry,
   type SessionRecord,
 } from '../../utils';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -45,9 +44,7 @@ export interface Injections {
  */
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
 

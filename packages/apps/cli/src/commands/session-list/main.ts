@@ -3,9 +3,8 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, createCliLogger, DEFAULT_MAX_IDLE_DAYS, getProjectName, openSessionRegistry, type SessionRecord } from '../../utils';
+import { commandFailure, createCliLogger, DEFAULT_MAX_IDLE_DAYS, getValidatedProjectName, openSessionRegistry, type SessionRecord } from '../../utils';
 import { isOwnerProcessLive } from '../../utils/processStartId';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -68,9 +67,7 @@ export function formatSessionTable(sessions: ListedSession[]): string[] {
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
 
   const logger = createCliLogger({ verbose: !!input.options.verbose, json: !!input.options.json });

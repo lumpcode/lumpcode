@@ -7,7 +7,7 @@ import {
   assertDedicatedWorkerRequired,
   commandFailure,
   createCliLogger,
-  getProjectName,
+  getValidatedProjectName,
   legacyDaemonConfigWarning,
   readProjectLocalConfig,
   REMOVED_CLI_OPTIONS,
@@ -15,7 +15,6 @@ import {
   type StartWorkerOutput,
   workerLogFilePath,
 } from '../../utils';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 /** Options removed in 0.12.0 and what replaces each (`main` fails on them before parsing); hidden from `--help`. */
 const REMOVED_OPTIONS = REMOVED_CLI_OPTIONS.start!;
@@ -65,14 +64,10 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const cliMaxParallelRun = input.options.maxParallelRun;
   const logger = createCliLogger({ verbose: !!cliVerbose, json: !!json, prefix: '[lumpcode start]' });
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-
+  const nameResult = await getValidatedProjectName({ projectRoot, localConfigFolderPath });
+  if (!nameResult.success) return commandFailure(nameResult.data);
   const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!localConfigResult.success) return commandFailure(localConfigResult.data);
-
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
-  if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
   const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });
 
