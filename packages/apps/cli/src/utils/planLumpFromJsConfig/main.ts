@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+
 import {
   type Context,
   type Failure,
@@ -21,7 +23,7 @@ import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolveEffectiveDiscoveryBranch } from '../resolveEffectiveDiscoveryBranch';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
-import { resolveProjectExecutionContext } from '../resolveProjectExecutionContext';
+import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { evaluateTooManyOpenBranchesSkip } from '../runLumpFromJsConfig/evaluateTooManyOpenBranchesSkip';
 
 export type LumpPlanDepth = 'validate' | 'contexts' | 'plan';
@@ -127,18 +129,9 @@ export async function planLumpFromJsConfig(input: {
   });
   if (!discoveryResult.success) return discoveryResult;
 
-  const execContextResult = await resolveProjectExecutionContext({
-    sourceProjectRoot: projectRoot,
-    localConfigFolderPath,
-    globalConfigFolderPath,
-    ...(input.localConfig ? { localConfig: input.localConfig } : {}),
-  });
-  if (!execContextResult.success) return execContextResult;
-  const {
-    executionWorkspacePath,
-    projectBaseBranch,
-    mode,
-  } = execContextResult.data;
+  const executionWorkspacePath = path.resolve(projectRoot);
+  const projectBaseBranch = resolvePrimaryBranch(localConfig);
+  const { mode } = localConfig;
 
   const runLumpInputResult = await jsConfigToRunLumpInput({
     config: jsConfig,

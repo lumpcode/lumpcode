@@ -8,7 +8,6 @@ import type { LocalConfig } from '../../types/LocalConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { assertSharedRunHead } from '../assertSharedRunHead';
 import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalConfig';
-import { getExecutionWorkspacePath } from '../getExecutionWorkspacePath';
 import { getProjectName } from '../getProjectName';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
@@ -101,12 +100,7 @@ export async function runLumpFromJsConfig(input: {
     if (!projectNameResult.success) return failure(toRunLumpMessageFailure(projectNameResult.data));
     const projectName = projectNameInput ?? projectNameResult.data;
 
-    const tentativeExecutionWorkspacePath = getExecutionWorkspacePath({
-      mode: localConfig.mode,
-      sourceProjectRoot,
-      globalConfigFolderPath,
-      projectName,
-    });
+    const tentativeExecutionWorkspacePath = path.resolve(sourceProjectRoot);
 
     const gitLock: GitCommonDirLockContext = {
       globalConfigFolderPath,
