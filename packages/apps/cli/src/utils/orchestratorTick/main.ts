@@ -134,13 +134,14 @@ export async function runOrchestratorTick(input: {
   }
   await (input.sweepSessions ?? defaultSweepSessions)({ projectRoot, globalConfigFolderPath, projectName, logger, now }).catch((error: unknown) =>
     logger.warn(`Session sweep failed: ${error instanceof Error ? error.message : String(error)}`));
-  state.readComplete = state.lsRemoteAt !== undefined && state.watchedBranches.every((branch) => state.branchReads.has(branch));
+  state.readComplete = state.lsRemoteAt !== undefined
+    && state.watchedBranches.every((branch) => !state.remoteShas.has(branch) || state.branchReads.has(branch));
   state.groups = resolveWatchedGroups(
     [...state.branchReads.values()].map((read) => read.groups),
     state.readComplete ? { implicitPrimaryBranch: resolvePrimaryBranch(input.localConfig) } : undefined,
   );
   if (!state.readComplete) {
-    const unread = state.watchedBranches.filter((branch) => !state.branchReads.has(branch));
+    const unread = state.watchedBranches.filter((branch) => state.remoteShas.has(branch) && !state.branchReads.has(branch));
     logger.warn(`not every watched branch is read yet (${unread.join(', ') || 'no ls-remote'}): no due item is cancelled for a group or lump not seen`);
   }
 
