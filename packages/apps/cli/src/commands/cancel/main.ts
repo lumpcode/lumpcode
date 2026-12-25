@@ -7,7 +7,7 @@ import type { Command, CommandHandlerMaker } from '../../types';
 import {
   commandFailure,
   createCliLogger,
-  getProjectName,
+  getValidatedProjectName,
   openDueQueue,
   openExecutionQueue,
   signalWorkerLockHolder,
@@ -17,7 +17,6 @@ import type { ProcessOwner, QueueListEntry } from '../../utils/fileQueue';
 import { recoverExecutionOrphans } from '../../utils/lumpExecutionPlanning';
 import { pollUntil } from '../../utils/pollUntil';
 import { isOwnerProcessLive } from '../../utils/processStartId';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -80,9 +79,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const { lumpName, force } = input.options;
   const logger = createCliLogger({ verbose: !!input.options.verbose, json: !!input.options.json, prefix: '[lumpcode cancel]' });
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
   const selectorResult = parseSelector({ id: input.arguments.id?.trim(), lumpName });
   if (!selectorResult.success) return failure({ messages: [selectorResult.data] });

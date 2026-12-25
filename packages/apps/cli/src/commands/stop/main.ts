@@ -8,7 +8,7 @@ import {
   CLI_VERSION,
   countWorkerRunningLumpExecutions,
   createCliLogger,
-  getProjectName,
+  getValidatedProjectName,
   legacyProcessLabel,
   listLiveWorkerProcessLockHolders,
   openExecutionQueue,
@@ -20,7 +20,6 @@ import {
 } from '../../utils';
 import { commandFailure } from '../../utils/commandFailure';
 import { isOwnerProcessLive } from '../../utils/processStartId';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -59,9 +58,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const force = input.options.force === true;
   const logger = createCliLogger({ verbose: !!input.options.verbose, json: !!input.options.json, prefix: '[lumpcode stop]' });
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
   const worker = { globalConfigFolderPath, projectName };

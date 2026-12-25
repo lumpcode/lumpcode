@@ -20,7 +20,7 @@ import {
 import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { resolvePrimaryBranch } from '../../utils/resolvePrimaryBranches';
 import { type BranchInspectionRunner, inspectLumpOnDiscoveryBranch } from '../../utils/spawnBranchDiscovery';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { validateLumpcodeProjectRoot } from '../../utils/validateLumpcodeProjectRoot';
 import { writeAuthoringTypes } from '../../utils/writeAuthoringTypes';
 
 const inputSchema = z.object({
@@ -138,7 +138,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const lumpName = input.arguments.lumpName;
   const depth = resolveDepth(input.options);
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+  const validationResult = await validateLumpcodeProjectRoot({ cwd: projectRoot });
   if (!validationResult.success) return commandFailure(validationResult.data);
 
   const typesResult = await writeAuthoringTypes({ projectRoot });

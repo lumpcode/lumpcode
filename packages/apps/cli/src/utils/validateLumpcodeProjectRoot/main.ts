@@ -4,7 +4,7 @@ import { execAsync, type Failure, failure, nodeErrnoCode, type Success, success 
 
 import { localConfigFolderPath } from '../localConfigFolderPath';
 
-export async function validateCurrentLumpProjectRoot(input: {
+export async function validateLumpcodeProjectRoot(input: {
   cwd: string;
 }): Promise<Success<void> | Failure<string>> {
   const lumpcodePath = localConfigFolderPath({ projectRoot: input.cwd });

@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
 import { initLocalGitRepo } from '../initLocalGitRepo';
-import { validateCurrentLumpProjectRoot } from './main';
+import { validateLumpcodeProjectRoot } from './main';
 
-describe('validateCurrentLumpProjectRoot', () => {
+describe('validateLumpcodeProjectRoot', () => {
   let projectRoot: string;
   let localConfigFolderPath: string;
 
@@ -29,7 +29,7 @@ describe('validateCurrentLumpProjectRoot', () => {
   it('succeeds when .lumpcode exists and .git is a directory', async () => {
     initLocalGitRepo({ cwd: projectRoot });
 
-    const result = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+    const result = await validateLumpcodeProjectRoot({ cwd: projectRoot });
     expect(result.success).toBe(true);
   });
 
@@ -45,7 +45,7 @@ describe('validateCurrentLumpProjectRoot', () => {
       expect(gitStat.isFile()).toBe(true);
       expect(await fs.readFile(path.join(worktreePath, '.git'), 'utf-8')).toMatch(/^gitdir:/);
 
-      const result = await validateCurrentLumpProjectRoot({ cwd: worktreePath });
+      const result = await validateLumpcodeProjectRoot({ cwd: worktreePath });
       expect(result.success).toBe(true);
     } finally {
       try {
@@ -61,14 +61,14 @@ describe('validateCurrentLumpProjectRoot', () => {
     initLocalGitRepo({ cwd: projectRoot });
     await fs.rm(localConfigFolderPath, { recursive: true, force: true });
 
-    const result = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+    const result = await validateLumpcodeProjectRoot({ cwd: projectRoot });
     expect(result.success).toBe(false);
     if (result.success) throw new Error('unreachable');
     expect(result.data).toContain('missing .lumpcode directory');
   });
 
   it('fails when git rev-parse --git-dir fails', async () => {
-    const result = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+    const result = await validateLumpcodeProjectRoot({ cwd: projectRoot });
     expect(result.success).toBe(false);
     if (result.success) throw new Error('unreachable');
     expect(result.data).toContain('git rev-parse --git-dir failed');

@@ -22,7 +22,7 @@ import { createCliLogger } from '../../utils/createCliLogger';
 import { listProtectedFollowupWorktrees, protectingFollowupId } from '../../utils/followupWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { lumpWorktreePath } from '../../utils/getLumpWorktreePath';
-import { getProjectName } from '../../utils/getProjectName';
+import { getValidatedProjectName } from '../../utils/getValidatedProjectName';
 import { isNonLumpRemoteTrackingRef } from '../../utils/isReachableFromNonLumpRemoteHead';
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
@@ -30,7 +30,6 @@ import { lumpBranchGlob } from '../../utils/lumpBranchGlob';
 import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
 import { shellBestEffort } from '../../utils/shellBestEffort';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -262,21 +261,18 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const { projectRoot } = injections;
   const { lumpName, contextName } = input.options;
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-
-  if (!validationResult.success) return commandFailure(validationResult.data);
+  const localConfigDir = localConfigFolderPath({ projectRoot });
+  const nameResult = await getValidatedProjectName({ projectRoot, localConfigFolderPath: localConfigDir });
+  if (!nameResult.success) return commandFailure(nameResult.data);
 
   if (contextName && !lumpName) {
     return failure({ messages: ['--contextName requires --lumpName to be set'] });
   }
 
-  const localConfigDir = localConfigFolderPath({ projectRoot });
   const localConfigResult = await readProjectLocalConfig({ localConfigFolderPath: localConfigDir });
   if (!localConfigResult.success) return commandFailure(localConfigResult.data);
 
   const executionWorkspacePath = path.resolve(projectRoot);
-  const nameResult = await getProjectName({ localConfigFolderPath: localConfigDir, projectRoot });
-  if (!nameResult.success) return commandFailure(nameResult.data);
   const logger = createCliLogger({ verbose: !!input.options.verbose, json: !!input.options.json, prefix: '[lumpcode clean]' });
   const gitLock = {
     globalConfigFolderPath: injections.globalConfigFolderPath ?? path.join(os.homedir(), '.lumpcode'),

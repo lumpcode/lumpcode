@@ -1,0 +1,17 @@
+name: getValidatedProjectName
+task: >-
+  Thirteen CLI command handlers open with the same two-step preamble:
+  `validateCurrentLumpProjectRoot({ cwd: projectRoot })`, then `getProjectName({
+  localConfigFolderPath, projectRoot })`. Each result is followed by `if
+  (!result.success) return commandFailure(result.data)`, and each file imports
+  `validateCurrentLumpProjectRoot` on its own line only for this. First rename
+  `validateCurrentLumpProjectRoot` to `validateLumpcodeProjectRoot`, because it
+  checks the Lumpcode project setup and not a specific lump. Then add a
+  `getValidatedProjectName` util in
+  packages/apps/cli/src/utils/getValidatedProjectName. It validates the project
+  root and returns the project name as `Success<ProjectName> | Failure<string>`.
+  Use it in the cancel, clean, dashboard, followup-close, followup-list,
+  session-delete, session-list, stop, transcript, worker-log, worker-status,
+  restart and start commands.
+priority: 2
+completedAt: '2026-12-25T02:34:41.097Z'

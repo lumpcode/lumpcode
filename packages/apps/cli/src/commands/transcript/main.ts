@@ -9,14 +9,13 @@ import type { LumpExecutionFile } from '../../types/LumpExecution';
 import {
   completeLogTail,
   followableTailOptionFields,
-  getProjectName,
+  getValidatedProjectName,
   listLumpTranscriptFiles,
   lumpBranchName,
   type LumpTranscriptFile,
   openExecutionQueue,
 } from '../../utils';
 import { commandFailure } from '../../utils/commandFailure';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -113,9 +112,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const list = input.options.list === true;
   const noFollow = input.options.noFollow === true;
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
 
   if (list && (execution !== undefined || input.options.lines !== undefined || noFollow)) {

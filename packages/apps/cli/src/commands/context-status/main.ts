@@ -16,7 +16,7 @@ import { resolvePrimaryBranch } from '../../utils/resolvePrimaryBranches';
 import { setContextToFinishedStatus } from '../../utils/setContextToFinishedStatus';
 import { type BranchInspectionRunner, inspectLumpOnDiscoveryBranch } from '../../utils/spawnBranchDiscovery';
 import { updateContextStatusRecord } from '../../utils/updateContextStatusRecord';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { validateLumpcodeProjectRoot } from '../../utils/validateLumpcodeProjectRoot';
 import { writeJsonFile } from '../../utils/writeJsonFile';
 
 const inputSchema = z.object({
@@ -71,7 +71,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const setToFinished = input.options.setToFinished ?? false;
   const discoveryBranchOpt = input.options.discoveryBranch?.trim() || undefined;
 
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
+  const validationResult = await validateLumpcodeProjectRoot({ cwd: projectRoot });
   if (!validationResult.success) return commandFailure(validationResult.data);
 
   const configResult = await readProjectLocalConfig({ localConfigFolderPath });

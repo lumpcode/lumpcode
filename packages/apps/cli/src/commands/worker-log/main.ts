@@ -5,8 +5,7 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, completeLogTail, followableTailOptionFields, getProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, workerLogFilePath } from '../../utils';
-import { validateCurrentLumpProjectRoot } from '../../utils/validateCurrentLumpProjectRoot';
+import { commandFailure, completeLogTail, followableTailOptionFields, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, workerLogFilePath } from '../../utils';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -56,9 +55,7 @@ export function workerLogLineFilter(input: { process?: string; execution?: strin
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
-  const validationResult = await validateCurrentLumpProjectRoot({ cwd: projectRoot });
-  if (!validationResult.success) return commandFailure(validationResult.data);
-  const nameResult = await getProjectName({ localConfigFolderPath, projectRoot });
+  const nameResult = await getValidatedProjectName({ localConfigFolderPath, projectRoot });
   if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
   if (input.options.process !== undefined && input.options.process.trim() === '') {

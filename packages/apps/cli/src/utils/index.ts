@@ -49,6 +49,7 @@ export * from './getFirstExistingPath';
 export * from './getGitCommitMessage';
 export * from './getJsConfigFromLumpName';
 export * from './getProjectName';
+export * from './getValidatedProjectName';
 export * from './gitCommitAllAndPush';
 export * from './gitCommonDirLock';
 export * from './groupConfig';
