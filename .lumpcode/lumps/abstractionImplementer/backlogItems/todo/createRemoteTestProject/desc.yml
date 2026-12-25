@@ -1,0 +1,11 @@
+name: createRemoteTestProject
+task: >-
+  About fourteen packages/apps/cli test suites (the run, clean, start, lump-plan, lump-status and
+  context-status command tests, plus the runLumpFromJsConfig, runLumpFromLumpName,
+  resolveEffectiveDiscoveryBranch and planLumpFromJsConfig util tests) hand-roll the same
+  fixture: createTempTestDirs, initBareRemoteAndCheckout, an optional `.lumpcode/lumps/` mkdir,
+  writeJsonFile of `.lumpcode/project.json` with a projectName, then an optional `local.json`
+  write. Extract it into a shared test helper `createRemoteTestProject` in
+  packages/apps/cli/src/testing/createRemoteTestProject.ts. It is the bare-remote counterpart of
+  createWorkerCommandTestProject and returns dirs that removeTempTestDirs accepts as is.
+priority: 3
