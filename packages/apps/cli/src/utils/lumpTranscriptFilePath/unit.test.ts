@@ -8,7 +8,6 @@ import {
   listLumpTranscriptFiles,
   lumpTranscriptFilePath,
   prepareLumpTranscriptFile,
-  resolveLumpTranscriptFile,
   TRANSCRIPTS_GITIGNORE_LINE,
 } from './main';
 
@@ -59,7 +58,7 @@ describe('prepareLumpTranscriptFile', () => {
   });
 });
 
-describe('listLumpTranscriptFiles and resolveLumpTranscriptFile', () => {
+describe('listLumpTranscriptFiles', () => {
   let projectRoot: string;
 
   afterEach(async () => {
@@ -96,16 +95,6 @@ describe('listLumpTranscriptFiles and resolveLumpTranscriptFile', () => {
     const all = await listLumpTranscriptFiles({ projectRoot });
     if (!all.success) return;
     expect(all.data.map((file) => file.lumpExecutionId).sort()).toEqual(['le-new000000000000', 'le-old000000000000', 'le-other0000000000']);
-  });
-
-  it('resolves a LumpExecution id on any discovery branch, of any lump when the lump is not given', async () => {
-    await setup();
-    const filePath = await writeLog('myLump', 'feature/foo', 'le-target000000000');
-
-    const found = await resolveLumpTranscriptFile({ projectRoot, lumpExecutionId: 'le-target000000000' });
-    expect(found.success && found.data?.filePath).toBe(filePath);
-    const missing = await resolveLumpTranscriptFile({ projectRoot, lumpExecutionId: 'le-none0000000000', lumpName: 'myLump' });
-    expect(missing).toEqual({ success: true, data: undefined });
   });
 
   it('rejects an invalid lump name', async () => {

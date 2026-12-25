@@ -1,5 +1,3 @@
-import * as fs from 'node:fs/promises';
-
 export type PollUntilInput<T> = {
   timeoutMs: number;
   intervalMs?: number;
@@ -27,29 +25,4 @@ export async function pollUntil<T>(
     throw typeof timeoutError === 'function' ? timeoutError() : new Error(timeoutError);
   }
   return undefined;
-}
-
-/** Polls until `filePath` is accessible or the timeout elapses. */
-export async function pollUntilPathExists(input: {
-  filePath: string;
-  timeoutMs: number;
-  intervalMs?: number;
-  timeoutLabel?: string;
-}): Promise<void> {
-  const { filePath, timeoutMs, intervalMs = 50, timeoutLabel } = input;
-  await pollUntil({
-    timeoutMs,
-    intervalMs,
-    timeoutError: timeoutLabel
-      ? `Timed out waiting for ${timeoutLabel} at ${filePath}`
-      : `Timed out waiting for ${filePath}`,
-    poll: async () => {
-      try {
-        await fs.access(filePath);
-        return true;
-      } catch {
-        return undefined;
-      }
-    },
-  });
 }

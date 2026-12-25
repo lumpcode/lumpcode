@@ -139,17 +139,3 @@ export async function listLumpTranscriptFiles(input: {
     return failure(`Cannot read transcripts: ${String(error)}`);
   }
 }
-
-/**
- * The transcript of one LumpExecution (`<lumpExecutionId>.log` under any discovery branch of the
- * lump, or of every lump when the lump is unknown); `undefined` when none was written.
- */
-export async function resolveLumpTranscriptFile(input: {
-  projectRoot: string;
-  lumpExecutionId: string;
-  lumpName?: string;
-}): Promise<Success<LumpTranscriptFile | undefined> | Failure<string>> {
-  const listed = await listLumpTranscriptFiles({ projectRoot: input.projectRoot, ...(input.lumpName !== undefined ? { lumpName: input.lumpName } : {}) });
-  if (!listed.success) return listed;
-  return success(listed.data.find((file) => file.lumpExecutionId === input.lumpExecutionId));
-}
