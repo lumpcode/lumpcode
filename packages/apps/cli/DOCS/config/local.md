@@ -2,7 +2,7 @@
 
 `.lumpcode/local.json` is per machine and gitignored. It says whether this clone is a laptop (`shared`) or a worker (`dedicated`). `run` and `start` refuse to start without it.
 
-`lumpcode setup` asks which mode this machine uses; `lumpcode project-setup` writes `--mode` (default `shared`). Both gitignore the file. Edit it on this machine; do not commit it.
+`lumpcode setup` asks which mode this machine uses; `lumpcode project-setup` writes `--mode` (default `shared`). Both gitignore the file. Running `setup` again keeps your other keys, except that choosing `shared` removes `maxParallelRun`. Edit the file on this machine; do not commit it.
 
 ```json .lumpcode/local.json
 {
@@ -20,7 +20,7 @@ Worker clone. Setup: [Leave a worker running](../start/worker.md).
 }
 ```
 
-There is no `--mode` on `run` or `start`. Change this file instead. The worker reads it once, when it starts: run `lumpcode restart` after an edit.
+There is no `--mode` on `run` or `start`. Change this file instead. The worker reads it once, when it starts: run `lumpcode restart` after an edit (for `maxParallelRun`, see [Capacity](#capacity)).
 
 ## Modes
 
@@ -40,8 +40,10 @@ Use on a [worker](../start/worker.md) you do not develop in. How it uses its wor
 
 | Field | Role |
 | --- | --- |
-| `maxParallelRun` | How many runs the worker has at once, for the whole project, every group included. Default `1`. `lumpcode start --maxParallelRun` overrides it; `restart` keeps that value, `stop` then `start` without the option drops it. A `lumpcode run` does not count. |
-| `maxDiscoveryWorktrees` | How many checkouts the worker may use to read lumps on their discovery branches, this clone included (the others live in `.lumpcode/discovery/<n>/`). Default `maxParallelRun`, minimum 1. Set `1` on a small disk. |
+| `maxParallelRun` | How many runs the worker has at once, for the whole project, every group included. Default `1`. A `lumpcode run` does not count. |
+| `maxDiscoveryWorktrees` | How many checkouts the worker may use to read lumps on their discovery branches, this clone included (the others live in `.lumpcode/discovery/<n>/`). Default: the worker's `maxParallelRun`, minimum 1. Set `1` on a small disk. |
+
+`lumpcode start --maxParallelRun <n>` or `lumpcode restart --maxParallelRun <n>` overrides `maxParallelRun`, and the worker stores that value: every later `restart` keeps it, even after you edit `maxParallelRun` in this file. To go back to this file's value, `lumpcode stop` then `lumpcode start` without the option.
 
 `workspaceStrategy` was removed in 0.12.0: it prints a warning and is ignored. See [Migrate to 0.12](../reference/migrate-0-12.md#each-run-gets-its-own-worktree).
 
@@ -52,7 +54,7 @@ Use on a [worker](../start/worker.md) you do not develop in. How it uses its wor
 | `disabled` | Pause **every** lump on this machine’s worker. Its groups still fire, and plan nothing. Manual `run` is unaffected. |
 | `verbose` | Lump default for engine logs. Not valid on `project.json`. |
 | `primaryBranch` / `primaryBranches` | Override the committed primary. Local wins. |
-| `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files and trims the worker log and finished queue records, on `run` and on each worker cleanup pass. |
+| `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files on each `run`, and on the worker about once an hour, when it also trims its log and finished queue records. |
 | `envFiles` | Overrides the [project's `envFiles`](project.md#prepare-every-worktree) on this machine. |
 
 `command` (filling in the lump's `agent.command`), `maximumNumberOfConcurrentBranches`, `keepHistory`, and `writeTranscripts` may also live here as lump defaults (`command` is a tag only, not a `.ts` path). `refreshCommand` here overrides the project's on this machine. Omit `writeTranscripts` means on. Deprecated `projectBaseBranch` is accepted as a primary alias (warns once). `discoveryBranch` / `discoveryBranches` are rejected here; those belong on the lump.
