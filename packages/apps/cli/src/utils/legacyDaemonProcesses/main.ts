@@ -6,7 +6,6 @@ import { isProcessAlive, killProcessTree, type Logger } from '@lumpcode/core';
 import { LEGACY_DAEMON_STOP_WAIT_MS } from '../../consts';
 import { pollUntil } from '../pollUntil';
 import { readProcessStartedAt } from '../processStartId';
-import { unlinkBestEffort } from '../unlinkBestEffort';
 
 /** A 0.11 process of this project (a start-daemon or the per-project supervisor), live or dead, with its files. */
 export type LegacyDaemonProcess = {
@@ -27,6 +26,10 @@ const DAEMON_FILE = /^(.+)\.daemon\.(pid|meta\.json|log|desired\.json)$/;
 
 /** Tolerance for `ps` start-time rounding when comparing process start time to pid-file mtime. */
 const PS_TIMESTAMP_SLACK_MS = 1_000;
+
+async function unlinkAllBestEffort(paths: string[]): Promise<void> {
+  await Promise.all(paths.map((filePath) => fs.unlink(filePath).catch(() => {})));
+}
 
 /**
  * The pid a 0.11 pid file names while that process is alive. 0.11 files have no start id: a
@@ -114,7 +117,7 @@ export async function removeStaleLegacyDaemonFiles(input: LegacyInput & { logger
   const removed: string[] = [];
   for (const legacy of await listLegacyDaemonProcesses(input)) {
     if (legacy.pid !== undefined) continue;
-    await unlinkBestEffort(legacy.files);
+    await unlinkAllBestEffort(legacy.files);
     removed.push(...legacy.files);
   }
   if (removed.length > 0) input.logger?.info(`removed stale 0.11 files: ${removed.join(', ')}`);
@@ -142,7 +145,7 @@ export async function stopLegacyDaemonProcesses(input: LegacyInput & { logger?: 
       input.logger?.info(`stopped the ${legacyProcessLabel(legacy)}`);
       stopped.push(legacy);
     }
-    await unlinkBestEffort(legacy.files);
+    await unlinkAllBestEffort(legacy.files);
   }
   return stopped;
 }

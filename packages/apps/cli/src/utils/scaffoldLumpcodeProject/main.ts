@@ -7,7 +7,6 @@ import { DEFAULT_GROUP_CRON } from '../../consts';
 import type { Mode } from '../../types/Mode';
 import { localConfigFolderPath } from '../localConfigFolderPath';
 import { lumpsDirPath } from '../lumpDirPath';
-import { projectJsonPath } from '../projectJsonPath';
 import { LOCAL_CONFIG_FILE_NAME } from '../readLocalConfig';
 import { writeJsonFile } from '../writeJsonFile';
 
@@ -69,7 +68,7 @@ export async function scaffoldLumpcodeProject(
       fs.mkdir(lumpsDirPath({ localConfigFolderPath: lumpcodeDir })),
       fs.mkdir(path.join(lumpcodeDir, 'commands')),
       writeJsonFile({
-        filePath: projectJsonPath({ localConfigFolderPath: lumpcodeDir }),
+        filePath: path.join(lumpcodeDir, 'project.json'),
         data: input.project,
         pretty: true,
         trailingNewline: true,

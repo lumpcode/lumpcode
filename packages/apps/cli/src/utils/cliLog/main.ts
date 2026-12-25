@@ -1,5 +1,3 @@
-import { logMessagesList } from '../logMessagesList';
-
 export function cliLog(
   jsonToOutput: ({
     messages: string[];
@@ -13,6 +11,6 @@ export function cliLog(
   if (outputFullJson) {
     logFn(JSON.stringify(jsonToOutput));
   } else {
-    logMessagesList(jsonToOutput.messages, error);
+    jsonToOutput.messages.forEach((message) => logFn(message));
   }
 }
