@@ -1,0 +1,160 @@
+desc: "Add call-only answerFormat (JSON Schema & Standard JSON Schema v1) with AgentResult<T>, repair retries, CommandDescriptor.cleanup, preset wiring, and narrowed mustSucceed."
+files:
+  packages/core/src/types/AnswerFormat.ts:
+    desc: "New types for JsonSchema, StandardJsonSchema, AnswerSchema, AnswerFormatOptions, AnswerFormat, InferAnswer, and InferAnswerSchema."
+    "-": 0
+    "+": 45
+    symbols:
+      JsonSchema: create
+      StandardJsonSchema: create
+      AnswerSchema: create
+      AnswerFormatOptions: create
+      AnswerFormat: create
+      InferAnswer: create
+      InferAnswerSchema: create
+  packages/core/src/types/index.ts:
+    desc: "Export AnswerFormat types from core types barrel."
+    "-": 0
+    "+": 1
+  packages/core/src/types/AgentCommand.ts:
+    desc: "Add answerSchema to AgentCommandInput, cleanup to CommandDescriptor, and hasAnswerSchema to ExtractAnswerInput."
+    "-": 1
+    "+": 8
+    symbols:
+      CommandDescriptor: update
+      AgentCommandInput: update
+  packages/core/src/types/Agent.ts:
+    desc: "Parameterize AgentResult<T = string> with error?: string on failure, split SessionPromptOptions from call-only PromptOptions.answerFormat, add typed prompt overloads, and accept answerFormat on CreateAgentInput.runAgentCall."
+    "-": 20
+    "+": 55
+    symbols:
+      PromptOptions: update
+      SessionOptions: update
+      AgentResult: update
+      AgentSession: update
+      Agent: update
+      CreateAgentInput: update
+  packages/core/src/utils/formatAnswerSchemaPrompt/main.ts:
+    desc: "New helper formatting a prompt with JSON Schema instructions for custom command modules."
+    "-": 0
+    "+": 20
+    symbols:
+      formatAnswerSchemaPrompt: create
+  packages/core/src/utils/formatAnswerSchemaPrompt/index.ts:
+    desc: "Barrel export for formatAnswerSchemaPrompt."
+    "-": 0
+    "+": 1
+  packages/core/src/utils/index.ts:
+    desc: "Re-export formatAnswerSchemaPrompt from core utils barrel."
+    "-": 0
+    "+": 1
+  packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts:
+    desc: "New core owner for answerFormat normalization, Standard JSON Schema and plain JSON Schema validation, markdown fence stripping, and repair prompt building."
+    "-": 0
+    "+": 220
+    symbols:
+      normalizeAnswerFormat: create
+      parseAndValidateAnswer: create
+      buildRepairPrompt: create
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "Run descriptor.cleanup in finally and execute answerFormat parsing, validation, and in-session repair retries in runAgentCall."
+    "-": 10
+    "+": 65
+    symbols:
+      createWorkflowRuntime: update
+  packages/core/src/helpers/createWorkflowRuntime/defaultAgent.ts:
+    desc: "Forward call-only answerFormat from prompt() to runAgentCall."
+    "-": 4
+    "+": 8
+    symbols:
+      createDefaultAgent: update
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Re-export AnswerFormat, AnswerFormatOptions, AnswerSchema, InferAnswer, InferAnswerSchema, JsonSchema, SessionPromptOptions, and StandardJsonSchema."
+    "-": 0
+    "+": 8
+  packages/apps/cli/cli-utils/src/utils.ts:
+    desc: "Re-export formatAnswerSchemaPrompt from @lumpcode/core for custom command authors."
+    "-": 0
+    "+": 1
+  packages/apps/cli/src/utils/createCliAgent/helpers.ts:
+    desc: "Reject answerFormat in validateSessionOptions."
+    "-": 1
+    "+": 6
+    symbols:
+      validateSessionOptions: update
+  packages/apps/cli/src/utils/createCliAgent/main.ts:
+    desc: "Forward call-only answerFormat in session.prompt() to runAgentCall."
+    "-": 2
+    "+": 6
+    symbols:
+      createCliAgent: update
+  packages/apps/cli/src/presets/commands/utils/appendAnswerSchemaPrompt.js:
+    desc: "New preset helper appending JSON Schema instructions to trimmedPrompt for presets without a native schema flag."
+    "-": 0
+    "+": 16
+    symbols:
+      appendAnswerSchemaPrompt: create
+  packages/apps/cli/src/presets/commands/claude-code.js:
+    desc: "Pass --json-schema when answerSchema is set and read structured_output in extractAnswer when hasAnswerSchema is true."
+    "-": 2
+    "+": 14
+    symbols:
+      command: update
+  packages/apps/cli/src/presets/commands/codex.js:
+    desc: "Write answerSchema to a temp file in os.tmpdir(), pass --output-schema before resume, and return cleanup to remove it."
+    "-": 2
+    "+": 24
+    symbols:
+      command: update
+  packages/apps/cli/src/presets/commands/antigravity.js:
+    desc: "Pass --json-schema when answerSchema is set."
+    "-": 1
+    "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/presets/commands/grok.js:
+    desc: "Pass --json-schema when answerSchema is set."
+    "-": 1
+    "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/presets/commands/copilot.js:
+    desc: "Append JSON Schema instructions via appendAnswerSchemaPrompt when answerSchema is set."
+    "-": 2
+    "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/presets/commands/deepseek-harness.js:
+    desc: "Append JSON Schema instructions via appendAnswerSchemaPrompt when answerSchema is set."
+    "-": 2
+    "+": 6
+    symbols:
+      command: update
+  packages/apps/cli/src/presets/commands/opencode.js:
+    desc: "Append JSON Schema instructions via appendAnswerSchemaPrompt when answerSchema is set."
+    "-": 2
+    "+": 6
+    symbols:
+      command: update
+  packages/recipes/src/kit/mustSucceed/main.ts:
+    desc: "Widen mustSucceed to AgentResult<unknown> | ShellResult, narrow return type to Extract<R, { succeeded: true }>, and include result.error in thrown errors."
+    "-": 4
+    "+": 10
+    symbols:
+      mustSucceed: update
+  packages/apps/cli/DOCS/author/workflows.md:
+    desc: "Document answerFormat (JSON Schema, Standard JSON Schema / Zod >=4.2, retries, raw output + error on failure, and mustSucceed narrowing)."
+    "-": 2
+    "+": 35
+  packages/apps/cli/DOCS/author/agents.md:
+    desc: "Document answerSchema, cleanup, hasAnswerSchema, formatAnswerSchemaPrompt, and preset native vs fallback support."
+    "-": 2
+    "+": 30
+  packages/apps/cli/DOCS/config/types.md:
+    desc: "Document AgentResult<T>, SessionPromptOptions, PromptOptions.answerFormat, AnswerFormat types, AgentCommandInput.answerSchema, and CommandDescriptor.cleanup."
+    "-": 12
+    "+": 45
+  packages/apps/cli/DOCS/examples/building-blocks.md:
+    desc: "Show clean structured output with answerFormat in the triage example."
+    "-": 6
+    "+": 14
