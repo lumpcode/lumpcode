@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: worker-git-health
+task: >-
+  Add the worker health status model, transition logging, top notes alert,
+  and Health section/card in worker-status and the worker dashboard, backed by
+  active Git read (30 s ls-remote) and write (startup + 5 min dry-run push,
+  re-probed early on git failures) checks. Report-only; never blocks
+  scheduling. See requirements.md.
+priority: 45
+stages:
+  - testImpl
+  - impl
