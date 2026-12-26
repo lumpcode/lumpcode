@@ -47,7 +47,7 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 
 - Build order: `core → cli-types → cli-utils → recipes → dashboard → cli → lumpcode` (`npm run build` via Turborepo; `website` and `@lumpcode/ui` use their own scripts).
 - Checks: `npm run check-types`, `npm run lint` (`-- --fix` to auto-fix), `npm run test -w=<package>`, and `npm run test:e2e:ci -w=@lumpcode/cli` after bundle or worker changes.
-- Dev helpers: `npm run website` serves the site; `npm run worktree -- <branch>` creates `.worktrees/<branch>` (copies `.env` files, runs `npm i`); see [GIT-FLOW.md](GIT-FLOW.md) (`dev` integration, `ver/X.Y.Z` releases, merge commits into `main`).
+- Dev helpers: `npm run website` serves the site; `npm run worktree -- <branch>` creates `.worktrees/<branch>` (copies `.env` files, runs `npm i`); see [GIT-FLOW.md](GIT-FLOW.md) (linear history: squash PRs into `dev`, fast-forward `main` for releases).
 
 ## What not to do
 
