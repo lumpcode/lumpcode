@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: agent-prompt-answer
+task: >-
+  Return the agent's clean final assistant answer in AgentResult.output on
+  succeeded prompts across @lumpcode/core, @lumpcode/cli, and all seven shipped
+  presets via an optional extractAnswer command-module hook, while keeping raw
+  stdout and stderr in transcripts, keepHistory, and failed results. See
+  requirements.md, expect.yml, and expect-test.yml.
+priority: 48
+stages:
+  - testImpl
+  - impl

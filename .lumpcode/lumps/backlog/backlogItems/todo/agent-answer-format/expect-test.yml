@@ -1,0 +1,22 @@
+desc: "Unit and type tests for answerFormat, JSON Schema and Standard JSON Schema validation, repair retries, CommandDescriptor.cleanup, preset wiring, and narrowed mustSucceed."
+files:
+  packages/core/src/helpers/createWorkflowRuntime/answerFormat.unit.test.ts:
+    desc: "New unit tests for answerFormat normalization, plain JSON Schema and Standard JSON Schema validation, fence stripping, in-session repair retries, remaining timeout handling, raw answer + error on exhaustion, and CommandDescriptor.cleanup lifecycle."
+    "-": 0
+    "+": 240
+  packages/core/src/types/typedVariables.types.test.ts:
+    desc: "Type tests for AgentResult<T>, StandardJsonSchema inference, plain JsonSchema with explicit prompt<T>(), and rejecting answerFormat on agent.session()."
+    "-": 0
+    "+": 45
+  packages/apps/cli/src/presets/commands/answerSchema.unit.test.ts:
+    desc: "New unit tests verifying native flags on claude-code/codex/antigravity/grok (including codex temp file cleanup), prompt-suffix fallback on copilot/deepseek-harness/opencode, and claude-code structured_output extraction."
+    "-": 0
+    "+": 160
+  packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
+    desc: "Test that createCliAgent forwards answerFormat on prompt() and rejects answerFormat on agent.session()."
+    "-": 0
+    "+": 35
+  packages/recipes/src/kit/mustSucceed/unit.test.ts:
+    desc: "Test narrowed AgentResult<T> return type and inclusion of result.error in thrown errors."
+    "-": 0
+    "+": 30
