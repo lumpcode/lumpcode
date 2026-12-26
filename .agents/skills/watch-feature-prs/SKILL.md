@@ -23,7 +23,7 @@ A worker runs an umbrella's tickets on `feature/<umbrella>`: each stage pushes a
 Run `scripts/watch-prs.sh <stateDir> 580` in the foreground (allow ≥ 600 s command timeout), act on the printed line, and re-run. `TIMEOUT` means nothing happened: run it again.
 
 - **`NEW PR <n>`**: add `n` to `seen-prs.txt`. If the base is not `feature/*`, log it and leave it. Otherwise review it (below). If the review is clean, add `n` to `pending-prs.txt`.
-- **`PR <n> ci: OPEN SUCCESS`**: merge with `gh pr merge <n> --merge`, remove `n` from `pending-prs.txt`, log it.
+- **`PR <n> ci: OPEN SUCCESS`**: merge with `gh pr merge <n> --squash` (keeps the `LUMP:` marker line via the PR title / commit details), remove `n` from `pending-prs.txt`, log it.
 - **`PR <n> ci: OPEN FAILURE` or `CANCELLED`**: see Failures.
 - **`PR <n> MERGED` or `CLOSED`**: someone else acted; remove it from `pending-prs.txt` and log it.
 
