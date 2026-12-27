@@ -16,18 +16,21 @@ Keep a single `IDEAS.yaml` (or `TODO.md`) where anyone drops rough ideas. Once a
 
 ```ts .lumpcode/lumps/triage/config.ts
 import fs from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, readYamlList } from 'lumpcode'
 
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const LANES = ['backlog', 'qol', 'bugfixes']
 const MAX_TODO_PER_LANE = 3
 const todoCount = (lane: string) =>
-  fs.readdirSync(`.lumpcode/lumps/${lane}/backlogItems/todo`, { withFileTypes: true }).filter((e) => e.isDirectory()).length
+  fs.readdirSync(join(ROOT, `.lumpcode/lumps/${lane}/backlogItems/todo`), { withFileTypes: true }).filter((e) => e.isDirectory()).length
 
 export default defineConfig({
   agent: { command: 'claude-code' },
   disabled: () => LANES.every((lane) => todoCount(lane) >= MAX_TODO_PER_LANE),
-  async contexts() {
-    const ideas = await readYamlList<{ name: string; blocked?: string }>('IDEAS.yaml')
+  async contexts({ projectRoot }) {
+    const ideas = await readYamlList<{ name: string; blocked?: string }>(join(projectRoot, 'IDEAS.yaml'))
     if (!ideas.some((idea) => !idea.blocked)) return []
     return [{ name: new Date().toISOString().slice(0, 10), variables: {} }]
   },
@@ -49,6 +52,7 @@ export default defineConfig({
 - **A daily schedule.** The group runs triage at 07:00 UTC; exclude it from your main group so it does not also run every five minutes. See [Different schedules per lump](building-blocks.md#different-schedules-per-lump).
 - **One context per day.** The context name is the date, so each day gets at most one triage branch, and a day that already ran is `finished` once you merge it.
 - **Back-pressure.** `disabled` is a function, evaluated every pass. When every lane has three tickets waiting, triage stops producing more.
+- **Read from the loaded tree, not the current directory.** The config loads from a discovery worktree of the group's branch, so `contexts` joins its `projectRoot` input. `disabled` takes no input, so `ROOT` resolves the same tree from the config file's own location.
 - **The skill holds the rules**: how to pick a lane, write a `desc.yml`, and remove the idea from the inbox. The config stays about scheduling.
 - The workflow can also start a cloud agent instead of a local one: call your provider's SDK from the function, pass it `signal`, and no local agent process runs.
 
