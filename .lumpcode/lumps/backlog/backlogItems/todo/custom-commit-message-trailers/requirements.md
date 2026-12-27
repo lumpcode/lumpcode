@@ -157,11 +157,12 @@ Trace:
 
 ## Docs updates
 
-- `packages/apps/cli/DOCS/config/lump.md`: document `commitMessage` function and `WorkflowResult.commitMessage`, noting that `LUMP:` is appended as a git trailer and never duplicated.
+- `packages/apps/cli/DOCS/config/lump.md`: document `commitMessage` function and `WorkflowResult.commitMessage`, noting that `LUMP:` is appended as a git trailer and never duplicated, and link to `start/run.md#where-done-lives` for keeping markers across squashes and rebases.
 - `packages/apps/cli/DOCS/author/workflows.md`: add `commitMessage` to the `WorkflowResult` return-fields list.
 - `packages/apps/cli/DOCS/config/types.md`: add `commitMessage` to `WorkflowResult` / context result types and document `LumpCommitMessageFn`.
 - `packages/apps/cli/DOCS/author/followups.md`: update commit attribution from line-1 suffix to `LUMP-Followup:` trailer (noting legacy `LUMP followup:` remains recognized).
-- `packages/apps/cli/DOCS/start/terms.md`: note that the `LUMP:` marker line can live as a trailer and must be kept when squashing.
+- `packages/apps/cli/DOCS/start/run.md`: in "Where 'done' lives" (canonical section), note that `LUMP:` can live as a git trailer and call out what drops it: squash-merge settings that use "PR title" or "PR title and description" instead of commit messages (unless the PR title/body keeps the `LUMP:` line, e.g. when customizing both `commitMessage` and `openPr.title`), `git rebase -i` `fixup`, and manual message rewrites.
+- `packages/apps/cli/DOCS/start/terms.md`: note that the `LUMP:` marker line can live as a trailer and link to `start/run.md#where-done-lives` for squash/rebase rules.
 
 ## Acceptance criteria
 
