@@ -1,0 +1,17 @@
+name: runUnderGitLock
+task: >-
+  Nine CLI call sites run a `Success<T> | Failure<string>` body under
+  `withGitCommonDirLock` and then unwrap the doubly wrapped result by hand:
+  `if (!locked.success) return failure(typeof locked.data === 'string' ?
+  locked.data : locked.data.message); return locked.data;`. Four files even
+  define their own private copy of that unwrap (`lockFailure` in
+  executionWorktree, `lockFailureMessage` in refreshRemoteTrackingRefs,
+  `underGitLock` in followupWorktree), and makeGatedGitFns inlines it three
+  times. Extract one `runUnderGitLock` util in
+  packages/apps/cli/src/utils/runUnderGitLock that acquires the git common-dir
+  lock, runs the body, and returns a flat `Success<T> | Failure<string>`
+  (a lock failure becomes its message). Refactor makeGatedGitFns,
+  executionWorktree, followupWorktree, pruneLocalBranches,
+  refreshRemoteTrackingRefs, cleanDiscoverySlots and
+  ensureDiscoveryWorktreeLatest/slotGit.ts onto it.
+priority: 4
