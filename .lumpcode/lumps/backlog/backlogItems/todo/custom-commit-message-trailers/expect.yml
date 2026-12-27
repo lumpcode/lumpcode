@@ -158,7 +158,11 @@ files:
     desc: "Update followup commit attribution from line-1 suffix to LUMP-Followup: trailer."
     "-": 4
     "+": 8
+  packages/apps/cli/DOCS/start/run.md:
+    desc: "In Where 'done' lives, note trailer placement and call out what drops it (PR-title/description squash settings, rebase fixup, manual rewrites)."
+    "-": 2
+    "+": 8
   packages/apps/cli/DOCS/start/terms.md:
-    desc: "Note that the LUMP: marker line can live as a trailer and must be kept when squashing."
+    desc: "Note that the LUMP: marker line can live as a trailer and link to start/run.md#where-done-lives."
     "-": 2
     "+": 5
