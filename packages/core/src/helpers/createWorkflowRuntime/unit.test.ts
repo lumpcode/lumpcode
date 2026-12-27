@@ -726,6 +726,18 @@ describe('createWorkflowRuntime agent command input', () => {
     ]);
   });
 
+  it('a command that skips (returns null) runs no process and writes no history entry', async () => {
+    const skip: AgentCommandFn = () => null;
+    skip.commandName = 'skipper';
+    const runtime = createWorkflowRuntime(runtimeInput({ command: skip }));
+
+    const result = await runtime.agent.prompt('hello');
+
+    expect(result).toEqual({ output: '', succeeded: true, exitCode: 0, timedOut: false });
+    expect(events.filter((event) => event.kind === 'start' || event.kind === 'end')).toEqual([]);
+    expect(history).toEqual([]);
+  });
+
   it('gives createAgent a runAgentCall that passes model, extraArgs and options to the command', async () => {
     const seen: SeenCall[] = [];
     let runAgentCall: CreateAgentInput['runAgentCall'] | undefined;
