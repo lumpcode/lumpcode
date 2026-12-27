@@ -3,8 +3,9 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { listExecutionWorktrees } from '../executionWorktree';
 import { listProtectedFollowupWorktrees } from '../followupWorktree';
-import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { runGitCommand } from '../runGitCommand';
+import { runUnderGitLock } from '../runUnderGitLock';
 
 /**
  * Supervisor cleanup, under the git lock and after `cleanDiscoverySlots` (so a
@@ -28,7 +29,7 @@ export async function pruneLocalBranches(input: {
     projectName: input.projectName ?? input.gitLock.projectName,
     ...(logger ? { logger } : {}),
   });
-  const locked = await withGitCommonDirLock({
+  return runUnderGitLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<string[]> | Failure<string>> => {
       const worktrees = await listExecutionWorktrees({ projectRoot });
@@ -52,6 +53,4 @@ export async function pruneLocalBranches(input: {
       return errors.length > 0 ? failure(errors.join('; ')) : success(deleted);
     },
   });
-  if (!locked.success) return failure(typeof locked.data === 'string' ? locked.data : locked.data.message);
-  return locked.data;
 }

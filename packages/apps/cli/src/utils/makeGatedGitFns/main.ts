@@ -10,10 +10,8 @@ import {
   success,
 } from '@lumpcode/core';
 
-import {
-  type GitCommonDirLockContext,
-  withGitCommonDirLock,
-} from '../gitCommonDirLock';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { runUnderGitLock } from '../runUnderGitLock';
 
 /**
  * CLI-owned git injectors: locked add+commit, discard and push.
@@ -33,7 +31,7 @@ export function makeGatedGitFns(input: {
     const addCmd = 'git add .';
     const commitCmd =
       `git commit --allow-empty -m ${shellSingleQuote(fnInput.commitMessage)}`;
-    const locked = await withGitCommonDirLock({
+    return runUnderGitLock({
       lock: { ...gitLock, gitCwd: fnInput.workspacePath },
       fn: async (): Promise<Success<undefined> | Failure<string>> => {
         const addResult = await execAsync(addCmd, { cwd: fnInput.workspacePath });
@@ -47,12 +45,6 @@ export function makeGatedGitFns(input: {
         return success(undefined);
       },
     });
-    if (!locked.success) {
-      return failure(
-        typeof locked.data === 'string' ? locked.data : locked.data.message,
-      );
-    }
-    return locked.data;
   };
 
   // push: false: back to the commit the context started from (the previous context's), so a
@@ -61,7 +53,7 @@ export function makeGatedGitFns(input: {
     const resetCmd = fnInput.headBeforeContext
       ? `git reset --hard ${shellSingleQuote(fnInput.headBeforeContext)}`
       : 'git reset --hard';
-    const locked = await withGitCommonDirLock({
+    return runUnderGitLock({
       lock: { ...gitLock, gitCwd: fnInput.workspacePath },
       fn: async (): Promise<Success<undefined> | Failure<string>> => {
         for (const command of [resetCmd, 'git clean -fd']) {
@@ -73,17 +65,11 @@ export function makeGatedGitFns(input: {
         return success(undefined);
       },
     });
-    if (!locked.success) {
-      return failure(
-        typeof locked.data === 'string' ? locked.data : locked.data.message,
-      );
-    }
-    return locked.data;
   };
 
   const gitPushFn: GitPushFn = async (fnInput) => {
     const pushCmd = `git push origin ${shellSingleQuote(fnInput.branchName)}`;
-    const locked = await withGitCommonDirLock({
+    return runUnderGitLock({
       lock: { ...gitLock, gitCwd: fnInput.workspacePath },
       fn: async (): Promise<Success<undefined> | Failure<string>> => {
         const pushResult = await execAsync(pushCmd, { cwd: fnInput.workspacePath });
@@ -93,12 +79,6 @@ export function makeGatedGitFns(input: {
         return success(undefined);
       },
     });
-    if (!locked.success) {
-      return failure(
-        typeof locked.data === 'string' ? locked.data : locked.data.message,
-      );
-    }
-    return locked.data;
   };
 
   return { gitAddCommitFn, gitDiscardFn, gitPushFn };

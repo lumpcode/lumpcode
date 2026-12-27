@@ -7,10 +7,11 @@ import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { copyEnvFiles, removeEnvFilesNotIgnored } from '../copyEnvFiles';
 import { findExecutionWorktree, removeExecutionWorktree, type RemoveExecutionWorktreeOutcome } from '../executionWorktree';
 import type { ProcessOwner } from '../fileQueue';
-import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { runGitCommand } from '../runGitCommand';
 import { runRefreshCommand } from '../runRefreshCommand';
+import { runUnderGitLock } from '../runUnderGitLock';
 import { workerFollowupsDirPath } from '../workerPaths';
 
 type ProtectingFollowup = { id: string; workBranch?: string; worktreePath?: string };
@@ -123,12 +124,6 @@ function isPreparing(lockReason: string | undefined): boolean {
   }
 }
 
-async function underGitLock<T>(gitLock: GitCommonDirLockContext, projectRoot: string, fn: () => Promise<Success<T> | Failure<string>>): Promise<Success<T> | Failure<string>> {
-  const locked = await withGitCommonDirLock({ lock: { ...gitLock, gitCwd: projectRoot }, fn });
-  if (!locked.success) return failure(typeof locked.data === 'string' ? locked.data : locked.data.message);
-  return locked.data;
-}
-
 export type EnsureFollowupWorktreeResult = { recreated: boolean; missing: boolean };
 
 /**
@@ -157,17 +152,18 @@ export async function ensureFollowupWorktree(input: {
   const { projectRoot, worktreePath, workBranch, gitLock, logger } = input;
   const reason: WorktreeLockReason = { pid: input.owner.pid, startId: input.owner.startId, lumpExecutionId: input.lumpExecutionId };
   const preparingReason = { ...reason, preparing: true };
+  const lock = { ...gitLock, gitCwd: projectRoot };
   const onBranch = async () => {
     const found = await findExecutionWorktree({ projectRoot, worktreePath });
     return found.success && found.data?.branch === workBranch && !isPreparing(found.data.lockReason);
   };
 
   if (await onBranch()) {
-    const relocked = await underGitLock(gitLock, projectRoot, async () => {
+    const relocked = await runUnderGitLock({ lock, fn: async () => {
       if (!(await onBranch())) return success(false);
       const locked = await relock(worktreePath, projectRoot, reason);
       return locked.success ? success(true) : locked;
-    });
+    } });
     if (!relocked.success) return relocked;
     if (relocked.data) return success({ recreated: false, missing: false });
   }
@@ -185,7 +181,7 @@ export async function ensureFollowupWorktree(input: {
     return failure(`cannot recreate ${worktreePath}: origin/${target} not found`);
   }
 
-  const created = await underGitLock(gitLock, projectRoot, async (): Promise<Success<void> | Failure<string>> => {
+  const created = await runUnderGitLock({ lock, fn: async (): Promise<Success<void> | Failure<string>> => {
     const found = await findExecutionWorktree({ projectRoot, worktreePath });
     if (!found.success) return found;
     if (found.data !== undefined) {
@@ -212,7 +208,7 @@ export async function ensureFollowupWorktree(input: {
       trackingRef,
     ] });
     return added.success ? success(undefined) : added;
-  });
+  } });
   if (!created.success) return created;
   logger.info(`followup ${input.lumpExecutionId}: worktree ${worktreePath} recreated from origin/${target}`);
 
@@ -230,7 +226,7 @@ export async function ensureFollowupWorktree(input: {
     });
     if (!ran.success) return failure(`refreshCommand failed: ${ran.data}`);
   }
-  const ready = await underGitLock(gitLock, projectRoot, () => relock(worktreePath, projectRoot, reason));
+  const ready = await runUnderGitLock({ lock, fn: () => relock(worktreePath, projectRoot, reason) });
   if (!ready.success) return ready;
   return success({ recreated: true, missing: false });
 }

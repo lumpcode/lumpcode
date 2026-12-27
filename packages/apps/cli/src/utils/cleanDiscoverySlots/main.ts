@@ -4,8 +4,9 @@ import * as path from 'node:path';
 import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import { discoverySlotPath } from '../ensureDiscoveryWorktreeLatest';
-import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { runGitCommand } from '../runGitCommand';
+import { runUnderGitLock } from '../runUnderGitLock';
 import { acquireDiscoveryWorktreeSlotLock } from '../workerLocks';
 
 /** Slot indexes present on disk: 0 (the main worktree) and every `.lumpcode/discovery/<n>/`. */
@@ -45,7 +46,7 @@ export async function cleanDiscoverySlots(input: {
     }
     try {
       const slotPath = discoverySlotPath({ projectRoot, index });
-      const done = await withGitCommonDirLock({
+      const done = await runUnderGitLock({
         lock: { ...input.gitLock, gitCwd: projectRoot },
         fn: async (): Promise<Success<void> | Failure<string>> => {
           if (index !== 0 && index >= input.poolSize) {
@@ -70,8 +71,7 @@ export async function cleanDiscoverySlots(input: {
           return success(undefined);
         },
       });
-      if (!done.success) errors.push(`slot ${index}: ${typeof done.data === 'string' ? done.data : done.data.message}`);
-      else if (!done.data.success) errors.push(`slot ${index}: ${done.data.data}`);
+      if (!done.success) errors.push(`slot ${index}: ${done.data}`);
     } finally {
       await lock.data();
     }
