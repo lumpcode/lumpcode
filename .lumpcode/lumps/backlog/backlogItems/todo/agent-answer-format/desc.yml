@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: agent-answer-format
+task: >-
+  Add optional call-only answerFormat (plain JSON Schema or Standard JSON Schema
+  v1 such as Zod >=4.2, with configurable repair retries) to agent.prompt() and
+  session.prompt(), returning typed AgentResult<T> with native CLI schema flags
+  on claude-code/codex/antigravity/grok, prompt-suffix fallback on
+  copilot/deepseek-harness/opencode, CommandDescriptor.cleanup, and narrowed
+  mustSucceed. See requirements.md, expect.yml, and expect-test.yml.
+priority: 50
+dependsOn:
+  - agent-prompt-answer
+stages:
+  - testImpl
+  - impl

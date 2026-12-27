@@ -1,0 +1,124 @@
+desc: "Extract clean final assistant answer into AgentResult.output via optional extractAnswer across @lumpcode/core, @lumpcode/cli, and all 7 presets."
+files:
+  packages/core/src/types/AgentCommand.ts:
+    desc: "Add ExtractAnswerInput and ExtractAnswerFn types."
+    "-": 0
+    "+": 10
+    symbols:
+      ExtractAnswerInput: create
+      ExtractAnswerFn: create
+  packages/core/src/types/Agent.ts:
+    desc: "Add optional extractAnswer to AgentCommandSource and CreateAgentInput.runAgentCall."
+    "-": 2
+    "+": 6
+    symbols:
+      AgentCommandSource: update
+      CreateAgentInput: update
+  packages/core/src/helpers/createWorkflowRuntime/processRunner.ts:
+    desc: "Preserve separate stdout and stderr fields on ProcessOutcome alongside combined output."
+    "-": 6
+    "+": 12
+    symbols:
+      ProcessOutcome: update
+      runRuntimeBinary: update
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "Call extractAnswer defensively on succeeded non-skipped calls in runAgentCall while keeping raw output in recordCall and failures."
+    "-": 4
+    "+": 24
+    symbols:
+      createWorkflowRuntime: update
+  packages/core/src/helpers/createWorkflowRuntime/defaultAgent.ts:
+    desc: "Forward optional extractAnswer from AgentCommandSource object modules to runAgentCall."
+    "-": 8
+    "+": 16
+    symbols:
+      createDefaultAgent: update
+  packages/apps/cli/src/types/AgentCommandModule.ts:
+    desc: "Add optional extractAnswer export to AgentCommandModule."
+    "-": 1
+    "+": 4
+    symbols:
+      AgentCommandModule: update
+  packages/apps/cli/cli-types/src/types.ts:
+    desc: "Re-export ExtractAnswerFn and ExtractAnswerInput from @lumpcode/core."
+    "-": 0
+    "+": 2
+  packages/apps/cli/src/utils/jsConfigToRunLumpInput/helpers.ts:
+    desc: "Forward modData.extractAnswer in loadCommandModule."
+    "-": 0
+    "+": 1
+    symbols:
+      loadCommandModule: update
+  packages/apps/cli/src/utils/createCliAgent/helpers.ts:
+    desc: "Carry optional extractAnswer on PreparedCommand in preparedFrom."
+    "-": 0
+    "+": 3
+    symbols:
+      PreparedCommand: update
+      preparedFrom: update
+  packages/apps/cli/src/utils/createCliAgent/main.ts:
+    desc: "Pass prepared.extractAnswer into runAgentCall."
+    "-": 0
+    "+": 2
+    symbols:
+      createCliAgent: update
+  packages/apps/cli/src/presets/commands/utils/extractNdjsonAnswer.js:
+    desc: "New shared NDJSON line-parser helper for preset extractAnswer implementations."
+    "-": 0
+    "+": 25
+    symbols:
+      parseNdjsonEvents: create
+  packages/apps/cli/src/presets/commands/claude-code.js:
+    desc: "Export extractAnswer reading final result or last assistant text from Claude Code NDJSON."
+    "-": 0
+    "+": 24
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/src/presets/commands/codex.js:
+    desc: "Export extractAnswer reading the last agent_message from Codex NDJSON."
+    "-": 0
+    "+": 16
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/src/presets/commands/antigravity.js:
+    desc: "Export extractAnswer reading result.response or final agent_response deltas from Antigravity NDJSON."
+    "-": 0
+    "+": 26
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/src/presets/commands/grok.js:
+    desc: "Export extractAnswer reading text chunks after the last tool_call from Grok NDJSON."
+    "-": 0
+    "+": 20
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/src/presets/commands/copilot.js:
+    desc: "Export extractAnswer reading the final assistant message or deltas from Copilot NDJSON."
+    "-": 0
+    "+": 26
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/src/presets/commands/deepseek-harness.js:
+    desc: "Export extractAnswer reading final.text or trailing text events from DeepSeek Harness NDJSON."
+    "-": 0
+    "+": 20
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/src/presets/commands/opencode.js:
+    desc: "Export extractAnswer reading text parts after the last tool_use from OpenCode NDJSON."
+    "-": 0
+    "+": 20
+    symbols:
+      extractAnswer: create
+  packages/apps/cli/DOCS/author/workflows.md:
+    desc: "Document that prompt() result.output holds the agent's final answer on presets and raw output on failure."
+    "-": 2
+    "+": 6
+  packages/apps/cli/DOCS/author/agents.md:
+    desc: "Document optional extractAnswer export on custom command modules."
+    "-": 1
+    "+": 10
+  packages/apps/cli/DOCS/config/types.md:
+    desc: "Add ExtractAnswerInput, ExtractAnswerFn, and extractAnswer on AgentCommandModule."
+    "-": 1
+    "+": 8
