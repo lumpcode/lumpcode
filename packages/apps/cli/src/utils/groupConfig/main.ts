@@ -9,10 +9,13 @@ import { DEFAULT_GROUP_CRON as DEFAULT_GROUP_CRON_EXPRESSION } from '../../const
 import type { GroupCron } from '../../types/GroupConfig';
 import type { GroupId } from '../../types/TaggedIds';
 import { isGitRefGlob } from '../isGitRefGlob';
-import { isGroupId } from '../isGroupId';
 
 /** A group id is the file stem: `[a-zA-Z0-9_-]+`. */
 export const GROUP_ID_CHARSET = /^[a-zA-Z0-9_-]+$/;
+
+function isGroupId(value: string): value is GroupId {
+  return GROUP_ID_CHARSET.test(value);
+}
 
 /** The group's cron when the file has none: every 5 minutes, UTC. */
 export const DEFAULT_GROUP_CRON: Required<GroupCron> = { expression: DEFAULT_GROUP_CRON_EXPRESSION, timezone: 'UTC' };

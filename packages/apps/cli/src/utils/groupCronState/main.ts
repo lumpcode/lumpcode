@@ -5,7 +5,6 @@ import { Cron } from 'croner';
 
 import type { GroupCron } from '../../types/GroupConfig';
 import type { DueItemId } from '../../types/TaggedIds';
-import { isDueItemId } from '../isDueItemId';
 import { groupCronStatePath } from '../workerPaths';
 import { writeJsonFile } from '../writeJsonFile';
 
@@ -14,6 +13,12 @@ export type GroupCronState = {
   version: 1;
   lastFiredAt: string;
 };
+
+const DUE_ITEM_ID_PATTERN = /^cron-[A-Za-z0-9_-]+-\d{8}T\d{6}Z-\d+$/;
+
+function isDueItemId(value: string): value is DueItemId {
+  return DUE_ITEM_ID_PATTERN.test(value);
+}
 
 type GroupCronStateInput = { globalConfigFolderPath: string; projectName: string; groupId: string };
 
