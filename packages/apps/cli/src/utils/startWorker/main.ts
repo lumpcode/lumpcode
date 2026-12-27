@@ -7,7 +7,7 @@ import { spawnInternalEntry, type SupervisorEntryInput } from '../internalEntry'
 import { legacyProcessLabel, listLegacyDaemonProcesses, removeStaleLegacyDaemonFiles } from '../legacyDaemonProcesses';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
-import { writeWorkerState } from '../workerState';
+import { readWorkerState, type WorkerState, writeWorkerState } from '../workerState';
 
 /** Upper bound of the random delay before the second launch. */
 const RELAUNCH_JITTER_MS = 1_000;
@@ -51,9 +51,9 @@ async function waitForSupervisor(input: { globalConfigFolderPath: string; projec
  * `setup`: checks git (2.33), refuses while a 0.11 daemon or supervisor is alive (naming
  * `lumpcode stop`) and removes dead 0.11 files, writes `state.json` (`desired: running`), then
  * launches the supervisor detached (the `supervisor` internal entry, output appended to
- * `worker.log`) unless one already holds its lock ("already running": the new `desired` cancels
- * a drain). It reports `started` only once a supervisor holds its lock: two supervisors started
- * together may both exit, so with no holder after `WORKER_START_LOCK_WAIT_MS` it launches
+ * `worker.log`) unless one already holds its lock ("already running": only `desired` is written,
+ * which cancels a drain, and the stored `maxParallelRun` and `verbose` stay). It reports
+ * `started` only once a supervisor holds its lock: two supervisors started together may both exit, so with no holder after `WORKER_START_LOCK_WAIT_MS` it launches
  * one more, and fails naming `worker.log` when that one does not hold it either.
  */
 export async function startWorker(input: {
@@ -83,21 +83,24 @@ export async function startWorker(input: {
   }
   await removeStaleLegacyDaemonFiles({ ...worker, ...(logger ? { logger } : {}) });
 
-  await writeWorkerState({
-    ...worker,
-    state: {
-      version: 1,
-      desired: 'running',
-      projectRoot,
-      ...(input.maxParallelRun !== undefined ? { maxParallelRun: input.maxParallelRun } : {}),
-      ...(input.verbose ? { verbose: true } : {}),
-      startedAt: new Date().toISOString(),
-      cliVersion: CLI_VERSION,
-    },
-  });
+  const ownState: WorkerState = {
+    version: 1,
+    desired: 'running',
+    projectRoot,
+    ...(input.maxParallelRun !== undefined ? { maxParallelRun: input.maxParallelRun } : {}),
+    ...(input.verbose ? { verbose: true } : {}),
+    startedAt: new Date().toISOString(),
+    cliVersion: CLI_VERSION,
+  };
+  // A running worker keeps its stored options: only `desired` changes (it cancels a drain).
+  const stored = await readWorkerState(worker);
+  const [liveBefore] = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
+  const kept = liveBefore && stored.success && stored.data ? { ...stored.data, desired: 'running' as const } : undefined;
+  await writeWorkerState({ ...worker, state: kept ?? ownState });
 
   const [running] = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
   if (running) return success<StartWorkerOutput>({ status: 'alreadyRunning', pid: running.pid });
+  if (kept) await writeWorkerState({ ...worker, state: ownState });
 
   const launch = () => {
     const pid = launchSupervisorProcess({
