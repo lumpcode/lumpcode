@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: worker-agent-health
+task: >-
+  Add optional zero-token checkHealth to AgentCommandModule and all seven
+  shipped presets, auto-discover active agent command tags from enabled lumps
+  and project/local defaults, and run periodic isolated health probes wired
+  into worker health status, transition logs, worker-status, and the dashboard.
+  See requirements.md.
+priority: 46
+dependsOn:
+  - worker-git-health
+stages:
+  - testImpl
+  - impl
