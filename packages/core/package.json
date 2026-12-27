@@ -45,8 +45,7 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:ui": "vitest --ui",
-    "test:watch": "vitest watch",
-    "knip": "knip"
+    "test:watch": "vitest watch"
   },
   "dependencies": {
     "js-yaml": "^5.0.0"
@@ -58,7 +57,6 @@
     "@rollup/plugin-typescript": "^12.1.0",
     "@types/node": "^24.8.1",
     "@vitest/ui": "^3.2.4",
-    "knip": "^5.84.1",
     "rollup": "^4.52.5",
     "tslib": "^2.8.1",
     "type-fest": "^5.1.0",
