@@ -101,7 +101,6 @@ export * from './removedCliNames';
 export * from './removeStaleExecutionWorktrees';
 export * from './resolveAgentCallSettings';
 export * from './resolveAuthoringPackage';
-export * from './resolveBundledAssetPath';
 export * from './resolveEffectiveDiscoveryBranch';
 export * from './resolveGitCommonDir';
 export * from './resolveInspectBaseBranch';
