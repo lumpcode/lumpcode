@@ -1,9 +1,6 @@
 import { appendCommitTrailer } from '../appendCommitTrailer';
 
-/** Marker prefix of followup commits; never matches the run's `LUMP: ` status marker. */
-export const LUMP_FOLLOWUP_COMMIT_PREFIX = 'LUMP followup: ';
-
-/** Git trailer key of followup commits (`LUMP-Followup: <lumpName> - <contextName>`). */
+/** Git trailer key of followup commits (`LUMP-Followup: <lumpName> - <contextName>`); never matches the run's `LUMP: ` status marker. */
 export const LUMP_FOLLOWUP_TRAILER_KEY = 'LUMP-Followup';
 
 const CONTEXT_NAME_CHAR = '[A-Za-z0-9_-]';
@@ -24,14 +21,11 @@ export function formatFollowupCommitMessage(input: {
 }
 
 /**
- * Unique context names after `LUMP-Followup: <lumpName> - ` or legacy `LUMP followup: <lumpName> - ` in `message`,
+ * Unique context names after `LUMP-Followup: <lumpName> - ` in `message`,
  * in order of appearance and end-bounded on `[A-Za-z0-9_-]`.
  */
 export function parseFollowupCommitContexts(input: { message: string; lumpName: string }): string[] {
-  const keys = [`${LUMP_FOLLOWUP_TRAILER_KEY}: `, LUMP_FOLLOWUP_COMMIT_PREFIX].map(escapeRegExp).join('|');
-  const pattern = new RegExp(
-    `(?:${keys})${escapeRegExp(input.lumpName)} - (${CONTEXT_NAME_CHAR}+)(?!${CONTEXT_NAME_CHAR})`,
-    'g',
-  );
+  const prefix = `${LUMP_FOLLOWUP_TRAILER_KEY}: ${input.lumpName} - `;
+  const pattern = new RegExp(`${escapeRegExp(prefix)}(${CONTEXT_NAME_CHAR}+)(?!${CONTEXT_NAME_CHAR})`, 'g');
   return [...new Set([...input.message.matchAll(pattern)].map((match) => match[1]!))];
 }

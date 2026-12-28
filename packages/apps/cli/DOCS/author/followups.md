@@ -114,7 +114,7 @@ Once the followup is closed, a new `lock` throws.
 
   That trailer is not a marker: status, the open-branch count and `clean` ignore it, and `contexts.ofCommit(sha)` reads it, so a later comment on that commit reaches the same context. Without `context`, the message is kept as is.
 
-`contexts.ofCommit(sha)` returns the context whose `LUMP:` marker the commit carries, else the one its `LUMP-Followup:` trailer (or an older `LUMP followup:` line) names, else `undefined` (a commit by a person, or a sha a rebase removed). It fetches the branch first when it does not know the sha.
+`contexts.ofCommit(sha)` returns the context whose `LUMP:` marker the commit carries, else the one its `LUMP-Followup:` trailer names, else `undefined` (a commit by a person, or a sha a rebase removed). It fetches the branch first when it does not know the sha.
 
 Once the followup is closed, `git.commit` throws, and so does `git.push` to the run's branch. A push to the run's branch checks the remote right before pushing, so a branch merged or deleted during an agent turn is never pushed again.
 
