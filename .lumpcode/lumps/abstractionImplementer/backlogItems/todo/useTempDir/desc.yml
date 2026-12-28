@@ -1,0 +1,16 @@
+name: useTempDir
+task: >-
+  29 describe blocks across 25 CLI test files give each test a fresh temp
+  directory the same way: `let dir: string;`, a `beforeEach` that runs
+  `dir = await fs.mkdtemp(path.join(os.tmpdir(), '<prefix>'))`, and an
+  `afterEach` that runs `await fs.rm(dir, { recursive: true, force: true })`.
+  Each copy takes about 7 lines and pulls in the `os`/`fs`/`path` imports.
+  Add a shared test helper `packages/apps/cli/src/testing/useTempDir.ts`
+  exporting `useTempDir(prefix)`. Called inside a `describe`, it registers
+  both hooks and returns a getter for the current test's directory. Export it
+  from `testing/index.ts`. Refactor the listed sites in commands/*/unit.test.ts,
+  commands/setup/testing/jsTsStubs.unit.test.ts, and utils/**/unit.test.ts
+  (worker state/locks/log, queues, config readers, session registry, authoring
+  types, and others). Where a site's beforeEach also seeds files, keep that
+  seeding in its own beforeEach, registered after the helper call.
+priority: 6
