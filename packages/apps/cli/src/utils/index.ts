@@ -24,7 +24,6 @@ export * from './createCliAgent';
 export * from './createCliGit';
 export * from './createCliLogger';
 export * from './createTempTestDirs';
-export * from './decision';
 export * from './deleteSessionData';
 export * from './discoverBranch';
 export * from './discoverLoadableLumpNames';

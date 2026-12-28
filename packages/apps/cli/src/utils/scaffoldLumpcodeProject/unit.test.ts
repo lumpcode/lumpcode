@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { parseGroupConfigFile } from '../groupConfig';
 import { LUMPCODE_GITIGNORE_BODY, scaffoldLumpcodeProject } from './main';
@@ -30,8 +31,7 @@ describe('scaffoldLumpcodeProject', () => {
       project: { projectName: 'my-app', primaryBranch: 'main' },
       local: { mode: 'shared' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     const lumpcodeDir = path.join(projectRoot, '.lumpcode');
     expect(result.data).toEqual({ lumpcodeDir });
@@ -65,8 +65,7 @@ describe('scaffoldLumpcodeProject', () => {
       project: { projectName: 'other', primaryBranch: 'develop' },
       local: { mode: 'dedicated' },
     });
-    expect(second.success).toBe(false);
-    if (second.success) throw new Error('unreachable');
+    expectFailure(second);
     expect(second.data).toContain(`A Lumpcode project already exists at ${path.join(projectRoot, '.lumpcode')}`);
 
     const projectRaw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'project.json'), 'utf-8');

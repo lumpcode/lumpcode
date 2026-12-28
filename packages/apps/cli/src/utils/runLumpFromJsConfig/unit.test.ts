@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as core from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLumpWorkBranch, createRemoteTestProject } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject, expectFailure, expectSuccess } from '../../testing';
 import type { LumpJsConfig } from '../../types';
 import { removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
@@ -193,8 +193,7 @@ describe('runLumpFromJsConfig', () => {
 
       const result = await callRunLumpFromJsConfig(makeJsConfig({}));
 
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(runLumpFromJsConfigFailureMessage(result.data)).toBe(
         'Not on a branch. Shared run needs a named branch.',
       );
@@ -243,8 +242,7 @@ describe('runLumpFromJsConfig', () => {
         makeJsConfig({ maximumNumberOfConcurrentBranches: 2 }),
       );
 
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.skipped).toBe(false);
       expect(core.runLump).toHaveBeenCalledOnce();
     });
@@ -261,8 +259,7 @@ describe('runLumpFromJsConfig', () => {
           context: { name: 'ctx1', variables: {} },
           commitMessage: 'LUMP:my-lump - ctx1',
         });
-        expect(add.success).toBe(true);
-        if (!add.success) throw new Error('unreachable');
+        expectSuccess(add);
         expect(add.data).toBeUndefined();
         const push = await runInput.gitPushFn!({
           baseBranch: 'main',
@@ -270,8 +267,7 @@ describe('runLumpFromJsConfig', () => {
           workspacePath: projectRoot,
           contextList: [{ name: 'ctx1', variables: {} }],
         });
-        expect(push.success).toBe(true);
-        if (!push.success) throw new Error('unreachable');
+        expectSuccess(push);
         expect(push.data).toBeUndefined();
         return core.success({
           result: {
@@ -295,8 +291,7 @@ describe('runLumpFromJsConfig', () => {
       lumpName: 'holder',
       mode: 'fail',
     });
-    expect(held.success).toBe(true);
-    if (!held.success) throw new Error('unreachable');
+    expectSuccess(held);
 
     let setupEntered = false;
     vi.mocked(core.runLump).mockImplementation(async (runInput) => {

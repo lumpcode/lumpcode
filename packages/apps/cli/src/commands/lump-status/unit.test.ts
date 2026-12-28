@@ -3,14 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createIntegrationBranch,
-  createRemoteTestProject,
-  gitCurrentBranch,
-  writeLocalJson,
-  writeMinimalLump,
-  writeRunnableLumpConfigTs,
-} from '../../testing';
+import { createIntegrationBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, writeLocalJson, writeMinimalLump, writeRunnableLumpConfigTs } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { execGit, removeTempTestDirs } from '../../utils';
 import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
@@ -60,8 +53,7 @@ describe('lump-status command', () => {
         options: {},
         arguments: {},
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.data!.statusByLump.alpha).toEqual({});
       const csrPath = contextStatusRecordPath({ projectRoot, lumpName: 'alpha' });
       const onDisk = JSON.parse(await fs.readFile(csrPath, 'utf-8'));
@@ -80,8 +72,7 @@ describe('lump-status command', () => {
         options: { lumpName: 'b' },
         arguments: {},
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(Object.keys(result.data.data!.statusByLump)).toEqual(['b']);
     },
     60_000,
@@ -105,8 +96,7 @@ describe('lump-status command', () => {
         options: { silent: true },
         arguments: {},
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.messages.some((m) => m.includes('Wrote:'))).toBe(true);
       expect(result.data.messages.some((m) => m.trim().startsWith('{'))).toBe(false);
     },
@@ -149,8 +139,7 @@ describe('lump-status command', () => {
       options: {},
       arguments: {},
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/discoveryBranch|primaryBranches|ver\/0\.0\.9/i);
   }, 60_000);
 
@@ -242,8 +231,7 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
       arguments: {},
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
   }, 60_000);
 
@@ -267,8 +255,7 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
       arguments: {},
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/concrete|pattern|discoveryBranch/i);
   }, 60_000);
 
@@ -309,8 +296,7 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
 
     const result = await makeHandler(runner)({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(Object.keys(result.data.data!.statusByLump)).toEqual(['multi']);
     expect(runner.calls).toEqual([
       { branch: 'main', explicitBranch: false, lumpName: 'multi', read: { kind: 'status' } },

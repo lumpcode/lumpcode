@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LUMP_BRANCH_PREFIX, REFS_HEADS_PREFIX } from '../../consts';
-import { createLumpWorkBranch, createRemoteTestProject, gitCurrentBranch, writeLocalJson } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, writeLocalJson } from '../../testing';
 import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
 import { execGit, removeTempTestDirs } from '../../utils';
 import { executionWorktreePath } from '../../utils/executionWorktree';
@@ -42,8 +42,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.messages).toEqual([`Cleaned ${result.data.data!.deletedBranches.length} branch(es)`]);
     expect(result.data.data!.deletedBranches).toHaveLength(2);
@@ -63,8 +62,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'alpha' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).toEqual([`${LUMP_BRANCH_PREFIX}alpha/ctx1`]);
 
@@ -77,8 +75,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.messages).toEqual(['Cleaned 0 branch(es)']);
     expect(result.data.data!.deletedBranches).toHaveLength(0);
@@ -90,8 +87,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).toContain(`${LUMP_BRANCH_PREFIX}myLump/local-only`);
 
@@ -113,8 +109,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).not.toContain(card);
     expect(result.data.data!.deletedBranches).not.toContain(button);
@@ -135,8 +130,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).not.toContain(form);
     expect(result.data.data!.deletedBranches).not.toContain(button);
@@ -159,8 +153,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).toContain(button);
     expect(result.data.data!.deletedBranches).not.toContain(card);
@@ -177,8 +170,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).toContain(`${LUMP_BRANCH_PREFIX}myLump/button`);
     expect(result.data.data!.deletedBranches).not.toContain(`${LUMP_BRANCH_PREFIX}myLump/form`);
@@ -201,8 +193,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.deletedBranches).toContain(branch);
   });
 
@@ -210,8 +201,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { contextName: 'button' }, arguments: {} });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('--contextName requires --lumpName');
   });
 
@@ -219,8 +209,7 @@ describe('clean command', () => {
     const handle = makeHandler();
     const result = await handle({ options: { lumpName: 'myLump', contextName: 'nonexistent' }, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.data!.deletedBranches).toHaveLength(0);
   });
@@ -231,8 +220,7 @@ describe('clean command', () => {
       const handle = command.handlerMaker({ projectRoot: nonProjectDir });
       const result = await handle({ options: {}, arguments: {} });
 
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
     } finally {
       await fs.rm(nonProjectDir, { recursive: true, force: true });
@@ -257,8 +245,7 @@ describe('clean command', () => {
 
     const handle = command.handlerMaker({ projectRoot, globalConfigFolderPath });
     const result = await handle({ options: {}, arguments: {} });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.deletedBranches).toContain(`${LUMP_BRANCH_PREFIX}myLump/button`);
     await expect(fs.access(path.join(globalConfigFolderPath, 'project-copies'))).rejects.toBeDefined();
   });
@@ -330,8 +317,7 @@ exit 0
 
     const result = await makeHandler()({ options: { lumpName: 'demo' }, arguments: {} });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
 
     const originFailures = result.data.messages.filter((message) => message.startsWith('Could not delete origin branch'));
     expect(originFailures).toHaveLength(2);
@@ -358,8 +344,7 @@ exit 0
 
     const result = await makeHandler()({ options: { lumpName: 'demo' }, arguments: {} });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
 
     const localFailures = result.data.messages.filter((message) => message.startsWith('Could not delete local branch'));
     expect(localFailures).toHaveLength(1);
@@ -385,8 +370,7 @@ exit 0
 
     const result = await makeHandler()({ options: { lumpName: 'demo' }, arguments: {} });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
 
     const originFailures = result.data.messages.filter((message) => message.startsWith('Could not delete origin branch'));
     expect(originFailures).toHaveLength(1);
@@ -431,8 +415,7 @@ exit 0
 
     const result = await handle({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.deletedBranches).toEqual([other]);
     expect(result.data.messages.some((message) => message.includes(handed) && message.includes('lumpcode followup-close le-handed'))).toBe(true);
     expect(await fs.readFile(path.join(worktreePath, 'in-progress.txt'), 'utf8')).toBe('kept');

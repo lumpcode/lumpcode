@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { writeJsonFile } from '../writeJsonFile';
 import { LOCAL_CONFIG_FILE_NAME, readLocalConfig } from './main';
 
@@ -21,8 +22,7 @@ describe('readLocalConfig', () => {
   it('returns the parsed config when local.json is valid', async () => {
     await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'shared', primaryBranch: 'main' } });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual({
       mode: 'shared',
       primaryBranch: 'main',
@@ -31,24 +31,21 @@ describe('readLocalConfig', () => {
 
   it('hard-fails when local.json is missing', async () => {
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('Missing .lumpcode/local.json');
   });
 
   it('fails on invalid JSON', async () => {
     await fs.writeFile(path.join(dir, LOCAL_CONFIG_FILE_NAME), 'not json', 'utf-8');
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('Invalid JSON');
   });
 
   it('fails when mode is not in the enum', async () => {
     await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'in-place', primaryBranch: 'main' } });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('mode');
   });
 
@@ -60,8 +57,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared' },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.mode).toBe('shared');
     });
 
@@ -79,8 +75,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.command).toBe('claude-code');
       expect(result.data.maximumNumberOfConcurrentBranches).toBe(2);
       expect(result.data.keepHistory).toBe(true);
@@ -94,8 +89,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared', projectName: 'x', primaryBranch: 'main' },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain('projectName');
     });
 
@@ -109,8 +103,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data).toEqual({
         mode: 'shared',
         primaryBranch: 'main',
@@ -124,8 +117,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared', primaryBranch: 'main', extra: true },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/extra|unrecognized|unknown|strict/i);
     });
 
@@ -135,8 +127,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared', primaryBranch: 'main', command: 'foo.js' },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/command|\.js|path/i);
     });
 
@@ -146,8 +137,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared', primaryBranch: 'main', command: 'copilot' },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.command).toBe('copilot');
     });
 
@@ -161,8 +151,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.logRetention).toEqual({ maxAgeDays: 0 });
     });
 
@@ -172,8 +161,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared', primaryBranch: 'main', logRetention: {} },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/maxAgeDays/i);
     });
 
@@ -183,8 +171,7 @@ describe('readLocalConfig', () => {
         data: { mode: 'shared', primaryBranch: 'main', verbose: 'yes' },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain('verbose');
     });
 
@@ -198,8 +185,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.command).toBe('use cursor.js carefully');
     });
   });
@@ -214,8 +200,7 @@ describe('readLocalConfig', () => {
       },
     });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.primaryBranches).toEqual(['main', 'ver/0.0.9']);
   });
 
@@ -228,8 +213,7 @@ describe('readLocalConfig', () => {
       },
     });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.primaryBranches).toEqual(['main', 'ver/0.0.9']);
     expect(result.data.primaryBranch).toBeUndefined();
   });
@@ -244,8 +228,7 @@ describe('readLocalConfig', () => {
       },
     });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/empty|primaryBranches/i);
   });
 
@@ -259,8 +242,7 @@ describe('readLocalConfig', () => {
       },
     });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/duplicate/i);
   });
 
@@ -273,8 +255,7 @@ describe('readLocalConfig', () => {
       },
     });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/primaryBranches/i);
   });
 
@@ -285,8 +266,7 @@ describe('readLocalConfig', () => {
     });
     const ignored: string[] = [];
     const result = await readLocalConfig({ localConfigFolderPath: dir, onIgnoredKey: (key) => ignored.push(key) });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual({ mode: 'dedicated', primaryBranch: 'main' });
     expect(ignored).toEqual(['workspaceStrategy']);
   });
@@ -308,16 +288,14 @@ describe('readLocalConfig', () => {
       },
     });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.disabled).toBe(true);
   });
 
   it('fails when disabled is not a boolean', async () => {
     await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'shared', primaryBranch: 'main', disabled: 'yes' } });
     const result = await readLocalConfig({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('disabled');
   });
 
@@ -337,8 +315,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.maxParallelRun).toBeUndefined();
     });
 
@@ -352,8 +329,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.maxParallelRun).toBe(3);
     });
 
@@ -367,8 +343,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/maxParallelRun|positive/i);
     });
 
@@ -382,8 +357,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/maxParallelRun|positive/i);
     });
 
@@ -403,8 +377,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/maxParallelRun/i);
     });
 
@@ -418,8 +391,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.maxParallelRun).toBe(1);
     });
   });
@@ -435,8 +407,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect((result.data as { refreshCommand?: string }).refreshCommand).toBe('npm i');
     });
 
@@ -450,8 +421,7 @@ describe('readLocalConfig', () => {
         },
       });
       const result = await readLocalConfig({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/refreshCommand/i);
     });
   });

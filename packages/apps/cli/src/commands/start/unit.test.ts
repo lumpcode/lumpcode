@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRemoteTestProject, writeLocalJson, writeMinimalLump } from '../../testing';
+import { createRemoteTestProject, expectFailure, expectSuccess, writeLocalJson, writeMinimalLump } from '../../testing';
 import { killFixtures, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
 import { createTempTestDirs, execGit, MIGRATE_DAEMONS_TO_GROUPS_URL, removeTempTestDirs, sharedModeNoWorkerMessage, writeJsonFile } from '../../utils';
 import { listLiveWorkerProcessLockHolders } from '../../utils/workerLocks';
@@ -56,8 +56,7 @@ describe('start command', () => {
     const dirs = await createTempTestDirs({ prefix: 'lump-start-bad-', remote: false });
     try {
       const result = await command.handlerMaker({ ...dirs })({ options: {}, arguments: {} });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
     } finally {
       await removeTempTestDirs(dirs);
@@ -67,8 +66,7 @@ describe('start command', () => {
   it('fails before launching when .lumpcode/local.json is missing', async () => {
     await writeMinimalLump(projectRoot, 'alpha');
     const result = await start();
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('local.json');
     await expectNothingLaunched();
   });
@@ -77,8 +75,7 @@ describe('start command', () => {
     await writeDedicatedLocalJson();
     const result = await start();
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     const holders = await supervisors();
     expect(holders).toHaveLength(1);
     expect(result.data.data).toEqual({ projectName: PROJECT, status: 'started', pid: holders[0]!.pid });
@@ -101,8 +98,7 @@ describe('start command', () => {
   it('rejects a --maxParallelRun that is not a positive integer', async () => {
     await writeDedicatedLocalJson();
     const result = await start({ maxParallelRun: 0 });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toBe('--maxParallelRun must be a positive integer.');
     await expectNothingLaunched();
   });
@@ -114,8 +110,7 @@ describe('start command', () => {
 
     const result = await start();
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     const pid = first.data.data!.pid;
     expect(result.data.data).toMatchObject({ status: 'alreadyRunning', pid });
     expect(result.data.messages[0]).toBe(`The worker of "${PROJECT}" is already running (pid ${pid}).`);
@@ -139,8 +134,7 @@ describe('start command', () => {
 
     const result = await start({ maxParallelRun: 2 });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toBe(sharedModeNoWorkerMessage('start'));
     expect(JSON.stringify(result.data)).toContain('sharedModeNoWorker');
     await expectNothingLaunched();
@@ -155,8 +149,7 @@ describe('start command', () => {
     execGit('push origin main', projectRoot);
 
     const result = await start();
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     const warnings = result.data.messages.filter((message) => message.includes(MIGRATE_DAEMONS_TO_GROUPS_URL));
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('.lumpcode/daemons/');
@@ -174,8 +167,7 @@ describe('start command', () => {
     execGit('push origin main', projectRoot);
 
     const result = await start();
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages.join('\n')).not.toContain(MIGRATE_DAEMONS_TO_GROUPS_URL);
   });
 
@@ -183,8 +175,7 @@ describe('start command', () => {
     await writeJsonFile({ filePath: path.join(projectRoot, '.lumpcode', 'local.json'), data: { mode: 'dedicated' } });
     await writeMinimalLump(projectRoot, 'alpha');
     const result = await start();
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/primaryBranch|primaryBranches|project\.json|local\.json/i);
     await expectNothingLaunched();
   });

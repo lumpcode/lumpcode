@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { initLocalGitRepo } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
@@ -54,39 +55,33 @@ describe('lump-plan command: followup', () => {
   it('reports followup: true in --json and prints followup: yes', async () => {
     const line = '  async followup({ onClose }) { onClose(() => undefined); },';
     const json = await plan(line, { json: true });
-    expect(json.success).toBe(true);
-    if (!json.success) throw new Error('unreachable');
+    expectSuccess(json);
     expect(json.data.data).toMatchObject({ valid: true, followup: true });
 
     const human = await plan(line);
-    expect(human.success).toBe(true);
-    if (!human.success) throw new Error('unreachable');
+    expectSuccess(human);
     expect(human.data.messages).toContain('followup: yes');
   });
 
   it('reports followup: false in --json and prints no followup line without followup', async () => {
     const json = await plan('', { json: true });
-    expect(json.success).toBe(true);
-    if (!json.success) throw new Error('unreachable');
+    expectSuccess(json);
     expect(json.data.data).toMatchObject({ valid: true, followup: false });
 
     const human = await plan('');
-    expect(human.success).toBe(true);
-    if (!human.success) throw new Error('unreachable');
+    expectSuccess(human);
     expect(human.data.messages.some((message) => message.startsWith('followup'))).toBe(false);
   });
 
   it('fails a followup module path with the 0.12 import hint', async () => {
     const result = await plan("  followup: './followup.ts',");
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join('\n')).toContain('not a module path: followup (\'./followup.ts\')');
   });
 
   it('fails a followup that is not a function', async () => {
     const result = await plan('  followup: { onClose: true },');
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join('\n')).toContain('followup must be a function.');
   });
 });

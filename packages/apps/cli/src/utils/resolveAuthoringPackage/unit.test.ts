@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import {
   createFakeLumpcodeLibrary,
   EXPECTED_AUTHORING_PACKAGES,
@@ -17,14 +18,12 @@ import {
 import { AUTHORING_PACKAGES, type AuthoringPackageSource, resolveAuthoringPackage } from './main';
 
 function assertSuccess(result: Awaited<ReturnType<typeof resolveAuthoringPackage>>): AuthoringPackageSource {
-  expect(result.success).toBe(true);
-  if (!result.success) throw new Error(`expected success: ${result.data}`);
+  expectSuccess(result);
   return result.data;
 }
 
 function assertFailure(result: Awaited<ReturnType<typeof resolveAuthoringPackage>>): string {
-  expect(result.success).toBe(false);
-  if (result.success) throw new Error('expected failure');
+  expectFailure(result);
   return result.data;
 }
 

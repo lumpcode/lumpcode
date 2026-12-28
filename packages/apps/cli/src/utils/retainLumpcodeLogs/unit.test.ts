@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { expectSuccess } from '../../testing';
 import { followupRecordForTest, followupsDirForTest } from '../../testing/followupRecordFixtures';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { lumpHistoryFilePath } from '../lumpHistoryFilePath';
@@ -55,8 +56,7 @@ describe('retainLumpcodeLogs', () => {
       discoveryBranch: opts.discoveryBranch,
       lumpExecutionId: 'le-retained000000',
     });
-    expect(pathResult.success).toBe(true);
-    if (!pathResult.success) throw new Error('unreachable');
+    expectSuccess(pathResult);
     await fs.mkdir(path.dirname(pathResult.data), { recursive: true });
     await fs.writeFile(pathResult.data, 'session\n', 'utf8');
     await setMtime(pathResult.data, opts.ageDays);

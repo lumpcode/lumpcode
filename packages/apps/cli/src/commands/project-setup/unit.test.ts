@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectSuccess } from '../../testing';
 import { execGit, initLocalGitRepo, LUMPCODE_GITIGNORE_BODY } from '../../utils';
 import { command } from './main';
 
@@ -61,8 +62,7 @@ describe('project-setup command', () => {
     process.chdir(projectRoot);
     try {
       const result = await makeHandler()({ options: { projectName: 'my-app', primaryBranch: 'dev' }, arguments: {} });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       const group = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8'));
       expect(group).toEqual({
         $schema: 'https://lumpcode.com/schemas/groupConfig.schema.json',

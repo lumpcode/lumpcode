@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { isProcessAlive } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createWorkerCommandTestProject, writeLocalJson } from '../../testing';
+import { createWorkerCommandTestProject, expectFailure, expectSuccess, writeLocalJson } from '../../testing';
 import { killFixtures, spawnWorkerProcessFixture, WORKER_PROCESS_FIXTURE } from '../../testing/workerProcessFixture';
 import { createTempTestDirs, removeTempTestDirs, sharedModeNoWorkerMessage } from '../../utils';
 import { CLI_VERSION } from '../../utils/cliVersion';
@@ -70,8 +70,7 @@ describe('restart command', () => {
         globalConfigFolderPath: dirs.globalConfigFolderPath,
       });
       const result = await handle({ options: {}, arguments: {} });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
     } finally {
       await removeTempTestDirs(dirs);
@@ -82,8 +81,7 @@ describe('restart command', () => {
     await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main' });
     const { supervisor } = await runningWorker();
     const result = await makeRestartHandler()({ options: {}, arguments: {} });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toBe(sharedModeNoWorkerMessage('restart'));
     expect(JSON.stringify(result.data)).toContain('sharedModeNoWorker');
     expect((await holders('supervisor')).map((holder) => holder.pid)).toEqual([supervisor.pid]);
@@ -105,8 +103,7 @@ describe('restart command', () => {
 
     const result = await makeRestartHandler()({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(isProcessAlive(old.supervisor.pid, { onProbeError: 'dead' })).toBe(false);
     expect(isProcessAlive(old.orchestrator.pid, { onProbeError: 'dead' })).toBe(false);
     const supervisors = await holders('supervisor');

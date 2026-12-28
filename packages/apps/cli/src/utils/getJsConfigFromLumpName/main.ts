@@ -1,10 +1,9 @@
 import * as path from 'node:path';
 
 import type { Failure, Success } from '@lumpcode/core';
-import { failure, pathExists, success } from '@lumpcode/core';
+import { failure, pathExists } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
-import { decision } from '../decision';
 import { lumpDirPath } from '../lumpDirPath';
 import { resolveImportable } from '../resolveImportable';
 import { validateLumpJsConfigFields } from '../validateLumpJsConfigFields';
@@ -31,25 +30,8 @@ export async function getJsConfigFromLumpName(input: {
     return failure(`No config.ts or config.js in ${lumpDir}`);
   }
 
-  const jsConfigResolution = await decision([
-    [
-      () => tsConfigExists,
-      async () => {
-        const tsConfigResult = await resolveImportable<LumpJsConfig>(lumpConfigTsPath, 'default');
-        if (!tsConfigResult.success) return tsConfigResult;
-        return success(tsConfigResult.data);
-      },
-    ],
-    [
-      () => jsConfigExists,
-      async () => {
-        const jsConfigResult = await resolveImportable<LumpJsConfig>(lumpConfigJsPath, 'default');
-        if (!jsConfigResult.success) return jsConfigResult;
-        return success(jsConfigResult.data);
-      },
-    ],
-  ]);
-
+  const configPath = tsConfigExists ? lumpConfigTsPath : lumpConfigJsPath;
+  const jsConfigResolution = await resolveImportable<LumpJsConfig>(configPath, 'default');
   if (!jsConfigResolution.success) return jsConfigResolution;
 
   return validateLumpJsConfigFields({ config: jsConfigResolution.data, lumpName, localConfigFolderPath });
