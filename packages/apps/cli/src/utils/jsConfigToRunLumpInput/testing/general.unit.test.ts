@@ -126,14 +126,14 @@ describe('jsConfigToRunLumpInput', () => {
       return data.workflow(workflowInput);
     }
 
-    it.skip('WorkflowResult.commitMessage wins and LumpJsConfig.commitMessage is not called', async () => {
+    it('WorkflowResult.commitMessage wins and LumpJsConfig.commitMessage is not called', async () => {
       const commitMessage = vi.fn(() => 'chore: from lump');
       const returned = await runWorkflow({ commitMessage, workflow: async () => ({ commitMessage: 'feat: add flag' }) });
       expect(returned?.commitMessage).toBe('feat: add flag');
       expect(commitMessage).not.toHaveBeenCalled();
     });
 
-    it.skip('calls LumpJsConfig.commitMessage with the normalized result and sets result.commitMessage', async () => {
+    it('calls LumpJsConfig.commitMessage with the normalized result and sets result.commitMessage', async () => {
       const commitMessage = vi.fn(({ context: ctx }: LumpCommitMessageFnInput) =>
         `feat(${String(ctx.variables.scope)}): ${ctx.name}`);
       const returned = await runWorkflow({
@@ -152,32 +152,32 @@ describe('jsConfigToRunLumpInput', () => {
       });
     });
 
-    it.skip('normalizes a void workflow return before calling LumpJsConfig.commitMessage', async () => {
+    it('normalizes a void workflow return before calling LumpJsConfig.commitMessage', async () => {
       const commitMessage = vi.fn((_input: LumpCommitMessageFnInput) => 'feat: void');
       const returned = await runWorkflow({ commitMessage, workflow: async () => undefined });
       expect(returned?.commitMessage).toBe('feat: void');
       expect(commitMessage.mock.calls[0]?.[0]).toMatchObject({ result: { succeeded: true, push: true } });
     });
 
-    it.skip('falls back to LumpJsConfig.commitMessage when the workflow commitMessage is whitespace', async () => {
+    it('falls back to LumpJsConfig.commitMessage when the workflow commitMessage is whitespace', async () => {
       const returned = await runWorkflow({ commitMessage: () => 'feat: lump', workflow: async () => ({ commitMessage: '  ' }) });
       expect(returned?.commitMessage).toBe('feat: lump');
     });
 
-    it.skip('omits commitMessage when LumpJsConfig.commitMessage returns whitespace', async () => {
+    it('omits commitMessage when LumpJsConfig.commitMessage returns whitespace', async () => {
       const returned = await runWorkflow({ commitMessage: () => ' \n ', workflow: async () => ({ message: 'done' }) });
       expect(returned?.commitMessage).toBeUndefined();
       expect(returned?.message).toBe('done');
     });
 
-    it.skip('skips LumpJsConfig.commitMessage on push: false in dedicated mode', async () => {
+    it('skips LumpJsConfig.commitMessage on push: false in dedicated mode', async () => {
       const commitMessage = vi.fn(() => 'feat: x');
       const returned = await runWorkflow({ commitMessage, workflow: async () => ({ push: false }) });
       expect(returned?.commitMessage).toBeUndefined();
       expect(commitMessage).not.toHaveBeenCalled();
     });
 
-    it.skip('skips LumpJsConfig.commitMessage when the workflow throws', async () => {
+    it('skips LumpJsConfig.commitMessage when the workflow throws', async () => {
       const commitMessage = vi.fn(() => 'feat: x');
       const workflow = async () => {
         throw new Error('boom');
@@ -442,7 +442,7 @@ describe('jsConfigToRunLumpInput', () => {
       })).not.toContain(LUMP_BRANCH_PREFIX);
     });
 
-    it.skip('calls LumpJsConfig.commitMessage for a push: false context (shared [c] commits it too)', async () => {
+    it('calls LumpJsConfig.commitMessage for a push: false context (shared [c] commits it too)', async () => {
       const commitMessage = vi.fn((_input: LumpCommitMessageFnInput) => 'feat: shared');
       const data = assertSuccess(await resolveJsConf(
         { commitMessage, workflow: async () => ({ push: false }) },

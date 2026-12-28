@@ -127,6 +127,7 @@ async function runOneContext<V extends LumpVariables, RV extends JsonObject>(
     context,
     lumpVariables,
     baseBranch: input.baseBranch,
+    commitMessage: outcome.record.result.commitMessage,
     workspacePath,
     logger,
   });

@@ -62,6 +62,7 @@ function normalizeWorkflowResult<RV extends JsonObject>(
     succeeded: result.succeeded ?? true,
     push: result.push ?? true,
     ...(result.message !== undefined ? { message: result.message } : {}),
+    ...(result.commitMessage?.trim() ? { commitMessage: result.commitMessage.trim() } : {}),
     ...(result.variables !== undefined ? { variables: result.variables } : {}),
   };
 }

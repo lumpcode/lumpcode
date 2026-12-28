@@ -486,7 +486,7 @@ describe('validateLumpJsConfigFields', () => {
   });
 
   describe('commitMessage', () => {
-    it.skip('accepts a function commitMessage', () => {
+    it('accepts a function commitMessage', () => {
       const commitMessage = () => 'feat: x';
       expect(validate({ workflow, contexts, commitMessage })).toEqual({
         success: true,
@@ -494,7 +494,7 @@ describe('validateLumpJsConfigFields', () => {
       });
     });
 
-    it.skip('rejects strings and other non-function values with the function error (not a 0.12 module-path error)', () => {
+    it('rejects strings and other non-function values with the function error (not a 0.12 module-path error)', () => {
       for (const commitMessage of ['feat: x', 1, null, true, {}, ['feat: x']]) {
         expect(validate({ workflow, contexts, commitMessage }), JSON.stringify(commitMessage)).toEqual({
           success: false,

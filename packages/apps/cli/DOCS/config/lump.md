@@ -42,7 +42,7 @@ A lump without `workflow` is invalid (`workflow is required.`), so is one withou
 
 ## Field forms
 
-**Functions** (`contexts`, `prepare`, `workflow`, `finish`, `followup`, `disabled`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
+**Functions** (`contexts`, `prepare`, `workflow`, `finish`, `commitMessage`, `followup`, `disabled`): a function. To keep it in its own file, import it in `config.ts`; a string path there fails to load.
 
 ```ts config.ts
 import tickets from './tickets.ts'
@@ -72,8 +72,9 @@ agent: { command: myAgent },
 | --- | --- |
 | `contexts` | The units of work: a list, or a function of `{ projectRoot, discoveryBranch, lumpVariables, trigger, files }`. Required. [Contexts](../author/contexts.md). |
 | `prepare` | Optional. Runs once per branch after workspace setup, before the workflow loop: `({ contexts, lumpVariables, projectRoot, workspacePath, shell, log, signal }) => P`. Its return value is passed as `prepareResult` to `workflow` and `finish`. [Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch). |
-| `workflow` | One async function per context: `({ context, agent, shell, git, log, prepareResult, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, variables }`. Required. [Write a workflow](../author/workflows.md). |
+| `workflow` | One async function per context: `({ context, agent, shell, git, log, prepareResult, workspacePath, projectRoot, lumpVariables, signal }) => { succeeded, push, message, commitMessage, variables }`. Required. [Write a workflow](../author/workflows.md). |
 | `finish` | Optional. Runs once per branch in `finally` after the workflow loop and push: `({ branch, contexts, prepareResult, failed, lumpVariables, projectRoot, workspacePath, shell, log, signal }) => FR \| void`. Any JSON return value is passed to `followup` as `finishResult`. Errors and timeouts are logged, never fail the run. [Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch). |
+| `commitMessage` | Optional. The commit message of a context whose workflow returned none: `({ lumpName, context, lumpVariables, baseBranch, result }) => string`. See [Commit message](#commit-message). |
 | `followup` | Optional. One async function per dedicated run, after its push and `finish`: `({ branch, contexts, finishResult, workspacePath, projectRoot, lumpVariables, shell, log, lock, git, once, state, close, onClose }) => void`. Registers listeners and returns within 5 minutes; lives in its own process until the branch is merged or deleted, or until it is closed. Never in shared mode. [Write a followup](../author/followups.md). |
 | `lumpVariables` | Your own data for `contexts`, `prepare`, `workflow`, `finish` and `followup`, typed. Reuse a lump with other values in one spread: `{ ...base, lumpVariables: { ...base.lumpVariables, testCommand: 'npm run test:unit' } }`. Agent settings never go here. |
 | `agent` | `{ command, model, extraArgs, options }`: the agent `agent.prompt()` and `agent.session()` use, and the lump level of its call settings. Usually set by the template. [Agents](../author/agents.md). |
@@ -110,13 +111,33 @@ export default defineConfig({
 
 ### Commit message
 
-Always:
+Every context commit carries the marker line:
 
 ```text commit
 LUMP: <lumpName> - <contextName>
 ```
 
-Not configurable, so `clean` and status stay aligned. Matched **anywhere in the full message**; `foo` does not match `foo-bar`. Keep the string when squashing.
+The marker is not configurable, so `clean` and status stay aligned. Matched **anywhere in the full message**; `foo` does not match `foo-bar`.
+
+By default the marker is the whole message. To write your own subject (Conventional Commits, a ticket prefix), return `commitMessage` from the workflow, or set `commitMessage` on the lump:
+
+```ts
+export default defineConfig({
+  // ...
+  commitMessage: ({ context }) => `feat(${context.variables.scope}): ${context.name}`,
+  workflow: async ({ context }) => ({ commitMessage: `fix: ${context.name}` }), // wins over the lump's
+})
+```
+
+The first non-blank one wins: the workflow's `commitMessage`, then the lump's (called after the workflow, with its normalized `result`; not called when the workflow threw, or for a `push: false` context in dedicated mode), then the bare marker. Lumpcode appends the marker as a git trailer, after a blank line or at the end of an existing trailer block, and never twice:
+
+```text commit
+feat(api): add-retry
+
+LUMP: myLump - add-retry
+```
+
+In shared mode, `[c]` uses the message when a single context ran. To keep the marker through squashes and rebases: [Where "done" lives](../start/run.md#where-done-lives).
 
 ## Defaults from project / local
 
