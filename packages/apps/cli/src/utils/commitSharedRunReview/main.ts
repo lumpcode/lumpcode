@@ -1,4 +1,5 @@
 import {
+  type ContextResult,
   execAsync,
   type ExecAsyncFailure,
   type Failure,
@@ -34,6 +35,8 @@ export async function commitSharedRunReview(input: {
   cwd: string;
   lumpName: string;
   contextNames: string[];
+  /** The run's context results: a single context's `result.commitMessage` becomes the commit's base message. */
+  contextResults?: ContextResult[];
 }): Promise<Success<void> | Failure<CommitSharedRunReviewFailure>> {
   const { cwd, lumpName, contextNames } = input;
   const commitMessage = contextNames

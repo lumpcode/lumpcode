@@ -484,4 +484,31 @@ describe('validateLumpJsConfigFields', () => {
       });
     });
   });
+
+  describe('commitMessage', () => {
+    it.skip('accepts a function commitMessage', () => {
+      const commitMessage = () => 'feat: x';
+      expect(validate({ workflow, contexts, commitMessage })).toEqual({
+        success: true,
+        data: { workflow, contexts, commitMessage },
+      });
+    });
+
+    it.skip('rejects a string with the function message, not a 0.12 module-path error', () => {
+      expect(MODULE_PATH_FIELDS).not.toContain('commitMessage');
+      expect(validate({ workflow, contexts, commitMessage: 'feat: x' })).toEqual({
+        success: false,
+        data: 'commitMessage must be a function.',
+      });
+    });
+
+    it.skip('rejects any other non-function value', () => {
+      for (const commitMessage of [1, null, true, {}, ['feat: x']]) {
+        expect(validate({ workflow, contexts, commitMessage }), JSON.stringify(commitMessage)).toEqual({
+          success: false,
+          data: 'commitMessage must be a function.',
+        });
+      }
+    });
+  });
 });

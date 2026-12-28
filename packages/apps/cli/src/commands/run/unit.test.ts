@@ -495,6 +495,27 @@ describe('run command — shared run review (shared-run-review)', () => {
     expect(promptSpy).toHaveBeenCalledWith(expect.objectContaining({ contextResults }));
     expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({ contextNames: ['ctxA', 'ctxB'] }));
   });
+
+  it.skip('[c] passes the run\'s contextResults to commitSharedRunReview (single-context commitMessage)', async () => {
+    const contextResults = [
+      { context: { name: 'ctxA', variables: {} }, outcome: 'pushed' as const, result: { succeeded: true, push: true, commitMessage: 'feat: a' } },
+    ];
+    vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(core.success({
+      skipped: false,
+      result: { branchName: 'make-my-new-lump', contextNames: ['ctxA'], contextResults },
+    }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>);
+    vi.spyOn(promptSharedRunReviewModule, 'promptSharedRunReview').mockResolvedValue(core.success('commit'));
+    const commitSpy = vi.spyOn(commitSharedRunReviewModule, 'commitSharedRunReview').mockResolvedValue(core.success(undefined));
+
+    const result = await makeHandler()({ options: {}, arguments: { lumpName: 'reviewLump' } });
+
+    expect(result.success).toBe(true);
+    expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({
+      lumpName: 'reviewLump',
+      contextNames: ['ctxA'],
+      contextResults,
+    }));
+  });
 });
 
 describe('run command — authoring types (cli-bundled-authoring-packages)', () => {
