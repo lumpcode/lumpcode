@@ -96,10 +96,10 @@ void i.once(() => new Date());
 `)).toEqual([]);
   }, 60_000);
 
-  it('defineConfig infers V, CV, RV and the preset options inside followup (CLI defineConfig)', () => {
+  it('defineConfig infers V, CV, RV and the preset options inside followup', () => {
     expect(semanticErrors(`${EQUAL}
 import type { Git } from '@lumpcode/core';
-import { defineConfig } from '../utils/defineConfig';
+import { defineConfig } from '@lumpcode/cli-types';
 export const config = defineConfig({
   lumpVariables: { reviewer: 'bot', retries: 2 },
   contexts: [{ name: 'a', variables: { FILE: 'src/a.ts' } }],
@@ -125,7 +125,7 @@ export const config = defineConfig({
 
   it('RV types the context results; a non-function followup is rejected', () => {
     expect(semanticErrors(`${EQUAL}
-import { defineConfig } from '../utils/defineConfig';
+import { defineConfig } from '@lumpcode/cli-types';
 type RV = { prNumber: number };
 export const typed = defineConfig<{ x: number }, RV>({
   lumpVariables: { x: 1 },

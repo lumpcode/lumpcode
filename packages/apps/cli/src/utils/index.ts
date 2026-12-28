@@ -25,7 +25,6 @@ export * from './createCliGit';
 export * from './createCliLogger';
 export * from './createTempTestDirs';
 export * from './decision';
-export * from './defineConfig';
 export * from './deleteSessionData';
 export * from './discoverBranch';
 export * from './discoverLoadableLumpNames';
