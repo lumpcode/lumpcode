@@ -1,0 +1,17 @@
+name: expectSuccess
+task: >-
+  332 assertions across 54 CLI test files narrow a `Success<T> | Failure<E>`
+  result with the same two lines: `expect(result.success).toBe(true); if
+  (!result.success) throw new Error('unreachable');` (200 sites), or the
+  `toBe(false)` / `if (result.success)` mirror (132 sites). The `throw` exists
+  only so TypeScript narrows `result.data`, and when it fails the test prints
+  `expected false to be true` without the failure's data. Add a shared test
+  helper `packages/apps/cli/src/testing/expectSuccess.ts` exporting two
+  TypeScript assertion functions, `expectSuccess(result)` and
+  `expectFailure(result)` (`asserts result is Success<T>` / `Failure<E>`). Each
+  one wraps the `expect` and narrows the type in a single line, and its
+  message includes the other branch's data. Export both from
+  `testing/index.ts`. Refactor every listed site in commands/*/unit.test.ts and
+  utils/**/unit.test.ts, and replace the private `assertSuccess` /
+  `assertFailure` copies in resolveAuthoringPackage/unit.test.ts.
+priority: 5
