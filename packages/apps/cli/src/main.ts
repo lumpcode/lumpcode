@@ -9,8 +9,9 @@ import type { CommandHandlerMaker } from './types';
 import { addCommand } from './utils/addCommand/main';
 import { cliLog } from './utils/cliLog';
 import { getProjectName } from './utils/getProjectName';
-import { INTERNAL_ENTRY_ENV, runInternalEntry } from './utils/internalEntry/main';
+import { runInternalEntry } from './utils/internalEntry';
 import { removedCliNameMessage } from './utils/removedCliNames';
+import { INTERNAL_ENTRY_ENV } from './utils/spawnInternalEntry';
 import { workerNotRunningWarning } from './utils/workerNotRunningWarning';
 
 type HandlerMakersInjections = {

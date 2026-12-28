@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createExecutorProject, writingLumpConfig } from '../testing/executorProject';
 import type { ExecutorLeftovers } from '../types/LumpExecution';
 import { executionWorktreePath } from '../utils/executionWorktree';
-import { spawnInternalEntry } from '../utils/internalEntry';
 import { killExecutionLeftovers } from '../utils/killExecutionLeftovers';
 import { pollUntil } from '../utils/pollUntil';
+import { spawnInternalEntry } from '../utils/spawnInternalEntry';
 import { resolveE2eCliInvocation, subprocessEnv } from './harness';
 
 type Project = Awaited<ReturnType<typeof createExecutorProject>>;

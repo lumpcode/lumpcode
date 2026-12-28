@@ -11,9 +11,10 @@ import { createOrchestratorProject } from '../../testing/orchestratorProject';
 import { CLI_VERSION } from '../cliVersion';
 import { readLiveOrchestratorPid } from '../launchOrchestrator';
 import { pollUntil } from '../pollUntil';
+import { INTERNAL_ENTRY_ENV, spawnInternalEntry } from '../spawnInternalEntry';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { writeWorkerState } from '../workerState';
-import { INTERNAL_ENTRY_ENV, runInternalEntry, spawnInternalEntry } from './main';
+import { runInternalEntry } from './main';
 
 type Project = Awaited<ReturnType<typeof createExecutorProject>>;
 
