@@ -163,7 +163,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const { json, verbose: cliVerbose } = input.options;
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
 
-  const typesResult = await writeAuthoringTypes({ projectRoot });
+  const typesResult = await writeAuthoringTypes({ projectRoot, into: 'exclude' });
 
   const resolvedResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!resolvedResult.success) return commandFailure(resolvedResult.data);

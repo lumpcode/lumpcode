@@ -47,6 +47,7 @@ export async function prepareLumpTranscriptFile(input: {
   const gitignoreResult = await appendMissingGitignoreLines({
     projectRoot,
     lines: [TRANSCRIPTS_GITIGNORE_LINE],
+    into: 'exclude',
   });
   if (!gitignoreResult.success) return gitignoreResult;
 

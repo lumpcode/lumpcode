@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import { type Failure, failure, nodeErrnoCode, pathExists, type Success, success } from '@lumpcode/core';
 
-import { appendMissingGitignoreLines } from '../appendMissingGitignoreLines';
+import { appendMissingGitignoreLines, type IgnoreFile } from '../appendMissingGitignoreLines';
 import { CLI_VERSION } from '../cliVersion';
 import { AUTHORING_PACKAGES, lumpcodeLibraryDir } from '../resolveAuthoringPackage';
 import { writeJsonFile } from '../writeJsonFile';
@@ -14,7 +14,7 @@ const LUMPCODE_PACKAGE = 'lumpcode';
 /** First line of the TypeScript stubs `setup` and `lump-create` write: a type-only import, erased at runtime. */
 export const STUB_LUMP_CONFIG_TYPE_IMPORT = `import type { LumpJsConfig } from '${LUMPCODE_PACKAGE}';`;
 
-/** Root `.gitignore` line for the generated editor types (never committed). */
+/** Ignore line for the generated editor types (never committed). */
 export const AUTHORING_TYPES_GITIGNORE_LINE = '.lumpcode/.types/';
 
 const TYPES_DIR_NAME = '.types';
@@ -70,9 +70,12 @@ async function readTypesVersion(typesDir: string): Promise<string | undefined> {
 
 /**
  * Owns `.lumpcode/.types/`: copies `package.json` and `.d.ts` files of `lumpcode` and the four scoped packages (nested under `lumpcode/node_modules/`) from
- * `LUMPCODE_LIBRARY_DIR`, keyed by `.lumpcode/.types/.version`, and the root `.gitignore` line.
+ * `LUMPCODE_LIBRARY_DIR`, keyed by `.lumpcode/.types/.version`, and its ignore line (`into`: see {@link IgnoreFile}).
  */
-export async function writeAuthoringTypes(input: { projectRoot: string }): Promise<Success<void> | Failure<string>> {
+export async function writeAuthoringTypes(input: {
+  projectRoot: string;
+  into: IgnoreFile;
+}): Promise<Success<void> | Failure<string>> {
   const libraryDir = lumpcodeLibraryDir();
   if (!libraryDir) return success(undefined);
 
@@ -94,7 +97,7 @@ export async function writeAuthoringTypes(input: { projectRoot: string }): Promi
     return failure(`Cannot write ${typesDir}: ${String(error)}`);
   }
 
-  return appendMissingGitignoreLines({ projectRoot: input.projectRoot, lines: [AUTHORING_TYPES_GITIGNORE_LINE] });
+  return appendMissingGitignoreLines({ projectRoot: input.projectRoot, lines: [AUTHORING_TYPES_GITIGNORE_LINE], into: input.into });
 }
 
 /** `@types/node` installed in the project (or a folder above it), the way TypeScript looks it up. */

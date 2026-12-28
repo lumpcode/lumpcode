@@ -25,7 +25,7 @@ export async function writeLocalJson(
   config: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>,
 ): Promise<void> {
   const projectRoot = path.dirname(localConfigFolderPath);
-  await appendMissingGitignoreLines({ projectRoot, lines: ['.lumpcode/local.json'] });
+  await appendMissingGitignoreLines({ projectRoot, lines: ['.lumpcode/local.json'], into: 'gitignore' });
 
   await writeJsonFile({ filePath: path.join(localConfigFolderPath, LOCAL_CONFIG_FILE_NAME), data: config });
 }
