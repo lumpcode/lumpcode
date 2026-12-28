@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `backlog` · priority **42** · type **feature** |
+| **Backlog** | `backlog` · priority **12** · type **feature** |
 | **Status** | Pending implementation |
 | **Depends on** | — |
 | **Packages** | `@lumpcode/cli` (primary: `project.json` `branchPrefix`, validation, canonical resolver, branch/worktree/cleanup/worker/command callers, docs), `@lumpcode/recipes` (`openPr` optional `branchPrefix`). `@lumpcode/core` and `@lumpcode/dashboard` stay unchanged |

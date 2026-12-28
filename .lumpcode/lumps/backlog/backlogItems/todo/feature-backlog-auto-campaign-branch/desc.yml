@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
+name: feature-backlog-auto-campaign-branch
+task: >-
+  Automatically open the feature/<item> (itemDiscoveryBranchPrefix/<item>)
+  campaign branch in featureBacklog when an unblocked item with campaign stages
+  (testPlan/testImpl) or umbrella tickets has no remote campaign branch yet,
+  instead of silently logging "no free context" on the primary branch. Must
+  never push during read-only contexts discovery (lump-plan) or shared mode,
+  must cap concurrently open campaign branches, and must not recreate a branch
+  after the item merges and completes.
+priority: 18
+stages:
+  - manualReq
+  - testImpl
+  - impl

@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/backlogDesc.schema.json
+name: openspec-speckit-examples
+task: >-
+  Add copy-pasteable Spec-Driven Development examples in
+  packages/apps/cli/DOCS/examples/ showing how to use Lumpcode as the
+  unattended execution engine on top of OpenSpec (scanning openspec/changes/
+  for ready changes with unchecked tasks, implementing with retryUntilGreen,
+  and opening a PR) and GitHub Spec Kit (scanning specs/ for features with
+  unchecked tasks.md items, implementing, verifying, and opening a PR). Keep
+  them as plain TypeScript workflows without new @lumpcode/recipes factories,
+  and link them from DOCS/examples/overview.md.
+priority: 12

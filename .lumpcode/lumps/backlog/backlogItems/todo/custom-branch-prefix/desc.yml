@@ -6,7 +6,7 @@ task: >-
   origin/<primaryBranch> in dedicated mode and workers), wired across CLI
   commands, worker execution/cleanup, and openPr. See requirements.md and
   expect.yml.
-priority: 42
+priority: 12
 stages:
   - testImpl
   - impl

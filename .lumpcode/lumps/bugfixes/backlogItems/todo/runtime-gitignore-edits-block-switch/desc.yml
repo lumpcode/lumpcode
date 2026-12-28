@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: runtime-gitignore-edits-block-switch
 stages:
-  - impl
+  - directImpl
 task: >-
   The daemon dirties a tracked file in the worker's main checkout:
   appendMissingGitignoreLines appends to the project's .gitignore at run

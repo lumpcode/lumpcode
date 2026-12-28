@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://lumpcode.com/schemas/backlogDesc.schema.json
+name: concrete-integration-examples
+task: >-
+  Add concrete, copy-pasteable examples in packages/apps/cli/DOCS/examples/
+  showcasing the 0.12 TypeScript API on recognizable everyday tools: a Jira
+  issue queue in contexts with Jira-prefixed commitMessage and LUMP trailer,
+  Slack and Microsoft Teams notifications in finish using clean agent.prompt()
+  summaries, and a typed answerFormat triage example in building-blocks.md.
+  Link each new example from DOCS/examples/overview.md and update the
+  migration link in README.md to migrate-0-12.md.
+priority: 10
+dependsOn:
+  - backlog/custom-commit-message-trailers
+  - backlog/agent-prompt-answer
+  - backlog/agent-answer-format
