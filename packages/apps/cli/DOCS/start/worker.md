@@ -43,19 +43,18 @@ cd ~/lumpcode-worker
 lumpcode setup
 ```
 
-`.lumpcode/` is already in git, so setup only writes this machine's `.lumpcode/local.json`. Pick **dedicated** mode. Setup can start the worker for you; otherwise run `lumpcode start`.
+`.lumpcode/` is already in git, so setup only writes this machine's `.lumpcode/local.json`. Pick **dedicated** mode. Setup then offers to leave a worker running; otherwise run `lumpcode start`.
 
 ```json .lumpcode/local.json
 {
-  "mode": "dedicated",
-  "maxParallelRun": 2
+  "mode": "dedicated"
 }
 ```
 
 > [!WARNING]
 > `mode: "dedicated"` gives this clone to Lumpcode. The worker moves its checkout between branches and discards any change in it. Never pick it for a checkout you also edit.
 
-**`maxParallelRun`** is how many runs the worker has at once, each in its own worktree under `.lumpcode/worktrees/`. Keep `1` until the machine can handle two agent sessions. On a small disk, also set `maxDiscoveryWorktrees` to `1`. See [The worker's worktrees](run.md#the-workers-worktrees).
+By default the worker has one run at a time. Each run gets its own worktree under `.lumpcode/worktrees/`. Once the machine can handle two agent sessions, add `"maxParallelRun": 2` to this file and run `lumpcode restart`. If disk is tight, also set `"maxDiscoveryWorktrees": 1`: it defaults to `maxParallelRun`. See [Capacity](../config/local.md#capacity) and [The worker's worktrees](run.md#the-workers-worktrees).
 
 ## 4. Check on it
 
@@ -94,6 +93,6 @@ lumpcode followup-close <id>         # end one now: its onClose handlers run, th
 - Cap a lump's branches on the remote with `maximumNumberOfConcurrentBranches` so the worker waits for your reviews. A branch stops counting once the worker has fetched a non-lump branch that contains its tip, or that already has every `LUMP: <lumpName> - <context>` line from that branch. Keep those lines when you squash or rebase. A branch with no line, or a squash that drops one, still counts until you delete it (`lumpcode clean --lumpName <name>`, or the host's delete-branch-on-merge).
 - Run a lump one execution at a time with `maxParallelRuns: 1`, while other lumps still use the worker's `maxParallelRun`. A pushed branch does not count toward it, so pair it with `maximumNumberOfConcurrentBranches` to let a few branches wait for review. See [lump config](../config/lump.md).
 
-Changed `.lumpcode/local.json` on the worker, pushed a `project.json` change, or upgraded the CLI? Run `lumpcode restart`. Lumps and groups are re-read from git; the worker reads its own config once, when it starts.
+Changed `.lumpcode/local.json` on the worker, pushed a `project.json` change, or upgraded the CLI? Run `lumpcode restart`. Lumps and groups are re-read from git; the worker reads its own config once, when it starts. A `--maxParallelRun` you passed to `start` or `restart` wins over `local.json` until you `stop` then `start` without it ([Capacity](../config/local.md#capacity)).
 
 `lumpcode stop` lets running lumps finish and push, then stops the worker. `lumpcode stop --force` stops them too. Neither stops a followup: use `lumpcode followup-close <id>`.
