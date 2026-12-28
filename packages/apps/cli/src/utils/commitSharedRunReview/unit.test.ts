@@ -64,6 +64,64 @@ describe('commitSharedRunReview (shared-run-review)', () => {
     );
   });
 
+  describe('custom commitMessage (custom-commit-message-trailers)', () => {
+    const resultOf = (name: string, commitMessage?: string) => ({
+      context: { name, variables: {} },
+      outcome: 'notPushed' as const,
+      result: { succeeded: true, push: false, ...(commitMessage !== undefined ? { commitMessage } : {}) },
+    });
+
+    beforeEach(() => {
+      initLocalGitRepo({ cwd });
+    });
+
+    it.skip('uses a single context\'s result.commitMessage with the LUMP: marker as a trailer', async () => {
+      const result = await commitSharedRunReview({
+        cwd,
+        lumpName: 'myLump',
+        contextNames: ['only'],
+        contextResults: [resultOf('other', 'chore: other'), resultOf('only', '  feat: add retry  ')],
+      });
+
+      expect(result.success).toBe(true);
+      expect(execGit('log -1 --format=%s', cwd)).toBe('feat: add retry');
+      expect(execGit('log -1 --format=%B', cwd).trim()).toBe(
+        `feat: add retry\n\n${getGitCommitMessage({ lumpName: 'myLump', contextName: 'only' })}`,
+      );
+    });
+
+    it.skip('does not duplicate the marker when the single-context commitMessage already carries it', async () => {
+      const marker = getGitCommitMessage({ lumpName: 'myLump', contextName: 'only' });
+      await commitSharedRunReview({
+        cwd,
+        lumpName: 'myLump',
+        contextNames: ['only'],
+        contextResults: [resultOf('only', `feat: x\n\n${marker}`)],
+      });
+      expect(execGit('log -1 --format=%B', cwd).trim()).toBe(`feat: x\n\n${marker}`);
+    });
+
+    it.skip('keeps the joined markers when several contexts ran, even with commitMessages', async () => {
+      await commitSharedRunReview({
+        cwd,
+        lumpName: 'myLump',
+        contextNames: ['alpha', 'beta'],
+        contextResults: [resultOf('alpha', 'feat: a'), resultOf('beta', 'feat: b')],
+      });
+      expect(execGit('log -1 --format=%B', cwd).trim()).toBe(
+        `${getGitCommitMessage({ lumpName: 'myLump', contextName: 'alpha' })}\n\n${getGitCommitMessage({ lumpName: 'myLump', contextName: 'beta' })}`,
+      );
+    });
+
+    it.skip('keeps the bare marker for a single context without (or with a blank) commitMessage', async () => {
+      const marker = getGitCommitMessage({ lumpName: 'myLump', contextName: 'only' });
+      for (const contextResults of [[resultOf('only')], [resultOf('only', '  ')], []]) {
+        await commitSharedRunReview({ cwd, lumpName: 'myLump', contextNames: ['only'], contextResults });
+        expect(execGit('log -1 --format=%B', cwd).trim()).toBe(marker);
+      }
+    });
+  });
+
   it('does not push', async () => {
     initBareRemoteAndCheckout({ projectRoot: cwd, remoteDir: remoteDir! });
     const originBefore = execGit('rev-parse origin/main', cwd);

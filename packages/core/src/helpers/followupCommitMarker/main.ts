@@ -1,6 +1,9 @@
 /** Marker prefix of followup commits; never matches the run's `LUMP: ` status marker. */
 export const LUMP_FOLLOWUP_COMMIT_PREFIX = 'LUMP followup: ';
 
+/** Git trailer key of followup commits (`LUMP-Followup: <lumpName> - <contextName>`). */
+export const LUMP_FOLLOWUP_TRAILER_KEY = 'LUMP-Followup';
+
 const CONTEXT_NAME_CHAR = '[A-Za-z0-9_-]';
 
 function escapeRegExp(value: string): string {

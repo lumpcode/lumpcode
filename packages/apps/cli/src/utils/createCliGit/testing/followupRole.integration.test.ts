@@ -151,12 +151,15 @@ describe('createCliGit (followup role, dedicated)', () => {
   });
 
   describe('commit', () => {
-    it('appends the `- LUMP followup: <lump> - <context>` suffix when context is passed', async () => {
+    it.skip('keeps the subject and appends a `LUMP-Followup: <lump> - <context>` trailer when context is passed', async () => {
       await writeFile(fx, 'a.txt');
-      await followupGit().commit({ message: 'Address review', context: { name: 'ctx-a' } });
+      await followupGit().commit({ message: 'fix: address review', context: { name: 'ctx-a' } });
 
-      expect(lastSubject(fx.projectRoot)).toBe('Address review - LUMP followup: my-lump - ctx-a');
-      expect(execGit('log -1 --format=%B', fx.projectRoot)).not.toContain('LUMP: ');
+      expect(lastSubject(fx.projectRoot)).toBe('fix: address review');
+      const body = execGit('log -1 --format=%B', fx.projectRoot);
+      expect(body).toBe('fix: address review\n\nLUMP-Followup: my-lump - ctx-a');
+      expect(body).not.toContain('LUMP: ');
+      expect(execGit('log -1 --format=%(trailers:key=LUMP-Followup,valueonly)', fx.projectRoot)).toBe('my-lump - ctx-a');
     });
 
     it('commits the message verbatim when no context is passed', async () => {

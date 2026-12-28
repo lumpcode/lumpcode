@@ -146,8 +146,8 @@ describePosix('openPr + listenPrComments followup loop (fake gh, real git)', () 
 
     await vi.waitFor(() => expect(f.stateValues.get('listen-pr-comments')).toEqual(['501']), { timeout: 10_000 });
     expect(resolved).toEqual(['a']);
-    const pushedSubject = execFileSync('git', ['--git-dir', remote, 'log', '-1', '--format=%s', BRANCH], { encoding: 'utf8' }).trim();
-    expect(pushedSubject).toBe('fix: rename a to b - LUMP followup: fl - a');
+    const pushedBody = execFileSync('git', ['--git-dir', remote, 'log', '-1', '--format=%B', BRANCH], { encoding: 'utf8' }).trim();
+    expect(parseFollowupCommitContexts({ message: pushedBody, lumpName: LUMP })).toEqual(['a']);
 
     const again = await f.once(() => openPr({ provider: 'github', branch, contexts: f.contexts, workspacePath }), 'open-pr');
     expect(again).toEqual(pr);

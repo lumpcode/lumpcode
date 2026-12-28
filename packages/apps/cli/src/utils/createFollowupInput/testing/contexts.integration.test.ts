@@ -90,6 +90,23 @@ describePosix('createFollowupInput: contexts, ofCommit and the plain fields', ()
       expect(await input.contexts.ofCommit(sha)).toBe(input.contexts[0]);
     });
 
+    it.skip('resolves a commit written by git.commit({ context }) via its LUMP-Followup: trailer', async () => {
+      await f.writeRecord();
+      const { input } = await buildFollowupInput(f);
+      await fs.writeFile(path.join(f.workspacePath, 'fix.txt'), 'fix');
+      await input.git.commit({ message: 'fix: review', context: input.contexts[0] });
+      expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[0]);
+    });
+
+    it.skip('resolves a squash mixing a LUMP-Followup: trailer and a legacy line to the first context named', async () => {
+      await f.writeRecord();
+      const { input } = await buildFollowupInput(f);
+      const squash = `Followups (#9)\n\n* fix: a\n\nLUMP-Followup: ${LUMP} - b\n\n* fix: b - LUMP followup: ${LUMP} - a\n`;
+      await fs.writeFile(path.join(f.workspacePath, 'msg.txt'), squash);
+      execGit('commit -q --allow-empty -F msg.txt', f.workspacePath);
+      expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[1]);
+    });
+
     it('the LUMP: marker wins over a LUMP followup: marker in the same message', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
