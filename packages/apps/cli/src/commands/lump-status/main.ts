@@ -197,12 +197,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
       baseBranch: resolvedBaseBranch,
     });
     if (!updateResult.success) {
-      const err = updateResult.data;
-      const message =
-        typeof err === 'string' ? err : 'message' in err ? String(err.message) : JSON.stringify(err);
-      return failure({
-        messages: [`Failed to refresh status for lump "${lumpName}": ${message}`],
-      });
+      return failure({ messages: [`Failed to refresh status for lump "${lumpName}": ${updateResult.data}`] });
     }
     statusByLump[lumpName] = updateResult.data;
   }

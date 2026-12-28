@@ -5,6 +5,7 @@ import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../c
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
 import type { ContextStatusRecordItem } from '../../types/ContextStatusRecord';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { commandFailure } from '../../utils/commandFailure';
 import { contextStatusRecordPath } from '../../utils/contextStatusRecordPath';
 import { createCliLogger } from '../../utils/createCliLogger';
@@ -56,116 +57,109 @@ export interface Injections {
   runBranchInspection?: BranchInspectionRunner;
 }
 
-function itemFromRecord(record: Record<string, ContextStatusRecordItem>, contextName: string): ContextStatusRecordItem {
-  return record[contextName] || {
-    status: 'toDo',
-    contextName,
-    branchName: '',
-    commitMessage: '',
-  };
+/** One `context-status` call, shared by the dedicated and shared-mode readers. */
+type ContextStatusRequest = {
+  injections: Injections;
+  localConfig: ResolvedProjectLocalConfig;
+  lumpName: string;
+  contextName: string;
+  setToFinished: boolean;
+  discoveryBranchOpt: string | undefined;
+  json: boolean;
+};
+
+/**
+ * Dedicated mode: the branch discovery inspection reads (and with `setToFinished` marks) the
+ * context at the lump's discovery branch; the record is then written in the main worktree.
+ */
+async function inspectDedicatedRecord(request: ContextStatusRequest) {
+  const { injections, lumpName, contextName, setToFinished, discoveryBranchOpt } = request;
+  const { projectRoot } = injections;
+  let primaryBranch: string;
+  try {
+    primaryBranch = resolvePrimaryBranch(request.localConfig);
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : String(error));
+  }
+  const globalConfigFolderPath = injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
+  const logger = createCliLogger({ json: request.json });
+  const refreshed = await refreshRemoteTrackingRefs({
+    projectRoot,
+    gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'context-status', lockMode: 'wait', logger },
+  });
+  if (!refreshed.success) return failure(`Cannot read the remote state: ${refreshed.data}`);
+  const inspected = await inspectLumpOnDiscoveryBranch({
+    ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
+    projectRoot,
+    globalConfigFolderPath,
+    logger,
+    primaryBranch,
+    ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
+    lumpName,
+    read: { kind: 'contextStatus', contextName, setToFinished },
+  });
+  if (!inspected.success) return inspected;
+  const record = inspected.data.record ?? {};
+  const written = await writeJsonFile({ filePath: contextStatusRecordPath({ projectRoot, lumpName }), data: record, pretty: 2 });
+  if (!written.success) return failure(`Failed to update context status record file: ${written.data}`);
+  return success(record);
+}
+
+/** Shared mode: marks the context on the lump's base branch when asked, then rebuilds the record from the remote. */
+async function refreshSharedRecord(request: ContextStatusRequest) {
+  const { injections: { projectRoot, localConfigFolderPath }, lumpName, contextName } = request;
+  const jsConfig = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+  if (!jsConfig.success) return jsConfig;
+  const { baseBranch } = jsConfig.data;
+  if (baseBranch !== undefined && (typeof baseBranch !== 'string' || !baseBranch.trim())) {
+    const got = typeof baseBranch === 'string' ? 'a blank string' : `a value of type ${typeof baseBranch}`;
+    return failure(`Lump "${lumpName}" baseBranch must be a concrete branch string for context-status, not ${got}.`);
+  }
+
+  const resolvedBase = await resolveInspectBaseBranch({
+    lumpName,
+    lumpConfig: jsConfig.data,
+    localConfig: request.localConfig,
+    localConfigFolderPath,
+    discoveryBranchOpt: request.discoveryBranchOpt,
+  });
+  if (!resolvedBase.success) return resolvedBase;
+
+  if (request.setToFinished) {
+    const finished = await setContextToFinishedStatus({ projectRoot, contextName, lumpName, baseBranch: resolvedBase.data });
+    if (!finished.success) return finished;
+  }
+
+  const updated = await updateContextStatusRecord({ projectRoot, lumpName, baseBranch: resolvedBase.data });
+  if (!updated.success) return failure(`Failed to refresh context status: ${updated.data}`);
+  return updated;
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
   const { projectRoot, localConfigFolderPath } = injections;
   const { lumpName, contextName } = input.arguments;
-  const setToFinished = input.options.setToFinished ?? false;
-  const discoveryBranchOpt = input.options.discoveryBranch?.trim() || undefined;
 
   const validationResult = await validateLumpcodeProjectRoot({ cwd: projectRoot });
   if (!validationResult.success) return commandFailure(validationResult.data);
-
   const configResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!configResult.success) return commandFailure(configResult.data);
-  if (configResult.data.mode === 'dedicated') {
-    let primaryBranch: string;
-    try {
-      primaryBranch = resolvePrimaryBranch(configResult.data);
-    } catch (error) {
-      return commandFailure(error instanceof Error ? error.message : String(error));
-    }
-    const globalConfigFolderPath = injections.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
-    const logger = createCliLogger({ json: !!input.options.json });
-    const refreshed = await refreshRemoteTrackingRefs({
-      projectRoot,
-      gitLock: { globalConfigFolderPath, gitCwd: projectRoot, lumpName: 'context-status', lockMode: 'wait', logger },
-    });
-    if (!refreshed.success) return commandFailure(`Cannot read the remote state: ${refreshed.data}`);
-    const inspected = await inspectLumpOnDiscoveryBranch({
-      ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
-      projectRoot,
-      globalConfigFolderPath,
-      logger,
-      primaryBranch,
-      ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
-      lumpName,
-      read: { kind: 'contextStatus', contextName, setToFinished },
-    });
-    if (!inspected.success) return commandFailure(inspected.data);
-    const record = inspected.data.record ?? {};
-    const written = await writeJsonFile({ filePath: contextStatusRecordPath({ projectRoot, lumpName }), data: record, pretty: 2 });
-    if (!written.success) return commandFailure(`Failed to update context status record file: ${written.data}`);
-    const item = itemFromRecord(record, contextName);
-    return success({ messages: [JSON.stringify(item, null, 2)], data: { item } });
-  }
 
-  const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-  if (!jsConfResult.success) return commandFailure(jsConfResult.data);
-  const jsConfig = jsConfResult.data;
-  const baseBranchRaw = jsConfig.baseBranch;
-  if (baseBranchRaw !== undefined && (typeof baseBranchRaw !== 'string' || !baseBranchRaw.trim())) {
-    return failure({
-      messages: [
-        `Lump "${lumpName}" baseBranch must be a concrete branch string for context-status.`,
-      ],
-    });
-  }
-
-  const localConfigResult = configResult;
-
-  const baseResult = await resolveInspectBaseBranch({
+  const request: ContextStatusRequest = {
+    injections,
+    localConfig: configResult.data,
     lumpName,
-    lumpConfig: jsConfig,
-    localConfig: localConfigResult.data,
-    localConfigFolderPath,
-    discoveryBranchOpt,
-  });
-  if (!baseResult.success) return commandFailure(baseResult.data);
-  const baseBranch = baseResult.data;
+    contextName,
+    setToFinished: input.options.setToFinished ?? false,
+    discoveryBranchOpt: input.options.discoveryBranch?.trim() || undefined,
+    json: !!input.options.json,
+  };
+  const record = configResult.data.mode === 'dedicated'
+    ? await inspectDedicatedRecord(request)
+    : await refreshSharedRecord(request);
+  if (!record.success) return commandFailure(record.data);
 
-  if (setToFinished) {
-    const finishResult = await setContextToFinishedStatus({
-      projectRoot,
-      contextName,
-      lumpName,
-      baseBranch,
-    });
-    if (!finishResult.success) return commandFailure(finishResult.data);
-  }
-
-  const updateResult = await updateContextStatusRecord({
-    projectRoot,
-    lumpName,
-    baseBranch,
-  });
-  if (!updateResult.success) {
-    const err = updateResult.data;
-    const message =
-      typeof err === 'string' ? err : 'message' in err ? String(err.message) : JSON.stringify(err);
-    return failure({
-      messages: [`Failed to refresh context status: ${message}`],
-    });
-  }
-
-  const record = updateResult.data;
-  const recordItem = itemFromRecord(record, contextName);
-
-  const jsonLine = JSON.stringify(recordItem, null, 2);
-  const messages = [jsonLine];
-
-  return success({
-    messages,
-    data: { item: recordItem },
-  });
+  const item = record.data[contextName] ?? { status: 'toDo', contextName, branchName: '', commitMessage: '' };
+  return success({ messages: [JSON.stringify(item, null, 2)], data: { item } });
 };
 
 export const command = {
