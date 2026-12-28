@@ -1,1 +1,0 @@
-export { resolveBundledAssetPath } from './main';
