@@ -67,6 +67,16 @@ function repoReqPrompt<V extends LumpVariables = LumpVariables>(
     ].join('\n\n');
 }
 
+/** Shared repo `testImpl` prompt: enforces high-signal, non-redundant behavioral tests. */
+export function repoTestImplPrompt<V extends LumpVariables = LumpVariables>(
+    input: FeatureBacklogPromptInput<V>,
+): string {
+    return [
+        defaultTestImplPrompt(input),
+        'Read @.agents/memory/code-conventions/testing.md and follow it. Every test must exercise real behavior of the module under test and pull its weight: no constant-mirroring assertions (`expect(CONST).toBe(...)`), no internal-constant checks when behavior already proves the contract, no standalone tests that only call a test-local stub/helper, no repeating a helper\'s edge-case matrix in its callers, and no copy-pasting an existing test block or duplicating the same integration check across sibling suites.',
+    ].join('\n\n');
+}
+
 /**
  * `featureBacklog` `prompts` where every stage also writes the item's learnings.md.
  * `overrides` replace a stage's default prompt before the learnings instruction is appended.
@@ -77,7 +87,7 @@ export function learningsPrompts<V extends LumpVariables = LumpVariables>(
     return {
         req: withLearnings(overrides.req ?? repoReqPrompt),
         testPlan: withLearnings(overrides.testPlan ?? defaultTestPlanPrompt),
-        testImpl: withLearnings(overrides.testImpl ?? defaultTestImplPrompt),
+        testImpl: withLearnings(overrides.testImpl ?? repoTestImplPrompt),
         impl: withLearnings(overrides.impl ?? defaultImplPrompt),
         directImpl: withLearnings(overrides.directImpl ?? defaultDirectImplPrompt),
     };

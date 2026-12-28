@@ -5,14 +5,13 @@ import {
     type LumpVariables,
     type WorkflowFn,
     defaultImplPrompt,
-    defaultTestImplPrompt,
     featureBacklog,
     projectRootFromConfigUrl,
     retryUntilGreen,
     type FeatureBacklogPromptInput,
 } from 'lumpcode';
 
-import { learningsPrompts } from '../../helpers/learningsPrompts';
+import { learningsPrompts, repoTestImplPrompt } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';
 
 const projectRoot = projectRootFromConfigUrl(import.meta.url);
@@ -38,7 +37,7 @@ type BacklogPrompt = (
     input: FeatureBacklogPromptInput<LumpVariables>,
 ) => Promise<string>;
 
-function stagePrompt(promptFn: typeof defaultTestImplPrompt): BacklogPrompt {
+function stagePrompt(promptFn: typeof defaultImplPrompt): BacklogPrompt {
     return (input) => Promise.resolve(promptFn(input));
 }
 
@@ -50,14 +49,14 @@ function itemDir(input: BacklogPromptInput): string {
 
 /** testImpl reads expect-test.yml (the tests' scope), else expect.yml. */
 async function testImplPrompt(input: BacklogPromptInput) {
-    const prompt = await stagePrompt(defaultTestImplPrompt)(input);
+    const prompt = repoTestImplPrompt(input);
     const [expectPath] = await existingExpectPaths(itemDir(input), ['expect-test.yml', 'expect.yml']);
     if (!expectPath) {
         return prompt;
     }
     return `${prompt}
 
-Read @${expectPath} and try to match that expectation if possible: prefer the listed files and stay close to the line estimates.`;
+Read @${expectPath} and prefer the listed files; treat line estimates as an upper-bound guide, never as a quota to pad with redundant or low-signal tests.`;
 }
 
 /**
@@ -99,11 +98,11 @@ function reviewPrompt(input: BacklogPromptInput): string {
 3. Answer each question with evidence from the code (file:line):
    - Which guarantee of the spec can another process, a crash (kill -9), a timeout or a signal break? Walk through each interleaving that matters.
    - Which existing code, outside the files the change touches, now breaks a rule the spec adds (for example a push outside the git lock, a write to a tracked file, user code loaded in the wrong process)? Search for it.
-   - Does each guarantee have a test that attacks it, a race or a crash included? A test must check behavior, not the code's shape.
+   - Does each guarantee have a test that attacks it, a race or a crash included? Are there any low-signal or redundant tests (constant-mirroring assertions, internal-constant checks, tests that only call a test-local stub/helper, a helper's edge-case matrix repeated in callers, or duplicate/copy-pasted sibling tests)? A test must check real behavior of the module under test, not constants or the code's shape.
    - Where is the spec ambiguous or silent, and which choice did the change make? Is it the one the spec's other decisions imply?
    - Does anything the spec asks for miss, or does the change do something the spec does not ask for?
    - Can any new abstraction, helper, option, or branch be deleted or simplified without weakening a spec guarantee?
-4. Fix every real problem you find in the working tree (with a test that fails without the fix), and simplify or remove any unnecessary abstraction or branch you found. Do not rewrite what is already simple and correct, and do not commit.
+4. Fix every real problem you find in the working tree (with a test that fails without the fix), delete any low-signal or redundant tests you found, and simplify or remove any unnecessary abstraction or branch. Do not rewrite what is already simple and correct, and do not commit.
 5. Add a "## Review" section to @${dir}/learnings.md (this is the ${stage} stage): each problem found, its cause (spec gap, ambiguous spec, or implementation error) and its fix; then the questions you checked and found sound, one line each.`;
 }
 
