@@ -70,4 +70,4 @@ A project root is a directory that contains both `.git/` and `.lumpcode/`. Commi
 
 `.lumpcode/.gitignore` ignores `local.json`, `.cache/`, `.types/`, `worktrees/`, `discovery/`, `contextStatusRecord.json`, `history/`, and `transcripts/` under `.lumpcode/`. `.types/` holds generated [editor types](../reference/packages.md#editor-types). `setup` and `project-setup` write that file once.
 
-An existing project adds the file itself. `run` and `start` do not.
+An existing project adds the file itself: `run` and `start` never write it. Commands that write under `.lumpcode/` (`run`, the worker, `lump-plan`, `lump-create`) only make sure git ignores what they write: when no ignore file covers `.lumpcode/.cache/`, `.lumpcode/.types/` or `.lumpcode/**/transcripts/` yet, they append that line to the root `.gitignore` (in a worker's worktrees, to the repository's `info/exclude`). Commit that change, or add the `.lumpcode/.gitignore` above.
