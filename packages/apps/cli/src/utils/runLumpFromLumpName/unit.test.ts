@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as core from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLumpWorkBranch, createRemoteTestProject, writeMinimalLump } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject, expectFailure, expectSuccess, writeMinimalLump } from '../../testing';
 import { removeTempTestDirs } from '../createTempTestDirs';
 import { noopLogger } from '../noopLogger';
 import { writeJsonFile } from '../writeJsonFile';
@@ -60,8 +60,7 @@ describe('runLumpFromLumpName', () => {
 
     const result = await callRunLumpFromLumpName();
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.skipped).toBe(true);
     if (!result.data.skipped) throw new Error('unreachable');
     expect(result.data.reason).toBe('disabled');
@@ -92,8 +91,7 @@ describe('runLumpFromLumpName', () => {
 
     const result = await callRunLumpFromLumpName();
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(JSON.stringify(result.data)).toContain('lumpcode run');
     expect(core.runLump).not.toHaveBeenCalled();
   });

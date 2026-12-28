@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createWorkerCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject, expectFailure, expectSuccess } from '../../testing';
 import { fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { createTempTestDirs, openExecutionQueue, removeTempTestDirs } from '../../utils';
 import { command as transcriptCommand } from './main';
@@ -47,8 +47,7 @@ describe('transcript command', () => {
     const dirs = await createTempTestDirs({ prefix: 'lump-transcript-cmd-bad-', remote: false });
     try {
       const result = await transcriptCommand.handlerMaker({ ...dirs })({ options: { lumpName: 'alpha' }, arguments: {} });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
     } finally {
       await removeTempTestDirs(dirs);
@@ -57,8 +56,7 @@ describe('transcript command', () => {
 
   it('asks for --execution, --lumpName or --list', async () => {
     const result = await transcript({});
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('--execution');
   });
 
@@ -70,8 +68,7 @@ describe('transcript command', () => {
 
     const result = await transcript({ execution: 'le-first', noFollow: true, json: true });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toEqual(['first transcript']);
     expect(result.data.data).toEqual({ lumpExecutionId: 'le-first0000000000', lumpName: 'alpha', discoveryBranch: 'main', filePath, lines: ['first transcript'] });
   });
@@ -80,8 +77,7 @@ describe('transcript command', () => {
     await doneLumpExecution('le-same0000000001', { createdAt: '2026-12-16T10:00:00.000Z' });
     await doneLumpExecution('le-same0000000002', { createdAt: '2026-12-16T11:00:00.000Z' });
     const result = await transcript({ execution: 'le-same', noFollow: true });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('le-same0000000001, le-same0000000002');
   });
 
@@ -103,8 +99,7 @@ describe('transcript command', () => {
 
     const result = await transcript({ lumpName: 'alpha' }, spawnFn);
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toEqual(['Stopped following the transcript.']);
     expect(spawnFn).toHaveBeenCalledOnce();
   });
@@ -117,8 +112,7 @@ describe('transcript command', () => {
 
     const result = await transcript({ list: true, json: true });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     const rows = (result.data.data as { lumpExecutions: Array<Record<string, unknown>> }).lumpExecutions;
     expect(rows.map((row) => [row.lumpExecutionId, row.result])).toEqual([
       ['le-pushed00000000', 'pushed'],
@@ -133,8 +127,7 @@ describe('transcript command', () => {
   it('with writeTranscripts false: says no transcript was written', async () => {
     await doneLumpExecution('le-silent00000000', { createdAt: '2026-12-16T10:00:00.000Z' });
     const result = await transcript({ execution: 'le-silent00000000', noFollow: true });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('No transcript was written for LumpExecution le-silent00000000');
     expect(result.data.messages[0]).toContain('writeTranscripts is false');
   });

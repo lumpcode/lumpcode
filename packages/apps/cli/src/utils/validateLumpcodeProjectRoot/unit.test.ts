@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { shellSingleQuote } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
 import { initLocalGitRepo } from '../initLocalGitRepo';
@@ -62,15 +63,13 @@ describe('validateLumpcodeProjectRoot', () => {
     await fs.rm(localConfigFolderPath, { recursive: true, force: true });
 
     const result = await validateLumpcodeProjectRoot({ cwd: projectRoot });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('missing .lumpcode directory');
   });
 
   it('fails when git rev-parse --git-dir fails', async () => {
     const result = await validateLumpcodeProjectRoot({ cwd: projectRoot });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('git rev-parse --git-dir failed');
   });
 });

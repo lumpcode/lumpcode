@@ -30,7 +30,7 @@ vi.mock('../../utils/executionQueue', async (importOriginal) => {
 
 import { isProcessAlive, type Logger } from '@lumpcode/core';
 
-import { createWorkerCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject, expectFailure, expectSuccess } from '../../testing';
 import { killFixtures } from '../../testing/workerProcessFixture';
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { openDueQueue, openExecutionQueue, removeTempTestDirs } from '../../utils';
@@ -78,8 +78,7 @@ describe('cancel command', () => {
 
     const result = await cancel({ id: 'le-queued00000001' });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.cancelled).toEqual([expect.objectContaining({ id: 'le-queued00000001', kind: 'lumpExecution', outcome: 'cancelled' })]);
     expect(result.data.messages.join(' ')).toContain('its contexts are free');
     expect(await queue.list('queued')).toEqual([]);
@@ -94,8 +93,7 @@ describe('cancel command', () => {
 
     const result = await cancel({ id: 'le-running0000001' });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'signalled' });
     expect(result.data.messages[0]).toContain(`pid ${executor.pid}`);
     expect(await exited).toBe('SIGTERM');
@@ -112,8 +110,7 @@ describe('cancel command', () => {
 
     const result = await cancel({}, { lumpName: 'alpha' });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.cancelled).toEqual([expect.objectContaining({ id: 'le-raced00000001', outcome: 'signalled' })]);
     expect(await exited).toBe('SIGTERM');
   });
@@ -141,8 +138,7 @@ describe('cancel command', () => {
     try {
       const result = await cancel({ id: 'le-orphan00000001' }, { force: true });
 
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'gone' });
       expect(result.data.messages[0]).toContain('the worker is cleaning it up and ends it as orphaned');
       expect(signalled).toEqual([]);
@@ -158,8 +154,7 @@ describe('cancel command', () => {
 
     const result = await cancel({ id: 'le-stubborn000001' }, { force: true });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'killed' });
     expect(await exited).toBe('SIGKILL');
     expect(isProcessAlive(executor.pid!, { onProbeError: 'dead' })).toBe(false);
@@ -186,8 +181,7 @@ describe('cancel command', () => {
 
     const result = await cancel({ id: 'le-withagent00001' }, { force: true });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.cancelled[0]).toMatchObject({ outcome: 'killed' });
     expect(await agentExited).toBe('SIGKILL');
     expect(await queue.list('running')).toEqual([]);
@@ -221,8 +215,7 @@ describe('cancel command', () => {
     await queue.enqueue(fixtureLumpExecution('le-abd0000000001', { worker: true }));
 
     const ambiguous = await cancel({ id: 'le-ab' });
-    expect(ambiguous.success).toBe(false);
-    if (ambiguous.success) throw new Error('unreachable');
+    expectFailure(ambiguous);
     expect(ambiguous.data.messages[0]).toContain('le-abc0000000001, le-abd0000000001');
 
     const unique = await cancel({ id: 'le-abc' });
@@ -243,8 +236,7 @@ describe('cancel command', () => {
     expect((await due.list('done'))[0]!.item.result).toMatchObject({ status: 'cancelled' });
 
     const running = await cancel({ id: 'cron-g-20261216T100000Z-1' });
-    expect(running.success).toBe(false);
-    if (running.success) throw new Error('unreachable');
+    expectFailure(running);
     expect(running.data.messages[0]).toContain('is being planned');
     expect(await due.list('running')).toHaveLength(1);
   });
@@ -262,8 +254,7 @@ describe('cancel command', () => {
 
     const result = await cancel({}, { lumpName: 'alpha' });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.cancelled.map((outcome) => [outcome.id, outcome.outcome]).sort()).toEqual([
       ['cron-g-20261216T100000Z-0', 'cancelled'],
       ['le-queuedalpha001', 'cancelled'],

@@ -9,9 +9,10 @@ task: >-
   helper `packages/apps/cli/src/testing/expectSuccess.ts` exporting two
   TypeScript assertion functions, `expectSuccess(result)` and
   `expectFailure(result)` (`asserts result is Success<T>` / `Failure<E>`). Each
-  one wraps the `expect` and narrows the type in a single line, and its
-  message includes the other branch's data. Export both from
-  `testing/index.ts`. Refactor every listed site in commands/*/unit.test.ts and
+  one wraps the `expect` and narrows the type in a single line, and its message
+  includes the other branch's data. Export both from `testing/index.ts`.
+  Refactor every listed site in commands/*/unit.test.ts and
   utils/**/unit.test.ts, and replace the private `assertSuccess` /
   `assertFailure` copies in resolveAuthoringPackage/unit.test.ts.
 priority: 5
+completedAt: '2026-12-28T12:37:19.991Z'

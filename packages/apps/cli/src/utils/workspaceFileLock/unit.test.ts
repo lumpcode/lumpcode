@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import { createConsoleLogger } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { readProcessStartId } from '../processStartId';
 import { writeJsonFile } from '../writeJsonFile';
 import {
@@ -82,8 +83,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'lump-a',
       mode: 'fail',
     });
-    expect(first.success).toBe(true);
-    if (!first.success) throw new Error('unreachable');
+    expectSuccess(first);
 
     const second = await acquireWorkspaceFileLock({
       spec: TEST_LOCK_SPEC,
@@ -92,8 +92,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'lump-b',
       mode: 'fail',
     });
-    expect(second.success).toBe(false);
-    if (second.success) throw new Error('unreachable');
+    expectFailure(second);
     expect(isWorkspaceFileBusyError(second.data, TEST_LOCK_SPEC.busyCode)).toBe(true);
     if (!isWorkspaceFileBusyError(second.data, TEST_LOCK_SPEC.busyCode)) throw new Error('unreachable');
     expect(second.data.code).toBe('testWorkspaceBusy');
@@ -138,8 +137,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'holder',
       mode: 'fail',
     });
-    expect(first.success).toBe(true);
-    if (!first.success) throw new Error('unreachable');
+    expectSuccess(first);
     const releaseFn = first.data;
 
     const waiterPromise = acquireWorkspaceFileLock({
@@ -168,8 +166,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'holder',
       mode: 'fail',
     });
-    expect(first.success).toBe(true);
-    if (!first.success) throw new Error('unreachable');
+    expectSuccess(first);
 
     const logger = createConsoleLogger({ prefix: '[lumpcode]' });
     const waiterPromise = acquireWorkspaceFileLock({
@@ -202,8 +199,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'holder',
       mode: 'fail',
     });
-    expect(first.success).toBe(true);
-    if (!first.success) throw new Error('unreachable');
+    expectSuccess(first);
 
     const second = await acquireWorkspaceFileLock({
       spec: TEST_LOCK_SPEC,
@@ -214,8 +210,7 @@ describe('workspaceFileLock', () => {
       waitTimeoutMs: 40,
       waitLogIntervalMs: 20,
     });
-    expect(second.success).toBe(false);
-    if (second.success) throw new Error('unreachable');
+    expectFailure(second);
     expect(isWorkspaceFileBusyError(second.data, TEST_LOCK_SPEC.busyCode)).toBe(true);
     expect(second.data.reason).toBe('waitTimedOut');
     expect(second.data.message).toMatch(/Waited 40ms/);
@@ -234,8 +229,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'holder',
       mode: 'fail',
     });
-    expect(first.success).toBe(true);
-    if (!first.success) throw new Error('unreachable');
+    expectSuccess(first);
 
     const logger = createConsoleLogger({ prefix: '[lumpcode]' });
     const waiterPromise = acquireWorkspaceFileLock({
@@ -279,8 +273,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'lump-a',
       mode: 'fail',
     });
-    expect(first.success).toBe(true);
-    if (!first.success) throw new Error('unreachable');
+    expectSuccess(first);
 
     const second = await acquireWorkspaceFileLock({
       spec: TEST_LOCK_SPEC,
@@ -289,8 +282,7 @@ describe('workspaceFileLock', () => {
       lumpName: 'lump-b',
       mode: 'fail',
     });
-    expect(second.success).toBe(false);
-    if (second.success) throw new Error('unreachable');
+    expectFailure(second);
     expect(second.data.reason).toBeUndefined();
 
     await first.data();
@@ -390,8 +382,7 @@ describe('workspaceFileLock', () => {
       await writeLockFile({ pid: process.ppid, startId, lumpName: 'parent' });
 
       const contender = await acquire('contender');
-      expect(contender.success).toBe(false);
-      if (contender.success) throw new Error('unreachable');
+      expectFailure(contender);
       expect(contender.data.holderPid).toBe(process.ppid);
       expect(contender.data.holderLumpName).toBe('parent');
       expect(await lockFiles()).toHaveLength(1);
@@ -530,8 +521,7 @@ describe('workspaceFileLock', () => {
       });
 
       const contender = await acquire('new');
-      expect(contender.success).toBe(false);
-      if (contender.success) throw new Error('unreachable');
+      expectFailure(contender);
       expect(contender.data.holderLumpName).toBe('old-holder');
       expect(await lockFiles()).toEqual([]);
     });

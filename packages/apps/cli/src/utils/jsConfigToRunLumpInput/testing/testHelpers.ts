@@ -6,6 +6,7 @@ import type { AgentCommandFn, AgentResult, Context, LumpTrigger, RunLumpInput, W
 import { sourceContexts } from '@lumpcode/core';
 import { expect, onTestFinished } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../../testing';
 import type { LocalConfig, LumpJsConfig } from '../../../types';
 import { initLocalGitRepo } from '../../initLocalGitRepo';
 import { jsConfigToRunLumpInput } from '../main';
@@ -115,8 +116,7 @@ export async function agentCommandOf(input: RunLumpInput): Promise<AgentCommandF
 }
 
 export function assertSuccess<T>(result: { success: true; data: T } | { success: false; data: string }): T {
-  expect(result.success).toBe(true);
-  if (!result.success) throw new Error('unreachable');
+  expectSuccess(result);
   return result.data;
 }
 
@@ -124,8 +124,7 @@ export function assertFailure(
   result: { success: true; data: unknown } | { success: false; data: string },
   expected: string,
 ): void {
-  expect(result.success).toBe(false);
-  if (result.success) throw new Error('unreachable');
+  expectFailure(result);
   expect(result.data).toBe(expected);
 }
 
