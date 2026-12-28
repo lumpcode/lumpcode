@@ -23,7 +23,6 @@ import {
   runLumpFromJsConfigFailureMessage,
   runLumpFromLumpName,
   type RunLumpFromLumpNameSuccess,
-  shouldPromptSharedRunReview,
   sweepSessions,
   writeAuthoringTypes,
 } from '../../utils';
@@ -261,7 +260,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     }
 
     const runSuccess = runLumpRes.data;
-    if (shouldPromptSharedRunReview({ mode: localConfig.mode, run: runSuccess })) {
+    if (runSuccess.result.contextNames.length > 0) {
       disposeAbortHandlers?.();
       disposeAbortHandlers = undefined;
 

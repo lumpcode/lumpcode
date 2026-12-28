@@ -6,7 +6,7 @@ task: >-
   active Git read (30 s ls-remote) and write (startup + 5 min dry-run push,
   re-probed early on git failures) checks. Report-only; never blocks
   scheduling. See requirements.md.
-priority: 45
+priority: 40
 stages:
   - testImpl
   - impl

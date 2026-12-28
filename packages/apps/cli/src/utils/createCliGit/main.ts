@@ -12,6 +12,7 @@ import {
   type ProjectRoot,
   resolveWorkflowPushTarget,
   runGitOrThrow,
+  success,
   type WorkspacePath,
 } from '@lumpcode/core';
 
@@ -39,10 +40,6 @@ export interface CreateCliGitInput<C = never> {
   resolveContextName?: (context: C) => string;
 }
 
-function lockErrorMessage(data: string | { message: string }): string {
-  return typeof data === 'string' ? data : data.message;
-}
-
 /** The one CLI `Git` implementation: locked `commit` / `push`, lock-free network in `fetch`, shared-mode dry run. */
 export function createCliGit<C = never>(input: CreateCliGitInput<C>): Git<C> {
   const { workspacePath: cwd, gitLock, logger, role } = input;
@@ -50,8 +47,8 @@ export function createCliGit<C = never>(input: CreateCliGitInput<C>): Git<C> {
 
   async function underLock<T>(fn: () => Promise<T>): Promise<T> {
     if (!gitLock) return fn();
-    const locked = await withGitCommonDirLock({ lock: { ...gitLock, gitCwd: cwd }, fn });
-    if (!locked.success) throw new Error(lockErrorMessage(locked.data));
+    const locked = await withGitCommonDirLock({ lock: { ...gitLock, gitCwd: cwd }, fn: async () => success(await fn()) });
+    if (!locked.success) throw new Error(locked.data);
     return locked.data;
   }
 

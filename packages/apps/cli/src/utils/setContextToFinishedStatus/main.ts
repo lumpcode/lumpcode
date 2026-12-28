@@ -52,20 +52,15 @@ export async function setContextToFinishedStatus(input: {
     return failure(`Failed to create marker commit "${commitMessage}": empty commit id`);
   }
 
-  const push = () =>
-    execAsync(`git push origin ${shellSingleQuote(`${commitSha}:refs/heads/${baseBranch}`)}`, { cwd: projectRoot });
-  let pushResult: Awaited<ReturnType<typeof push>>;
-  if (input.gitLock) {
-    const locked = await withGitCommonDirLock({ lock: { ...input.gitLock, gitCwd: projectRoot }, fn: push });
-    if (!locked.success) {
-      return failure(`Failed to push base branch "${baseBranch}": git lock: ${typeof locked.data === 'string' ? locked.data : locked.data.message}`);
-    }
-    pushResult = locked.data;
-  } else {
-    pushResult = await push();
-  }
+  const push = async (): Promise<Success<unknown> | Failure<string>> => {
+    const result = await execAsync(`git push origin ${shellSingleQuote(`${commitSha}:refs/heads/${baseBranch}`)}`, { cwd: projectRoot });
+    return result.success ? result : failure(result.data.message);
+  };
+  const pushResult = input.gitLock
+    ? await withGitCommonDirLock({ lock: { ...input.gitLock, gitCwd: projectRoot }, fn: push })
+    : await push();
   if (!pushResult.success) {
-    return failure(`Failed to push base branch "${baseBranch}": ${pushResult.data.message}`);
+    return failure(`Failed to push base branch "${baseBranch}": ${pushResult.data}`);
   }
 
   return success(undefined);

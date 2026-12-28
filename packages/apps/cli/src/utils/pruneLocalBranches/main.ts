@@ -28,7 +28,7 @@ export async function pruneLocalBranches(input: {
     projectName: input.projectName ?? input.gitLock.projectName,
     ...(logger ? { logger } : {}),
   });
-  const locked = await withGitCommonDirLock({
+  return withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<string[]> | Failure<string>> => {
       const worktrees = await listExecutionWorktrees({ projectRoot });
@@ -52,6 +52,4 @@ export async function pruneLocalBranches(input: {
       return errors.length > 0 ? failure(errors.join('; ')) : success(deleted);
     },
   });
-  if (!locked.success) return failure(typeof locked.data === 'string' ? locked.data : locked.data.message);
-  return locked.data;
 }

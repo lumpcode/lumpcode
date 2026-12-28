@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `backlog` · priority **48** · type **feature** |
+| **Backlog** | `backlog` · priority **14** · type **feature** |
 | **Status** | Pending implementation |
 | **Depends on** | — |
 | **Packages** | `@lumpcode/core` (`ProcessOutcome` stdout/stderr split, `ExtractAnswerFn`, `AgentCommandSource`, `runAgentCall`), `@lumpcode/cli` (`AgentCommandModule`, `createCliAgent`, `jsConfigToRunLumpInput`, all 7 shipped presets, docs), `@lumpcode/cli-types` (type re-exports). `@lumpcode/recipes` and `@lumpcode/dashboard` stay unchanged |

@@ -122,7 +122,6 @@ export * from './scaffoldLumpcodeProject';
 export * from './sessionRegistry';
 export * from './setContextToFinishedStatus';
 export * from './shellBestEffort';
-export * from './shouldPromptSharedRunReview';
 export * from './spawnBranchDiscovery';
 export * from './startWorker';
 export * from './sweepSessions';

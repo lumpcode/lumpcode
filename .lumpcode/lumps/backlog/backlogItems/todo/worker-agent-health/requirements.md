@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `backlog` · priority **46** · type **feature** |
+| **Backlog** | `backlog` · priority **42** · type **feature** |
 | **Status** | Pending implementation |
 | **Depends on** | `worker-git-health` |
 | **Packages** | `@lumpcode/cli` (primary: `AgentCommandModule.checkHealth`, 7 shipped presets, `agent-health` internal entry, branch discovery command reporting, orchestrator scheduling & transition logging, docs), `@lumpcode/cli-types`, `@lumpcode/cli-utils`, `lumpcode` (type re-exports). `@lumpcode/core`, `@lumpcode/recipes`, and `@lumpcode/dashboard` stay unchanged (dashboard already renders `health.agents` from `worker-git-health`) |

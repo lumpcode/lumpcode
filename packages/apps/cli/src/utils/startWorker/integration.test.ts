@@ -69,6 +69,18 @@ describe('startWorker', () => {
     expect((await readWorkerState(worker)).data).toMatchObject({ desired: 'running', maxParallelRun: 4, verbose: true, startedAt });
   });
 
+  it('a live supervisor: keeps the stored maxParallelRun, verbose and startedAt, whatever this start passes', async () => {
+    await start({ maxParallelRun: 3, verbose: true });
+    const before = (await readWorkerState(worker)).data;
+
+    const plain = await start();
+    const other = await start({ maxParallelRun: 5 });
+
+    expect(plain.data).toMatchObject({ status: 'alreadyRunning' });
+    expect(other.data).toMatchObject({ status: 'alreadyRunning' });
+    expect((await readWorkerState(worker)).data).toEqual(before);
+  });
+
   it('two startWorker calls at once leave at most one supervisor, and exactly one after a third', async () => {
     const both = await Promise.all([start(), start()]);
     expect(both.every((result) => result.success)).toBe(true);

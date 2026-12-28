@@ -1,4 +1,4 @@
-import { type Failure, type Logger, type Success, success } from '@lumpcode/core';
+import { type Failure, failure, type Logger, type Success } from '@lumpcode/core';
 
 import { resolveGitCommonDir } from '../resolveGitCommonDir';
 import {
@@ -60,18 +60,21 @@ export async function acquireGitCommonDirLock(
   });
 }
 
-/** Acquire, run `fn`, always release. */
+/**
+ * Holds the git common-dir lock around `fn`, always releasing it. Returns `fn`'s result flat; a lock
+ * that cannot be taken (busy in `fail` mode, wait timeout, unresolvable common dir) fails with its message.
+ */
 export async function withGitCommonDirLock<T>(input: {
   lock: GitCommonDirLockContext;
-  fn: () => Promise<T>;
-}): Promise<Success<T> | Failure<GitCommonDirBusyError | string>> {
+  fn: () => Promise<Success<T> | Failure<string>>;
+}): Promise<Success<T> | Failure<string>> {
   const lockResult = await acquireGitCommonDirLock(input.lock);
   if (!lockResult.success) {
-    return lockResult;
+    return failure(typeof lockResult.data === 'string' ? lockResult.data : lockResult.data.message);
   }
   const releaseLock = lockResult.data;
   try {
-    return success(await input.fn());
+    return await input.fn();
   } finally {
     await releaseLock();
   }

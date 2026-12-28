@@ -6,7 +6,7 @@ task: >-
   presets via an optional extractAnswer command-module hook, while keeping raw
   stdout and stderr in transcripts, keepHistory, and failed results. See
   requirements.md, expect.yml, and expect-test.yml.
-priority: 48
+priority: 14
 stages:
   - testImpl
   - impl
