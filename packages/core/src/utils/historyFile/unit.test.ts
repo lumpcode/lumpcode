@@ -236,4 +236,26 @@ describe('appendHistoryEntry', () => {
     const raw = await readFile(filePath, 'utf-8');
     expect(raw).not.toContain('\x1b');
   });
+
+  it('keeps every entry when calls running in parallel append to the same file', async () => {
+    const filePath = join(tmpDir, 'parallel.yaml');
+    const prompts = Array.from({ length: 8 }, (_, index) => `echo ${index}`);
+
+    const results = await Promise.all(prompts.map((prompt) => appendHistoryEntry({
+      filePath,
+      entry: {
+        commandSucceeded: true,
+        prompt,
+        commandResult: 'ok',
+        context: { name: 'ctx', variables: {} },
+        kind: 'shell',
+        lumpVariables: {},
+        projectRoot: tmpDir,
+      },
+    })));
+
+    for (const result of results) assertSuccess(result);
+    const entries = assertSuccess(await readHistoryFile({ filePath }));
+    expect(entries.map((entry) => entry.prompt).sort()).toEqual([...prompts].sort());
+  });
 });
