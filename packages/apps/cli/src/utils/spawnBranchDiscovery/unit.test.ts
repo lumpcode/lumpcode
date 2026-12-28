@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
-import { BRANCH_DISCOVERY_READING_LINE, BRANCH_DISCOVERY_RESULT_PREFIX } from '../internalEntry';
+import { BRANCH_DISCOVERY_READING_LINE, BRANCH_DISCOVERY_RESULT_PREFIX } from '../spawnInternalEntry';
 import { spawnBranchDiscovery } from './main';
 
 describe('spawnBranchDiscovery read timeout', () => {

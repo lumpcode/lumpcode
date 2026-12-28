@@ -115,15 +115,15 @@ const cases: TemplateCase[] = [
       { isDir: false, path: 'src/anotherThing/index.ts' },
     ],
     expectedOutput: [
-      { name: 'src/anotherThing/index', variables: { MAIN: 'src/anotherThing/index.ts' } },
-      { name: 'src/components/button/Button', variables: { MAIN: 'src/components/button/Button.ts' } },
-      { name: 'src/components/button/index', variables: { MAIN: 'src/components/button/index.ts' } },
+      { name: 'src-anotherThing-index', variables: { MAIN: 'src/anotherThing/index.ts' } },
+      { name: 'src-components-button-Button', variables: { MAIN: 'src/components/button/Button.ts' } },
+      { name: 'src-components-button-index', variables: { MAIN: 'src/components/button/index.ts' } },
       {
-        name: 'src/components/importantForm/ImportantForm',
+        name: 'src-components-importantForm-ImportantForm',
         variables: { MAIN: 'src/components/importantForm/ImportantForm.ts' },
       },
-      { name: 'src/components/importantForm/index', variables: { MAIN: 'src/components/importantForm/index.ts' } },
-      { name: 'src/somethingElse/index', variables: { MAIN: 'src/somethingElse/index.ts' } },
+      { name: 'src-components-importantForm-index', variables: { MAIN: 'src/components/importantForm/index.ts' } },
+      { name: 'src-somethingElse-index', variables: { MAIN: 'src/somethingElse/index.ts' } },
     ],
   },
 ];
@@ -309,6 +309,32 @@ describe('fromPathTemplate', () => {
       });
 
       expect(result).toEqual({ success: true, data: componentFolderContexts });
+    });
+
+    it('names a capture holding / or . with - instead, so src/{NAME}.ts sources a nested or dotted file', async () => {
+      projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'from-path-template-'));
+      initLocalGitRepo({ cwd: projectRoot });
+      for (const file of ['src/api.ts', 'src/api.test.ts', 'src/utils/date.ts']) {
+        fs.mkdirSync(path.join(projectRoot, path.dirname(file)), { recursive: true });
+        fs.writeFileSync(path.join(projectRoot, file), 'export {};\n');
+      }
+
+      const result = await sourceContexts({
+        contexts: fromPathTemplate({ FILE: 'src/{NAME}.ts' }),
+        projectRoot,
+        discoveryBranch: 'main',
+        lumpVariables: {},
+        trigger: 'run',
+      });
+
+      expect(result).toEqual({
+        success: true,
+        data: [
+          { name: 'api', variables: { FILE: 'src/api.ts' } },
+          { name: 'api-test', variables: { FILE: 'src/api.test.ts' } },
+          { name: 'utils-date', variables: { FILE: 'src/utils/date.ts' } },
+        ],
+      });
     });
   });
 });

@@ -8,9 +8,10 @@ import { createExecutorProject, EXECUTOR_TEST_PROJECT } from '../../testing/exec
 import { CLI_VERSION } from '../cliVersion';
 import { resolveInstalledPresetsDir } from '../ensurePresetCommandsInstalled';
 import { execGit } from '../execGit';
-import { runInternalEntry, type SessionDeletionEntryInput } from '../internalEntry';
+import { runInternalEntry } from '../internalEntry';
 import { resetWorkspaceStrategyWarnings } from '../readProjectLocalConfig';
 import type { SessionRecord } from '../sessionRegistry';
+import type { SessionDeletionEntryInput } from '../spawnInternalEntry';
 import { workerLogFilePath } from '../workerPaths';
 import { loadSessionCommandModule, spawnSessionDeletion } from './main';
 

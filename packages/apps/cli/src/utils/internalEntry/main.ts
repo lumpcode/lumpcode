@@ -11,8 +11,6 @@ import { silenceConfigWarningsOnStderr } from '../readProjectLocalConfig';
 import { runExecutor } from '../runExecutor';
 import { runOrchestrator } from '../runOrchestrator';
 import { runWorkerSupervisor } from '../runWorkerSupervisor';
-import { validateLumpcodeProjectRoot } from '../validateLumpcodeProjectRoot';
-import { createWorkerLogLogger } from '../workerLog';
 import {
   BRANCH_DISCOVERY_ABORT_GRACE_MS,
   BRANCH_DISCOVERY_READING_LINE,
@@ -24,26 +22,11 @@ import {
   type InternalEntryName,
   type OrchestratorEntryInput,
   type SessionDeletionEntryInput,
-  spawnInternalEntry,
   type SupervisorEntryInput,
   TEST_WORKER_INTERVAL_ENV,
-} from './spawn';
-
-export {
-  BRANCH_DISCOVERY_ABORT_GRACE_MS,
-  BRANCH_DISCOVERY_READING_LINE,
-  BRANCH_DISCOVERY_RESULT_PREFIX,
-  type BranchDiscoveryEntryInput,
-  type ExecutorEntryInput,
-  type FollowupHostEntryInput,
-  INTERNAL_ENTRY_ENV,
-  type InternalEntryName,
-  type OrchestratorEntryInput,
-  type SessionDeletionEntryInput,
-  spawnInternalEntry,
-  type SupervisorEntryInput,
-  TEST_WORKER_INTERVAL_ENV,
-};
+} from '../spawnInternalEntry';
+import { validateLumpcodeProjectRoot } from '../validateLumpcodeProjectRoot';
+import { createWorkerLogLogger } from '../workerLog';
 
 type EntryIo = {
   /** Default: all of stdin. */

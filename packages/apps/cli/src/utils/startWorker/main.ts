@@ -3,8 +3,8 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 import { WORKER_START_LOCK_WAIT_MS } from '../../consts';
 import { assertMinimumGitVersion } from '../assertMinimumGitVersion';
 import { CLI_VERSION } from '../cliVersion';
-import { spawnInternalEntry, type SupervisorEntryInput } from '../internalEntry';
 import { legacyProcessLabel, listLegacyDaemonProcesses, removeStaleLegacyDaemonFiles } from '../legacyDaemonProcesses';
+import { spawnInternalEntry, type SupervisorEntryInput } from '../spawnInternalEntry';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
 import { readWorkerState, writeWorkerState } from '../workerState';

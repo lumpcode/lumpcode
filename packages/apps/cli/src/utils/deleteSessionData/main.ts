@@ -5,10 +5,10 @@ import { isWorkspacePath, type Logger, pathExists } from '@lumpcode/core';
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
 import { ensureDiscoveryWorktreeLatest } from '../ensureDiscoveryWorktreeLatest';
 import { getCommandPath } from '../getCommandPath';
-import { type SessionDeletionEntryInput, spawnInternalEntry } from '../internalEntry';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveImportable } from '../resolveImportable';
 import type { SessionRecord } from '../sessionRegistry';
+import { type SessionDeletionEntryInput, spawnInternalEntry } from '../spawnInternalEntry';
 import { workerLogFilePath } from '../workerPaths';
 
 /** `<lump> / <context> / <name or anonymous> (<command> <sessionId>)`: how a record is named in logs and `session-delete`. */
