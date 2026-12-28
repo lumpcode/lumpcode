@@ -4,13 +4,12 @@ import type { Failure, RunLumpOutput, Success } from '@lumpcode/core';
 import { failure, type Logger, runLump, success } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
-import type { LocalConfig } from '../../types/LocalConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { assertSharedRunHead } from '../assertSharedRunHead';
-import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalConfig';
 import { getProjectName } from '../getProjectName';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
+import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { updateContextStatusRecord } from '../updateContextStatusRecord';
 import type { RunLumpFromJsConfigFailure } from './failures';
@@ -45,8 +44,8 @@ export async function runLumpFromJsConfig(input: {
   sourceProjectRoot: string;
   projectName?: string;
   logger: Logger;
-  /** When set, skips re-reading local.json. */
-  localConfig?: LocalConfig | ResolvedProjectLocalConfig;
+  /** When set, skips re-reading project.json and local.json. */
+  localConfig?: ResolvedProjectLocalConfig;
   /** When aborted, in-flight commands are killed and the lump run stops. */
   signal?: AbortSignal;
   /** When set, step output is written here as it arrives. */
@@ -78,10 +77,9 @@ export async function runLumpFromJsConfig(input: {
   try {
     const projectRoot = path.dirname(localConfigFolderPath);
 
-    const resolvedResult = await coerceResolvedProjectLocalConfig({
-      localConfigFolderPath,
-      localConfig: providedLocalConfig,
-    });
+    const resolvedResult = providedLocalConfig
+      ? success(providedLocalConfig)
+      : await readProjectLocalConfig({ localConfigFolderPath });
     if (!resolvedResult.success) {
       return failure(toRunLumpMessageFailure(resolvedResult.data));
     }

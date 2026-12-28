@@ -13,7 +13,6 @@ export * from './cleanDiscoverySlots';
 export * from './cleanupWorkerLeftovers';
 export * from './cliLog';
 export * from './cliVersion';
-export * from './coerceResolvedProjectLocalConfig';
 export * from './commandFailure';
 export * from './commitSharedRunReview';
 export * from './completeLogTail';
