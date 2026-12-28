@@ -12,7 +12,7 @@ const REMOVED_COMMANDS: Record<string, string> = {
 };
 
 /** Options removed in 0.12.0, per command, and what replaces each. */
-export const REMOVED_CLI_OPTIONS: Record<string, Record<string, string>> = {
+const REMOVED_CLI_OPTIONS: Record<string, Record<string, string>> = {
   start: {
     include: COMMIT_A_GROUP,
     exclude: COMMIT_A_GROUP,

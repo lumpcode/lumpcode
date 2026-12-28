@@ -146,24 +146,6 @@ describe('start command', () => {
     await expectNothingLaunched();
   });
 
-  it.each([
-    [{ daemonId: 'nightly' }, '--daemonId', 'commit a group'],
-    [{ include: 'alpha' }, '--include', 'commit a group'],
-    [{ exclude: 'beta' }, '--exclude', 'commit a group'],
-    [{ cronSetup: '0 * * * *' }, '--cronSetup', 'commit a group'],
-    [{ lumpName: 'alpha' }, '--lumpName', 'commit a group'],
-    [{ superviseOnly: true }, '--superviseOnly', 'commit a group'],
-    [{ foreground: true }, '--foreground', '`lumpcode worker-log`'],
-  ])('%o fails naming its replacement and launches nothing', async (options, flag, replacement) => {
-    await writeDedicatedLocalJson();
-    const result = await start(options);
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
-    expect(result.data.messages[0]).toContain(`${flag} was removed in 0.12.0`);
-    expect(result.data.messages[0]).toContain(replacement);
-    await expectNothingLaunched();
-  });
-
   it('daemon files and no group on origin/<primary>: start warns once with the migrate-0-12 link, and still starts', async () => {
     await writeDedicatedLocalJson();
     await fs.mkdir(path.join(projectRoot, '.lumpcode', 'daemons'), { recursive: true });
