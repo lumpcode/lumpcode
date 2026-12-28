@@ -1,7 +1,7 @@
 import { execGit } from '../execGit';
 
 /** `git commit -m …`, else `git commit --allow-empty -m …`. */
-export function gitCommitOrAllowEmpty(input: { cwd: string; message: string }): void {
+function gitCommitOrAllowEmpty(input: { cwd: string; message: string }): void {
   const quoted = JSON.stringify(input.message);
   try {
     execGit(`commit -m ${quoted}`, input.cwd);

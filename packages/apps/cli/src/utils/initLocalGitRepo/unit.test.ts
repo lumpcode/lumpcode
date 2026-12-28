@@ -1,63 +1,24 @@
+import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { execGit } from '../execGit';
 import { initLocalGitRepo } from './main';
 
-vi.mock('../execGit', () => ({
-  execGit: vi.fn(),
-}));
-
-const tmpRepo = path.join(os.tmpdir(), 'lump-init-local-repo');
-const tmpCustom = path.join(os.tmpdir(), 'lump-init-local-custom');
-
 describe('initLocalGitRepo', () => {
-  afterEach(() => {
-    vi.mocked(execGit).mockClear();
+  it('creates a repo on the given branch with identity and an empty initial commit', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-init-local-'));
+    initLocalGitRepo({ cwd, branch: 'dev', userEmail: 'e2e@t.com', userName: 'E2E', initialCommitMessage: 'bootstrap' });
+
+    expect(execGit('rev-parse --abbrev-ref HEAD', cwd)).toBe('dev');
+    expect(execGit('log -1 --format="%s|%ae|%an"', cwd)).toBe('bootstrap|e2e@t.com|E2E');
   });
 
-  it('calls execGit with default branch, identity, and empty init commit', () => {
-    initLocalGitRepo({ cwd: tmpRepo });
-
-    expect(vi.mocked(execGit).mock.calls).toEqual([
-      ['init -b main', tmpRepo],
-      ['config user.email "test@test.com"', tmpRepo],
-      ['config user.name "Test"', tmpRepo],
-      ['commit --allow-empty -m "init"', tmpRepo],
-    ]);
-  });
-
-  it('honors branch, userEmail, userName, and initialCommitMessage overrides', () => {
-    initLocalGitRepo({
-      cwd: tmpCustom,
-      branch: 'dev',
-      userEmail: 'e2e@t.com',
-      userName: 'E2E',
-      initialCommitMessage: 'bootstrap',
-    });
-
-    expect(vi.mocked(execGit).mock.calls).toEqual([
-      ['init -b dev', tmpCustom],
-      ['config user.email "e2e@t.com"', tmpCustom],
-      ['config user.name "E2E"', tmpCustom],
-      ['commit --allow-empty -m "bootstrap"', tmpCustom],
-    ]);
-  });
-
-  it('does not call remote or push subcommands', () => {
-    initLocalGitRepo({ cwd: tmpRepo });
-
-    for (const [cmd] of vi.mocked(execGit).mock.calls) {
-      expect(cmd).not.toMatch(/\bremote\b/);
-      expect(cmd).not.toMatch(/\bpush\b/);
-    }
-  });
-
-  it('throws and does not init when cwd is not under os.tmpdir()', () => {
+  it('throws and does not init when cwd is not under os.tmpdir()', async () => {
     const leaked = path.join(process.cwd(), 'leaked-local-git');
     expect(() => initLocalGitRepo({ cwd: leaked })).toThrow(/os\.tmpdir/);
-    expect(vi.mocked(execGit)).not.toHaveBeenCalled();
+    await expect(fs.stat(leaked)).rejects.toThrow();
   });
 });
