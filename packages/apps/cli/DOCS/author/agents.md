@@ -26,7 +26,7 @@ A preset loads the first time a workflow uses it, so a second agent needs nothin
 
 `agent.session()` takes a tag, a module, or a module's `command` function alone. A command returns `{ executable, args, env? }` to run, or `null` / `undefined` / nothing to skip (no process).
 
-When the lump leaves `agent.command` out, the `command` of [local](../config/local.md) then [project](../config/project.md) config fills it in. `lumpcode lump-plan` prints the resolved agent (`agent: claude-code (model …)`, and `agent` in `--json`).
+When the lump leaves `agent.command` out, the `command` of [local](../config/local.md) then [project](../config/project.md) config fills it in. `lumpcode lump-plan` prints the resolved agent (`agent: claude-code (model …)`, or `agent: imported module`, and `agent` in `--json`).
 
 Agent flags belong in `executable` + `args`. Resolve order for a tag: project `.lumpcode/commands/<name>.ts` then `.js`, then the same under `~/.lumpcode/commands/`, then the shipped presets of the running CLI in `~/.lumpcode/commands/presets/<cliVersion>/` ([`reset-presets`](../reference/commands.md#lumpcode-reset-presets)).
 
@@ -44,7 +44,7 @@ Agent flags belong in `executable` + `args`. Resolve order for a tag: project `.
 
 Claude Code, ChatGPT Codex, and Antigravity reject `auto`. Leave `model` unset for those unless you have a real model id. DeepSeek Harness (`dsh`) ignores `model`: its headless mode has no model flag, so set the model and provider in your dsh profile.
 
-Presets run headless. Copilot, Claude Code, and Antigravity deny agent `git commit` / `git push`. Grok Build (which runs with `--always-approve`), OpenCode, Codex, and DeepSeek Harness do not always; deny git write in those agents (dsh has no per-command deny flag). Lumpcode owns marker commits.
+Presets run headless. Copilot, Claude Code, and Antigravity deny agent `git commit` / `git push`. The Grok Build (which runs with `--always-approve`), OpenCode, Codex, and DeepSeek Harness presets add no such rule; deny git write yourself in those agents (dsh has no per-command deny flag). Lumpcode owns marker commits.
 
 The `cursor` preset was removed in 0.12.0; use `grok` ([Migrate to 0.12](../reference/migrate-0-12.md#the-cursor-preset-becomes-grok)).
 
@@ -88,12 +88,12 @@ export default defineConfig({
 })
 ```
 
-`agent.options`, and the options of `agent.prompt()` and `agent.session()` without a command, are typed from `agent.command` without annotation: `claude-code` gives `ClaudeCodePresetOptions`, an imported module its own `Options`. They stay untyped (`JsonObject`) when the lump sets no `agent.command` (even if local or project config fills it in), in a recipe's workflow, and under a template whose command is a `string` variable rather than a `const`. A session opened with another tag is untyped too; pass the preset's type to check it: `agent.session<CodexPresetOptions>('codex')`. Closed types from `lumpcode`: `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, `GrokPresetOptions`, …), `<Preset>AgentPermissions` for `permissions`, and `AgentOptionsOf<C>`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output.
+`agent.options`, and the options of `agent.prompt()` and `agent.session()` without a command, are typed from `agent.command` without annotation: `claude-code` gives `ClaudeCodePresetOptions`, an imported module its own `Options`. They stay untyped (`JsonObject`) when the lump sets no `agent.command` (even if local or project config fills it in), in a recipe's workflow, and under a template whose command is a `string` variable rather than a `const`. A session opened with another tag is untyped too; pass the preset's type to check it: `agent.session<CodexPresetOptions>('codex')`. Closed types from `lumpcode`: `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, `GrokPresetOptions`, …; `DshPresetOptions` for `deepseek-harness`), `<Preset>AgentPermissions` for `permissions`, and `AgentOptionsOf<C>`. `outputDetail` changes only the live feed: `loud` (default) shows assistant text and tool activity; `quiet` keeps assistant text and drops tool activity. History and retries still get the raw command output. A custom command module without a `presentOutput` export streams its raw output whatever `outputDetail` says.
 
 | Preset | `options.permissions` |
 | --- | --- |
 | `grok` | `sandbox` (`--sandbox <profile>`), `allowedTools`, `disallowedTools` (one flag per entry) |
-| `copilot` | `writablePaths`, `denyShell` (preset already denies `git commit` / `git push`) |
+| `copilot` | `writablePaths` (when set, the agent may read anything, write only those globs, and run shell; unset, all tools are allowed), `denyShell` (preset already denies `git commit` / `git push`) |
 | `claude-code` | `permissionMode` (default `acceptEdits`), `allowedTools`, `disallowedTools`, `addDirs`, `bare` |
 | `opencode` | `auto` (default on), `agent` |
 | `codex` | `sandbox` (default `workspace-write`), `addDirs`; `dangerouslyBypassApprovalsAndSandbox` only when `true` |
@@ -202,7 +202,7 @@ export const deleteSession = async ({ sessionId }: { sessionId: string; workspac
 | `sessionExists` | `{ sessionId, workspacePath }`, the folder the session was created in. Resolve `true` only when the agent can resume the session. | A `'context'` session is never picked up: each run replaces it with a new one. |
 | `deleteSession` | The same. Delete the agent's own data for the session; resolve for an unknown id, throw on a real failure. | The record is removed and the agent's data is left, with one warning. |
 
-Lumpcode deletes a session's data with the module that ran it. A project command (`.lumpcode/commands/`) is loaded as it is on the discovery branch the run used, at its latest commit (on a worker; a `lumpcode run` without one uses your checkout); a global command from `~/.lumpcode/commands/`. A module passed inline to `agent.session(module)` cannot be loaded again: its sessions are still deleted at the end of the workflow, but one cleaned up later (after a killed process, an idle `'context'` session, `session-delete`) keeps its data, with a warning.
+Lumpcode deletes a session's data with the module that ran it. On a worker, a project command (`.lumpcode/commands/`) is loaded from the latest commit of the discovery branch the run used; after a laptop `lumpcode run`, from your checkout. A global command is loaded from `~/.lumpcode/commands/`. A module passed inline to `agent.session(module)` cannot be loaded again: its sessions are still deleted at the end of the workflow, but one cleaned up later (after a killed process, an idle `'context'` session, `session-delete`) keeps its data, with a warning.
 
 Return nothing from `command` and no process runs:
 
