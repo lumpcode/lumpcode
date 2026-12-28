@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
 import type { LocalConfig } from '../../types/LocalConfig';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
@@ -54,8 +55,7 @@ describe('resolveInspectBaseBranch', () => {
       localConfigFolderPath,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('release');
   });
 
@@ -70,8 +70,7 @@ describe('resolveInspectBaseBranch', () => {
       localConfigFolderPath,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('dev');
   });
 
@@ -86,8 +85,7 @@ describe('resolveInspectBaseBranch', () => {
       localConfigFolderPath,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('main');
   });
 
@@ -102,8 +100,7 @@ describe('resolveInspectBaseBranch', () => {
       localConfigFolderPath,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('main');
   });
 
@@ -118,8 +115,7 @@ describe('resolveInspectBaseBranch', () => {
       localConfigFolderPath,
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/--discoveryBranch/);
   });
 
@@ -135,8 +131,7 @@ describe('resolveInspectBaseBranch', () => {
       discoveryBranchOpt: 'feature/a',
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('feature/a');
   });
 });

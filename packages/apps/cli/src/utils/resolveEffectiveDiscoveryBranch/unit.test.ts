@@ -3,12 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  createRemoteTestProject,
-  createSpyLogger,
-  writeLocalJson,
-  writeMinimalLump,
-} from '../../testing';
+import { createRemoteTestProject, createSpyLogger, expectFailure, expectSuccess, writeLocalJson, writeMinimalLump } from '../../testing';
 import { removeTempTestDirs } from '../createTempTestDirs';
 import { gitCommitAllAndPush } from '../gitCommitAllAndPush';
 import { resolveEffectiveDiscoveryBranch } from './main';
@@ -57,8 +52,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('feature/a');
   });
 
@@ -85,8 +79,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/concrete|pattern|discoveryBranch/i);
   });
 
@@ -112,8 +105,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('main');
   });
 
@@ -139,8 +131,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/--discoveryBranch/);
   });
 
@@ -188,8 +179,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       warnSharedDiscoveryBranchIgnored: true,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('main');
     expect(logger.info).toHaveBeenCalled();
   });
@@ -217,8 +207,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/primaryBranches|ver\/x|discoveryBranch/i);
   });
 
@@ -240,8 +229,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       honorDiscoveryBranchOptInShared: true,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBe('feature/a');
   });
 
@@ -263,8 +251,7 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
       honorDiscoveryBranchOptInShared: true,
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/concrete|pattern|discoveryBranch/i);
   });
 

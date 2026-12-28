@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { type Context, getCodeBasePaths } from '@lumpcode/core';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { expectFailure } from '../../../testing';
 import type { LumpJsConfig } from '../../../types';
 import { fromPathTemplate } from '../../fromPathTemplate';
 import { initLocalGitRepo } from '../../initLocalGitRepo';
@@ -301,8 +302,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
   it('B11: function baseBranch fails resolve when the project scan fails', async () => {
     const missingRoot = path.join(tmpdir(), `lump-missing-scan-${process.pid}-${Date.now()}`);
     const scan = await getCodeBasePaths({ cwd: missingRoot });
-    expect(scan.success).toBe(false);
-    if (scan.success) throw new Error('unreachable');
+    expectFailure(scan);
 
     const baseBranchFn: BaseBranchFn = () => 'dev';
     const result = await resolveJsConf(
@@ -319,8 +319,7 @@ describe('jsConfigToRunLumpInput dynamic-discovery-branch author bind + baseBran
       },
     );
     // The contexts function calls files(): the scan failure names its reason.
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain(scan.data.message);
   });
 });

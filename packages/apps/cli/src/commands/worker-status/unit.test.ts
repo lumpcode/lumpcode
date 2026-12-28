@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createWorkerCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject, expectSuccess } from '../../testing';
 import { killFixtures, spawnWorkerProcessFixture } from '../../testing/workerProcessFixture';
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { removeTempTestDirs, writeJsonFile } from '../../utils';
@@ -56,8 +56,7 @@ describe('worker-status command', () => {
 
     const human = await status();
 
-    expect(human.success).toBe(true);
-    if (!human.success) throw new Error('unreachable');
+    expectSuccess(human);
     const text = human.data.messages.join('\n');
     expect(human.data.messages[0]).toBe(`Worker of "${projectName}": running (desired: running)`);
     for (const section of ['Processes', 'Capacity: 0 / 2', 'Groups', 'Watched branches', 'Discovery worktree slots', 'Due queue', 'Execution queue']) {

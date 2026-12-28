@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { createTempTestDirs, initLocalGitRepo, removeTempTestDirs } from '../../utils';
 import { JSON_LUMP_CONFIG_REMOVED } from '../../utils/getJsConfigFromLumpName';
@@ -88,8 +89,7 @@ describe('lump-plan workflow', () => {
   ) {
     for (const json of [false, true]) {
       const result = await plan({ json });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages).toEqual([message]);
     }
   }
@@ -168,8 +168,7 @@ describe('lump-plan workflow', () => {
         'utf-8',
       );
       const result = await plan({ json: true });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages.join('\n')).toContain('workflow must be a function (got number).');
     });
   });
@@ -183,8 +182,7 @@ describe('lump-plan workflow', () => {
       });
       for (const json of [false, true]) {
         const result = await plan({ json });
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
+        expectFailure(result);
         expect(result.data.messages).toContain(JSON_LUMP_CONFIG_REMOVED);
       }
     });

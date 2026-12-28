@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import type { SetupWorkspaceFn } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectSuccess } from '../../testing';
 import { noopLogger } from '../noopLogger';
 import { acquireWorkspacePathLock } from '../workspacePathLock';
 import {
@@ -94,8 +95,7 @@ describe('withWorkspaceLockHooks', () => {
       lumpName: 'other-run',
       mode: 'fail',
     });
-    expect(held.success).toBe(true);
-    if (!held.success) throw new Error('unreachable');
+    expectSuccess(held);
     const session = createWorkspaceLockSession();
     let innerCalled = false;
     const wrapped = withWorkspaceLockHooks({

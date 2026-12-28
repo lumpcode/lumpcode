@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import * as core from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../../testing';
 import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
 import {
   createTempTestDirs,
@@ -139,15 +140,13 @@ describe('setup command', () => {
       options: {},
       arguments: {},
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join('\n')).toMatch(/project-setup/);
   });
 
   it('fails when --json is set because setup is interactive', async () => {
     const result = await makeHandler()({ options: { json: true }, arguments: {} });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join('\n')).toMatch(/interactive/i);
   });
 
@@ -222,8 +221,7 @@ describe('setup command', () => {
     it('walks shared TypeScript, cli-commits the allowlist, and runs in place on HEAD', async () => {
       await fs.writeFile(path.join(projectRoot, 'unrelated.txt'), 'leave me\n');
       const result = await runSetup();
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
 
       const source = await readStub();
       expect(source).toContain('agent: { command: "grok" },');
@@ -270,8 +268,7 @@ describe('setup command', () => {
           },
         }),
       );
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.messages.join('\n')).toMatch(AGENTS_DOCS);
       expect(tagAsks).toBeGreaterThanOrEqual(2);
       expect(await readStub()).toContain('agent: { command: "my-agent" },');
@@ -349,8 +346,7 @@ describe('setup command', () => {
         return actualExecAsync(cmd, opts);
       });
       const result = await runSetup();
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(runSpy).toHaveBeenCalled();
       const text = `${result.data.messages.join('\n')}\n${warnSpy.mock.calls.map((c) => String(c[0])).join('\n')}`;
       expect(text).toMatch(/skill/i);
@@ -396,8 +392,7 @@ describe('setup command', () => {
 
     it('accepting "Leave a worker running?" launches the worker: a supervisor lock holder and state.json running', async () => {
       const result = await runSetup(dedicated(true));
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       const workers = await workerSnapshot(globalConfigFolderPath);
       expect(workers).toEqual([{ projectName: expect.any(String), desired: 'running', supervisors: [expect.any(Number)] }]);
       const messages = result.data.messages.join('\n');
@@ -424,8 +419,7 @@ describe('setup command', () => {
           select: async ({ message, choices }) => (/mode/i.test(message) ? 'dedicated' : choices[0]!.value),
         }),
       })({ options: { projectPath: projectRoot }, arguments: {} });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(firstRun).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump', projectRoot, signal: expect.any(AbortSignal) }));
       expect(runSpy).not.toHaveBeenCalled();
       expect(result.data.data?.branchName).toBe('lump/myFirstLump/README');
@@ -433,8 +427,7 @@ describe('setup command', () => {
 
     it('scaffolds the global group and says to commit and push it', async () => {
       const result = await runSetup();
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       const group = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8'));
       expect(group).toMatchObject({ discoveryBranch: 'main', cron: '*/5 * * * *' });
       expect(execGit('show origin/main:.lumpcode/groups/global.json', projectRoot)).toContain('"discoveryBranch": "main"');
@@ -495,8 +488,7 @@ describe('setup command', () => {
         }),
       })({ options: { projectPath: projectRoot }, arguments: {} });
 
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.messages.join('\n')).toContain('Plan has no contexts');
       expect(firstRun).toHaveBeenCalledTimes(1);
       expect(atFirstRun.pushedConfig).toContain(EDIT.trim());

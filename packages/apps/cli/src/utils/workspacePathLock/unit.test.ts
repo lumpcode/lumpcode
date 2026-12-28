@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { acquireWorkspacePathLock } from './main';
 
 describe('workspacePathLock', () => {
@@ -25,8 +26,7 @@ describe('workspacePathLock', () => {
       lumpName: 'lump-a',
       mode: 'fail',
     });
-    expect(acquired.success).toBe(true);
-    if (!acquired.success) throw new Error('unreachable');
+    expectSuccess(acquired);
 
     expect(await fs.readdir(path.join(globalConfigFolderPath, 'workspace-path-locks'))).not.toHaveLength(0);
 
@@ -36,8 +36,7 @@ describe('workspacePathLock', () => {
       lumpName: 'lump-b',
       mode: 'fail',
     });
-    expect(second.success).toBe(false);
-    if (second.success) throw new Error('unreachable');
+    expectFailure(second);
     expect(second.data.code).toBe('workspacePathBusy');
     expect(second.data.workspacePath).toBe(path.resolve(workspacePath));
 

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import {
   withTsLumpProject,
   writeLumpConfigTs,
@@ -29,8 +30,7 @@ describe('getJsConfigFromLumpName', () => {
       );
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(await result.data.workflow({} as never)).toEqual({ message: 'from-ts' });
     });
   });
@@ -58,8 +58,7 @@ describe('getJsConfigFromLumpName', () => {
       );
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.lumpVariables).toEqual({ source: 'ts' });
     });
   });
@@ -78,8 +77,7 @@ describe('getJsConfigFromLumpName', () => {
       await fs.writeFile(path.join(lumpDir, 'config.json'), minimalJsonConfig, 'utf-8');
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.lumpVariables).toEqual({ source: 'ts' });
     });
   });
@@ -99,8 +97,7 @@ describe('getJsConfigFromLumpName', () => {
       await fs.writeFile(path.join(lumpDir, 'config.json'), minimalJsonConfig, 'utf-8');
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.lumpVariables).toEqual({ source: 'js' });
     });
   });
@@ -108,8 +105,7 @@ describe('getJsConfigFromLumpName', () => {
   it('G5 fails when no config file exists', async () => {
     await withTsLumpProject(async ({ localConfigFolderPath, lumpName }) => {
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain(lumpName);
       expect(result.data).toMatch(/^No config\.ts or config\.js in /);
     });
@@ -129,8 +125,7 @@ describe('getJsConfigFromLumpName', () => {
       await fs.writeFile(path.join(lumpDir, 'config.ts'), 'export default {', 'utf-8');
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).not.toMatch(/not found/i);
       expect(result.data).toMatch(/config\.ts|syntax|parse|transpile|error/i);
     });
@@ -236,8 +231,7 @@ export default {
       );
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(await result.data.workflow({} as never)).toEqual({ message: 'from-module' });
     });
   });
@@ -262,8 +256,7 @@ export default { ...base, lumpVariables: { ...base.lumpVariables, testCommand: '
       );
 
       const result = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       const config = result.data as typeof result.data & { contexts?: unknown };
       expect(config.lumpVariables).toEqual({ testCommand: 'npm run test:unit', other: 'kept' });
       expect(config.contexts).toEqual([{ name: 'a', variables: { FILE: 'a.ts' } }]);

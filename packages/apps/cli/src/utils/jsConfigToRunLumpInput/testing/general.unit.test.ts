@@ -5,6 +5,7 @@ import { shellSingleQuote } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LUMP_BRANCH_PREFIX, LUMP_COMMIT_PREFIX } from '../../../consts';
+import { expectSuccess } from '../../../testing';
 import { atDirectory } from '../../atDirectory';
 import { createTempTestDirs, removeTempTestDirs } from '../../createTempTestDirs';
 import { execGit } from '../../execGit';
@@ -399,8 +400,7 @@ describe('jsConfigToRunLumpInput', () => {
         context: { name: 'ctx', variables: {} },
         commitMessage: 'LUMP:my-lump - ctx',
       });
-      expect(addResult.success).toBe(true);
-      if (!addResult.success) throw new Error('unreachable');
+      expectSuccess(addResult);
       expect(addResult.data).toBeUndefined();
 
       const pushResult = await data.gitPushFn!({
@@ -409,8 +409,7 @@ describe('jsConfigToRunLumpInput', () => {
         workspacePath: projectRoot,
         contextList: [{ name: 'ctx', variables: {} }],
       });
-      expect(pushResult.success).toBe(true);
-      if (!pushResult.success) throw new Error('unreachable');
+      expectSuccess(pushResult);
       expect(pushResult.data).toBeUndefined();
 
       expect(execGit('log -1 --pretty=%s', projectRoot)).not.toBe('LUMP:my-lump - ctx');

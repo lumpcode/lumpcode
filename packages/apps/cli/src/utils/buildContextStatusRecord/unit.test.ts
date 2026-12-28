@@ -4,7 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createLumpWorkBranch } from '../../testing';
+import { createLumpWorkBranch, expectSuccess } from '../../testing';
 import { execGit } from '../execGit';
 import { getGitCommitMessage } from '../getGitCommitMessage';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
@@ -74,8 +74,7 @@ describe('buildContextStatusRecord', () => {
     execGit('checkout main', tmpDir);
 
     const result = await buildContextStatusRecord({ projectRoot: tmpDir, lumpName, baseBranch: 'main' });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data).toEqual({});
   });
@@ -92,8 +91,7 @@ describe('buildContextStatusRecord', () => {
     execGit('push origin main', tmpDir);
 
     const result = await buildContextStatusRecord({ projectRoot: tmpDir, lumpName, baseBranch: 'main' });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(Object.keys(result.data)).toHaveLength(2);
     expect(result.data.card.status).toBe('branchPushed');
@@ -105,8 +103,7 @@ describe('buildContextStatusRecord', () => {
     createLumpWorkBranch({ projectRoot: tmpDir, lumpName: 'otherLump', contextName: 'form', useMarkerMessage: true });
 
     const result = await buildContextStatusRecord({ projectRoot: tmpDir, lumpName, baseBranch: 'main' });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(Object.keys(result.data)).toEqual(['button']);
   });
@@ -121,8 +118,7 @@ describe('buildContextStatusRecord', () => {
     });
 
     const result = await buildContextStatusRecord({ projectRoot: tmpDir, lumpName, baseBranch: 'main' });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     expect(result.data.button?.status).toBe('branchPushed');
     expect(result.data.form?.status).toBe('branchPushed');

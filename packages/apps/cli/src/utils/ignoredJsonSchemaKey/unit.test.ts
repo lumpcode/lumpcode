@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as z from 'zod';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { ignoredJsonSchemaKey } from './main';
 
 const innerSchema = z
@@ -15,8 +16,7 @@ const wrappedSchema = ignoredJsonSchemaKey(innerSchema);
 describe('ignoredJsonSchemaKey', () => {
   it('accepts and strips optional $schema', () => {
     const withoutKey = wrappedSchema.safeParse({ name: 'demo' });
-    expect(withoutKey.success).toBe(true);
-    if (!withoutKey.success) throw new Error('unreachable');
+    expectSuccess(withoutKey);
     expect(withoutKey.data).toEqual({ name: 'demo' });
     expect(withoutKey.data).not.toHaveProperty('$schema');
 
@@ -25,8 +25,7 @@ describe('ignoredJsonSchemaKey', () => {
       count: 2,
       $schema: 'https://lumpcode.com/schemas/example.schema.json',
     });
-    expect(withKey.success).toBe(true);
-    if (!withKey.success) throw new Error('unreachable');
+    expectSuccess(withKey);
     expect(withKey.data).toEqual({ name: 'demo', count: 2 });
     expect(withKey.data).not.toHaveProperty('$schema');
     expect(withKey.data).toEqual(innerSchema.parse({ name: 'demo', count: 2 }));
@@ -34,8 +33,7 @@ describe('ignoredJsonSchemaKey', () => {
 
   it('rejects unknown keys other than $schema', () => {
     const result = wrappedSchema.safeParse({ name: 'demo', extra: true });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.error.issues.some((issue) => issue.code === 'unrecognized_keys')).toBe(true);
   });
 

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import { expectSuccess } from '../../testing';
 import { CLI_VERSION } from '../../utils/cliVersion';
 import { resolveInstalledPresetsDir } from '../../utils/ensurePresetCommandsInstalled';
 import { command as resetPresetsCommand } from './main';
@@ -42,8 +43,7 @@ describe('reset-presets command', () => {
     const handle = resetPresetsCommand.handlerMaker({ globalConfigFolderPath });
     const result = await handle({ options: {}, arguments: {} });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toEqual([`Reinstalled shipped preset command modules into ${currentDir}.`]);
     expect(await fs.readFile(path.join(currentDir, 'grok.js'), 'utf-8'))
       .toBe(await fs.readFile(path.join(bundlePresetsDir, 'grok.js'), 'utf-8'));
