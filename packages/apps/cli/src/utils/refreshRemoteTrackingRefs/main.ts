@@ -3,9 +3,8 @@ import { spawn } from 'node:child_process';
 import { type Failure, failure, type Success, success } from '@lumpcode/core';
 
 import { REFS_HEADS_PREFIX } from '../../consts';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { isOwnerProcessLive, readOwnStartId } from '../processStartId';
-import { runUnderGitLock } from '../runUnderGitLock';
 
 /** Private refs a refresh fetches into: `<mirrorRefPrefix><pid>-<startId>/<seq>/<branch>`. */
 export const mirrorRefPrefix = 'refs/lumpcode/mirror/';
@@ -195,7 +194,7 @@ export async function refreshRemoteTrackingRefs(input: {
       mirror = mirrorRead.data;
     }
 
-    return await runUnderGitLock({
+    return await withGitCommonDirLock({
       lock: gitLock,
       fn: async (): Promise<Success<void> | Failure<string>> => {
         const reRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
@@ -234,7 +233,7 @@ async function removeMirrorRefs(input: {
   prefix: string;
   keepOwner?: (owner: string) => Promise<boolean>;
 }): Promise<Success<void> | Failure<string>> {
-  return runUnderGitLock({
+  return withGitCommonDirLock({
     lock: input.gitLock,
     fn: async (): Promise<Success<void> | Failure<string>> => {
       const listed = await runGit({

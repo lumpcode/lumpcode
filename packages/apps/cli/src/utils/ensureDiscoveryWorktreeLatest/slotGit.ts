@@ -16,11 +16,10 @@ import {
 
 import type { BranchMoveFailure } from '../../types/BranchDiscovery';
 import { copyEnvFiles } from '../copyEnvFiles';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { runGitCommand } from '../runGitCommand';
 import { runRefreshCommand } from '../runRefreshCommand';
-import { runUnderGitLock } from '../runUnderGitLock';
 
 /** In the slot's private git dir: `{ branch, sha }` of the last finished refresh. */
 export const REFRESHED_MARKER = 'lumpcode-refreshed';
@@ -173,7 +172,7 @@ export async function moveSlot(input: {
   if (!isCommitSha(sha)) throw new MoveFailure('fetch', `origin/${branch} returned an invalid sha: ${sha}`);
   if (signal.aborted) throw new MoveFailure('timeout', 'move stopped');
 
-  const moved = await runUnderGitLock({
+  const moved = await withGitCommonDirLock({
     lock: gitLock,
     fn: async (): Promise<Success<{ takenBy?: string }> | Failure<string>> => {
       // Two processes may pick two free slots for a branch no slot held: the first one to

@@ -117,7 +117,6 @@ export * from './runLumpFromJsConfig';
 export * from './runLumpFromLumpName';
 export * from './runOrchestrator';
 export * from './runRefreshCommand';
-export * from './runUnderGitLock';
 export * from './runWorkerSupervisor';
 export * from './scaffoldLumpcodeProject';
 export * from './sessionRegistry';

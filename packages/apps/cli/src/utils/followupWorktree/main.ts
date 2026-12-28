@@ -7,11 +7,10 @@ import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { copyEnvFiles, removeEnvFilesNotIgnored } from '../copyEnvFiles';
 import { findExecutionWorktree, removeExecutionWorktree, type RemoveExecutionWorktreeOutcome } from '../executionWorktree';
 import type { ProcessOwner } from '../fileQueue';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { runGitCommand } from '../runGitCommand';
 import { runRefreshCommand } from '../runRefreshCommand';
-import { runUnderGitLock } from '../runUnderGitLock';
 import { workerFollowupsDirPath } from '../workerPaths';
 
 type ProtectingFollowup = { id: string; workBranch?: string; worktreePath?: string };
@@ -159,7 +158,7 @@ export async function ensureFollowupWorktree(input: {
   };
 
   if (await onBranch()) {
-    const relocked = await runUnderGitLock({ lock, fn: async () => {
+    const relocked = await withGitCommonDirLock({ lock, fn: async () => {
       if (!(await onBranch())) return success(false);
       const locked = await relock(worktreePath, projectRoot, reason);
       return locked.success ? success(true) : locked;
@@ -181,7 +180,7 @@ export async function ensureFollowupWorktree(input: {
     return failure(`cannot recreate ${worktreePath}: origin/${target} not found`);
   }
 
-  const created = await runUnderGitLock({ lock, fn: async (): Promise<Success<void> | Failure<string>> => {
+  const created = await withGitCommonDirLock({ lock, fn: async (): Promise<Success<void> | Failure<string>> => {
     const found = await findExecutionWorktree({ projectRoot, worktreePath });
     if (!found.success) return found;
     if (found.data !== undefined) {
@@ -226,7 +225,7 @@ export async function ensureFollowupWorktree(input: {
     });
     if (!ran.success) return failure(`refreshCommand failed: ${ran.data}`);
   }
-  const ready = await runUnderGitLock({ lock, fn: () => relock(worktreePath, projectRoot, reason) });
+  const ready = await withGitCommonDirLock({ lock, fn: () => relock(worktreePath, projectRoot, reason) });
   if (!ready.success) return ready;
   return success({ recreated: true, missing: false });
 }

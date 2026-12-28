@@ -2,16 +2,15 @@ import { failure, success } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, removeTempTestDirs, type TempTestDirs } from '../createTempTestDirs';
-import { acquireGitCommonDirLock, type GitCommonDirLockContext } from '../gitCommonDirLock';
 import { initLocalGitRepo } from '../initLocalGitRepo';
-import { runUnderGitLock } from './main';
+import { acquireGitCommonDirLock, type GitCommonDirLockContext, withGitCommonDirLock } from './main';
 
-describe('runUnderGitLock', () => {
+describe('withGitCommonDirLock', () => {
   let dirs: TempTestDirs & { globalConfigFolderPath: string };
   let lock: GitCommonDirLockContext;
 
   beforeEach(async () => {
-    dirs = await createTempTestDirs({ prefix: 'run-under-git-lock-', remote: false });
+    dirs = await createTempTestDirs({ prefix: 'git-common-dir-lock-', remote: false });
     initLocalGitRepo({ cwd: dirs.projectRoot });
     lock = { globalConfigFolderPath: dirs.globalConfigFolderPath, gitCwd: dirs.projectRoot, lumpName: 't', lockMode: 'fail', projectName: 'p' };
   });
@@ -21,11 +20,11 @@ describe('runUnderGitLock', () => {
   });
 
   it("returns the body's success flat", async () => {
-    expect(await runUnderGitLock({ lock, fn: async () => success(42) })).toEqual({ success: true, data: 42 });
+    expect(await withGitCommonDirLock({ lock, fn: async () => success(42) })).toEqual({ success: true, data: 42 });
   });
 
   it("returns the body's failure unchanged", async () => {
-    expect(await runUnderGitLock({ lock, fn: async () => failure('boom') })).toEqual({ success: false, data: 'boom' });
+    expect(await withGitCommonDirLock({ lock, fn: async () => failure('boom') })).toEqual({ success: false, data: 'boom' });
   });
 
   it('fails with a string message without running the body when the lock is held in fail mode', async () => {
@@ -33,7 +32,7 @@ describe('runUnderGitLock', () => {
     if (!held.success) throw new Error('could not take the lock');
     let ran = false;
     try {
-      const result = await runUnderGitLock({ lock, fn: async () => {
+      const result = await withGitCommonDirLock({ lock, fn: async () => {
         ran = true;
         return success(undefined);
       } });
@@ -47,8 +46,8 @@ describe('runUnderGitLock', () => {
   });
 
   it('releases the lock once the body resolves', async () => {
-    await runUnderGitLock({ lock, fn: async () => failure('first') });
-    expect(await runUnderGitLock({ lock, fn: async () => success('second') })).toEqual({ success: true, data: 'second' });
+    await withGitCommonDirLock({ lock, fn: async () => failure('first') });
+    expect(await withGitCommonDirLock({ lock, fn: async () => success('second') })).toEqual({ success: true, data: 'second' });
     const again = await acquireGitCommonDirLock(lock);
     expect(again.success).toBe(true);
     if (again.success) await again.data();

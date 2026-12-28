@@ -5,9 +5,8 @@ import { type Failure, type Success, success } from '@lumpcode/core';
 
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { WorktreeLockReason } from '../../types/LumpExecution';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { runGitCommand } from '../runGitCommand';
-import { runUnderGitLock } from '../runUnderGitLock';
 
 /** `.lumpcode/worktrees/<branch>/` in the main worktree: the final path of a LumpExecution's worktree. */
 export function executionWorktreePath(input: { projectRoot: string; branch: string }): string {
@@ -137,7 +136,7 @@ export async function addLockedExecutionWorktree(input: {
   gitLock: GitCommonDirLockContext;
 }): Promise<Success<void> | Failure<string>> {
   const { projectRoot, worktreePath, sha, reason } = input;
-  const added = await runUnderGitLock({
+  const added = await withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async () => {
       await fs.mkdir(path.dirname(worktreePath), { recursive: true });
@@ -178,7 +177,7 @@ export async function removeExecutionWorktree(input: {
   branch?: string;
 }): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> {
   const { projectRoot, worktreePath, expectedLumpExecutionId } = input;
-  return runUnderGitLock({
+  return withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> => {
       const found = await findExecutionWorktree({ projectRoot, worktreePath });

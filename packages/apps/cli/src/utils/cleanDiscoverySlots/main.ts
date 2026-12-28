@@ -4,9 +4,8 @@ import * as path from 'node:path';
 import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
 import { discoverySlotPath } from '../ensureDiscoveryWorktreeLatest';
-import type { GitCommonDirLockContext } from '../gitCommonDirLock';
+import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
 import { runGitCommand } from '../runGitCommand';
-import { runUnderGitLock } from '../runUnderGitLock';
 import { acquireDiscoveryWorktreeSlotLock } from '../workerLocks';
 
 /** Slot indexes present on disk: 0 (the main worktree) and every `.lumpcode/discovery/<n>/`. */
@@ -46,7 +45,7 @@ export async function cleanDiscoverySlots(input: {
     }
     try {
       const slotPath = discoverySlotPath({ projectRoot, index });
-      const done = await runUnderGitLock({
+      const done = await withGitCommonDirLock({
         lock: { ...input.gitLock, gitCwd: projectRoot },
         fn: async (): Promise<Success<void> | Failure<string>> => {
           if (index !== 0 && index >= input.poolSize) {
