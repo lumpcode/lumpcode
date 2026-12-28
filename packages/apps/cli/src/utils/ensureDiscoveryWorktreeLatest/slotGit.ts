@@ -200,9 +200,8 @@ export async function moveSlot(input: {
       return reset.success ? success({}) : reset;
     },
   });
-  if (!moved.success) throw new MoveFailure('reset', typeof moved.data === 'string' ? moved.data : moved.data.message);
-  if (!moved.data.success) throw new MoveFailure('reset', moved.data.data);
-  if (moved.data.data.takenBy !== undefined) throw new BranchTaken(moved.data.data.takenBy);
+  if (!moved.success) throw new MoveFailure('reset', moved.data);
+  if (moved.data.takenBy !== undefined) throw new BranchTaken(moved.data.takenBy);
   logger.info(`discovery worktree slot ${slot.index} at ${branch} ${sha.slice(0, 12)}`);
   if (signal.aborted) throw new MoveFailure('timeout', 'move stopped');
 

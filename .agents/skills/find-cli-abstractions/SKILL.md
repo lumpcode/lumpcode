@@ -25,10 +25,13 @@ Aim for multi-step blocks (validation → transform → persist, fixture setups,
 - Name matches `^[a-zA-Z0-9_-]+$` (verb-first: `getX`, `formatX`, `isX`, `writeX`, `waitForX`, `makeX`) and does not collide with `utils/index.ts`, `testing/index.ts`, colocated `testing/`, or `todo/`/`completed/`.
 - Follow CLI style: destructured object arg for 3+ params; `Success<T>` / `Failure<string>` where sibling utils do.
 
+### Fix the source, not its callers
+When the duplicated block exists only to adapt an existing util's output (unwrapping a nested result, stringifying an error no caller inspects, defaulting an option every caller passes), do not propose a wrapper. Propose changing that util's own signature, and list its other call sites so they adapt too. A wrapper beside the primitive leaves two ways to do the same thing and hides the awkward contract instead of removing it. For example, `withGitCommonDirLock` returned `Success<Success<T> | Failure<string>> | Failure<BusyError | string>`, and every caller unwrapped it the same way. The fix was to make it return `Success<T> | Failure<string>`, not to add a `runUnderGitLock` that unwraps it.
+
 ## Procedure
 
 1. Scan `packages/apps/cli` (focusing on any area argument) and pick the highest-impact candidate meeting every constraint.
-2. Classify util vs test helper, verify name uniqueness, list every call site (`file:line`), and estimate net lines removed.
+2. Check whether the pattern is caller-side glue around one util's return shape. If it is, the PRD changes that util (see "Fix the source, not its callers"). Otherwise classify util vs test helper, verify name uniqueness, list every call site (`file:line`), and estimate net lines removed.
 3. Deliver the PRD inline (interactive) or write `todo/<name>/{desc.yml,requirements.md}` (file mode).
 
 ### `desc.yml` (file mode)
@@ -50,7 +53,7 @@ priority: <max existing todo/completed priority + 1, or 1 if empty>
 <what is duplicated, file:line list, why it is the same logic>
 
 ## Classification
-util | test helper — <one-line justification>
+util | test helper | change to existing util — <one-line justification>
 Target file(s): <target paths + barrel export>
 
 ## Fully typed definition
@@ -76,7 +79,7 @@ export function <name>(/* typed params */): <ReturnType> { /* ... */ }
 - <out of scope; packages/apps/cli only>
 
 ## Acceptance criteria
-- [ ] New file(s) at target path(s) and barrel export
+- [ ] New file(s) at target path(s) and barrel export (or the existing util's signature changed, with every caller updated)
 - [ ] All listed call sites refactored
 - [ ] Meaningful net line reduction across call sites
 - [ ] util only: unit test in utils/<name>/unit.test.ts
