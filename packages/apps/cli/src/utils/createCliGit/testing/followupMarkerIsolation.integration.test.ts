@@ -1,5 +1,5 @@
 /**
- * `- LUMP followup: <lump> - <context>` commits must leave `lumpcode status` (getContextStatuses)
+ * `LUMP-Followup: <lump> - <context>` commits must leave `lumpcode status` (getContextStatuses)
  * and open-branch counting (countOpenLumpBranches) exactly as they were.
  */
 import type { BranchName } from '@lumpcode/core';

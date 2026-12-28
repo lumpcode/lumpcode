@@ -95,7 +95,7 @@ interface FinishBranch {
 
 interface FinishContext<CV extends JsonObject = JsonObject, RV extends JsonObject = JsonObject> {
   context: Context<CV>
-  result: { succeeded: boolean; push: boolean; message?: string; variables?: RV }
+  result: { succeeded: boolean; push: boolean; message?: string; commitMessage?: string; variables?: RV }
   pushed: boolean // true when this context committed and the branch push succeeded
 }
 
@@ -116,8 +116,18 @@ interface WorkflowResult<RV extends JsonObject = JsonObject> {
   succeeded?: boolean // default true; false still pushes, marked failing
   push?: boolean // default true; false: this context only, discarded and kept toDo (ignored in shared mode)
   message?: string
+  commitMessage?: string // the context commit's subject (and body); LUMP: is appended as a trailer
   variables?: RV // the context's trace: history and contextResults
 }
+
+// LumpJsConfig.commitMessage: used when the workflow returned no commitMessage
+type LumpCommitMessageFn<V, RV, CV> = (input: {
+  lumpName: LumpName
+  context: Context<CV>
+  lumpVariables: V
+  baseBranch: BranchName
+  result: { succeeded: boolean; push: boolean; message?: string; variables?: RV }
+}) => string
 
 // AO: AgentOptionsOf<typeof agent.command>, the options of the lump's default command
 interface Agent<AO extends JsonObject = JsonObject> {
@@ -215,7 +225,7 @@ interface FollowupBranch extends FinishBranch {
 
 interface FollowupContext<CV extends JsonObject = JsonObject, RV extends JsonObject = JsonObject> {
   context: Context<CV>
-  result: { succeeded: boolean; push: boolean; message?: string; variables?: RV } // the workflow's return, normalized
+  result: { succeeded: boolean; push: boolean; message?: string; commitMessage?: string; variables?: RV } // the workflow's return, normalized
   pushed: boolean // false: the workflow returned push: false
   agent: Agent // bound to this context
 }

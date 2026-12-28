@@ -27,7 +27,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 
 /**
  * The slice of `FollowupInput` the loop uses, over a real clone: `once` and `state` in memory,
- * `contexts.ofCommit` by `LUMP:` / `LUMP followup:` marker, `git.commit` / `git.push` to the work branch.
+ * `contexts.ofCommit` by `LUMP:` marker / `LUMP-Followup:` trailer, `git.commit` / `git.push` to the work branch.
  */
 function followupSlice(workspacePath: string, contexts: OpenPrContext[]) {
   const onceValues = new Map<string, JsonValue>();

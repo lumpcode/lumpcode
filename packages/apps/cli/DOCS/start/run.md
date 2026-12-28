@@ -61,7 +61,12 @@ The marker is always:
 LUMP: <lumpName> - <contextName>
 ```
 
-Lumpcode looks for it anywhere in the full commit message (`foo` does not match `foo-bar`). Keep it when you squash. If it is gone, run `lumpcode context-status <lumpName> <contextName> --setToFinished`.
+It is the whole message, or a git trailer under your own subject when the lump sets a [commit message](../config/lump.md#commit-message). Lumpcode looks for it anywhere in the full commit message (`foo` does not match `foo-bar`), so a squash that keeps the commit messages keeps it. These drop it:
+
+- A squash merge that uses the PR title, or the PR title and description, unless that title or body keeps the `LUMP:` line.
+- `fixup` in `git rebase -i`, and rewriting the message by hand.
+
+If it is gone, run `lumpcode context-status <lumpName> <contextName> --setToFinished`.
 
 ## `run` or `start`
 

@@ -75,7 +75,7 @@ describe('commitSharedRunReview (shared-run-review)', () => {
       initLocalGitRepo({ cwd });
     });
 
-    it.skip('uses a single context\'s result.commitMessage with the LUMP: marker as a trailer', async () => {
+    it('uses a single context\'s result.commitMessage with the LUMP: marker as a trailer', async () => {
       const result = await commitSharedRunReview({
         cwd,
         lumpName: 'myLump',
@@ -90,7 +90,7 @@ describe('commitSharedRunReview (shared-run-review)', () => {
       );
     });
 
-    it.skip('does not duplicate the marker when the single-context commitMessage already carries it', async () => {
+    it('does not duplicate the marker when the single-context commitMessage already carries it', async () => {
       const marker = getGitCommitMessage({ lumpName: 'myLump', contextName: 'only' });
       await commitSharedRunReview({
         cwd,
@@ -101,7 +101,7 @@ describe('commitSharedRunReview (shared-run-review)', () => {
       expect(execGit('log -1 --format=%B', cwd).trim()).toBe(`feat: x\n\n${marker}`);
     });
 
-    it.skip('keeps the joined markers when several contexts ran, even with commitMessages', async () => {
+    it('keeps the joined markers when several contexts ran, even with commitMessages', async () => {
       await commitSharedRunReview({
         cwd,
         lumpName: 'myLump',
@@ -113,7 +113,7 @@ describe('commitSharedRunReview (shared-run-review)', () => {
       );
     });
 
-    it.skip('keeps the bare marker for a single context without (or with a blank) commitMessage', async () => {
+    it('keeps the bare marker for a single context without (or with a blank) commitMessage', async () => {
       const marker = getGitCommitMessage({ lumpName: 'myLump', contextName: 'only' });
       for (const contextResults of [[resultOf('only')], [resultOf('only', '  ')], []]) {
         await commitSharedRunReview({ cwd, lumpName: 'myLump', contextNames: ['only'], contextResults });

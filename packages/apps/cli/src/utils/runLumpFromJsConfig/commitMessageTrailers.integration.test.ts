@@ -80,7 +80,7 @@ describe('custom commitMessage with LUMP: trailers (dedicated run, real git)', (
 
   const remoteLog = (format: string, ref: string) => execGit(`--git-dir ${shellSingleQuote(remoteDir)} log -1 --format=${format} ${ref}`, projectRoot);
 
-  it.skip('pushes LumpJsConfig.commitMessage as the subject with the LUMP: trailer, and is finished after a merge', async () => {
+  it('pushes LumpJsConfig.commitMessage as the subject with the LUMP: trailer, and is finished after a merge', async () => {
     await runOneContext({
       commitMessage: ({ context }) => `feat(${String(context.variables.scope)}): ${context.name}`,
     });
@@ -94,7 +94,7 @@ describe('custom commitMessage with LUMP: trailers (dedicated run, real git)', (
     expect(await snapshot()).toEqual({ status: 'finished', open: 0 });
   });
 
-  it.skip('WorkflowResult.commitMessage wins and survives a multi-commit GitHub squash with Co-authored-by', async () => {
+  it('WorkflowResult.commitMessage wins and survives a multi-commit GitHub squash with Co-authored-by', async () => {
     await runOneContext({
       commitMessage: () => 'chore: from lump',
       workflow: async ({ shell }) => {
@@ -127,7 +127,7 @@ describe('custom commitMessage with LUMP: trailers (dedicated run, real git)', (
     expect(await snapshot()).toEqual({ status: 'finished', open: 0 });
   });
 
-  it.skip('writes the bare LUMP: marker without a duplicate trailer when nothing sets commitMessage', async () => {
+  it('writes the bare LUMP: marker without a duplicate trailer when nothing sets commitMessage', async () => {
     await runOneContext({});
     expect(remoteLog('%B', BRANCH)).toBe(`LUMP: ${LUMP} - ctx-a`);
   });
