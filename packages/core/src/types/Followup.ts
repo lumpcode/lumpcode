@@ -42,7 +42,7 @@ export interface FollowupContexts<
   RV extends JsonObject = JsonObject,
   AO extends JsonObject = JsonObject,
 > extends ReadonlyArray<FollowupContext<CV, RV, AO>> {
-  /** The context a commit belongs to (`LUMP:` marker first, then the `LUMP-Followup:` trailer or legacy `LUMP followup:` line); undefined otherwise. */
+  /** The context a commit belongs to, from its `LUMP:` marker or `LUMP-Followup:` trailer; undefined otherwise. */
   ofCommit(sha: string): Promise<FollowupContext<CV, RV, AO> | undefined>;
 }
 
