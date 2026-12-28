@@ -153,14 +153,4 @@ describePosix('openPr + listenPrComments followup loop (fake gh, real git)', () 
     expect(again).toEqual(pr);
     expect((await gh.calls()).filter((c) => c.args[0] === 'pr' && c.args[1] === 'create')).toHaveLength(1);
   });
-
-  it.skip('git.commit pushes a clean subject with the LUMP-Followup trailer in the body', async () => {
-    const f = followupSlice(workspacePath, [{ context: { name: 'a', variables: {} }, result: { succeeded: true, push: true }, pushed: true }]);
-    await fs.writeFile(path.join(workspacePath, 'a.ts'), 'export const b = 1;\n');
-    await f.git.commit({ message: 'fix: rename a to b', context: f.contexts[0]! });
-    await f.git.push();
-    const log = (format: string) => execFileSync('git', ['--git-dir', remote, 'log', '-1', `--format=${format}`, BRANCH], { encoding: 'utf8' }).trim();
-    expect(log('%s')).toBe('fix: rename a to b');
-    expect(log('%B')).toBe('fix: rename a to b\n\nLUMP-Followup: fl - a');
-  });
 });

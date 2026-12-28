@@ -90,22 +90,12 @@ describePosix('createFollowupInput: contexts, ofCommit and the plain fields', ()
       expect(await input.contexts.ofCommit(sha)).toBe(input.contexts[0]);
     });
 
-    it.skip('resolves a followup commit by its LUMP-Followup: trailer', async () => {
-      await f.writeRecord();
-      const { input } = await buildFollowupInput(f);
-      await fs.writeFile(path.join(f.workspacePath, 'msg.txt'), `fix: review\n\nLUMP-Followup: ${LUMP} - a\n`);
-      execGit('commit -q --allow-empty -F msg.txt', f.workspacePath);
-      expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[0]);
-    });
-
-    it.skip('resolves a commit written by git.commit({ context }) and keeps legacy LUMP followup: commits resolving', async () => {
+    it.skip('resolves a commit written by git.commit({ context }) via its LUMP-Followup: trailer', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
       await fs.writeFile(path.join(f.workspacePath, 'fix.txt'), 'fix');
       await input.git.commit({ message: 'fix: review', context: input.contexts[0] });
       expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[0]);
-      const legacy = f.commitInWorkspace(`fix: older - LUMP followup: ${LUMP} - b`);
-      expect(await input.contexts.ofCommit(legacy)).toBe(input.contexts[1]);
     });
 
     it.skip('resolves a squash mixing a LUMP-Followup: trailer and a legacy line to the first context named', async () => {

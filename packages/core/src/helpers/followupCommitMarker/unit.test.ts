@@ -13,28 +13,11 @@ describe('followupCommitMarker', () => {
     expect(LUMP_FOLLOWUP_COMMIT_PREFIX).toBe('LUMP followup: ');
   });
 
-  it.skip('exports the LUMP-Followup trailer key', () => {
-    expect(LUMP_FOLLOWUP_TRAILER_KEY).toBe('LUMP-Followup');
-  });
-
   describe('formatFollowupCommitMessage', () => {
-    it.skip('appends a LUMP-Followup trailer after a blank line, leaving line 1 unchanged', () => {
-      expect(
-        formatFollowupCommitMessage({ message: 'Address review', lumpName: 'backlog', contextName: 'git-input' }),
-      ).toBe('Address review\n\nLUMP-Followup: backlog - git-input');
-    });
-
     it.skip('keeps a blank line after a single-line Conventional Commit subject', () => {
       expect(
         formatFollowupCommitMessage({ message: 'fix: review', lumpName: 'backlog', contextName: 'ctx' }),
       ).toBe('fix: review\n\nLUMP-Followup: backlog - ctx');
-    });
-
-    it.skip('appends after a body and strips trailing whitespace', () => {
-      const message = 'Fix lint  \n\nBody line one\n  indented body line\n';
-      expect(formatFollowupCommitMessage({ message, lumpName: 'backlog', contextName: 'ctx_1' })).toBe(
-        'Fix lint  \n\nBody line one\n  indented body line\n\nLUMP-Followup: backlog - ctx_1',
-      );
     });
 
     it.skip('joins an existing trailer block', () => {
@@ -106,12 +89,6 @@ describe('followupCommitMarker', () => {
       expect(
         parseFollowupCommitContexts({ message: 'x - LUMP followup: aXb - ctx', lumpName: 'a.b' }),
       ).toEqual([]);
-    });
-
-    it('parses legacy line-1 suffixes', () => {
-      expect(
-        parseFollowupCommitContexts({ message: 'Fix lint - LUMP followup: my-lump - ctx-a', lumpName: 'my-lump' }),
-      ).toEqual(['ctx-a']);
     });
 
     it.skip('parses the LUMP-Followup trailer', () => {

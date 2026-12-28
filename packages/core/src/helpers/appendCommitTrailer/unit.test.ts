@@ -9,11 +9,8 @@ describe('appendCommitTrailer', () => {
     expect(appendCommitTrailer({ message: 'Add retry', trailer })).toBe(`Add retry\n\n${trailer}`);
   });
 
-  it.skip('keeps a blank line after a single-line Conventional Commit subject (looks like `Key: value`)', () => {
+  it.skip('keeps a blank line after a single-line subject that looks like `Key: value`', () => {
     expect(appendCommitTrailer({ message: 'feat: add retry', trailer })).toBe(`feat: add retry\n\n${trailer}`);
-  });
-
-  it.skip('keeps a blank line after a single-line ticket prefix subject', () => {
     expect(appendCommitTrailer({ message: 'JIRA-123: fix auth', trailer })).toBe(`JIRA-123: fix auth\n\n${trailer}`);
   });
 

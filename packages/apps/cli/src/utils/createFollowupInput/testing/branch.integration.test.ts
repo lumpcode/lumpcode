@@ -142,15 +142,6 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
       expect(await f.gitSpy.calls('ls-remote')).toEqual([]);
     });
 
-    it.skip('commit keeps a clean subject and writes the LUMP-Followup trailer in the body', async () => {
-      await f.writeRecord();
-      const { input } = await buildFollowupInput(f);
-      await import('node:fs/promises').then((fs) => fs.writeFile(`${f.workspacePath}/fix.txt`, 'fix'));
-      await input.git.commit({ message: 'fix: review', context: input.contexts[1] });
-      expect(execGit('log -1 --format=%s', f.workspacePath)).toBe('fix: review');
-      expect(execGit('log -1 --format=%B', f.workspacePath)).toBe(`fix: review\n\nLUMP-Followup: ${LUMP} - b`);
-    });
-
     it('push defaults to the pushed branch and checks the remote fresh, outside the git lock', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
