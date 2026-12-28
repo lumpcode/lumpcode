@@ -62,7 +62,7 @@ describe('writeAuthoringTypes', () => {
     const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
     });
 
     for (const name of SCOPED_AUTHORING_PACKAGES) {
@@ -93,7 +93,7 @@ describe('writeAuthoringTypes', () => {
     const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
     });
 
     expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
@@ -103,13 +103,13 @@ describe('writeAuthoringTypes', () => {
     const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
       const sentinel = path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'sentinel.d.ts');
       await fs.writeFile(sentinel, 'export {};\n', 'utf-8');
       const recipesDts = path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'index.d.ts');
       const before = await fs.stat(recipesDts);
 
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
 
       expect(await exists(sentinel)).toBe(true);
       expect((await fs.stat(recipesDts)).mtimeMs).toBe(before.mtimeMs);
@@ -124,7 +124,7 @@ describe('writeAuthoringTypes', () => {
     await fs.writeFile(path.join(typesDir, '.version'), '0.0.0-older-cli\n', 'utf-8');
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
     });
 
     expect(await exists(stale)).toBe(false);
@@ -134,7 +134,7 @@ describe('writeAuthoringTypes', () => {
 
   it('WT5 writes nothing when LUMPCODE_LIBRARY_DIR is unset', async () => {
     await withLumpcodeLibraryDir(undefined, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
     });
     expect(await exists(typesDir)).toBe(false);
   });
@@ -144,8 +144,8 @@ describe('writeAuthoringTypes', () => {
     await fs.writeFile(path.join(projectRoot, '.gitignore'), 'dist/\n', 'utf-8');
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
     });
 
     const lines = (await fs.readFile(path.join(projectRoot, '.gitignore'), 'utf-8')).split(/\r?\n/);
@@ -158,7 +158,7 @@ describe('writeAuthoringTypes', () => {
     await writeProjectAuthoringPackage({ root: projectRoot, name: 'lumpcode', version: '0.0.5' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
-      expectOk(await writeAuthoringTypes({ projectRoot }));
+      expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
     });
 
     expect(JSON.parse(await fs.readFile(path.join(typesDir, 'lumpcode', 'package.json'), 'utf-8'))).toMatchObject({

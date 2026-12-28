@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
+import { execGit } from '../execGit';
 import {
   listLumpTranscriptFiles,
   lumpTranscriptFilePath,
@@ -37,8 +38,9 @@ describe('prepareLumpTranscriptFile', () => {
     if (projectRoot) await removeTempTestDirs({ projectRoot });
   });
 
-  it('creates the transcript on the first write and gitignores it once', async () => {
+  it('creates the transcript on the first write and ignores it once in info/exclude, never in .gitignore', async () => {
     ({ projectRoot } = await createTempTestDirs({ prefix: 'lump-transcript-', remote: false, global: false, mkdirLocalConfig: false }));
+    execGit('init -q', projectRoot);
     const input = { projectRoot, lumpName: 'myLump', discoveryBranch: 'feature/foo', lumpExecutionId: 'le-abc123' };
 
     const prepared = await prepareLumpTranscriptFile(input);
@@ -51,10 +53,12 @@ describe('prepareLumpTranscriptFile', () => {
     expect(await fs.readFile(prepared.data.filePath, 'utf-8')).toBe('--- myLump ctx 0 echo\n');
     expect(path.basename(prepared.data.filePath)).toBe('le-abc123.log');
 
-    expect(await fs.readFile(path.join(projectRoot, '.gitignore'), 'utf-8')).toContain(TRANSCRIPTS_GITIGNORE_LINE);
+    const excludePath = path.join(projectRoot, '.git', 'info', 'exclude');
+    expect(await fs.readFile(excludePath, 'utf-8')).toContain(TRANSCRIPTS_GITIGNORE_LINE);
     expect((await prepareLumpTranscriptFile(input)).success).toBe(true);
-    const gitignoreAgain = await fs.readFile(path.join(projectRoot, '.gitignore'), 'utf-8');
-    expect(gitignoreAgain.match(/\.lumpcode\/\*\*\/transcripts\//g)).toHaveLength(1);
+    const excludeAgain = await fs.readFile(excludePath, 'utf-8');
+    expect(excludeAgain.match(/\.lumpcode\/\*\*\/transcripts\//g)).toHaveLength(1);
+    await expect(fs.access(path.join(projectRoot, '.gitignore'))).rejects.toThrow();
   });
 });
 
