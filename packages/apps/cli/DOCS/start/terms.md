@@ -7,7 +7,7 @@ Lumpcode has a small vocabulary. Six words carry most of the docs.
 | **Lump** | One software factory: a folder at `.lumpcode/lumps/<lumpName>/` with a config that says what to work on, the workflow for each piece, and which agent. |
 | **Context** | One unit of work in a lump: a file, a component and its test, a ticket, a package. It has a `name` and `variables` the workflow reads. |
 | **Workflow** | The async function that does one context's work: it prompts the agent, runs commands like your tests, and decides whether the branch is pushed. See [Write a workflow](../author/workflows.md). |
-| **Marker commit** | The commit Lumpcode writes for a finished context: `LUMP: <lumpName> - <contextName>`. Lumpcode knows what is done by finding that line on your git remote. |
+| **Marker commit** | The commit Lumpcode writes for each context it commits: `LUMP: <lumpName> - <contextName>`. Lumpcode knows what is done by finding that line on your git remote. |
 | **Worker** | A clone you never edit, running `lumpcode start`. Committed **groups** tell it which lumps to run and when. |
 | **Project** | A git repo with a `.lumpcode/` folder. |
 
@@ -43,15 +43,18 @@ Each machine sets a mode in its gitignored `.lumpcode/local.json`:
 ## Branches
 
 - **Primary branch**: your integration branch (`main`, `dev`), set in `project.json` or `local.json`.
-- **Base branch**: where a lump's work branches off and where `finished` is read. The primary unless the lump sets `baseBranch`.
-- **Work branch**: on a worker, `lump/<lumpName>/<contextName>` by default. That is what becomes a PR, opened by you or automatically after the push.
+- **Discovery branch**: where the worker finds a lump. The primary unless the lump sets `discoveryBranch` or `discoveryBranches`.
+- **Base branch**: where a lump's work branches off and where `finished` is read. The discovery branch unless the lump sets `baseBranch`.
+- **Work branch**: on a worker, `lump/<lumpName>/<contextName>`, or `lump/<lumpName>/<run id>` when the branch carries several contexts. That is what becomes a PR, opened by you or by `openPr` in the lump's `finish`. See [How a run works](run.md#several-branches).
 
 ## Words you will see on a worker
 
 - **Group**: a committed file under `.lumpcode/groups/` that picks lumps and a schedule. See [Groups](../config/groups.md).
 - **LumpExecution**: one run of one lump on one branch, with the contexts reserved for it. `worker-status`, `worker-log`, `transcript` and `cancel` name each one by its id.
-- **Supervisor** and **orchestrator**: the worker's two background processes. The supervisor keeps the orchestrator alive and cleans up after crashed runs; the orchestrator checks your git remote, fires groups, plans LumpExecutions and starts them. You never run either yourself.
-- **Executor**: the short-lived process that runs one LumpExecution.
 - **Discovery worktree**: a checkout where the worker reads lumps on one discovery branch. The clone's own checkout is the first; the others live in `.lumpcode/discovery/`.
-- **Execution worktree**: the folder one LumpExecution's agent edits, under `.lumpcode/worktrees/`, removed after the push. See [The worker's worktrees](run.md#the-workers-worktrees).
-- **Execution workspace** and **branch workspace**: in hook and workflow inputs, the tree Lumpcode runs in and the folder the agent edits.
+- **Execution worktree**: the folder one LumpExecution's agent edits, under `.lumpcode/worktrees/`, removed after the push (or when the lump's followup closes). See [The worker's worktrees](run.md#the-workers-worktrees).
+- **Project workspace**: the clone's main checkout, the one holding `.lumpcode/`. `projectRoot` in workflow inputs.
+- **Execution workspace**: the checkout a run works in: your current checkout for a laptop `run`, the execution worktree on a worker.
+- **Branch workspace**: the folder the agent and `shell` work in. `workspacePath` in workflow inputs.
+
+`lumpcode worker-log` tags each line with the worker process that wrote it; filter with `--process` ([Commands](../reference/commands.md#lumpcode-worker-log)).
