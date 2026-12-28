@@ -13,13 +13,14 @@ Each one returns a full lump config, so a lump can be a single call. Pass `confi
 | `backlog` | A folder of tickets with stages you define. One stage is enough. | [Folder backlog](backlog.md) |
 | `featureBacklog` | Features that go through requirements, tests, then implementation, one PR per stage. | [A feature backlog in git](../examples/backlogs.md#a-feature-backlog-in-git) |
 | `abstractionFinder` | Files one new refactor ticket per pass while the queue is under a cap. | [Find, file, implement](../examples/pipelines.md#find-file-implement) |
-| `abstractionBacklog` | Implements those tickets with a validation loop. | [Find, file, implement](../examples/pipelines.md#find-file-implement) |
+| `abstractionBacklog` | Implements those tickets, looping on your check when you set one. | [Find, file, implement](../examples/pipelines.md#find-file-implement) |
 
 ### `featureBacklog` options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `implValidateCommand` | none | Shell command the `impl`, `directImpl`, and `testImpl` stages loop on until it passes. Omit it and the stage only prompts. |
+| `backlogItemsDir` | `<lump folder>/backlogItems` | Where `todo/` and `completed/` live. Project-root-relative; an absolute path throws. |
 | `maxAttempts` | `3` | Fix prompts after the first red check. Passed to `retryUntilGreen`. |
 | `primaryDiscoveryBranch` | `dev` | Your integration branch. Items without a test stage run from here. |
 | `itemDiscoveryBranchPrefix` | `feature` | Items with a test stage, and tickets, run on `feature/<item>`. List `feature/*` in `primaryBranches`. |
@@ -40,7 +41,23 @@ Big features: put tickets in `todo/<parent>/tickets/<ticket>/desc.yml`. The pare
 
 Editors autocomplete `desc.yml` with `# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json` on the first line. Generic `backlog` and `abstractionBacklog` items use `https://lumpcode.com/schemas/backlogDesc.schema.json`.
 
-`backlog` stages take a `workflow` function and `completion: 'keepPending' | 'moveToDone'`. `moveToDone` calls `setTaskDone` after that workflow, including when it returns `succeeded: false`. `abstractionFinder` takes an optional `workflow` that replaces the default prompt; `scanCommand` still runs first. `abstractionBacklog` takes an optional `workflow` that replaces the default implement workflow.
+`backlog` takes the same `backlogItemsDir`. Its stages take a `workflow` function and `completion: 'keepPending' | 'moveToDone'`. `moveToDone` calls `setTaskDone` after that workflow, including when it returns `succeeded: false`.
+
+### `abstractionFinder` and `abstractionBacklog` options
+
+The finder runs one synthetic context per pass while the implementer's `todo/` holds fewer items than the cap. The implementer always reads `<its lump folder>/backlogItems`, so point the finder's `backlogItemsDir` there.
+
+| Recipe | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| `abstractionFinder` | `backlogItemsDir` | required | Project-root-relative backlog the tickets are written to. |
+| `abstractionFinder` | `maxPendingAbstractions` | `5` | No new pass while `todo/` holds this many items. |
+| `abstractionFinder` | `scanDirectories` | whole codebase | Folders the default prompt scans. |
+| `abstractionFinder` | `utilDir` | first `scanDirectories` entry | Where the proposed util would live. |
+| `abstractionFinder` | `scanCommand` | none | Shell command run before the prompt (a duplicate detector, for example). Runs before `workflow` too. |
+| `abstractionFinder` | `customPrompt` | built-in | `() => string` replacing the default prompt. |
+| `abstractionFinder` | `workflow` | built-in | Replaces the default prompt workflow. |
+| `abstractionBacklog` | `implValidateCommand` | none | Check looped on with `retryUntilGreen` (3 fix prompts) after the implement prompt. Omit it and the stage only prompts. |
+| `abstractionBacklog` | `workflow` | built-in | Replaces the default implement workflow. |
 
 ## Kit
 
@@ -54,7 +71,7 @@ Workflow helpers are async functions you call from a [workflow](workflows.md#the
 | `openPr` | In `finish`: open the pushed branch's GitHub PR with `gh` on `PATH`. Opt-in, not built into the CLI. |
 | `listenPrComments` | In a [followup](followups.md#open-a-pr-and-answer-review-comments): hand each new review comment on the PR `openPr` opened to your code. |
 | `listFollowups` | The project's followups, from `lumpcode followup-list --json`. Filters out contexts a followup holds: [Lumps that push nothing](followups.md#lumps-that-push-nothing). |
-| `folderBacklogContexts` | Context list from `backlogItems/todo/`. |
+| `folderBacklogContexts` | Context list from `<backlogItemsDir>/todo/`. |
 | `setTaskDone` | Move a finished item from `todo/` to the same path under `completed/` and stamp `completedAt`. |
 | `ephemeralContextListFn` | N fresh synthetic contexts per run (hunts, one-off scans). |
 
@@ -93,7 +110,7 @@ export default featureBacklog({
   configUrl: import.meta.url,
   agent: { command: 'claude-code' },
   async finish({ branch, contexts, workspacePath, signal }) {
-    if (branch === undefined) return // nothing pushed
+    if (branch === undefined) return // nothing pushed (always the case on a laptop run)
     return openPr({ provider: 'github', branch, contexts, workspacePath, signal })
   },
 })

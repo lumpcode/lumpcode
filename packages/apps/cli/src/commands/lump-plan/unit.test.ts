@@ -4,13 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  createIntegrationBranch,
-  createRemoteTestProject,
-  gitCurrentBranch,
-  writeLocalJson,
-  writeMinimalLump,
-} from '../../testing';
+import { createIntegrationBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, writeLocalJson, writeMinimalLump } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { LUMP_PLAN_COMMAND_CONFIG_TS } from '../../testing/tsLumpFixtures';
 import { execGit, initLocalGitRepo, removeTempTestDirs } from '../../utils';
@@ -66,8 +60,7 @@ describe('lump-plan command', () => {
       options: {},
       arguments: { lumpName: 'my-lump' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.valid).toBe(true);
     expect(result.data.messages.some((m) => m.includes('valid'))).toBe(true);
   });
@@ -77,8 +70,7 @@ describe('lump-plan command', () => {
       options: { contexts: true, json: true },
       arguments: { lumpName: 'my-lump' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.contexts?.[0].name).toBe('alpha');
   });
 
@@ -102,8 +94,7 @@ describe('lump-plan command', () => {
       options: { json: true },
       arguments: { lumpName: 'my-lump' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.valid).toBe(true);
   });
 
@@ -133,8 +124,7 @@ describe('lump-plan command', () => {
       options: {},
       arguments: { lumpName: 'my-lump' },
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/discoveryBranch|primaryBranches|ver\/0\.0\.9/i);
   });
 
@@ -172,8 +162,7 @@ describe('lump-plan command', () => {
       options: { plan: true },
       arguments: { lumpName: 'my-lump' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.todoContextNames).toEqual(['alpha']);
     expect(result.data.data?.plan?.contextNames).toEqual(['alpha']);
     expect(result.data.messages.some((line) => line.startsWith('plan branch:'))).toBe(true);
@@ -198,8 +187,7 @@ describe('lump-plan command', () => {
       options: { plan: true },
       arguments: { lumpName: 'my-lump' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toContain('plan: no todo contexts');
     expect(result.data.messages.some((line) => line.startsWith('plan branch:'))).toBe(false);
     expect(result.data.data?.plan).toEqual({
@@ -271,8 +259,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
       arguments: { lumpName: 'multi' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.valid).toBe(true);
   });
 
@@ -289,8 +276,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
       arguments: { lumpName: 'patternOnly' },
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
   });
 
@@ -303,8 +289,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
       arguments: { lumpName: 'multi' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.valid).toBe(true);
   });
 
@@ -316,8 +301,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
       arguments: { lumpName: 'multi' },
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/concrete|pattern|discoveryBranch/i);
   });
 
@@ -331,8 +315,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
       arguments: { lumpName: 'releaseLine' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data?.discoveryBranch).toBe('ver/0.0.9');
     expect(runner.calls.map((call) => [call.branch, call.explicitBranch])).toEqual([
       ['main', false],
@@ -444,8 +427,7 @@ describe('lump-plan command — dynamic-discovery-branch (F*)', () => {
       await writeLump(`command: 'claude-code',`);
 
       const result = await makeHandler()({ options: {}, arguments: { lumpName: 'my-lump' } });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages.join('\n')).toContain(
         'Lump fields removed in 0.12.0: command (agent: { command }).',
       );

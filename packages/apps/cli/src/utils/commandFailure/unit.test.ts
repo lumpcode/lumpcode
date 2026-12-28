@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import { commandFailure } from './main';
 
 describe('commandFailure', () => {
@@ -12,8 +13,7 @@ describe('commandFailure', () => {
   it('wraps the message in a single-item messages array', () => {
     const result = commandFailure('not a lumpcode project');
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
 
     expect(result.data).toEqual({ messages: ['not a lumpcode project'] });
   });
@@ -22,8 +22,7 @@ describe('commandFailure', () => {
     const message = 'path with spaces: /tmp/my project — commit or stash';
     const result = commandFailure(message);
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
 
     expect(result.data.messages).toEqual([message]);
   });

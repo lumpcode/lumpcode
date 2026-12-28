@@ -4,13 +4,7 @@ import * as path from 'node:path';
 import * as core from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createIntegrationBranch,
-  createRemoteTestProject,
-  gitCurrentBranch,
-  writeLocalJson,
-  writeMinimalLump,
-} from '../../testing';
+import { createIntegrationBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, writeLocalJson, writeMinimalLump } from '../../testing';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 import type { LumpExecutionResult } from '../../types/LumpExecution';
 import { execGit, removeTempTestDirs, type RunIndependentLumpExecutionFn } from '../../utils';
@@ -88,8 +82,7 @@ describe('run command — dedicated mode (independent-run)', () => {
 
     const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toContain('SUCCESS: Lump run successfully');
     expect(runner).toHaveBeenCalledWith(expect.objectContaining({
       lumpName: 'releaseLine',
@@ -162,8 +155,7 @@ describe('run command — dedicated mode (independent-run)', () => {
       core.failure('Lump "releaseLine" has 1 open branch(es) (lump/releaseLine/a), which meets or exceeds maximumNumberOfConcurrentBranches (1).'),
     );
     const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/maximumNumberOfConcurrentBranches \(1\)/);
   });
 
@@ -171,8 +163,7 @@ describe('run command — dedicated mode (independent-run)', () => {
     for (const status of ['failed', 'cancelled'] as const) {
       const runner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(executed(status, 'stopped'));
       const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages.join(' ')).toContain(`le-abcdefgh12345678 ${status}`);
     }
   });
@@ -184,8 +175,7 @@ describe('run command — dedicated mode (independent-run)', () => {
       notes: ['Context "a" of lump "releaseLine" is reserved by queued LumpExecution le-x; run `lumpcode cancel le-x` to release it.'],
     }));
     const result = await makeHandler(nothing)({ options: {}, arguments: { lumpName: 'releaseLine' } });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages.join('\n')).toMatch(/lumpcode cancel le-x/);
 
     const disabled = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(core.success({
@@ -201,8 +191,7 @@ describe('run command — dedicated mode (independent-run)', () => {
 
     const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'releaseLine' } });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages.join('\n')).toContain('le-abcdefgh12345678 nothingToDo');
     expect(result.data.messages.join('\n')).toContain('(x; y)');
   });
@@ -292,8 +281,7 @@ describe('run command — shared mode', () => {
 
     const result = await makeHandler()({ options: { json: true }, arguments: { lumpName: 'legacy' } });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages).toContain(JSON_LUMP_CONFIG_REMOVED);
   });
 
@@ -400,8 +388,7 @@ describe('run command — shared run review (shared-run-review)', () => {
       arguments: { lumpName: 'reviewLump' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toContain('SUCCESS: Lump run successfully');
     expect(promptSpy).toHaveBeenCalledWith(expect.objectContaining({
       json: false,
@@ -452,8 +439,7 @@ describe('run command — shared run review (shared-run-review)', () => {
       arguments: { lumpName: 'reviewLump' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toContain('SUCCESS: Lump run successfully');
     expect(commitSpy).not.toHaveBeenCalled();
   });
@@ -470,8 +456,7 @@ describe('run command — shared run review (shared-run-review)', () => {
       arguments: { lumpName: 'reviewLump' },
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toMatch(/fatal: hook failed/);
     expect(JSON.stringify(result.data)).toContain('sharedRunCommitFailed');
     expect(result.data.messages.join(' ')).not.toMatch(/SUCCESS: Lump run successfully/);

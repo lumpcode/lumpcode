@@ -57,6 +57,30 @@ describe('startWorker', () => {
     expect(isProcessAlive(live.pid)).toBe(true);
   });
 
+  it('a live supervisor: a start without options keeps the stored maxParallelRun, verbose and startedAt', async () => {
+    const live = await spawnWorkerProcessFixture({ process: 'supervisor', ...worker, detached: true });
+    pids.push(live.pid);
+    const startedAt = '2026-12-01T10:00:00.000Z';
+    await writeWorkerState({ ...worker, state: { version: 1, desired: 'running', projectRoot: project.projectRoot, maxParallelRun: 4, verbose: true, startedAt, cliVersion: CLI_VERSION } });
+
+    const started = await start();
+
+    expect(started).toEqual({ success: true, data: { status: 'alreadyRunning', pid: live.pid } });
+    expect((await readWorkerState(worker)).data).toMatchObject({ desired: 'running', maxParallelRun: 4, verbose: true, startedAt });
+  });
+
+  it('a live supervisor: keeps the stored maxParallelRun, verbose and startedAt, whatever this start passes', async () => {
+    await start({ maxParallelRun: 3, verbose: true });
+    const before = (await readWorkerState(worker)).data;
+
+    const plain = await start();
+    const other = await start({ maxParallelRun: 5 });
+
+    expect(plain.data).toMatchObject({ status: 'alreadyRunning' });
+    expect(other.data).toMatchObject({ status: 'alreadyRunning' });
+    expect((await readWorkerState(worker)).data).toEqual(before);
+  });
+
   it('two startWorker calls at once leave at most one supervisor, and exactly one after a third', async () => {
     const both = await Promise.all([start(), start()]);
     expect(both.every((result) => result.success)).toBe(true);

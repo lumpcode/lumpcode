@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { type Failure, failure, type Success, success } from '@lumpcode/core';
+import { type Failure, type Success, success } from '@lumpcode/core';
 
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { WorktreeLockReason } from '../../types/LumpExecution';
@@ -124,10 +124,6 @@ export async function findExecutionWorktree(input: {
   return success(undefined);
 }
 
-function lockFailure(data: string | { message: string }): Failure<string> {
-  return failure(typeof data === 'string' ? data : data.message);
-}
-
 /**
  * Under the git lock, one call: `git worktree add --detach --lock --reason <json> <path> <sha>`,
  * so the worktree is never unlocked. Fails when the path is taken.
@@ -140,7 +136,7 @@ export async function addLockedExecutionWorktree(input: {
   gitLock: GitCommonDirLockContext;
 }): Promise<Success<void> | Failure<string>> {
   const { projectRoot, worktreePath, sha, reason } = input;
-  const locked = await withGitCommonDirLock({
+  const added = await withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async () => {
       await fs.mkdir(path.dirname(worktreePath), { recursive: true });
@@ -156,8 +152,7 @@ export async function addLockedExecutionWorktree(input: {
       ] });
     },
   });
-  if (!locked.success) return lockFailure(locked.data);
-  return locked.data.success ? success(undefined) : locked.data;
+  return added.success ? success(undefined) : added;
 }
 
 export type RemoveExecutionWorktreeOutcome = 'removed' | 'absent' | 'otherOwner';
@@ -182,7 +177,7 @@ export async function removeExecutionWorktree(input: {
   branch?: string;
 }): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> {
   const { projectRoot, worktreePath, expectedLumpExecutionId } = input;
-  const locked = await withGitCommonDirLock({
+  return withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> => {
       const found = await findExecutionWorktree({ projectRoot, worktreePath });
@@ -208,8 +203,6 @@ export async function removeExecutionWorktree(input: {
       return success<RemoveExecutionWorktreeOutcome>('removed');
     },
   });
-  if (!locked.success) return lockFailure(locked.data);
-  return locked.data;
 }
 
 async function deleteBranchIfFree(projectRoot: string, branch: string): Promise<void> {

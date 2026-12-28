@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
 import { getGitCommitMessage } from '../getGitCommitMessage';
@@ -145,8 +146,7 @@ describe('commitSharedRunReview (shared-run-review)', () => {
       contextNames: ['ctx'],
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.code).toBe('sharedRunCommitFailed');
     expect(result.data.message).toMatch(/not a git repository|fatal/i);
   });

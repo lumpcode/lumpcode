@@ -6,14 +6,14 @@ import type {
   BranchInspectInput,
   BranchInspectResult,
 } from '../../types/BranchDiscovery';
+import { isGitRefGlob } from '../isGitRefGlob';
 import {
   BRANCH_DISCOVERY_ABORT_GRACE_MS,
   BRANCH_DISCOVERY_READING_LINE,
   BRANCH_DISCOVERY_RESULT_PREFIX,
   type BranchDiscoveryEntryInput,
   spawnInternalEntry,
-} from '../internalEntry';
-import { isGitRefGlob } from '../isGitRefGlob';
+} from '../spawnInternalEntry';
 
 type SpawnOptions = {
   /** The main worktree. */

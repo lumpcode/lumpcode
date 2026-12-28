@@ -28,12 +28,10 @@ async function isIgnored(projectRoot: string, line: string): Promise<boolean> {
   return (await git(projectRoot, ['check-ignore', '-q', '--no-index', samplePath(line)])) !== undefined;
 }
 
-/** `info/exclude` of the repository when `projectRoot` is a linked worktree, else undefined. */
-async function linkedWorktreeExcludePath(projectRoot: string): Promise<string | undefined> {
-  const dirs = await git(projectRoot, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
-  const [gitDir, commonDir] = dirs?.split('\n') ?? [];
-  if (!gitDir || !commonDir || gitDir === commonDir) return undefined;
-  return path.join(commonDir, 'info', 'exclude');
+/** The repository's `info/exclude`, shared by every worktree; undefined outside a git repository. */
+async function repositoryExcludePath(projectRoot: string): Promise<string | undefined> {
+  const commonDir = await git(projectRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  return commonDir ? path.join(commonDir, 'info', 'exclude') : undefined;
 }
 
 async function appendLines(filePath: string, lines: readonly string[]): Promise<Success<void> | Failure<string>> {
@@ -58,20 +56,25 @@ async function appendLines(filePath: string, lines: readonly string[]): Promise<
 }
 
 /**
- * Makes git ignore `lines` (patterns relative to the repository root). A line some ignore file
- * already covers is skipped. The rest goes to the root `.gitignore`, except in a linked worktree
- * (an execution worktree or a discovery slot), where it goes to the repository's `info/exclude`
- * so that a run never changes a tracked file it would commit.
+ * Where missing ignore lines go. `gitignore`: the project's root `.gitignore`, a tracked file
+ * (only `setup` and `lump-create`). `exclude`: the repository's `info/exclude`, for runtime paths
+ * (run, lump-plan, the worker, transcripts, the transpile cache), which must never dirty a
+ * tracked file: a dirty `.gitignore` blocks the next `git switch` to a branch whose copy differs.
  */
+export type IgnoreFile = 'gitignore' | 'exclude';
+
+/** Makes git ignore `lines` (patterns relative to the repository root); a line some ignore file already covers is skipped. */
 export async function appendMissingGitignoreLines(input: {
   projectRoot: string;
   lines: readonly string[];
+  into: IgnoreFile;
 }): Promise<Success<void> | Failure<string>> {
   const missing: string[] = [];
   for (const line of input.lines) {
     if (!(await isIgnored(input.projectRoot, line))) missing.push(line);
   }
   if (missing.length === 0) return success(undefined);
-  const excludePath = await linkedWorktreeExcludePath(input.projectRoot);
-  return appendLines(excludePath ?? path.join(input.projectRoot, '.gitignore'), missing);
+  if (input.into === 'gitignore') return appendLines(path.join(input.projectRoot, '.gitignore'), missing);
+  const excludePath = await repositoryExcludePath(input.projectRoot);
+  return excludePath ? appendLines(excludePath, missing) : success(undefined);
 }

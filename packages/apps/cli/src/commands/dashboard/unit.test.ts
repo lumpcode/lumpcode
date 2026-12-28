@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createWorkerCommandTestProject, writeLocalJson } from '../../testing';
+import { createWorkerCommandTestProject, expectFailure, expectSuccess, writeLocalJson } from '../../testing';
 import { fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { createTempTestDirs, openExecutionQueue, removeTempTestDirs, sharedModeNoWorkerMessage } from '../../utils';
 import { command as workerStatusCommand } from '../worker-status';
@@ -66,8 +66,7 @@ describe('dashboard command', () => {
         localConfigFolderPath: dirs.localConfigFolderPath,
         globalConfigFolderPath: dirs.globalConfigFolderPath ?? dirs.projectRoot,
       })({ options: { port }, arguments: {} });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
       expect(await canListen(port)).toBe(true);
     } finally {
@@ -88,8 +87,7 @@ describe('dashboard command', () => {
         localConfigFolderPath: project.localConfigFolderPath,
         globalConfigFolderPath: project.globalConfigFolderPath,
       })({ options: { port }, arguments: {} });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages).toEqual([SHARED_MODE_DASHBOARD_MESSAGE]);
       expect(SHARED_MODE_DASHBOARD_MESSAGE).toBe(sharedModeNoWorkerMessage('dashboard'));
       expect(result.data.data).toEqual({ code: 'sharedModeNoWorker' });
@@ -135,8 +133,7 @@ describe('dashboard command', () => {
         localConfigFolderPath: project.localConfigFolderPath,
         globalConfigFolderPath: project.globalConfigFolderPath,
       })({ options: {}, arguments: {} });
-      expect(status.success).toBe(true);
-      if (!status.success) throw new Error('unreachable');
+      expectSuccess(status);
 
       await vi.waitFor(async () => {
         const snapshot = await (await fetch(`${url}/snapshot`)).json() as { status?: unknown };
@@ -192,8 +189,7 @@ describe('dashboard command', () => {
       spy.mockRestore();
       await removeTempTestDirs(project);
     }
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.printed).toBe(true);
     expect(result.data.data?.bindWarning).toContain('no authentication');
   });
@@ -247,8 +243,7 @@ describe('dashboard command', () => {
         localConfigFolderPath: project.localConfigFolderPath,
         globalConfigFolderPath: project.globalConfigFolderPath,
       })({ options: { port }, arguments: {} });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.data).toEqual({ code: 'portInUse' });
       expect(result.data.messages).toEqual([`Port ${port} is already in use.`]);
     } finally {

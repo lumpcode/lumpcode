@@ -5,9 +5,9 @@ import { execAsync, type Logger, shellSingleQuote } from '@lumpcode/core';
 import { FOLLOWUP_HEALTHY_AFTER_MS, FOLLOWUP_RESTART_BACKOFF_MAX_MS, FOLLOWUP_RESTART_BACKOFF_MS } from '../../consts';
 import type { ProcessOwner } from '../fileQueue';
 import { type FollowupRecord, type FollowupRegistry, openFollowupRegistry } from '../followupRegistry';
-import { type FollowupHostEntryInput, spawnInternalEntry } from '../internalEntry/spawn';
 import { killTrackedCalls } from '../killExecutionLeftovers';
 import { isOwnerProcessLive } from '../processStartId';
+import { type FollowupHostEntryInput, spawnInternalEntry } from '../spawnInternalEntry';
 import { listLiveWorkerLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
 

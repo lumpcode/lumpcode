@@ -4,7 +4,7 @@ import type {
   SetupWorkspaceFn,
   TeardownWorkspaceFn,
 } from '@lumpcode/core';
-import { execAsync, shellSingleQuote } from '@lumpcode/core';
+import { execAsync, failure, shellSingleQuote } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
 import { atDirectory } from '../atDirectory';
@@ -92,17 +92,14 @@ async function runGitBodyUnderLock(input: {
 }): Promise<void> {
   const { executionWorkspacePath, gitBody, gitLock } = input;
   const command = atDirectory(executionWorkspacePath, gitBody);
-  const locked = await withGitCommonDirLock({
+  const ran = await withGitCommonDirLock({
     lock: { ...gitLock, gitCwd: executionWorkspacePath },
-    fn: async () => execAsync(command, { cwd: executionWorkspacePath }),
+    fn: async () => {
+      const result = await execAsync(command, { cwd: executionWorkspacePath });
+      return result.success ? result : failure(result.data.message);
+    },
   });
-  if (!locked.success) {
-    throw new Error(typeof locked.data === 'string' ? locked.data : locked.data.message);
-  }
-  const execResult = locked.data;
-  if (!execResult.success) {
-    throw new Error(execResult.data.message);
-  }
+  if (!ran.success) throw new Error(ran.data);
 }
 
 function makeExecutionWorktreeWorkspaceFns({

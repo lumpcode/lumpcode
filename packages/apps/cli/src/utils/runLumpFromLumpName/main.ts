@@ -1,10 +1,9 @@
 import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
-import type { LocalConfig } from '../../types/LocalConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
-import { coerceResolvedProjectLocalConfig } from '../coerceResolvedProjectLocalConfig';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
+import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import {
   runLumpFromJsConfig,
@@ -28,7 +27,8 @@ export async function runLumpFromLumpName(input: {
   sourceProjectRoot: string;
   projectName?: string;
   logger: Logger;
-  localConfig?: LocalConfig | ResolvedProjectLocalConfig;
+  /** When set, skips re-reading project.json and local.json. */
+  localConfig?: ResolvedProjectLocalConfig;
   /** Raw CLI `--discoveryBranch` for shared-mode warn-and-ignore. */
   discoveryBranchOpt?: string;
   /** When aborted, in-flight commands are killed and the lump run stops. */
@@ -53,15 +53,13 @@ export async function runLumpFromLumpName(input: {
   } = input;
   const signal = providedSignal ?? new AbortController().signal;
 
-  const resolvedResult = await coerceResolvedProjectLocalConfig({
-    localConfigFolderPath,
-    localConfig: providedLocalConfig,
-  });
+  const resolvedResult = providedLocalConfig
+    ? success(providedLocalConfig)
+    : await readProjectLocalConfig({ localConfigFolderPath });
   if (!resolvedResult.success) {
     return failure(toRunLumpMessageFailure(resolvedResult.data));
   }
-  const resolved = resolvedResult.data;
-  const localConfig = resolved;
+  const localConfig = resolvedResult.data;
 
   if (localConfig.mode === 'dedicated') {
     return failure(
@@ -84,7 +82,7 @@ export async function runLumpFromLumpName(input: {
 
   const jsConfig = applyLumpConfigDefaults({
     jsConfig: jsConfResult.data,
-    resolved,
+    resolved: localConfig,
   });
 
   const disabledResult = await resolveLumpDisabled(jsConfig.disabled);

@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import type { AgentCommandFn, CommandDescriptor, ContextsFn, CreateAgentInput, RunLumpInput } from '@lumpcode/core';
 import { describe, expect, it, vi } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import type { LumpJsConfig } from '../../types';
 import { CLI_VERSION } from '../cliVersion';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
@@ -95,8 +96,7 @@ async function promptThroughAgent(data: RunLumpInput, prompt: string): Promise<{
 }
 
 function assertSuccess<T>(result: { success: true; data: T } | { success: false; data: string }): T {
-  expect(result.success).toBe(true);
-  if (!result.success) throw new Error('unreachable');
+  expectSuccess(result);
   return result.data;
 }
 
@@ -491,8 +491,7 @@ describe('installed preset command resolution', () => {
         },
       );
       // The lump's agent.command tag loads with the config, so the resolve fails.
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain("Failed to load command module 'unknown-agent'");
     });
   });

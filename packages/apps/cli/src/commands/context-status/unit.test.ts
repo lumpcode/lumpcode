@@ -2,6 +2,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { createRemoteTestProject } from '../../testing/createRemoteTestProject';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { writeRunnableLumpConfigTs } from '../../testing/runnableLumpConfigTs';
@@ -66,8 +67,7 @@ describe('context-status command', () => {
       options: {},
       arguments: { lumpName: 'alpha', contextName: 'c1' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.item).toEqual({
       status: 'toDo',
       contextName: 'c1',
@@ -85,8 +85,7 @@ describe('context-status command', () => {
       options: { setToFinished: true },
       arguments: { lumpName, contextName },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.item).toEqual({
       status: 'finished',
       contextName,
@@ -110,8 +109,7 @@ describe('context-status command', () => {
       options: {},
       arguments: { lumpName: 'alpha', contextName: 'c1' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.item).toEqual({
       status: 'toDo',
       contextName: 'c1',
@@ -128,8 +126,7 @@ describe('context-status command', () => {
       options: { setToFinished: true },
       arguments: { lumpName, contextName },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     const commitMessage = getGitCommitMessage({ contextName, lumpName });
     expect(result.data.data!.item).toEqual({
       status: 'finished',
@@ -147,8 +144,7 @@ describe('context-status command', () => {
       options: {},
       arguments: { lumpName: 'alpha', contextName: 'c1' },
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/--discoveryBranch/);
   }, 60_000);
 
@@ -159,8 +155,7 @@ describe('context-status command', () => {
       options: { discoveryBranch: 'feature/a' },
       arguments: { lumpName: 'alpha', contextName: 'c1' },
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.item.status).toBe('toDo');
   }, 60_000);
 
@@ -170,8 +165,7 @@ describe('context-status command', () => {
       options: {},
       arguments: { lumpName: 'alpha', contextName: 'c1' },
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages.join(' ')).toMatch(/must be a concrete branch string/);
   }, 60_000);
 
@@ -180,8 +174,7 @@ describe('context-status command', () => {
     await writeLump('alpha', 'c1');
     const runner = inProcessBranchInspection({ projectRoot });
     const result = await makeHandler(runner)({ options: {}, arguments: { lumpName: 'alpha', contextName: 'c1' } });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.item.status).toBe('toDo');
     expect(runner.calls).toEqual([
       { branch: 'main', explicitBranch: false, lumpName: 'alpha', read: { kind: 'contextStatus', contextName: 'c1', setToFinished: false } },
@@ -193,8 +186,7 @@ describe('context-status command', () => {
     await writeLump('alpha', 'c1');
     const runner = inProcessBranchInspection({ projectRoot });
     const result = await makeHandler(runner)({ options: { setToFinished: true }, arguments: { lumpName: 'alpha', contextName: 'c1' } });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.data!.item.status).toBe('finished');
     expect(runner.calls[0]?.read).toEqual({ kind: 'contextStatus', contextName: 'c1', setToFinished: true });
     expect(execGit('log origin/main -1 --format=%s', projectRoot)).toBe(getGitCommitMessage({ contextName: 'c1', lumpName: 'alpha' }));

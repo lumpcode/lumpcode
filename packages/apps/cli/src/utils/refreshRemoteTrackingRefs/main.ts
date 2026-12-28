@@ -112,10 +112,6 @@ export async function updateRefsTransaction(input: {
   return result.success ? success(undefined) : result;
 }
 
-function lockFailureMessage(data: string | { message: string }): string {
-  return typeof data === 'string' ? data : data.message;
-}
-
 /**
  * Refreshes `refs/remotes/origin/*` (only `branches` when given; `origin/HEAD` never) from
  * `ls-remote`, read after the tracking refs. Changed branches are fetched outside the git lock into private mirror refs;
@@ -198,7 +194,7 @@ export async function refreshRemoteTrackingRefs(input: {
       mirror = mirrorRead.data;
     }
 
-    const locked = await withGitCommonDirLock({
+    return await withGitCommonDirLock({
       lock: gitLock,
       fn: async (): Promise<Success<void> | Failure<string>> => {
         const reRead = await readRefs({ cwd: projectRoot, prefix: TRACKING_PREFIX, branches: filter });
@@ -224,7 +220,6 @@ export async function refreshRemoteTrackingRefs(input: {
         return applied;
       },
     });
-    return locked.success ? locked.data : failure(lockFailureMessage(locked.data));
   } finally {
     if (!committed && fetchedInto) {
       await removeMirrorRefs({ projectRoot, gitLock, prefix: mirrorPrefix }).catch(() => undefined);
@@ -238,7 +233,7 @@ async function removeMirrorRefs(input: {
   prefix: string;
   keepOwner?: (owner: string) => Promise<boolean>;
 }): Promise<Success<void> | Failure<string>> {
-  const locked = await withGitCommonDirLock({
+  return withGitCommonDirLock({
     lock: input.gitLock,
     fn: async (): Promise<Success<void> | Failure<string>> => {
       const listed = await runGit({
@@ -256,7 +251,6 @@ async function removeMirrorRefs(input: {
       return updateRefsTransaction({ cwd: input.projectRoot, commands });
     },
   });
-  return locked.success ? locked.data : failure(lockFailureMessage(locked.data));
 }
 
 async function isMirrorOwnerLive(owner: string): Promise<boolean> {

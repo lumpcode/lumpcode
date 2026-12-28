@@ -10,21 +10,109 @@ import { cliLog } from '../cliLog';
 /** An option whose description starts with this is hidden from `--help`: its handler fails naming the replacement. */
 export const REMOVED_OPTION_PREFIX = 'Removed:';
 
+type Exit = (code: number) => never;
+
 export type AddCommandDeps = {
-  exit?: (code: number) => never;
+  exit?: Exit;
 };
 
-function emitCliError(
-  messages: string[],
-  jsonRequested: boolean,
-  exit: (code: number) => never,
-): never {
-  if (jsonRequested) {
-    cliLog({ messages }, true, true);
-  } else {
-    cliLog({ messages }, false, true);
-  }
+type CliValues = Record<string, string | number | boolean>;
+/** Commands build their schemas with classic `zod`, so shape fields are classic types, not just `z.core.$ZodType`. */
+type FieldShape = Record<string, z.ZodType>;
+
+function unwrapOptional(schema: z.ZodType): z.ZodType {
+  return schema instanceof z.ZodOptional ? (schema.unwrap() as z.ZodType) : schema;
+}
+
+function isScalar(schema: z.ZodType): schema is z.ZodString | z.ZodNumber | z.ZodBoolean {
+  return schema instanceof z.ZodString || schema instanceof z.ZodNumber || schema instanceof z.ZodBoolean;
+}
+
+function acceptsUndefined(schema: z.ZodType) {
+  return schema.safeParse(undefined).success;
+}
+
+function emitCliError(messages: string[], jsonRequested: boolean, exit: Exit): never {
+  cliLog({ messages }, jsonRequested, true);
   exit(1);
+}
+
+/** Prints `Invalid input:` with one issue per line, or on one line for `--json`, then exits 1. */
+function failInvalidInput(issues: string[], jsonRequested: boolean, exit: Exit): never {
+  const messages = jsonRequested
+    ? [`Invalid input: ${issues.join('; ')}`]
+    : ['Invalid input:', ...issues.map((issue) => `  ${issue}`)];
+  emitCliError(messages, jsonRequested, exit);
+}
+
+/** Registers scalar schema fields as positional arguments and returns their keys in declaration order. */
+function registerArguments(command: Command, argumentsShape: FieldShape): string[] {
+  const keys: string[] = [];
+  const tokens: string[] = [];
+  for (const [key, schema] of Object.entries(argumentsShape)) {
+    const inner = unwrapOptional(schema);
+    if (!isScalar(inner)) continue;
+    const token = acceptsUndefined(schema) ? `[${key}]` : `<${key}>`;
+    keys.push(key);
+    tokens.push(token);
+    command.addArgument(new Argument(token, inner.type));
+  }
+  command.usage([...tokens, '[options]'].join(' '));
+  return keys;
+}
+
+/** Registers one schema field as a `--key` option; returns false when its type has no CLI mapping. */
+function registerOption(command: Command, key: string, schema: z.ZodType): boolean {
+  const inner = unwrapOptional(schema);
+  const addOption = acceptsUndefined(schema) ? 'option' : 'requiredOption';
+  if (inner instanceof z.ZodEnum) {
+    command[addOption](`--${key} <${(inner.options as string[]).join('|')}>`, inner.description);
+    return true;
+  }
+  if (!isScalar(inner)) return false;
+
+  const description = schema.description ?? inner.description ?? '';
+  const isRemoved = description.startsWith(REMOVED_OPTION_PREFIX);
+  const isValuelessFlag = inner instanceof z.ZodBoolean && (isRemoved || addOption === 'option');
+  const flags = isValuelessFlag ? `--${key}` : `--${key} <${inner.type}>`;
+  if (isRemoved) {
+    command.addOption(new Option(flags, description).hideHelp());
+  } else {
+    command[addOption](flags, inner.description);
+  }
+  return true;
+}
+
+/** Coerces Commander's raw values to the schema's scalar types, dropping unset or empty ones. */
+function toCliValues({
+  raw,
+  shape,
+  jsonRequested,
+  exit,
+}: {
+  raw: Record<string, unknown>;
+  shape: FieldShape;
+  jsonRequested: boolean;
+  exit: Exit;
+}): CliValues {
+  const values: CliValues = {};
+  for (const [key, schema] of Object.entries(shape)) {
+    const inner = unwrapOptional(schema);
+    const value = raw[key];
+    if (value === undefined || value === '' || value === null) continue;
+
+    if (inner instanceof z.ZodBoolean) {
+      if (typeof value !== 'boolean') {
+        failInvalidInput([`options.${key}: expected boolean from CLI, got ${typeof value}`], jsonRequested, exit);
+      }
+      values[key] = value;
+    } else if (inner instanceof z.ZodNumber) {
+      values[key] = typeof value === 'number' ? value : parseFloat(String(value));
+    } else if (inner instanceof z.ZodString || inner instanceof z.ZodEnum) {
+      values[key] = String(value);
+    }
+  }
+  return values;
 }
 
 export function addCommand<
@@ -39,121 +127,36 @@ export function addCommand<
 ) {
   const exit = deps.exit ?? process.exit;
 
-  return async (
-    program: Command,
-  ) => {
+  return async (program: Command) => {
     const command = program.command(commandName).description(commandDescription).showHelpAfterError();
-    const schemaShape = inputSchema.shape;
+    const optionsShape = inputSchema.shape.options.shape as FieldShape;
+    const argumentsShape = inputSchema.shape.arguments.shape as FieldShape;
 
-    const optionsSchema = schemaShape.options.shape;
-    const argumentsSchema = schemaShape.arguments.shape;
-
-    const argOrder: string[] = [];
-    const argTokens: string[] = [];
-
-    for (const [key, value] of Object.entries(argumentsSchema)) {
-      const inner = value instanceof z.ZodOptional ? value.unwrap() : value;
-      if (inner instanceof z.ZodString || inner instanceof z.ZodNumber || inner instanceof z.ZodBoolean) {
-        const argumentType = inner.type;
-        const isOptional = (value as z.ZodType).safeParse(undefined).success;
-        argOrder.push(key);
-        const argKey = isOptional ? `[${key}]` : `<${key}>`;
-        argTokens.push(argKey);
-        command.addArgument(
-          new Argument(argKey, argumentType),
-        );
-      }
-    }
-
-    command.usage([...argTokens, '[options]'].join(' '));
-
-    for (const [key, value] of Object.entries(optionsSchema)) {
-      let inner = value;
-      let isOptional = false;
-
-      if (value instanceof z.ZodOptional) {
-        inner = value.unwrap();
-        isOptional = true;
-      }
-
-      if (inner instanceof z.ZodString || inner instanceof z.ZodNumber || inner instanceof z.ZodBoolean) {
-        const optionType = inner.type;
-        if (!isOptional) {
-          isOptional = inner.safeParse(undefined).success;
-        }
-
-        const description = (value as z.ZodType).description ?? inner.description ?? '';
-        const isRemovedOption = description.startsWith(REMOVED_OPTION_PREFIX);
-        if (isRemovedOption) {
-          const flags = inner instanceof z.ZodBoolean ? `--${key}` : `--${key} <${optionType}>`;
-          command.addOption(new Option(flags, description).hideHelp());
-        } else if (inner instanceof z.ZodBoolean && isOptional) {
-          command.option(`--${key}`, inner.description ?? '');
-        } else {
-          command[isOptional ? 'option' : 'requiredOption'](
-            `--${key} <${optionType}>`,
-            inner.description,
-          );
-        }
-      } else if (inner instanceof z.ZodEnum) {
-        if (!isOptional) {
-          isOptional = inner.safeParse(undefined).success;
-        }
-        const choices = (inner.options as string[]).join('|');
-        command[isOptional ? 'option' : 'requiredOption'](
-          `--${key} <${choices}>`,
-          inner.description,
-        );
-      } else {
-        emitCliError(
-          [`Unsupported option: key: ${key}, value: ${String(value)}`],
-          false,
-          exit,
-        );
+    const argumentKeys = registerArguments(command, argumentsShape);
+    for (const [key, schema] of Object.entries(optionsShape)) {
+      if (!registerOption(command, key, schema)) {
+        emitCliError([`Unsupported option: key: ${key}, value: ${String(schema)}`], false, exit);
       }
     }
 
     command.action(async (...argsAndOpts) => {
-      const opts = argsAndOpts.slice(-2, -1)[0] as Record<string, unknown>;
-      const rawArgs = argsAndOpts.slice(0, -2);
-      const args = Object.fromEntries(argOrder.map((arg, index) => [arg, rawArgs[index]]));
-
-      const jsonRequested = opts.json === true;
-
-      let parsedOpts: Record<string, string | number | boolean>;
-      try {
-        parsedOpts = parseArgsOrOpts(opts, optionsSchema, jsonRequested, exit);
-      } catch {
-        return;
-      }
-      let parsedArgs: Record<string, string | number | boolean>;
-      try {
-        parsedArgs = parseArgsOrOpts(args as Record<string, unknown>, argumentsSchema, jsonRequested, exit);
-      } catch {
-        return;
-      }
+      const rawOptions = argsAndOpts.at(-2) as Record<string, unknown>;
+      const rawArguments = Object.fromEntries(argumentKeys.map((key, index) => [key, argsAndOpts[index]]));
+      const jsonRequested = rawOptions.json === true;
 
       const validatedInput = inputSchema.safeParse({
-        options: parsedOpts,
-        arguments: parsedArgs,
+        options: toCliValues({ raw: rawOptions, shape: optionsShape, jsonRequested, exit }),
+        arguments: toCliValues({ raw: rawArguments, shape: argumentsShape, jsonRequested, exit }),
       });
       if (!validatedInput.success) {
-        const error = validatedInput.error;
-        const messages = error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
-        if (jsonRequested) {
-          emitCliError([`Invalid input: ${messages.join('; ')}`], true, exit);
-        } else {
-          emitCliError(
-            [`Invalid input:`, ...messages.map((message) => `  ${message}`)],
-            false,
-            exit,
-          );
-        }
+        const issues = validatedInput.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+        failInvalidInput(issues, jsonRequested, exit);
       }
+
       const handlerResult = await handler(validatedInput.data);
       const alreadyPrintedByHandler = handlerResult.success && handlerResult.data.printed === true;
       if (!alreadyPrintedByHandler) {
-        cliLog(handlerResult.data, !!parsedOpts.json, !handlerResult.success);
+        cliLog(handlerResult.data, jsonRequested, !handlerResult.success);
       }
       if (!handlerResult.success) {
         exit(1);
@@ -162,57 +165,4 @@ export function addCommand<
 
     return command;
   };
-}
-
-function parseArgsOrOpts(
-  argsAndOpts: Record<string, unknown>,
-  schema: z.ZodRawShape,
-  jsonRequested: boolean,
-  exit: (code: number) => never,
-) {
-  const res: Record<string, string | number | boolean> = {};
-  for (const [key, value] of Object.entries(schema)) {
-    let inner = value;
-
-    if (value instanceof z.ZodOptional) {
-      inner = value.unwrap();
-    }
-
-    if (inner instanceof z.ZodString || inner instanceof z.ZodNumber || inner instanceof z.ZodBoolean) {
-      const optionType: 'string' | 'number' | 'boolean' = inner.type;
-      const raw = argsAndOpts[key];
-
-      if (raw === undefined || raw === '' || raw === null) {
-        continue;
-      }
-
-      if (optionType === 'string') {
-        res[key] = typeof raw === 'string' ? raw : String(raw);
-      } else if (optionType === 'number') {
-        const n = typeof raw === 'number' ? raw : parseFloat(String(raw));
-        res[key] = n;
-      } else if (optionType === 'boolean') {
-        if (typeof raw !== 'boolean') {
-          const message = `Invalid input:\n  options.${key}: expected boolean from CLI, got ${typeof raw}`;
-          emitCliError(
-            jsonRequested ? [message.replace(/\n/g, ' ')] : [message],
-            jsonRequested,
-            exit,
-          );
-        }
-        res[key] = raw;
-      } else {
-        emitCliError(
-          [`Unsupported option type: ${optionType}`],
-          jsonRequested,
-          exit,
-        );
-      }
-    } else if (inner instanceof z.ZodEnum) {
-      const raw = argsAndOpts[key];
-      if (raw === undefined || raw === '' || raw === null) continue;
-      res[key] = typeof raw === 'string' ? raw : String(raw);
-    }
-  }
-  return res;
 }

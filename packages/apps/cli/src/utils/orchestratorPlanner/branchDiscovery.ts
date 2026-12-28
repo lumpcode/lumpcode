@@ -97,6 +97,28 @@ function defaultRunner(ctx: BranchDiscoveryContext): BranchDiscoveryRunner {
   return (input) => spawnBranchDiscovery({ ...input, ...(ctx.localConfig.verbose ? { verbose: true } : {}) });
 }
 
+/** One `discoverBranches` call: its settings, what it found, and the branches waiting for a free slot. */
+function openBatch(ctx: BranchDiscoveryContext) {
+  return {
+    ctx,
+    readyDelayMs: ctx.readyDelayMs ?? PASS_TWO_READY_DELAY_MS,
+    poolSize: Math.max(1, Math.floor(ctx.localConfig.maxDiscoveryWorktrees ?? ctx.maxParallelRun)),
+    runner: ctx.runBranchDiscovery ?? defaultRunner(ctx),
+    startedAt: Date.now(),
+    lines: [] as DiscoveredLine[],
+    notReady: [] as BranchName[],
+    unread: new Map<BranchName, Set<LumpName>>(),
+    moveErrors: new Map<BranchName, string>(),
+    /** Called when a child this batch started ends. */
+    slotWaiters: new Set<() => void>(),
+  };
+}
+
+type Batch = ReturnType<typeof openBatch>;
+
+/** What the per-branch helpers of a batch share. */
+type OnBranch = { batch: Batch; branch: BranchName };
+
 /** `git rev-parse --absolute-git-dir` of a slot, for its `lumpcode-last-read` marker. */
 function slotGitDir(slotPath: string): Promise<string | undefined> {
   return new Promise((resolve) => {
@@ -104,7 +126,7 @@ function slotGitDir(slotPath: string): Promise<string | undefined> {
   });
 }
 
-async function refreshSlotStatuses(ctx: BranchDiscoveryContext, poolSize: number, moveErrors: Map<string, string>): Promise<void> {
+async function refreshSlotStatuses({ ctx, poolSize, moveErrors }: Batch): Promise<void> {
   if (!ctx.status) return;
   for (let index = 0; index < poolSize; index++) {
     const slotPath = discoverySlotPath({ projectRoot: ctx.projectRoot, index });
@@ -120,6 +142,159 @@ async function refreshSlotStatuses(ctx: BranchDiscoveryContext, poolSize: number
       ...(lastRead ? { lastReadAt: lastRead } : {}),
       ...(error && marker ? { lastMoveError: { branch: marker.branch, at: new Date().toISOString(), error } } : {}),
     });
+  }
+}
+
+function startChild({ batch, branch, lumps }: OnBranch & { lumps: Set<LumpName> }): Child {
+  const { ctx } = batch;
+  const child: Child = {
+    lumps,
+    startedAt: Date.now(),
+    promise: batch.runner({
+      projectRoot: ctx.projectRoot,
+      globalConfigFolderPath: ctx.globalConfigFolderPath,
+      logger: ctx.logger.child ? ctx.logger.child(`[${branch}]`) : ctx.logger,
+      discovery: { branch, lumps: [...lumps].sort().map((lumpName) => ({ lumpName, triggers: ['cron'] })), maxDiscoveryWorktrees: batch.poolSize },
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    }).catch((error: unknown) => ({ success: false as const, data: String(error) })),
+  };
+  void child.promise.then((outcome) => {
+    child.outcome = outcome;
+    for (const wake of batch.slotWaiters) wake();
+    void refreshSlotStatuses(batch).catch(() => undefined);
+  });
+  ctx.state.children.set(branch, child);
+  void refreshSlotStatuses(batch).catch(() => undefined);
+  return child;
+}
+
+/** Resolves when a child this batch started ends, or after `ms`. */
+function waitForSlot(batch: Batch, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(wake, ms);
+    function wake() {
+      clearTimeout(timer);
+      batch.slotWaiters.delete(wake);
+      resolve();
+    }
+    batch.slotWaiters.add(wake);
+  });
+}
+
+/** Starts a child once fewer than `poolSize` run; `noSlot` when none frees up within `readyDelayMs` of the batch. */
+async function startChildWhenSlotFree(input: OnBranch & { lumps: Set<LumpName> }): Promise<Child | 'aborted' | 'noSlot'> {
+  const { batch, branch } = input;
+  const { state, signal } = batch.ctx;
+  for (;;) {
+    if (signal?.aborted) return 'aborted';
+    if ([...state.children.values()].filter((child) => child.outcome === undefined).length < batch.poolSize) return startChild(input);
+    const left = batch.startedAt + batch.readyDelayMs - Date.now();
+    if (left <= 0) return 'noSlot';
+    await waitForSlot(batch, left);
+    const child = state.children.get(branch);
+    if (child) return child;
+  }
+}
+
+/**
+ * Drops a finished child's read older than the tick's last `ls-remote` (the child started before
+ * it and did not read the sha it lists): `readAgain`, or `notReady` when this batch's own read is
+ * stale past `readyDelayMs` of the batch. A failed own child is not a read: it is never stale.
+ */
+function dropStaleRead({ batch, branch, child, own }: OnBranch & { child: Child; own: boolean }): 'readAgain' | 'notReady' | undefined {
+  const { lsRemoteAt, remoteShas } = batch.ctx.tickState;
+  if (lsRemoteAt === undefined || child.startedAt > lsRemoteAt) return undefined;
+  const sha = child.outcome?.success && child.outcome.data.ok ? child.outcome.data.sha : undefined;
+  if (sha === undefined ? own : sha === remoteShas.get(branch)) return undefined;
+  if (own && Date.now() - batch.startedAt >= batch.readyDelayMs) {
+    batch.notReady.push(branch);
+    batch.ctx.logger.warn(`branch ${branch} not ready: it moved while read (${sha?.slice(0, 12)} is older than the last ls-remote)`);
+    return 'notReady';
+  }
+  batch.ctx.logger.info(`branch ${branch}: the ${own ? '' : 'late '}child's read (${sha?.slice(0, 12) ?? 'no sha'}) is older than the last ls-remote; dropped, read again`);
+  return 'readAgain';
+}
+
+/** Adds a finished child's lines for `wanted`; a failed child or a failed slot move leaves the branch not ready. */
+function collect({ batch, branch, outcome, wanted }: OnBranch & { outcome: ChildOutcome; wanted: Set<LumpName> }): void {
+  const { state, logger, localConfig } = batch.ctx;
+  if (!outcome.success) {
+    batch.notReady.push(branch);
+    logger.warn(`branch discovery of ${branch} failed: ${outcome.data}`);
+    return;
+  }
+  if (!outcome.data.ok) {
+    batch.notReady.push(branch);
+    batch.moveErrors.set(branch, `${outcome.data.stage}: ${outcome.data.error}`);
+    logger.warn(`branch ${branch} not ready: ${outcome.data.stage} failed: ${outcome.data.error}`);
+    return;
+  }
+  for (const line of outcome.data.lines) {
+    if (!isLumpName(line.lumpName) || !wanted.has(line.lumpName) || line.trigger !== 'cron') continue;
+    if (line.error !== undefined) logger.warn(`lump ${line.lumpName} on ${branch}: ${line.error}`);
+    else batch.lines.push(line);
+  }
+  for (const skipped of outcome.data.skipped ?? []) {
+    if (!skipped.dynamic) state.noLine.add(noLineKey({ branch, sha: outcome.data.sha, lumpName: skipped.lumpName, localConfig }));
+    if (isLumpName(skipped.lumpName) && wanted.has(skipped.lumpName)) logger.verbose(skipped.message);
+  }
+}
+
+/** Lumps a running child does not read: `unread` for this batch, and their items wait while that child runs. */
+function markUnread({ batch, branch, lumps, runningChild }: OnBranch & { lumps: LumpName[]; runningChild?: Child }): void {
+  if (lumps.length === 0) return;
+  const { state, logger } = batch.ctx;
+  batch.unread.set(branch, new Set([...(batch.unread.get(branch) ?? []), ...lumps]));
+  if (runningChild && runningChild.outcome === undefined && state.children.get(branch) === runningChild) {
+    state.waiting.set(branch, new Set([...(state.waiting.get(branch) ?? []), ...lumps]));
+  }
+  logger.info(`branch ${branch}: lumps ${lumps.join(', ')} not read by the running child; their due items wait`);
+}
+
+/**
+ * The child's outcome, awaited at most `readyDelayMs`. While it still runs, the lumps it does not
+ * read wait, and the branch is not ready for the lumps it reads.
+ */
+async function awaitOutcome(input: OnBranch & { child: Child; reads: LumpName[]; notRead: LumpName[] }): Promise<ChildOutcome | undefined> {
+  const { batch, branch, child, reads } = input;
+  if (child.outcome === undefined && reads.length > 0) await Promise.race([child.promise, sleep(batch.readyDelayMs, batch.ctx.signal)]);
+  if (child.outcome !== undefined) return child.outcome;
+  markUnread({ batch, branch, lumps: input.notRead, runningChild: child });
+  if (reads.length > 0) {
+    batch.notReady.push(branch);
+    batch.ctx.logger.warn(`branch ${branch} not ready after ${Math.round(batch.readyDelayMs / 1000)} s (lumps ${reads.sort().join(', ')}): its lines are skipped this batch`);
+  }
+  return undefined;
+}
+
+/**
+ * Reads `wanted` on one branch into the batch: awaits its late child or starts one, drops a stale
+ * read and reads again, and starts a new child for the lumps a late child did not read.
+ */
+async function readBranch({ batch, branch, wanted }: OnBranch & { wanted: Set<LumpName> }): Promise<void> {
+  const { state, logger } = batch.ctx;
+  let toRead = new Set(wanted);
+  while (toRead.size > 0) {
+    const late = state.children.get(branch);
+    const child = late ?? (await startChildWhenSlotFree({ batch, branch, lumps: toRead }));
+    if (child === 'aborted') return;
+    if (child === 'noSlot') {
+      batch.notReady.push(branch);
+      logger.warn(`branch ${branch} not ready: no discovery worktree slot free within ${Math.round(batch.readyDelayMs / 1000)} s`);
+      if (toRead.size < wanted.size) markUnread({ batch, branch, lumps: [...toRead] });
+      return;
+    }
+    const reads = [...toRead].filter((lumpName) => child.lumps.has(lumpName));
+    const notRead = [...toRead].filter((lumpName) => !child.lumps.has(lumpName));
+    const outcome = await awaitOutcome({ batch, branch, child, reads, notRead });
+    if (outcome === undefined) return;
+    if (state.children.get(branch) === child) state.children.delete(branch);
+    const stale = dropStaleRead({ batch, branch, child, own: late === undefined });
+    if (stale === 'notReady') return;
+    if (stale === 'readAgain') continue;
+    collect({ batch, branch, outcome, wanted: new Set(reads) });
+    toRead = new Set(notRead);
+    if (toRead.size > 0) logger.info(`branch ${branch}: lumps ${notRead.join(', ')} not read by the late child; a new child reads them`);
   }
 }
 
@@ -139,152 +314,10 @@ export async function discoverBranches(
   ctx: BranchDiscoveryContext,
   needs: Map<BranchName, Set<LumpName>>,
 ): Promise<{ lines: DiscoveredLine[]; notReady: BranchName[]; unread: Map<BranchName, Set<LumpName>> }> {
-  const { state, logger } = ctx;
-  const readyDelayMs = ctx.readyDelayMs ?? PASS_TWO_READY_DELAY_MS;
-  const poolSize = Math.max(1, Math.floor(ctx.localConfig.maxDiscoveryWorktrees ?? ctx.maxParallelRun));
-  const runner = ctx.runBranchDiscovery ?? defaultRunner(ctx);
-  const batchStart = Date.now();
-  const lines: DiscoveredLine[] = [];
-  const notReady: BranchName[] = [];
-  const unread = new Map<BranchName, Set<LumpName>>();
-  const moveErrors = new Map<BranchName, string>();
-  let wake: () => void = () => undefined;
-  const running = () => [...state.children.values()].filter((child) => child.outcome === undefined).length;
-
-  const startChild = (branch: BranchName, lumps: Set<LumpName>): Child => {
-    const child: Child = {
-      lumps,
-      startedAt: Date.now(),
-      promise: runner({
-        projectRoot: ctx.projectRoot,
-        globalConfigFolderPath: ctx.globalConfigFolderPath,
-        logger: logger.child ? logger.child(`[${branch}]`) : logger,
-        discovery: { branch, lumps: [...lumps].sort().map((lumpName) => ({ lumpName, triggers: ['cron'] })), maxDiscoveryWorktrees: poolSize },
-        ...(ctx.signal ? { signal: ctx.signal } : {}),
-      }).catch((error: unknown) => ({ success: false as const, data: String(error) })),
-    };
-    void child.promise.then((outcome) => {
-      child.outcome = outcome;
-      wake();
-      void refreshSlotStatuses(ctx, poolSize, moveErrors).catch(() => undefined);
-    });
-    state.children.set(branch, child);
-    void refreshSlotStatuses(ctx, poolSize, moveErrors).catch(() => undefined);
-    return child;
-  };
-
-  const isFresh = (branch: BranchName, child: Child, outcome: ChildOutcome): boolean => {
-    const { lsRemoteAt, remoteShas } = ctx.tickState;
-    if (lsRemoteAt === undefined || child.startedAt > lsRemoteAt) return true;
-    return outcome.success && outcome.data.ok && outcome.data.sha === remoteShas.get(branch);
-  };
-
-  const collect = (branch: BranchName, child: Child, outcome: ChildOutcome | undefined, wanted: Set<LumpName>) => {
-    if (!outcome) {
-      notReady.push(branch);
-      logger.warn(`branch ${branch} not ready after ${Math.round(readyDelayMs / 1000)} s (lumps ${[...wanted].sort().join(', ')}): its lines are skipped this batch`);
-      return;
-    }
-    if (state.children.get(branch) === child) state.children.delete(branch);
-    if (!outcome.success) {
-      notReady.push(branch);
-      logger.warn(`branch discovery of ${branch} failed: ${outcome.data}`);
-      return;
-    }
-    if (!outcome.data.ok) {
-      notReady.push(branch);
-      moveErrors.set(branch, `${outcome.data.stage}: ${outcome.data.error}`);
-      logger.warn(`branch ${branch} not ready: ${outcome.data.stage} failed: ${outcome.data.error}`);
-      return;
-    }
-    for (const line of outcome.data.lines) {
-      if (!isLumpName(line.lumpName) || !wanted.has(line.lumpName) || line.trigger !== 'cron') continue;
-      if (line.error !== undefined) logger.warn(`lump ${line.lumpName} on ${branch}: ${line.error}`);
-      else lines.push(line);
-    }
-    for (const skipped of outcome.data.skipped ?? []) {
-      if (!skipped.dynamic) state.noLine.add(noLineKey({ branch, sha: outcome.data.sha, lumpName: skipped.lumpName, localConfig: ctx.localConfig }));
-      if (isLumpName(skipped.lumpName) && wanted.has(skipped.lumpName)) logger.verbose(skipped.message);
-    }
-  };
-
-  const markUnread = (branch: BranchName, lumps: LumpName[], runningChild?: Child) => {
-    if (lumps.length === 0) return;
-    unread.set(branch, new Set([...(unread.get(branch) ?? []), ...lumps]));
-    if (runningChild && runningChild.outcome === undefined && state.children.get(branch) === runningChild) {
-      state.waiting.set(branch, new Set([...(state.waiting.get(branch) ?? []), ...lumps]));
-    }
-    logger.info(`branch ${branch}: lumps ${lumps.join(', ')} not read by the running child; their due items wait`);
-  };
-
-  await Promise.all(
-    [...needs].map(async ([branch, wanted]) => {
-      // The lumps still to read on this branch: a late child may have read only some of them.
-      let toRead = new Set(wanted);
-      while (toRead.size > 0) {
-        let child = state.children.get(branch);
-        const own = child === undefined;
-        while (!child) {
-          if (ctx.signal?.aborted) return;
-          if (running() < poolSize) {
-            child = startChild(branch, toRead);
-            break;
-          }
-          const left = batchStart + readyDelayMs - Date.now();
-          if (left <= 0) {
-            notReady.push(branch);
-            logger.warn(`branch ${branch} not ready: no discovery worktree slot free within ${Math.round(readyDelayMs / 1000)} s`);
-            if (toRead.size < wanted.size) markUnread(branch, [...toRead]);
-            return;
-          }
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, left);
-            const previous = wake;
-            wake = () => {
-              clearTimeout(timer);
-              previous();
-              resolve();
-            };
-          });
-          child = state.children.get(branch);
-        }
-        const reads = [...toRead].filter((lumpName) => child.lumps.has(lumpName));
-        const notRead = [...toRead].filter((lumpName) => !child.lumps.has(lumpName));
-        if (child.outcome === undefined && reads.length === 0) {
-          markUnread(branch, notRead, child);
-          return;
-        }
-        if (child.outcome === undefined) {
-          let settled = false;
-          await Promise.race([child.promise.then(() => (settled = true)), sleep(readyDelayMs, ctx.signal)]);
-          if (!settled) {
-            markUnread(branch, notRead, child);
-            if (reads.length > 0) collect(branch, child, undefined, new Set(reads));
-            return;
-          }
-        }
-        const outcome = child.outcome!;
-        const read = outcome.success && outcome.data.ok ? outcome.data : undefined;
-        // A late child of an earlier batch, or this batch's own child when a tick listed a new sha while it read
-        // (a failed own child is not a read: it stays not ready).
-        if ((!own || read) && !isFresh(branch, child, outcome)) {
-          if (state.children.get(branch) === child) state.children.delete(branch);
-          if (own && Date.now() - batchStart >= readyDelayMs) {
-            notReady.push(branch);
-            logger.warn(`branch ${branch} not ready: it moved while read (${read!.sha.slice(0, 12)} is older than the last ls-remote)`);
-            return;
-          }
-          logger.info(`branch ${branch}: the ${own ? '' : 'late '}child's read (${read ? read.sha.slice(0, 12) : 'no sha'}) is older than the last ls-remote; dropped, read again`);
-          continue;
-        }
-        collect(branch, child, outcome, new Set(reads));
-        toRead = new Set(notRead);
-        if (toRead.size > 0) logger.info(`branch ${branch}: lumps ${notRead.join(', ')} not read by the late child; a new child reads them`);
-      }
-    }),
-  );
+  const batch = openBatch(ctx);
+  await Promise.all([...needs].map(([branch, wanted]) => readBranch({ batch, branch, wanted })));
   // A late child's read is for the next batch that needs its branch; older reads are dropped.
-  for (const [branch, child] of state.children) if (child.outcome !== undefined && !needs.has(branch)) state.children.delete(branch);
-  await refreshSlotStatuses(ctx, poolSize, moveErrors).catch(() => undefined);
-  return { lines, notReady, unread };
+  for (const [branch, child] of ctx.state.children) if (child.outcome !== undefined && !needs.has(branch)) ctx.state.children.delete(branch);
+  await refreshSlotStatuses(batch).catch(() => undefined);
+  return { lines: batch.lines, notReady: batch.notReady, unread: batch.unread };
 }

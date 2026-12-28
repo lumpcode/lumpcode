@@ -36,7 +36,7 @@ export async function createRemoteTestProject(input: {
   const { prefix, projectName, local, lumpsDir = false, ignoreLocalJson = false } = input;
   const { projectRoot, remoteDir, localConfigFolderPath, globalConfigFolderPath } = await createTempTestDirs({ prefix });
   initBareRemoteAndCheckout({ projectRoot, remoteDir });
-  if (ignoreLocalJson) await appendMissingGitignoreLines({ projectRoot, lines: ['.lumpcode/local.json'] });
+  if (ignoreLocalJson) await appendMissingGitignoreLines({ projectRoot, lines: ['.lumpcode/local.json'], into: 'gitignore' });
   if (lumpsDir) await fs.mkdir(path.join(localConfigFolderPath, 'lumps'), { recursive: true });
   await writeProjectJson(localConfigFolderPath, { projectName });
   if (local) await writeJsonFile({ filePath: path.join(localConfigFolderPath, LOCAL_CONFIG_FILE_NAME), data: local });

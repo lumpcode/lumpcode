@@ -2,6 +2,7 @@ export { createLumpWorkBranch } from './createLumpWorkBranch';
 export { createRemoteTestProject, type RemoteTestProject } from './createRemoteTestProject';
 export { createSpyLogger } from './createSpyLogger';
 export { createWorkerCommandTestProject } from './createWorkerCommandTestProject';
+export { expectFailure, expectSuccess } from './expectSuccess';
 export {
   createIntegrationBranch,
   gitCurrentBranch,

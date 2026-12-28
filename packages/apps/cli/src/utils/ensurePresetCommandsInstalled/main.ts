@@ -1,14 +1,22 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
 import { type Failure, failure, type Success, success } from '@lumpcode/core';
 
 import { CLI_VERSION } from '../cliVersion';
-import { resolveBundledAssetPath } from '../resolveBundledAssetPath';
 import { installPresetCommands } from './installPresetCommands.mjs';
 
-export { installPresetCommands, listBundledPresetCommandNames, resolveGlobalConfigFolderPath, resolveInstalledPresetsDir, resolveNpmBundlePresetsDir } from './installPresetCommands.mjs';
+export { installPresetCommands, listBundledPresetCommandNames, resolveInstalledPresetsDir } from './installPresetCommands.mjs';
+
+/** Presets beside the ncc bundle (`dist/presets/commands`), else the dev source tree. */
+function defaultBundlePresetsDir(): string {
+  const bundled = path.join(__dirname, 'presets/commands');
+  return fs.existsSync(bundled) ? bundled : path.join(__dirname, '../../presets/commands');
+}
 
 export async function ensurePresetCommandsInstalled({
   globalConfigFolderPath,
-  bundlePresetsDir = resolveBundledAssetPath(__dirname, 'presets/commands', '../../presets/commands'),
+  bundlePresetsDir = defaultBundlePresetsDir(),
   version = CLI_VERSION,
   overwrite = false,
 }: {

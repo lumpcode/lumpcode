@@ -51,7 +51,7 @@ export async function resolveCacheRoot(sourceAbsolutePath: string): Promise<stri
     const projectRoot = path.dirname(lumpcodeRoot);
     if (!cacheIgnoredRoots.has(projectRoot)) {
       cacheIgnoredRoots.add(projectRoot);
-      await appendMissingGitignoreLines({ projectRoot, lines: [CACHE_GITIGNORE_LINE] });
+      await appendMissingGitignoreLines({ projectRoot, lines: [CACHE_GITIGNORE_LINE], into: 'exclude' });
     }
     return path.join(lumpcodeRoot, '.cache', 'transpile');
   }

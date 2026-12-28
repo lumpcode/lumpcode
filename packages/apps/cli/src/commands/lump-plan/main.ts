@@ -141,7 +141,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const validationResult = await validateLumpcodeProjectRoot({ cwd: projectRoot });
   if (!validationResult.success) return commandFailure(validationResult.data);
 
-  const typesResult = await writeAuthoringTypes({ projectRoot });
+  const typesResult = await writeAuthoringTypes({ projectRoot, into: 'exclude' });
   const typesWarnings = typesResult.success ? [] : [`Editor types not written: ${typesResult.data}`];
 
   const contextName = input.options.contextName?.trim() || undefined;

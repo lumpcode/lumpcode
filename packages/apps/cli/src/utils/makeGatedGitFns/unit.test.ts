@@ -5,6 +5,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { acquireGitCommonDirLock } from '../gitCommonDirLock';
 import { makeGatedGitFns } from './main';
 
@@ -48,8 +49,7 @@ describe('makeGatedGitFns', () => {
       commitMessage: 'LUMP:ctx',
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toBeUndefined();
 
     const log = execSync('git log -1 --pretty=%s', { cwd: projectRoot, encoding: 'utf8' }).trim();
@@ -75,8 +75,7 @@ describe('makeGatedGitFns', () => {
       commitMessage: 'LUMP:ctx',
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(typeof result.data).toBe('string');
     expect(result.data.length).toBeGreaterThan(0);
   });
@@ -149,8 +148,7 @@ describe('makeGatedGitFns', () => {
       try {
         const { gitDiscardFn } = makeGatedGitFns({ gitLock: { ...gitLock(), gitCwd: outside } });
         const result = await gitDiscardFn(discardInput(outside));
-        expect(result.success).toBe(false);
-        if (result.success) throw new Error('unreachable');
+        expectFailure(result);
         expect(result.data.length).toBeGreaterThan(0);
       } finally {
         await fs.rm(outside, { recursive: true, force: true });

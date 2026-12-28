@@ -1,6 +1,6 @@
 import { type Failure, failure, type Success, success } from '@lumpcode/core';
 
-import { type OrchestratorEntryInput, spawnInternalEntry } from '../internalEntry';
+import { type OrchestratorEntryInput, spawnInternalEntry } from '../spawnInternalEntry';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
 

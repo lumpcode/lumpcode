@@ -5,12 +5,12 @@ import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { describe, expect, it, vi } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { readCacheMeta, withTsLumpProject } from '../../testing/tsLumpFixtures';
 import { isTypeScriptModulePath, needsTypeScriptTranspile, transpileTypeScriptToCachedMjs } from './main';
 
 function assertSuccess<T>(result: { success: boolean; data?: T }): T {
-  expect(result.success).toBe(true);
-  if (!result.success) throw new Error('expected success');
+  expectSuccess(result);
   return result.data as T;
 }
 
@@ -321,8 +321,7 @@ describe('transpileTypeScriptToCachedMjs', () => {
       await fs.writeFile(sourcePath, 'export default {', 'utf-8');
 
       const result = await transpileTypeScriptToCachedMjs(sourcePath);
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain(sourcePath);
       expect(result.data.toLowerCase()).toMatch(/error|expected|syntax/);
     });

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { expectSuccess } from '../../testing';
 import {
   CLI_VERSION,
   createFakeLumpcodeLibrary,
@@ -135,8 +136,7 @@ describe('lump-plan authoring packages', () => {
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const result = await plan();
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
+        expectSuccess(result);
 
         const messages = result.data.messages;
         const authoringLines = messages.filter((line) => line.startsWith('authoring:'));
@@ -164,8 +164,7 @@ describe('lump-plan authoring packages', () => {
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const result = await plan();
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
+        expectSuccess(result);
 
         expect(result.data.messages).toContain(`authoring: @lumpcode/cli-utils ${PROJECT_VERSION} (project)`);
         expect(result.data.messages).toContain(versionWarning('@lumpcode/cli-utils', PROJECT_VERSION));
@@ -180,8 +179,7 @@ describe('lump-plan authoring packages', () => {
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const result = await plan();
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
+        expectSuccess(result);
         expect(result.data.messages).toContain(`authoring: @lumpcode/cli-utils ${CLI_VERSION} (project)`);
         expect(result.data.messages.join('\n')).not.toContain('differs from CLI');
       });
@@ -195,8 +193,7 @@ describe('lump-plan authoring packages', () => {
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const result = await plan({ json: true });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
+        expectSuccess(result);
 
         const data = result.data.data as { authoringPackages?: AuthoringPackageEntry[] } | undefined;
         const entries = [...(data?.authoringPackages ?? [])].sort((a, b) => a.name.localeCompare(b.name));
@@ -214,13 +211,11 @@ describe('lump-plan authoring packages', () => {
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const human = await plan();
-        expect(human.success).toBe(true);
-        if (!human.success) throw new Error('unreachable');
+        expectSuccess(human);
         expect(human.data.messages.some((line) => line.startsWith('authoring:'))).toBe(false);
 
         const json = await plan({ json: true });
-        expect(json.success).toBe(true);
-        if (!json.success) throw new Error('unreachable');
+        expectSuccess(json);
         const data = json.data.data as { authoringPackages?: AuthoringPackageEntry[] } | undefined;
         expect(data?.authoringPackages ?? []).toEqual([]);
       });
@@ -287,8 +282,7 @@ describe('lump-plan authoring packages', () => {
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const result = await plan({ json: true, contexts: true });
-        expect(result.success).toBe(true);
-        if (!result.success) throw new Error('unreachable');
+        expectSuccess(result);
         const data = result.data.data as {
           contexts?: Array<{ name: string; variables: unknown }>;
           authoringPackages?: AuthoringPackageEntry[];

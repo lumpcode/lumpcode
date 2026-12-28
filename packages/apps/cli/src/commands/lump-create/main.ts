@@ -165,7 +165,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const typesWarnings: string[] = [];
   for (const result of [
     await ensureLumpcodeTsconfig({ projectRoot }),
-    await writeAuthoringTypes({ projectRoot }),
+    await writeAuthoringTypes({ projectRoot, into: 'gitignore' }),
   ]) {
     if (!result.success) typesWarnings.push(`Editor types not written: ${result.data}`);
   }

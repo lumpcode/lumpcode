@@ -141,7 +141,7 @@ export async function writeEditorTypes(input: {
 }): Promise<void> {
   for (const result of [
     await ensureLumpcodeTsconfig({ projectRoot: input.projectRoot }),
-    await writeAuthoringTypes({ projectRoot: input.projectRoot }),
+    await writeAuthoringTypes({ projectRoot: input.projectRoot, into: 'gitignore' }),
   ]) {
     if (result.success) continue;
     const line = `Editor types not written: ${result.data}`;

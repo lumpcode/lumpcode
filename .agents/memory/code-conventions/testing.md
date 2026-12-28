@@ -2,6 +2,11 @@
 
 ### General rules
 - Prefer integration tests with real fixtures over mocks; test behavior, not implementation; avoid unnecessary DI or TTY injection; augment existing tests when extending behavior.
+- **No low-signal or redundant tests**:
+  - Never assert an exported constant equals its own literal (`expect(CONST).toBe('...')`) or inspect internal constant lists when a behavioral assertion already proves the contract.
+  - Every test must exercise the module under test — never write a standalone test that only calls a test-local stub or helper.
+  - Test a helper's edge-case matrix once on the helper; callers that delegate to it need only 1–2 delegation checks, not a second copy of the matrix.
+  - Do not copy-paste an existing test block just to add one assertion, or duplicate the same contract across multiple integration suites when one suite already owns it; augment the existing test in place (or leave a 1-line edit for `impl` when a live test would go red in `testImpl`).
 - **Bug fixes**: check whether an existing test meant to catch the bug is badly designed and passing; add a test or fix that test so it fails on the bug, run it to observe the failure **before** editing production code, then fix the code and re-verify.
 - **Removing features**: delete/adapt affected tests and assert exact keys/objects where needed — never write "absence tests" (`not.toHaveProperty(...)`) that cannot fail once deleted. Removal tickets should use `stages: [manualReq, impl]` or `[impl]`, never `testImpl`.
 - **Unimplemented stages (`testImpl`)**: export throwing stubs (`not implemented`) so suites compile red and keep new cases skipped (`it.skip`) until `impl`; delete/invert invalidated live assertions in `testImpl` rather than leaving old contracts live. Backlog `testPlan.md` cites package-rooted paths.

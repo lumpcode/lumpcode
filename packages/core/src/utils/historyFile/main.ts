@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, extname } from 'node:path';
+import { dirname, extname, resolve } from 'node:path';
 
 import type { Node } from 'js-yaml';
 import { dump, load, Style, YAML11_SCHEMA } from 'js-yaml';
@@ -150,7 +150,28 @@ export async function writeHistoryFile({
   }
 }
 
-export async function appendHistoryEntry({
+/** Per resolved file path, the tail of the appends queued in this process. */
+const appendsInProcess = new Map<string, Promise<unknown>>();
+
+/**
+ * Appends one entry (read, push, rewrite). Appends to one file in this process run one at a
+ * time, so parallel calls of a workflow never overwrite each other's entries.
+ */
+export function appendHistoryEntry(input: {
+  filePath: string;
+  entry: HistoryEntry;
+}): Promise<Success<void> | Failure<string>> {
+  const key = resolve(input.filePath);
+  const run = (appendsInProcess.get(key) ?? Promise.resolve()).then(() => appendNow(input));
+  const settled = run.catch(() => undefined);
+  appendsInProcess.set(key, settled);
+  void settled.then(() => {
+    if (appendsInProcess.get(key) === settled) appendsInProcess.delete(key);
+  });
+  return run;
+}
+
+async function appendNow({
   filePath,
   entry,
 }: {

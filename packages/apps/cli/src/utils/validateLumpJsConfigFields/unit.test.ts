@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import type { LumpJsConfig } from '../../types';
 import * as validateModule from './main';
 import { MIGRATE_0_12_DOCS_URL, validateLumpJsConfigFields, WORKFLOW_REQUIRED } from './main';
@@ -216,8 +217,7 @@ describe('validateLumpJsConfigFields', () => {
 
     it('names two string fields in one line, the first in the import example', () => {
       const result = validate({ workflow: './workflow.ts', disabled: './off.ts' });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toBe(
         'Function fields take a function since 0.12.0, not a module path: workflow (\'./workflow.ts\'), disabled (\'./off.ts\'). Import the module in config.ts and pass the function, for example: import workflow from \'./workflow.ts\'. See https://www.lumpcode.com/docs/reference/migrate-0-12',
       );
@@ -225,8 +225,7 @@ describe('validateLumpJsConfigFields', () => {
 
     it('fails a string disabled with no workflow at the module-path check', () => {
       const result = validate({ disabled: './off.ts' });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/^Function fields take a function since 0\.12\.0, not a module path: disabled \('\.\/off\.ts'\)\./);
     });
   });

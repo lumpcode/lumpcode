@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { failure, success } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createSpyLogger } from '../../testing';
+import { createSpyLogger, expectFailure, expectSuccess } from '../../testing';
 import type { LocalConfig } from '../../types/LocalConfig';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
@@ -49,8 +49,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['main', 'feature/a', 'feature/b']);
     expect(listSpy).toHaveBeenCalledWith(
       expect.objectContaining({ cwd: '/tmp/repo', branchGlob: 'feature/*', timeoutMillis: 300_000 }),
@@ -72,8 +71,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toContain('main');
   });
 
@@ -93,8 +91,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['main']);
     expect(logger.info.mock.calls.length + logger.warn.mock.calls.length).toBeGreaterThan(0);
   });
@@ -114,8 +111,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/expand|ls-remote|feature\/\*|remote/i);
   });
 
@@ -135,8 +131,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['main']);
     expect(logger.info.mock.calls.length + logger.warn.mock.calls.length).toBeGreaterThan(0);
   });
@@ -156,8 +151,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.filter((b) => b === 'main')).toHaveLength(1);
     expect(result.data).toEqual(['main', 'feature/a']);
   });
@@ -177,8 +171,7 @@ describe('expandPrimaryBranches (dynamic-discovery-branch X*)', () => {
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     // Exact primary only — no feature/* fan-out
     expect(result.data).toEqual(['main']);
     expect(listSpy).not.toHaveBeenCalled();
@@ -209,8 +202,7 @@ describe('expandPrimaryBranches primary-first order (daemon-primary-branch-refre
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['main', 'feature/a', 'feature/b']);
   });
 
@@ -229,8 +221,7 @@ describe('expandPrimaryBranches primary-first order (daemon-primary-branch-refre
       logger: createSpyLogger(),
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['hotfix', 'feature/a', 'dev']);
   });
 });
@@ -304,8 +295,7 @@ describe('expandPrimaryBranches segment-only globs (real git)', () => {
       cwd: projectRoot,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['main', 'feature/a']);
     for (const scanBranch of result.data) {
       expect(
@@ -336,8 +326,7 @@ describe('expandPrimaryBranches segment-only globs (real git)', () => {
       cwd: projectRoot,
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual(['main', 'feature/x/y']);
     expect(
       discoveryRulesMatchScanBranch({

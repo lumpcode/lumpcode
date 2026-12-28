@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
 import { initLocalGitRepo } from '../initLocalGitRepo';
@@ -33,8 +34,7 @@ describe('assertSharedRunHead (in-place-workspace)', () => {
 
     const result = await assertSharedRunHead({ cwd });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.code).toBe('detachedHead');
     expect(result.data.message).toBe(SHARED_RUN_DETACHED_HEAD_MESSAGE);
   });
@@ -42,8 +42,7 @@ describe('assertSharedRunHead (in-place-workspace)', () => {
   it('succeeds on a clean named branch', async () => {
     const result = await assertSharedRunHead({ cwd });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.branchName).toBe('main');
   });
 
@@ -56,8 +55,7 @@ describe('assertSharedRunHead (in-place-workspace)', () => {
 
     const result = await assertSharedRunHead({ cwd });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.branchName).toBe('main');
     expect(await fs.readFile(filePath, 'utf-8')).toBe('# edited\n');
   });
@@ -69,8 +67,7 @@ describe('assertSharedRunHead (in-place-workspace)', () => {
 
     const result = await assertSharedRunHead({ cwd });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.branchName).toBe('main');
   });
 
@@ -82,8 +79,7 @@ describe('assertSharedRunHead (in-place-workspace)', () => {
 
     const result = await assertSharedRunHead({ cwd });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.branchName).toBe('main');
   });
 });

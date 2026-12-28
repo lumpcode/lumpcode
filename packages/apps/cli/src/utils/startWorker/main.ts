@@ -3,11 +3,11 @@ import { type Failure, failure, type Logger, type Success, success } from '@lump
 import { WORKER_START_LOCK_WAIT_MS } from '../../consts';
 import { assertMinimumGitVersion } from '../assertMinimumGitVersion';
 import { CLI_VERSION } from '../cliVersion';
-import { spawnInternalEntry, type SupervisorEntryInput } from '../internalEntry';
 import { legacyProcessLabel, listLegacyDaemonProcesses, removeStaleLegacyDaemonFiles } from '../legacyDaemonProcesses';
+import { spawnInternalEntry, type SupervisorEntryInput } from '../spawnInternalEntry';
 import { listLiveWorkerProcessLockHolders } from '../workerLocks';
 import { workerLogFilePath } from '../workerPaths';
-import { writeWorkerState } from '../workerState';
+import { readWorkerState, writeWorkerState } from '../workerState';
 
 /** Upper bound of the random delay before the second launch. */
 const RELAUNCH_JITTER_MS = 1_000;
@@ -49,10 +49,11 @@ async function waitForSupervisor(input: { globalConfigFolderPath: string; projec
 /**
  * The only way the worker is launched, by `start`, `restart` and an accepted
  * `setup`: checks git (2.33), refuses while a 0.11 daemon or supervisor is alive (naming
- * `lumpcode stop`) and removes dead 0.11 files, writes `state.json` (`desired: running`), then
- * launches the supervisor detached (the `supervisor` internal entry, output appended to
- * `worker.log`) unless one already holds its lock ("already running": the new `desired` cancels
- * a drain). It reports `started` only once a supervisor holds its lock: two supervisors started
+ * `lumpcode stop`) and removes dead 0.11 files. When a supervisor already holds its lock
+ * ("already running"), it only sets `desired: running` in the stored `state.json` (cancelling a
+ * drain; the stored `maxParallelRun` and `verbose` stay, `restart` reads them back). Else it
+ * writes a new `state.json` (`desired: running`), then launches the supervisor detached (the
+ * `supervisor` internal entry, output appended to `worker.log`). It reports `started` only once a supervisor holds its lock: two supervisors started
  * together may both exit, so with no holder after `WORKER_START_LOCK_WAIT_MS` it launches
  * one more, and fails naming `worker.log` when that one does not hold it either.
  */
@@ -83,6 +84,13 @@ export async function startWorker(input: {
   }
   await removeStaleLegacyDaemonFiles({ ...worker, ...(logger ? { logger } : {}) });
 
+  const [running] = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
+  const stored = running ? await readWorkerState(worker) : undefined;
+  if (running && stored?.success && stored.data) {
+    await writeWorkerState({ ...worker, state: { ...stored.data, desired: 'running' } });
+    return success<StartWorkerOutput>({ status: 'alreadyRunning', pid: running.pid });
+  }
+
   await writeWorkerState({
     ...worker,
     state: {
@@ -95,8 +103,6 @@ export async function startWorker(input: {
       cliVersion: CLI_VERSION,
     },
   });
-
-  const [running] = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
   if (running) return success<StartWorkerOutput>({ status: 'alreadyRunning', pid: running.pid });
 
   const launch = () => {

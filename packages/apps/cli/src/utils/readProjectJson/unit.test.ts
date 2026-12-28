@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { PROJECT_JSON_FILE_NAME, readProjectJson } from './main';
 
 describe('readProjectJson (clean-local-project-json-config)', () => {
@@ -28,8 +29,7 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
   it('P1: valid minimal projectName', async () => {
     await writeProject({ projectName: 'demo' });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.projectName).toBe('demo');
   });
 
@@ -43,8 +43,7 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
       writeTranscripts: false,
     });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toMatchObject({
       projectName: 'demo',
       primaryBranch: 'dev',
@@ -62,16 +61,14 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
 
   it('P3: missing file', async () => {
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/project\.json|project-setup/i);
   });
 
   it('P4: invalid JSON', async () => {
     await writeProject('not json');
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/Invalid JSON/i);
   });
 
@@ -88,8 +85,7 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
   it('P6: invalid projectName chars', async () => {
     await writeProject({ projectName: 'My Project' });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/projectName|letters|digits/i);
   });
 
@@ -100,8 +96,7 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
       primaryBranch: 'dev',
     });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data).toEqual({ projectName: 'demo', primaryBranch: 'dev' });
     expect(result.data).not.toHaveProperty('$schema');
   });
@@ -109,16 +104,14 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
   it('P7: unknown key', async () => {
     await writeProject({ projectName: 'x', foo: 1 });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/foo|unrecognized|unknown|strict/i);
   });
 
   it('P8: misplaced mode', async () => {
     await writeProject({ projectName: 'x', mode: 'shared' });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain('mode');
   });
 
@@ -130,24 +123,21 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
   ] as const)('P9: misplaced $key', async ({ key, value }) => {
     await writeProject({ projectName: 'x', [key]: value });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toContain(key);
   });
 
   it('P10: path-shaped command', async () => {
     await writeProject({ projectName: 'x', command: './agent.ts' });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/command|\.ts|\.js|path/i);
   });
 
   it('P11: tag command accepted without existence check', async () => {
     await writeProject({ projectName: 'x', command: 'claude-code' });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.command).toBe('claude-code');
   });
 
@@ -168,16 +158,14 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
   it('P13: empty primaryBranches', async () => {
     await writeProject({ projectName: 'x', primaryBranches: [] });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/empty|primaryBranches/i);
   });
 
   it('P14: duplicate primaryBranches', async () => {
     await writeProject({ projectName: 'x', primaryBranches: ['main', 'main'] });
     const result = await readProjectJson({ localConfigFolderPath: dir });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/duplicate/i);
   });
 
@@ -185,16 +173,14 @@ describe('readProjectJson (clean-local-project-json-config)', () => {
     it('P15: accepts refreshCommand string', async () => {
       await writeProject({ projectName: 'demo', refreshCommand: 'npm i' });
       const result = await readProjectJson({ localConfigFolderPath: dir });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect((result.data as { refreshCommand?: string }).refreshCommand).toBe('npm i');
     });
 
     it('P16: empty refreshCommand fails', async () => {
       await writeProject({ projectName: 'demo', refreshCommand: '' });
       const result = await readProjectJson({ localConfigFolderPath: dir });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/refreshCommand/i);
     });
   });

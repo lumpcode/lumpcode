@@ -31,6 +31,9 @@ const normalizeForTemplateMatch = (p: string): string => {
 /** `{PLACEHOLDER}` or `$modifier{PLACEHOLDER}` in a path pattern. */
 const PLACEHOLDER_TOKEN = /\$\w+\{[^}]+\}|\{[^}]+\}/;
 
+/** A capture as a context name segment: each run of characters a context name cannot hold (`/`, `.`) becomes `-`. */
+const toContextNameSegment = (capture: string): string => capture.replace(/[^A-Za-z0-9_-]+/g, '-');
+
 /** Plain `{PLACEHOLDER}` names in first-appearance order across the template's values. */
 function placeholderOrder(template: Record<string, string>): string[] {
   const names = new Set<string>();
@@ -46,7 +49,8 @@ function placeholderOrder(template: Record<string, string>): string[] {
  * Kit helper: a `contexts` function from a path template (`{ FILE: 'src/{NAME}.ts' }`) matched
  * against `input.files()`. Each key whose pattern matches sets that variable to the path; the
  * placeholder values, joined with `-` in the order they first appear in the template, name the
- * context, so keys listing the same captures in another order still join. A context is kept
+ * context, so keys listing the same captures in another order still join; a `/` or `.` in a
+ * capture becomes `-`, as a context name cannot hold it. A context is kept
  * only when every key with a placeholder matched. `options(context)` sets each kept context's options.
  */
 export function fromPathTemplate<
@@ -78,7 +82,7 @@ export function fromPathTemplate<
           continue;
         }
 
-        const contextName = nameOrder.filter((name) => Object.prototype.hasOwnProperty.call(extracted, name)).map((name) => extracted[name]).join('-');
+        const contextName = nameOrder.filter((name) => Object.prototype.hasOwnProperty.call(extracted, name)).map((name) => toContextNameSegment(extracted[name]!)).join('-');
 
         allContexts[contextName] ??= { name: contextName, variables: {} };
         allContexts[contextName].variables[key] = path;

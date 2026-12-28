@@ -70,8 +70,7 @@ export async function cleanDiscoverySlots(input: {
           return success(undefined);
         },
       });
-      if (!done.success) errors.push(`slot ${index}: ${typeof done.data === 'string' ? done.data : done.data.message}`);
-      else if (!done.data.success) errors.push(`slot ${index}: ${done.data.data}`);
+      if (!done.success) errors.push(`slot ${index}: ${done.data}`);
     } finally {
       await lock.data();
     }

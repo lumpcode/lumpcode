@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure, expectSuccess } from '../../testing';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import type { LumpJsConfig } from '../../types';
@@ -50,8 +51,7 @@ describe('lump-create command', () => {
       arguments: { lumpName: 'add-tests' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts');
     const raw = await fs.readFile(configPath, 'utf-8');
@@ -164,8 +164,7 @@ describe('lump-create command', () => {
       arguments: { lumpName: 'fix-imports' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'fix-imports', 'config.js');
     const raw = await fs.readFile(configPath, 'utf-8');
@@ -182,8 +181,7 @@ describe('lump-create command', () => {
       arguments: { lumpName: 'typed-lump' },
     });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'typed-lump', 'config.ts');
     const raw = await fs.readFile(configPath, 'utf-8');
@@ -204,8 +202,7 @@ describe('lump-create command', () => {
       arguments: { lumpName: 'dup' },
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('already has a config');
   });
 
@@ -220,8 +217,7 @@ describe('lump-create command', () => {
       arguments: { lumpName: 'dup-ts' },
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('already has a config');
   });
 
@@ -234,8 +230,7 @@ describe('lump-create command', () => {
         arguments: { lumpName: 'x' },
       });
 
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data.messages[0]).toContain('Not a Lumpcode project root');
     } finally {
       await fs.rm(nonProjectDir, { recursive: true, force: true });
@@ -249,8 +244,7 @@ describe('lump-create command', () => {
       arguments: { lumpName: 'bad/name' },
     });
 
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('path separators');
   });
 
@@ -271,15 +265,13 @@ describe('lump-create command', () => {
         options: format.config ? { config: format.config } : {},
         arguments: { lumpName: format.lumpName },
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
 
       const loaded = await getJsConfigFromLumpName({
         lumpName: format.lumpName,
         localConfigFolderPath,
       });
-      expect(loaded.success).toBe(true);
-      if (!loaded.success) throw new Error(loaded.data);
+      expectSuccess(loaded);
 
       expect(tags).toContain(stubCommandTag(loaded.data));
     }

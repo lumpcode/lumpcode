@@ -14,5 +14,5 @@ How Lumpcode is installed, resolved, and bundled.
 
 ### Packaging & bundle quirks
 - `bin/lumpcode.js` spawns current Node with `dist/index.js`; `postinstall` installs presets and skips in CI, monorepo dev (`src/root.ts` present), missing `dist/`, or `--ignore-scripts`.
-- `build:bundle` runs ncc (CJS output) + terser line-wrap (`scripts/wrapMinifiedBundle.mjs`) and ships schemas/presets in `dist/` via `resolveBundledAssetPath`.
+- `build:bundle` runs ncc (CJS output) + terser line-wrap (`scripts/wrapMinifiedBundle.mjs`) and ships schemas/presets in `dist/`; `ensurePresetCommandsInstalled` reads presets from `dist/presets/commands`, else the dev source tree.
 - Use `lodash/camelCase` (not `lodash-es`) for CJS compatibility; `esbuild` is externalized and loaded via `import('esbuild')`.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import { resolvePrimaryBranches } from '../resolvePrimaryBranches';
 import { validateLumpDiscoveryBranchAllowlist } from './main';
 
@@ -23,8 +24,7 @@ describe('validateLumpDiscoveryBranchAllowlist', () => {
       resolvedDiscoveryBranch: 'ver/0.0.7',
       effectivePrimaryBranches,
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/legacyLine/i);
     expect(result.data).toMatch(/ver\/0\.0\.7/);
   });
@@ -97,8 +97,7 @@ describe('validateLumpDiscoveryBranchAllowlist globs (dynamic-discovery-branch A
       resolvedDiscoveryBranch: 'hotfix/*',
       effectivePrimaryBranches: primaries,
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/hotfixLump/);
     expect(result.data).toMatch(/hotfix\/\*/);
   });

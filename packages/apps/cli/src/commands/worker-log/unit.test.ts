@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createWorkerCommandTestProject } from '../../testing';
+import { createWorkerCommandTestProject, expectFailure, expectSuccess } from '../../testing';
 import { removeTempTestDirs } from '../../utils';
 import { workerLogFilePath } from '../../utils/workerPaths';
 import { command } from './main';
@@ -45,8 +45,7 @@ describe('worker-log command', () => {
   it('--noFollow --lines prints the last lines and exits', async () => {
     await writeLog();
     const result = await workerLog({ noFollow: true, lines: 2 });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toEqual(LOG.slice(-2));
   });
 
@@ -101,8 +100,7 @@ describe('worker-log command', () => {
 
     const result = await workerLog({ process: 'supervisor', lines: 5 }, { spawnFn, write: (text) => written.push(text) });
 
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.messages).toEqual(['Stopped following the worker log.']);
     expect(spawnFn).toHaveBeenCalledOnce();
     expect(written.join('')).toBe(`${LOG[0]}\n2026-12-16T10:01:00.000Z [supervisor] INFO pass\n`);
@@ -110,8 +108,7 @@ describe('worker-log command', () => {
 
   it('a missing log says the worker never ran and how to start it', async () => {
     const result = await workerLog({ noFollow: true });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data.messages[0]).toContain('No worker log');
     expect(result.data.messages[0]).toContain('lumpcode start');
   });

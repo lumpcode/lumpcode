@@ -2,10 +2,10 @@ import type { Logger } from '@lumpcode/core';
 
 import type { ExecutionQueue } from '../executionQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
-import { type ExecutorEntryInput, spawnInternalEntry } from '../internalEntry';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
 import { isOwnerProcessLive } from '../processStartId';
+import { type ExecutorEntryInput, spawnInternalEntry } from '../spawnInternalEntry';
 import { workerLogFilePath } from '../workerPaths';
 import { readWorkerState } from '../workerState';
 

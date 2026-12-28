@@ -4,7 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createLumpWorkBranch, createRemoteTestProject, LUMP_PLAN_UTIL_CONFIG_TS } from '../../testing';
+import { createLumpWorkBranch, createRemoteTestProject, expectFailure, expectSuccess, LUMP_PLAN_UTIL_CONFIG_TS } from '../../testing';
 import { removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
 import { seedGlobalConfigFixture } from '../jsConfigToRunLumpInput/testing/testHelpers';
@@ -66,8 +66,7 @@ describe('planLumpFromJsConfig', () => {
       projectRoot,
       depth: 'validate',
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.valid).toBe(true);
     expect(result.data.contexts).toBeUndefined();
   });
@@ -80,8 +79,7 @@ describe('planLumpFromJsConfig', () => {
       projectRoot,
       depth: 'contexts',
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.contexts?.map((c) => c.name)).toEqual(['ctx1']);
   });
 
@@ -110,8 +108,7 @@ describe('planLumpFromJsConfig', () => {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts?.map((c) => c.name)).toEqual(['ctx-a', 'ctx-b']);
       expect(result.data.todoContextNames).toEqual(['ctx-b']);
       expect(result.data.plan?.contextNames).toEqual(['ctx-b']);
@@ -132,8 +129,7 @@ describe('planLumpFromJsConfig', () => {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.todoContextNames).toEqual(['ctx-b']);
       expect(execGit('rev-parse origin/main', projectRoot)).toBe(execGit('rev-parse main', remoteDir));
     });
@@ -152,8 +148,7 @@ describe('planLumpFromJsConfig', () => {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.plan?.contextNames).toEqual(['ctx-a', 'ctx-b']);
       expect(result.data.plan?.branchName).toMatch(/^lump\/preview-lump\/[a-z0-9]{8}$/);
       expect(result.data).not.toHaveProperty('workspaceStrategy');
@@ -171,8 +166,7 @@ describe('planLumpFromJsConfig', () => {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts?.map((c) => c.name)).toEqual(['ctx-a', 'ctx-b']);
       expect(result.data.plan).toEqual({
         contextNames: [],
@@ -192,8 +186,7 @@ describe('planLumpFromJsConfig', () => {
         depth: 'plan',
         contextName: 'ctx-a',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts?.map((c) => c.name)).toEqual(['ctx-a']);
       expect(result.data.plan).toEqual({
         contextNames: [],
@@ -212,8 +205,7 @@ describe('planLumpFromJsConfig', () => {
         projectRoot,
         depth: 'contexts',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts?.map((c) => c.name)).toEqual(['ctx-a', 'ctx-b']);
       expect(result.data.todoContextNames).toBeUndefined();
     });
@@ -227,8 +219,7 @@ describe('planLumpFromJsConfig', () => {
       projectRoot,
       depth: 'plan',
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.plan).toBeDefined();
     expect(result.data.plan).not.toHaveProperty('gitCommandsByContext');
     expect(result.data.plan).not.toHaveProperty('gitPushCommand');
@@ -245,8 +236,7 @@ describe('planLumpFromJsConfig', () => {
       depth: 'contexts',
       contextName: 'missing',
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toBe(
       'Context "missing" is not in the context list of lump "preview-lump". Run lumpcode lump-plan preview-lump --contexts to list context names.',
     );
@@ -265,8 +255,7 @@ describe('planLumpFromJsConfig', () => {
       todoOnly: true,
       contextName: 'ctx1',
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toBe(
       'Context "ctx1" of lump "preview-lump" is not toDo (it is branchPushed, finished, or waiting on dependsOnContexts). Drop --todoOnly to preview it anyway.',
     );
@@ -287,8 +276,7 @@ describe('planLumpFromJsConfig', () => {
       projectRoot,
       depth: 'validate',
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.valid).toBe(true);
   });
 
@@ -323,8 +311,7 @@ export default {
       projectRoot,
       depth: 'contexts',
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
     expect(result.data.contexts?.map((c) => c.name)).toEqual(['from-ts-file']);
   });
 
@@ -357,8 +344,7 @@ export default {
       projectRoot,
       depth: 'validate',
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toMatch(/primaryBranch|primaryBranches|ver\/0\.0\.7/i);
   });
 
@@ -397,8 +383,7 @@ export default {
       projectRoot,
       depth: 'contexts',
     });
-    expect(result.success).toBe(true);
-    if (!result.success) throw new Error('unreachable');
+    expectSuccess(result);
 
     const branchAfter = execSync('git rev-parse --abbrev-ref HEAD', {
       cwd: projectRoot,
@@ -473,8 +458,7 @@ export default {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.plan?.skipped).toMatchObject({
         reason: 'tooManyOpenBranches',
         maximumNumberOfConcurrentBranches: 2,
@@ -507,8 +491,7 @@ export default {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.plan?.skipped).toBeUndefined();
       expect(result.data.plan?.branchName).toBeTruthy();
       expect(result.data.plan?.contextNames).toEqual(['ctx1']);
@@ -544,8 +527,7 @@ export default {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.mode).toBe('shared');
       expect(result.data.plan?.skipped).toBeUndefined();
       expect(result.data.plan?.contextNames).toEqual(['ctx1']);
@@ -581,8 +563,7 @@ export default {
         projectRoot,
         depth: 'plan',
       });
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.plan?.setupWorkspaceCommand).toBeTruthy();
     });
 
@@ -605,8 +586,7 @@ export default {
         projectRoot,
         depth: 'validate',
       });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain('postSetupWorkspaceCommand (use prepare() in config.ts');
     });
   });
@@ -642,8 +622,7 @@ export default {
         discoveryBranchOpt: 'feature/a',
       });
 
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.discoveryBranch).toBe('feature/a');
       expect(result.data.contexts?.map((c) => c.name)).toEqual(['branch-feature-a']);
     });
@@ -676,8 +655,7 @@ export default {
     it('plans a lump with only contexts and workflow', async () => {
       await writeConfig(`  contexts: [{ name: 'only', variables: { FILE: 'a.ts' } }],`);
       const result = await plan('plan');
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts).toEqual([{ name: 'only', variables: { FILE: 'a.ts' } }]);
       expect(result.data.plan?.contextNames).toEqual(['only']);
     });
@@ -686,8 +664,7 @@ export default {
       await writeConfig(`  contexts: async () => [{ name: 'no-scan', variables: {} }],`);
       await breakFileScan();
       const result = await plan('contexts');
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts?.map((c) => c.name)).toEqual(['no-scan']);
     });
 
@@ -695,8 +672,7 @@ export default {
       await writeConfig(`  contexts: async ({ files }) => (await files()).map(() => ({ name: 'x', variables: {} })),`);
       await breakFileScan();
       const result = await plan('contexts');
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain('Failed to get code base paths');
     });
 
@@ -704,16 +680,14 @@ export default {
       const variables = { FILE: 'a.ts', meta: { owner: null, tags: ['x', 'y'], depth: 2, nested: { ok: true } } };
       await writeConfig(`  contexts: [{ name: 'nested', variables: ${JSON.stringify(variables)} }],`);
       const result = await plan('contexts');
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.contexts).toEqual([{ name: 'nested', variables }]);
     });
 
     it('fails a Date variable, naming the context', async () => {
       await writeConfig(`  contexts: () => [{ name: 'dated', variables: { when: new Date(0) } }],`);
       const result = await plan('contexts');
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain('Context "dated": variables.when is not a JSON value');
     });
 
@@ -725,8 +699,7 @@ export default {
     return [{ name: 'counted', variables: {} }];
   },`);
       const result = await plan('plan');
-      expect(result.success).toBe(true);
-      if (!result.success) throw new Error('unreachable');
+      expectSuccess(result);
       expect(result.data.todoContextNames).toEqual(['counted']);
       expect(await fs.readFile(counter, 'utf-8')).toBe('x');
     });

@@ -68,6 +68,6 @@ On a worker, `project.json` is read from your git remote's primary branch, not f
 
 A project root is a directory that contains both `.git/` and `.lumpcode/`. Commit `project.json`, `.lumpcode/.gitignore`, `.lumpcode/tsconfig.json`, [groups](groups.md), and lump folders with the product code. Gitignore `local.json`.
 
-`.lumpcode/.gitignore` ignores `local.json`, `.cache/`, `.types/`, `worktrees/`, `discovery/`, `contextStatusRecord.json`, `history/`, and `transcripts/` under `.lumpcode/`. `.types/` holds generated [editor types](../reference/packages.md#editor-types). `setup` and `project-setup` write that file once.
+`.lumpcode/.gitignore` ignores `local.json`, `.cache/`, `.types/`, `worktrees/`, `discovery/`, `contextStatusRecord.json`, `history/`, and `transcripts/` under `.lumpcode/`. `.types/` holds generated [editor types](../reference/packages.md#editor-types). `setup` and `project-setup` write that file once. When a branch's committed ignore files lack one of these paths, `run`, `lump-plan`, and the worker add it to the repository's `.git/info/exclude` and never edit a tracked file, so switching branches stays clean.
 
-An existing project adds the file itself. `run` and `start` do not.
+An existing project adds the file itself: `run` and `start` never write it. Commands that write under `.lumpcode/` (`run`, the worker, `lump-plan`, `lump-create`) only make sure git ignores what they write: when no ignore file covers `.lumpcode/.cache/`, `.lumpcode/.types/` or `.lumpcode/**/transcripts/` yet, they append that line to the root `.gitignore` (in a worker's worktrees, to the repository's `info/exclude`). Commit that change, or add the `.lumpcode/.gitignore` above.

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { expectFailure } from '../../testing';
 import { execGit } from '../execGit';
 import { initLocalGitRepo } from '../initLocalGitRepo';
 import { writeJsonFile } from '../writeJsonFile';
@@ -78,8 +79,7 @@ describe('getProjectName', () => {
         data: { projectName: 'x', foo: 1 },
       });
       const result = await getProjectName({ localConfigFolderPath: localConfig, projectRoot });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/foo|unrecognized|unknown|strict/i);
     });
 
@@ -89,8 +89,7 @@ describe('getProjectName', () => {
         data: { projectName: 'x', mode: 'shared' },
       });
       const result = await getProjectName({ localConfigFolderPath: localConfig, projectRoot });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toContain('mode');
     });
 
@@ -100,8 +99,7 @@ describe('getProjectName', () => {
         data: { projectName: 'x', command: './agent.ts' },
       });
       const result = await getProjectName({ localConfigFolderPath: localConfig, projectRoot });
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('unreachable');
+      expectFailure(result);
       expect(result.data).toMatch(/command|\.ts|path/i);
     });
   });
@@ -155,8 +153,7 @@ describe('resolveInferredProjectName', () => {
       projectRoot,
       explicitName: 'bad name',
     });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toBe(
       'projectName must contain only letters, digits, underscores (_), and hyphens (-). Spaces and other characters are not allowed.',
     );
@@ -189,8 +186,7 @@ describe('resolveInferredProjectName', () => {
     await fs.mkdir(nestedRoot, { recursive: true });
 
     const result = await resolveInferredProjectName({ projectRoot: nestedRoot });
-    expect(result.success).toBe(false);
-    if (result.success) throw new Error('unreachable');
+    expectFailure(result);
     expect(result.data).toBe(
       'Could not derive a valid projectName from the git remote or directory name. Pass --projectName with only letters, digits, underscores, and hyphens.',
     );
