@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `backlog` · priority **50** · type **feature** |
+| **Backlog** | `backlog` · priority **16** · type **feature** |
 | **Status** | Pending implementation |
 | **Depends on** | `agent-prompt-answer` |
 | **Packages** | `@lumpcode/core` (`AnswerFormat` types, `AgentResult<T>`, `PromptOptions`/`SessionOptions` split, `AgentCommandInput.answerSchema`, `CommandDescriptor.cleanup`, JSON parsing/validation/repair retries, `formatAnswerSchemaPrompt`), `@lumpcode/cli` (all 7 presets, `createCliAgent`, docs), `@lumpcode/cli-types` / `@lumpcode/cli-utils` (re-exports), `@lumpcode/recipes` (`mustSucceed`). `@lumpcode/dashboard` stays unchanged |

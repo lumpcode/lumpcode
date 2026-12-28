@@ -5,7 +5,7 @@ task: >-
   ticket prefixes, or per-context summaries) while Lumpcode attaches its LUMP
   status marker and followup attribution as git trailers in the commit body.
   See requirements.md for the full contract.
-priority: 40
+priority: 10
 stages:
   - testImpl
   - impl

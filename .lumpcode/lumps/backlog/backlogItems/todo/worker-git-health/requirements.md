@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `backlog` · priority **45** · type **feature** |
+| **Backlog** | `backlog` · priority **40** · type **feature** |
 | **Status** | Pending implementation |
 | **Depends on** | — |
 | **Packages** | `@lumpcode/cli` (primary: orchestrator git probes, status schema, transition logging, `readWorkerStatus`, `worker-status`, docs), `@lumpcode/dashboard` (Health card and `DashboardStatus` types). `@lumpcode/core` and `@lumpcode/recipes` stay unchanged |

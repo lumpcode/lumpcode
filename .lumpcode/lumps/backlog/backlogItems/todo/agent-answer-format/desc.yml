@@ -7,7 +7,7 @@ task: >-
   on claude-code/codex/antigravity/grok, prompt-suffix fallback on
   copilot/deepseek-harness/opencode, CommandDescriptor.cleanup, and narrowed
   mustSucceed. See requirements.md, expect.yml, and expect-test.yml.
-priority: 50
+priority: 16
 dependsOn:
   - agent-prompt-answer
 stages:

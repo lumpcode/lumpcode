@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Backlog** | `backlog` · priority **40** · type **feature** |
+| **Backlog** | `backlog` · priority **10** · type **feature** |
 | **Status** | Pending implementation |
 | **Depends on** | — |
 | **Packages** | `@lumpcode/core` (primary: `WorkflowResult.commitMessage`, `ContextResult`, `appendCommitTrailer`, commit-message writing in `runContextList`, `LUMP-Followup:` trailer helper), `@lumpcode/cli` (`LumpJsConfig.commitMessage`, shared-mode `[c]`, docs), `@lumpcode/cli-types` (re-export `LumpCommitMessageFn` and updated `LumpJsConfig` / `WorkflowResult`), `@lumpcode/recipes` (test-only: update `prFollowupLoop.integration.test.ts` for `LUMP-Followup:` trailer). `@lumpcode/dashboard` stays unchanged |
