@@ -9,10 +9,11 @@ import { killFixtures, spawnWorkerProcessFixture } from '../../testing/workerPro
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { CLI_VERSION } from '../cliVersion';
 import { openExecutionQueue } from '../executionQueue';
+import { countWorkerRunningLumpExecutions } from '../orchestratorDispatcher';
 import type { OrchestratorStatus } from '../orchestratorStatus';
 import { openDueQueue } from '../orchestratorTick';
 import { readProcessStartId } from '../processStartId';
-import { orchestratorStatusPath } from '../workerPaths';
+import { orchestratorStatusPath, workerQueueDirPath } from '../workerPaths';
 import { writeWorkerState } from '../workerState';
 import { writeJsonFile } from '../writeJsonFile';
 import { NO_GROUP_MESSAGE, readWorkerStatus, WORKER_SHOULD_RUN_MESSAGE } from './main';
@@ -178,5 +179,18 @@ describe('readWorkerStatus', () => {
     const status = await read();
     expect(status.executionQueue.running[0]).toMatchObject({ id: 'le-orphan000000000', ownerAlive: false });
     expect(status.capacity.running).toBe(0);
+  });
+
+  it('an orphan adopted by a live recoverer is not counted as a running executor', async () => {
+    await runningLumpExecution('le-adopted00000000', { worker: true });
+    const runningDir = path.join(workerQueueDirPath({ ...worker(), queue: 'execution' }), 'running');
+    const [fileName] = await fs.readdir(runningDir);
+    await fs.rename(path.join(runningDir, fileName!), path.join(runningDir, fileName!.replace(/\.json$/, '.orphan.json')));
+
+    const status = await read();
+
+    expect(status.executionQueue.running[0]).toMatchObject({ id: 'le-adopted00000000', orphan: true });
+    expect(status.capacity.running).toBe(0);
+    expect((await countWorkerRunningLumpExecutions(openExecutionQueue(worker()))).count).toBe(0);
   });
 });
