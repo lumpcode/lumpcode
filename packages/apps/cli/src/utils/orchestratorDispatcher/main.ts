@@ -17,12 +17,13 @@ export type ExecutorStarter = (input: { lumpExecutionId: string }) => StartedExe
 
 /**
  * The worker's running LumpExecutions: `running/` files with a `dueItemId` and a
- * live owner. A `lumpcode run` LumpExecution (no `dueItemId`) is not the worker's.
+ * live owner. A `lumpcode run` LumpExecution (no `dueItemId`) is not the worker's, and an
+ * adopted orphan's owner is its recoverer, not an executor.
  */
 export async function countWorkerRunningLumpExecutions(queue: ExecutionQueue): Promise<{ count: number; ids: Set<string> }> {
   const ids = new Set<string>();
-  for (const { item, owner } of await queue.list('running')) {
-    if (item.dueItemId === undefined || !owner) continue;
+  for (const { item, owner, orphan } of await queue.list('running')) {
+    if (item.dueItemId === undefined || !owner || orphan) continue;
     if (await isOwnerProcessLive(owner)) ids.add(item.id);
   }
   return { count: ids.size, ids };

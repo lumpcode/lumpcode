@@ -150,7 +150,8 @@ export async function readWorkerStatus(input: {
   }
 
   const { maxParallelRun } = resolveWorkerCapacity({ state: stored.success ? stored.data : undefined, localConfig: input.localConfig });
-  const workerRunning = executionRunning.filter((item) => item.origin === 'worker' && item.ownerAlive);
+  const executorRunning = executionRunning.filter((item) => item.ownerAlive && !item.orphan);
+  const workerRunning = executorRunning.filter((item) => item.origin === 'worker');
   const groups = orchestratorData?.groups ?? [];
 
   const notes: string[] = [];
@@ -171,7 +172,7 @@ export async function readWorkerStatus(input: {
       running: workerRunning.length,
       queued: executionQueued.filter((item) => item.dueItemId !== undefined).length,
       maxParallelRun,
-      runLumpExecutions: executionRunning.filter((item) => item.origin === 'run' && item.ownerAlive).length,
+      runLumpExecutions: executorRunning.filter((item) => item.origin === 'run').length,
     },
     ...(orchestratorData?.updatedAt ? { orchestratorStatusAt: orchestratorData.updatedAt } : {}),
     groups,

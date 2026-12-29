@@ -9,6 +9,7 @@ import { killFixtures, spawnWorkerProcessFixture } from '../../testing/workerPro
 import { fixtureDueItem, fixtureLumpExecution } from '../../testing/workerQueueFixtures';
 import { CLI_VERSION } from '../cliVersion';
 import { openExecutionQueue } from '../executionQueue';
+import { countWorkerRunningLumpExecutions } from '../orchestratorDispatcher';
 import type { OrchestratorStatus } from '../orchestratorStatus';
 import { openDueQueue } from '../orchestratorTick';
 import { readProcessStartId } from '../processStartId';
@@ -178,5 +179,31 @@ describe('readWorkerStatus', () => {
     const status = await read();
     expect(status.executionQueue.running[0]).toMatchObject({ id: 'le-orphan000000000', ownerAlive: false });
     expect(status.capacity.running).toBe(0);
+  });
+
+  it('an orphan adopted by a live recoverer is not counted as a running executor', async () => {
+    const queue = openExecutionQueue(worker());
+    await queue.enqueueClaimed(fixtureLumpExecution('le-adopted00000000', { worker: true }), { pid: 999_999, startId: 'x' });
+    let adopted!: () => void;
+    const inPolicy = new Promise<void>((resolve) => (adopted = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    // This test process is the live recoverer while the policy waits.
+    const recovery = queue.recoverOrphans(async () => {
+      adopted();
+      await released;
+      return { requeue: true };
+    });
+    await inPolicy;
+
+    try {
+      const status = await read();
+      expect(status.executionQueue.running[0]).toMatchObject({ id: 'le-adopted00000000', ownerAlive: true, orphan: true });
+      expect(status.capacity.running).toBe(0);
+      expect((await countWorkerRunningLumpExecutions(queue)).count).toBe(0);
+    } finally {
+      release();
+      await recovery;
+    }
   });
 });
