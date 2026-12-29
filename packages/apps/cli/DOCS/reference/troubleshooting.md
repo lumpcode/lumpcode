@@ -39,7 +39,11 @@ There is no undo inside Lumpcode. Recover from git if the work was committed; if
 
 ## `local.json` missing
 
-`run` and `start` require it. Run `lumpcode project-setup` on a new repo. On a worker clone, run `lumpcode setup` to write `local.json`; do not re-run `project-setup` if `.lumpcode/` is already in git.
+```text
+Missing .lumpcode/local.json. Run `lumpcode setup` or `lumpcode project-setup` to scaffold it, …
+```
+
+Every command that reads the project needs it, not only `run` and `start`: `lump-plan`, `lump-status`, `context-status`, `clean`, and the worker commands fail the same way. It is gitignored, so every new clone of a repo that already commits `.lumpcode/` lacks it, a worker clone included. Run `lumpcode setup` there: it keeps the committed files and asks for this machine's [mode](../config/local.md#modes). `lumpcode project-setup` is for a repo with no `.lumpcode/` yet; it refuses with `A Lumpcode project already exists` otherwise.
 
 ## Worker ignored my config change
 
@@ -81,7 +85,7 @@ Captures that include dots or spaces become illegal context names. Slug them in 
 
 ## `lump-plan` succeeded, `run` did not
 
-`lump-plan` does not prepare a worktree, take a lock, or run the agent. `run` does. Typical deltas: missing `local.json`, git fetch failure, `workspacePathBusy`, a failed `refreshCommand`, agent binary missing from `PATH` on that machine, dedicated allowlist.
+`lump-plan` reads the lump and lists its contexts. It does not create an execution worktree, take the run's lock, or run the agent. `run` does. Typical deltas: git fetch failure, `workspacePathBusy`, a failed `refreshCommand`, agent binary missing from `PATH` on that machine, dedicated allowlist.
 
 `lump-plan` never calls the workflow, so a bug inside it shows up only on `run`. Watch the transcript, or set `keepHistory: true` to keep each call's prompt and output.
 
@@ -89,9 +93,9 @@ Captures that include dots or spaces become illegal context names. Slug them in 
 
 The preset needs `grok`, `copilot`, `claude`, `opencode`, `codex`, `agy`, or `dsh` on `PATH` **on the machine that runs the lump**. A laptop install does not help the worker VM. Log in / auth that CLI on the worker too.
 
-## `systemd --user is not available`
+## A process the agent started keeps running
 
-When an agent prompt or a `shell` call ends, fails, times out, or is stopped, Lumpcode kills the processes it left behind, such as an `npm run dev &` the agent started. On Linux with a `systemd --user` session, each call runs in its own scope and nothing it starts can escape. Lumpcode prints this warning when it cannot create a scope:
+When an agent prompt or a `shell` call ends, fails, times out, or is stopped, Lumpcode kills the processes it left behind, such as an `npm run dev &` the agent started. On Linux with a working `systemd --user` session, each call runs in its own scope and nothing it starts can escape. Without one, Lumpcode falls back silently:
 
 - **macOS, or Linux without a user session bus:** each call runs in its own process group instead. Background processes are still killed, but a process that deliberately leaves its group (`setsid`, a tool that detaches itself) keeps running. On a Linux worker VM, enable lingering for the worker user (`loginctl enable-linger <user>`) and run `lumpcode start` from that user's session to get full cleanup.
 
