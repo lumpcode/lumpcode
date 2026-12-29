@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { type Failure, failure, type Logger, nodeErrnoCode, pathExists, type Success, success } from '@lumpcode/core';
+import { type Failure, failure, type Logger, nodeErrnoCode, type Success, success } from '@lumpcode/core';
 
 import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { copyEnvFiles, removeEnvFilesNotIgnored } from '../copyEnvFiles';
@@ -152,15 +152,10 @@ export async function ensureFollowupWorktree(input: {
   const reason: WorktreeLockReason = { pid: input.owner.pid, startId: input.owner.startId, lumpExecutionId: input.lumpExecutionId };
   const preparingReason = { ...reason, preparing: true };
   const lock = { ...gitLock, gitCwd: projectRoot };
-  // Git never prunes a locked worktree, so one whose folder was deleted is still listed: missing.
-  const listedWorktree = async () => {
-    const found = await findExecutionWorktree({ projectRoot, worktreePath });
-    if (!found.success || found.data === undefined || (await pathExists(worktreePath))) return found;
-    return success(undefined);
-  };
   const onBranch = async () => {
-    const found = await listedWorktree();
-    return found.success && found.data?.branch === workBranch && !isPreparing(found.data.lockReason);
+    const found = await findExecutionWorktree({ projectRoot, worktreePath });
+    return found.success && found.data !== undefined && !found.data.missing
+      && found.data.branch === workBranch && !isPreparing(found.data.lockReason);
   };
 
   if (await onBranch()) {
@@ -187,9 +182,9 @@ export async function ensureFollowupWorktree(input: {
   }
 
   const created = await withGitCommonDirLock({ lock, fn: async (): Promise<Success<void> | Failure<string>> => {
-    const found = await listedWorktree();
+    const found = await findExecutionWorktree({ projectRoot, worktreePath });
     if (!found.success) return found;
-    if (found.data !== undefined) {
+    if (found.data !== undefined && !found.data.missing) {
       const switched = found.data.branch === workBranch
         ? success('')
         : await runGitCommand({ cwd: worktreePath, args: ['switch', '--no-track', '-C', workBranch, trackingRef] });
@@ -198,8 +193,8 @@ export async function ensureFollowupWorktree(input: {
       return locked.success ? success(undefined) : locked;
     }
     await fs.rm(worktreePath, { recursive: true, force: true });
-    // Unlocked first: `prune` skips a locked entry whose folder is gone. Not listed: unlock fails, which is fine.
-    await runGitCommand({ cwd: projectRoot, args: ['worktree', 'unlock', worktreePath] });
+    // `prune` skips a locked entry, even one whose folder is gone.
+    if (found.data?.missing) await runGitCommand({ cwd: projectRoot, args: ['worktree', 'unlock', worktreePath] });
     await runGitCommand({ cwd: projectRoot, args: ['worktree', 'prune'] });
     await fs.mkdir(path.dirname(worktreePath), { recursive: true });
     const added = await runGitCommand({ cwd: projectRoot, args: [

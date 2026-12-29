@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { type Failure, type Success, success } from '@lumpcode/core';
+import { type Failure, pathExists, type Success, success } from '@lumpcode/core';
 
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { WorktreeLockReason } from '../../types/LumpExecution';
@@ -110,16 +110,21 @@ async function realPathOrSelf(target: string): Promise<string> {
   }
 }
 
+export type FoundWorktree = ListedWorktree & {
+  /** Its folder is gone. Git never prunes a locked worktree, so it stays listed until removed. */
+  missing: boolean;
+};
+
 /** The listed worktree at `worktreePath`, if any. */
 export async function findExecutionWorktree(input: {
   projectRoot: string;
   worktreePath: string;
-}): Promise<Success<ListedWorktree | undefined> | Failure<string>> {
+}): Promise<Success<FoundWorktree | undefined> | Failure<string>> {
   const listed = await listExecutionWorktrees(input);
   if (!listed.success) return listed;
   const wanted = await realPathOrSelf(input.worktreePath);
   for (const worktree of listed.data) {
-    if ((await realPathOrSelf(worktree.path)) === wanted) return success(worktree);
+    if ((await realPathOrSelf(worktree.path)) === wanted) return success({ ...worktree, missing: !(await pathExists(worktree.path)) });
   }
   return success(undefined);
 }
