@@ -68,13 +68,13 @@ lumpcode worker-status            # processes, capacity, groups, branches, queue
 lumpcode worker-status --json     # the same, in full
 lumpcode worker-log               # follow the worker log
 lumpcode worker-log --noFollow --lines 100
-lumpcode worker-log --execution <id>      # every line of one LumpExecution
-lumpcode worker-log --process orchestrator
+lumpcode worker-log --execution <id>      # every line of one LumpExecution or turn
+lumpcode worker-log --process orchestrator   # only what was fired, planned, skipped, and dispatched
 ```
 
 `worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the LumpExecutions queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
 
-The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, and errors. Each line starts with its time, then its process in brackets: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, or `executor <id>`. Filter with `--process` or `--execution`. The agent's output is in the transcript, not here.
+The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, and errors. It also records each [followup](../author/followups.md) a run hands over. Each line starts with its time, then the part of the worker that wrote it in brackets, and quotes the LumpExecution or turn id it is about. Filter by id with `--execution`, or by part with `--process` (values in [`worker-log`](../reference/commands.md#lumpcode-worker-log)). The agent's output is in the transcript, not here.
 
 ## Cancel a run
 
@@ -83,7 +83,7 @@ lumpcode cancel <id>                # a queued or running LumpExecution, or a qu
 lumpcode cancel --lumpName backlog  # everything queued or running for this lump
 ```
 
-A running LumpExecution stops its agent and pushes nothing; its contexts go back to `toDo`. `--force` kills one that does not stop. Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `lumpcode context-status --setToFinished`.
+A running LumpExecution stops its agent and pushes nothing; its contexts go back to `toDo`. `--force` kills one that does not stop. Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `lumpcode context-status <lumpName> <contextName> --setToFinished`.
 
 ## What is done
 
