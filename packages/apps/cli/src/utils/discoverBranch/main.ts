@@ -6,27 +6,21 @@ import type {
   BranchDiscoveryInput,
   BranchDiscoveryLines,
   BranchDiscoveryResult,
-  BranchInspectInput,
-  BranchInspectResult,
   DiscoveredLine,
 } from '../../types/BranchDiscovery';
 import type { LumpJsConfig } from '../../types/LumpJsConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
-import { buildContextStatusRecord } from '../buildContextStatusRecord';
 import { type DiscoveryWorktree, ensureDiscoveryWorktreeLatest } from '../ensureDiscoveryWorktreeLatest';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
 import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { authoringVersionWarnings, lumpAuthoringPackages } from '../lumpAuthoringPackages';
-import { planLumpFromJsConfig } from '../planLumpFromJsConfig';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
-import { resolveInspectBaseBranch } from '../resolveInspectBaseBranch';
-import { discoveryRulesMatchScanBranch, firstExactDiscoveryRule, normalizeDiscoveryRules } from '../resolveLumpBranches';
+import { discoveryRulesMatchScanBranch, normalizeDiscoveryRules } from '../resolveLumpBranches';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
-import { setContextToFinishedStatus } from '../setContextToFinishedStatus';
 
-type ChildContext = {
+export type ChildContext = {
   projectRoot: string;
   globalConfigFolderPath: string;
   logger: Logger;
@@ -42,21 +36,21 @@ type ChildContext = {
   onReading?: () => void;
 };
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 /** Config read by a worker process: `project.json` at `origin/<primary>`, `local.json` from the main worktree. */
-async function readWorkerConfig(ctx: ChildContext): Promise<Success<ResolvedProjectLocalConfig> | Failure<string>> {
+export async function readWorkerConfig(ctx: ChildContext): Promise<Success<ResolvedProjectLocalConfig> | Failure<string>> {
   return readProjectLocalConfig({
     localConfigFolderPath: path.join(ctx.projectRoot, '.lumpcode'),
     projectJsonSource: ctx.tree ? 'disk' : 'originPrimary',
   });
 }
 
-type DiscoveryTree = Omit<DiscoveryWorktree, 'sha'> & { sha: string };
+export type DiscoveryTree = Omit<DiscoveryWorktree, 'sha'> & { sha: string };
 
-async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig, branch: string, poolSize?: number) {
+export async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig, branch: string, poolSize?: number) {
   if (ctx.tree) {
     if (!isWorkspacePath(ctx.tree.path)) return failure({ stage: 'reset' as const, error: `invalid tree path: ${ctx.tree.path}` });
     return success<DiscoveryTree>({ slot: 0, path: ctx.tree.path, sha: ctx.tree.sha, moved: false, release: async () => undefined });
@@ -75,9 +69,11 @@ async function takeSlot(ctx: ChildContext, resolved: ResolvedProjectLocalConfig,
   });
 }
 
-type LoadedLump = { jsConfig: LumpJsConfig; rules: string[]; disabled: boolean; slotConfigFolder: string };
+type Skip = NonNullable<BranchDiscoveryLines['skipped']>[number];
 
-async function loadLumpAtSlot(input: {
+export type LoadedLump = { jsConfig: LumpJsConfig; rules: string[]; disabled: boolean; slotConfigFolder: string };
+
+export async function loadLumpAtSlot(input: {
   slot: DiscoveryTree;
   lumpName: string;
   resolved: ResolvedProjectLocalConfig;
@@ -148,6 +144,31 @@ async function readLine(input: {
   };
 }
 
+/** A line whose lump or contexts could not be read: no contexts, the error instead. */
+function failedLine(line: { lumpName: string; branch: string; sha: string; trigger: LumpTrigger }, error: string): DiscoveredLine {
+  return { lumpName: line.lumpName, discoveryBranch: line.branch, sha: line.sha, trigger: line.trigger, baseBranch: line.branch, contexts: [], error };
+}
+
+/** Why a loaded lump gives no line on this branch: disabled, or the branch is not one of its discovery branches. */
+function lumpSkip({ lump, lumpName, branch }: { lump: LoadedLump; lumpName: string; branch: string }): Skip | undefined {
+  if (lump.disabled) {
+    return {
+      lumpName,
+      reason: 'disabled',
+      message: `Lump "${lumpName}" is disabled; skipping run.`,
+      ...(typeof lump.jsConfig.disabled === 'function' ? { dynamic: true as const } : {}),
+    };
+  }
+  if (!discoveryRulesMatchScanBranch({ rules: lump.rules, scanBranch: branch })) {
+    return {
+      lumpName,
+      reason: 'notDiscoveryBranch',
+      message: `Lump "${lumpName}" discovery rules [${lump.rules.join(', ')}] do not match ${branch}`,
+    };
+  }
+  return undefined;
+}
+
 /**
  * The branch discovery child's body: brings a discovery worktree slot to the
  * branch's latest sha (`ensureDiscoveryWorktreeLatest`, which takes the slot lock), then with the
@@ -159,174 +180,43 @@ async function readLine(input: {
 export async function discoverBranch(
   input: ChildContext & { discovery: BranchDiscoveryInput },
 ): Promise<Success<BranchDiscoveryResult> | Failure<string>> {
-  const { discovery, logger } = input;
+  const { discovery: { branch }, logger } = input;
   const config = await readWorkerConfig(input);
   if (!config.success) return config;
   const resolved = config.data;
 
-  const slot = await takeSlot(input, resolved, discovery.branch, discovery.maxDiscoveryWorktrees);
-  if (!slot.success) return success({ ok: false as const, branch: discovery.branch, ...slot.data });
+  const slot = await takeSlot(input, resolved, branch, input.discovery.maxDiscoveryWorktrees);
+  if (!slot.success) return success({ ok: false as const, branch, ...slot.data });
   input.onReading?.();
   try {
-    const result: BranchDiscoveryLines = { ok: true, branch: discovery.branch, sha: slot.data.sha, moved: slot.data.moved, lines: [] };
-    for (const { lumpName, triggers } of discovery.lumps) {
-      let lump: LoadedLump;
-      try {
-        const loaded = await loadLumpAtSlot({ slot: slot.data, lumpName, resolved, logger });
-        if (!loaded.success) {
-          for (const trigger of triggers) {
-            result.lines.push({ lumpName, discoveryBranch: discovery.branch, sha: slot.data.sha, trigger, baseBranch: discovery.branch, contexts: [], error: loaded.data });
-          }
-          continue;
-        }
-        lump = loaded.data;
-      } catch (error) {
-        for (const trigger of triggers) {
-          result.lines.push({ lumpName, discoveryBranch: discovery.branch, sha: slot.data.sha, trigger, baseBranch: discovery.branch, contexts: [], error: errorMessage(error) });
-        }
+    const { sha } = slot.data;
+    const result: BranchDiscoveryLines = { ok: true, branch, sha, moved: slot.data.moved, lines: [] };
+    const skip = (skipped: Skip) => (result.skipped ??= []).push(skipped);
+    for (const { lumpName, triggers } of input.discovery.lumps) {
+      const loaded = await loadLumpAtSlot({ slot: slot.data, lumpName, resolved, logger }).catch((error: unknown) => failure(errorMessage(error)));
+      if (!loaded.success) {
+        result.lines.push(...triggers.map((trigger) => failedLine({ lumpName, branch, sha, trigger }, loaded.data)));
         continue;
       }
-      if (lump.disabled) {
-        (result.skipped ??= []).push({
-          lumpName,
-          reason: 'disabled',
-          message: `Lump "${lumpName}" is disabled; skipping run.`,
-          ...(typeof lump.jsConfig.disabled === 'function' ? { dynamic: true as const } : {}),
-        });
-        continue;
-      }
-      if (!discoveryRulesMatchScanBranch({ rules: lump.rules, scanBranch: discovery.branch })) {
-        (result.skipped ??= []).push({
-          lumpName,
-          reason: 'notDiscoveryBranch',
-          message: `Lump "${lumpName}" discovery rules [${lump.rules.join(', ')}] do not match ${discovery.branch}`,
-        });
+      const lump = loaded.data;
+      const skipped = lumpSkip({ lump, lumpName, branch });
+      if (skipped) {
+        skip(skipped);
         continue;
       }
       for (const trigger of triggers) {
         // local.json `disabled` pauses the worker's scheduled work; a manual `run` is unaffected.
         if (resolved.disabled === true && trigger !== 'run') {
-          (result.skipped ??= []).push({ lumpName, reason: 'disabled', message: `Lumps are disabled on this machine (local.json); skipping ${trigger}.` });
+          skip({ lumpName, reason: 'disabled', message: `Lumps are disabled on this machine (local.json); skipping ${trigger}.` });
           continue;
         }
-        try {
-          result.lines.push(await readLine({ ctx: input, slot: slot.data, branch: discovery.branch, lump, lumpName, trigger, resolved }));
-        } catch (error) {
-          result.lines.push({ lumpName, discoveryBranch: discovery.branch, sha: slot.data.sha, trigger, baseBranch: discovery.branch, contexts: [], error: errorMessage(error) });
-        }
+        result.lines.push(
+          await readLine({ ctx: input, slot: slot.data, branch, lump, lumpName, trigger, resolved })
+            .catch((error: unknown) => failedLine({ lumpName, branch, sha, trigger }, errorMessage(error))),
+        );
       }
     }
     return success(result);
-  } finally {
-    await slot.data.release();
-  }
-}
-
-/**
- * Dedicated-mode inspection on a slot at the lump's discovery branch: `lump-plan`
- * (`planLumpFromJsConfig`), `lump-status` (`buildContextStatusRecord`) and `context-status`
- * (`setContextToFinishedStatus`, then the record). With `explicitBranch: false`, a lump whose
- * first discovery branch is another one gets `redirect` back. The slot lock is released on
- * every path.
- */
-export async function inspectBranch(
-  input: ChildContext & { inspect: BranchInspectInput },
-): Promise<Success<BranchInspectResult> | Failure<string>> {
-  const { inspect, logger } = input;
-  const config = await readWorkerConfig(input);
-  if (!config.success) return config;
-  const resolved = config.data;
-
-  const slot = await takeSlot(input, resolved, inspect.branch);
-  if (!slot.success) return success({ ok: false as const, branch: inspect.branch, ...slot.data });
-  input.onReading?.();
-  const done = (fields: { plan?: unknown; authoringPackages?: unknown[]; record?: Record<string, never> | object; error?: string }) =>
-    success({ ok: true as const, branch: inspect.branch, sha: slot.data.sha, ...fields } as BranchInspectResult);
-    // Config warnings print once per process: keep them for the plan output, as an in-process plan does.
-  const loadWarnings: string[] = [];
-  const loadLogger: Logger = {
-    ...logger,
-    warn: (message) => {
-      loadWarnings.push(message);
-      if (inspect.read.kind !== 'plan') logger.warn(message);
-    },
-    child: () => loadLogger,
-  };
-  try {
-    const lump = await loadLumpAtSlot({ slot: slot.data, lumpName: inspect.lumpName, resolved, logger: loadLogger });
-    if (!lump.success) {
-      const prefix = inspect.read.kind === 'plan' ? loadWarnings : [];
-      return done({ error: [...prefix, inspect.read.kind === 'plan' ? lump.data : `Lump "${inspect.lumpName}": ${lump.data}`].join('\n') });
-    }
-    if (!inspect.explicitBranch) {
-      const first = firstExactDiscoveryRule(lump.data.rules);
-      if (first === undefined) {
-        return done({ error: `Lump "${inspect.lumpName}" discovery rules are pattern-only; pass --discoveryBranch <concrete branch>` });
-      }
-      if (first !== inspect.branch) {
-        return success({ ok: true as const, branch: inspect.branch, sha: slot.data.sha, redirect: first });
-      }
-    }
-    const slotConfigFolder = lump.data.slotConfigFolder;
-    if (inspect.read.kind === 'plan') {
-      const planned = await planLumpFromJsConfig({
-        lumpName: inspect.lumpName,
-        localConfigFolderPath: slotConfigFolder,
-        globalConfigFolderPath: input.globalConfigFolderPath,
-        projectRoot: slot.data.path,
-        localConfig: resolved,
-        depth: inspect.read.depth,
-        ...(inspect.read.todoOnly !== undefined ? { todoOnly: inspect.read.todoOnly } : {}),
-        ...(inspect.read.contextName !== undefined ? { contextName: inspect.read.contextName } : {}),
-        discoveryBranchOpt: inspect.branch,
-      });
-      if (!planned.success) {
-        return done({ error: [...loadWarnings.filter((w) => !planned.data.includes(w)), planned.data].join('\n') });
-      }
-      const warnings = [...new Set([...loadWarnings, ...(planned.data.warnings ?? [])])];
-      return done({
-        plan: { ...planned.data, ...(warnings.length > 0 ? { warnings } : {}) },
-        authoringPackages: lumpAuthoringPackages({ localConfigFolderPath: slotConfigFolder, lumpName: inspect.lumpName }),
-      });
-    }
-    const rawBase = lump.data.jsConfig.baseBranch;
-    if (rawBase !== undefined && (typeof rawBase !== 'string' || !rawBase.trim()) && inspect.read.kind === 'contextStatus') {
-      return done({ error: `Lump "${inspect.lumpName}" baseBranch must be a concrete branch string for context-status.` });
-    }
-    const baseBranch = await resolveInspectBaseBranch({
-      lumpName: inspect.lumpName,
-      lumpConfig: lump.data.jsConfig,
-      localConfig: resolved,
-      localConfigFolderPath: slotConfigFolder,
-      discoveryBranchOpt: inspect.branch,
-    });
-    if (!baseBranch.success) return done({ error: baseBranch.data });
-    if (inspect.read.kind === 'contextStatus' && inspect.read.setToFinished) {
-      const finished = await setContextToFinishedStatus({
-        projectRoot: slot.data.path,
-        contextName: inspect.read.contextName,
-        lumpName: inspect.lumpName,
-        baseBranch: baseBranch.data,
-        gitLock: {
-          globalConfigFolderPath: input.globalConfigFolderPath,
-          gitCwd: slot.data.path,
-          lumpName: inspect.lumpName,
-          lockMode: 'wait',
-          projectName: resolved.projectName,
-          logger,
-        },
-      });
-      if (!finished.success) return done({ error: finished.data });
-    }
-    const record = await buildContextStatusRecord({
-      projectRoot: slot.data.path,
-      lumpName: inspect.lumpName,
-      baseBranch: baseBranch.data,
-      globalConfigFolderPath: input.globalConfigFolderPath,
-    });
-    return record.success ? done({ record: record.data }) : done({ error: record.data });
-  } catch (error) {
-    return failure(errorMessage(error));
   } finally {
     await slot.data.release();
   }
