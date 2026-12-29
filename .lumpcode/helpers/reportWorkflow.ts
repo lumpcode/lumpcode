@@ -5,6 +5,8 @@ import path from 'node:path';
 import type { JsonObject, LumpVariables, WorkflowFn } from 'lumpcode';
 import { mustSucceed, requireArtifact, retryUntilGreen } from 'lumpcode';
 
+import { formatReportCommitMessage } from './commitMessages';
+
 export type PendingPrReport = {
     number: number;
     branch: string;
@@ -102,6 +104,7 @@ export function reportWorkflow<
     lumpName: string;
     skill: string;
     task: string;
+    commitType?: string;
     extraReading?: string[];
     check?: string;
     maxAttempts?: number;
@@ -114,6 +117,7 @@ export function reportWorkflow<
         lumpName,
         skill,
         task,
+        commitType,
         extraReading,
         check,
         maxAttempts = 2,
@@ -199,9 +203,19 @@ export function reportWorkflow<
                 succeeded = result.succeeded;
             }
 
+            const message = await readReportMessage(absReportPath);
             return {
                 succeeded,
-                message: await readReportMessage(absReportPath),
+                message,
+                ...(commitType !== undefined
+                    ? {
+                        commitMessage: formatReportCommitMessage({
+                            commitType,
+                            report: message,
+                            fallbackSubject: `${lumpName} update`,
+                        }),
+                    }
+                    : {}),
             };
         } finally {
             await rm(absReportPath, { force: true }).catch(() => undefined);

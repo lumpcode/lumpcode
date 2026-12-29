@@ -31,14 +31,32 @@ const TEMPLATE_AGENT = {
 type LumpFinish<V extends LumpVariables, RV extends JsonObject, CV extends JsonObject, C extends LumpAgentCommand, P, FR extends JsonValue> =
   NonNullable<LumpJsConfig<V, RV, CV, C, P, FR>['finish']>
 
+function commitSubject(message: string | undefined): string | undefined {
+  if (typeof message !== 'string') return undefined
+  const firstLine = message.split(/\r?\n/, 1)[0]?.trim()
+  return firstLine && firstLine.length > 0 ? firstLine : undefined
+}
+
+export function prTitleFromContexts(
+  contexts: FinishInput<LumpVariables, JsonObject, JsonObject, unknown>['contexts'],
+): string | undefined {
+  const subjects = contexts
+    .filter((entry) => entry.pushed)
+    .map((entry) => commitSubject(entry.result.commitMessage))
+    .filter((subject): subject is string => subject !== undefined)
+  return subjects.length > 0 ? subjects.join('; ') : undefined
+}
+
 async function openBranchPr(input: FinishInput<LumpVariables, JsonObject, JsonObject, unknown>) {
   if (input.branch === undefined) return undefined
+  const title = prTitleFromContexts(input.contexts)
   const pr = await openPr({
     provider: 'github',
     branch: input.branch,
     contexts: input.contexts,
     workspacePath: input.workspacePath,
     signal: input.signal,
+    ...(title !== undefined ? { title: () => title } : {}),
   })
   if (!pr.succeeded) input.log(`openPr failed: ${pr.error}`)
   return pr

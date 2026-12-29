@@ -50,7 +50,10 @@ Leave every todo whose stages contain manualReq untouched.
             maxAttempts: 2,
         });
         if (check.succeeded) {
-            return { message: `Triaged ideas for ${date}.` };
+            return {
+                message: `Triaged ideas for ${date}.`,
+                commitMessage: `chore(triage): triage ideas for ${date}`,
+            };
         }
         return { push: false, message: 'A manualReq todo was changed; not pushed.' };
     },

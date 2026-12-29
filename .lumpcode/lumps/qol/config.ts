@@ -3,6 +3,7 @@ import {
     featureBacklog,
 } from 'lumpcode';
 
+import { backlogCommitMessage } from '../../helpers/commitMessages';
 import { learningsPrompts } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';
 
@@ -20,4 +21,5 @@ export default defineLump(featureBacklog<
         'npm run test -w=@lumpcode/cli',
     ].join(' && '),
     prompts: learningsPrompts(),
+    commitMessage: backlogCommitMessage('refactor'),
 }));

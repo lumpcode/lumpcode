@@ -15,6 +15,7 @@ export default defineLump({
         lumpName: 'bugHunter',
         skill: '.agents/skills/bug-hunter/SKILL.md',
         task: 'fix the one bug it describes with a regression test',
+        commitType: 'fix',
         check: ALL_UNITS_VALIDATE_COMMAND,
         allowNoChange: true,
     }),

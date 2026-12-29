@@ -51,6 +51,7 @@ export default defineConfig({
     verbose: true,
     keepHistory: true,
     disabled: allLanesOverTodoCap,
+    commitMessage: ({ context }) => `chore(triage): launch ideasToBacklog for ${String(context.variables.CONTEXT_DATE ?? context.name)}`,
     async contexts() {
         const entries = await readYamlList<IdeaEntry>(ideasPath);
         if (!entries.some(isUnblockedIdea)) {
