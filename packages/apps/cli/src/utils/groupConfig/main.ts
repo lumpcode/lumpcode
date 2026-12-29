@@ -102,12 +102,16 @@ export type ParsedGroupConfigFile = {
 
 const EXTENSIONS = new Set(['.json', '.yml', '.yaml']);
 
+/** The file stem of a `.json`, `.yml` or `.yaml` group file, a valid group id or not; `undefined` for any other file. */
+export function groupFileStem(filePath: string): string | undefined {
+  const ext = path.posix.extname(filePath);
+  return EXTENSIONS.has(ext) ? path.posix.basename(filePath, ext) : undefined;
+}
+
 /** The group id of `.lumpcode/groups/<id>.{json,yml,yaml}`, or `undefined` for any other file. */
 export function groupIdFromPath(filePath: string): GroupId | undefined {
-  const ext = path.posix.extname(filePath);
-  if (!EXTENSIONS.has(ext)) return undefined;
-  const id = path.posix.basename(filePath, ext);
-  return isGroupId(id) ? id : undefined;
+  const id = groupFileStem(filePath);
+  return id !== undefined && isGroupId(id) ? id : undefined;
 }
 
 function formatIssues(error: z.ZodError): string {
