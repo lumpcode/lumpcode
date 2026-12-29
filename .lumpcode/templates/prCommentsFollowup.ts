@@ -103,7 +103,7 @@ export async function prCommentsFollowup(
                 }
 
                 const { committed } = await git.commit({
-                    message: `Address review comment ${comment.id}`,
+                    message: `fix(review): address review comment ${comment.id}`,
                     context: target,
                 });
                 if (committed) {

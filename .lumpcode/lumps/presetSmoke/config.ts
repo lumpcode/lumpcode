@@ -34,6 +34,7 @@ export default defineLump({
         return {
             succeeded: artifact.succeeded,
             message: artifact.succeeded ? 'Wrote OVERVIEW.md.' : 'Missing OVERVIEW.md.',
+            commitMessage: 'chore(presetSmoke): write OVERVIEW.md',
         };
     },
     verbose: true,

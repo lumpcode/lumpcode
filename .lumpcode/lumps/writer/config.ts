@@ -13,6 +13,7 @@ export default defineLump({
         lumpName: 'writer',
         skill: '.agents/skills/writer/SKILL.md',
         task: 'land the full page audit and fixes it describes',
+        commitType: 'docs',
         extraReading: [
             '.agents/memory/writing/docs.md',
             '.agents/memory/writing/website.md',

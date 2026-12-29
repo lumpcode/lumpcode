@@ -29,6 +29,7 @@ export default defineLump({
         lumpName: 'polisher',
         skill: '.agents/skills/polisher/SKILL.md',
         task: 'land the one cohesive structural polish it describes',
+        commitType: 'refactor',
         reviewPrompt: polisherReviewPrompt,
         check: ALL_UNITS_VALIDATE_COMMAND,
         allowNoChange: true,

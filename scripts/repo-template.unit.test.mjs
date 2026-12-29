@@ -197,6 +197,43 @@ describe('defineLump', () => {
         const ownPermissions = defineLump({ agent: { options: { permissions: { permissionMode: 'plan' } } } });
         expect(ownPermissions.agent.options).toEqual({ permissions: { permissionMode: 'plan' } });
     });
+
+    it('derives clean PR titles from pushed contexts commitMessage first lines', async () => {
+        const { prTitleFromContexts } = await loadTemplate();
+        expect(prTitleFromContexts([
+            {
+                context: { name: 'ctx-1', variables: {} },
+                result: { succeeded: true, push: true, commitMessage: 'fix: handle empty queue\n\nExtra details' },
+                pushed: true,
+            },
+        ])).toBe('fix: handle empty queue');
+
+        expect(prTitleFromContexts([
+            {
+                context: { name: 'a', variables: {} },
+                result: { succeeded: true, push: true, commitMessage: 'feat: first' },
+                pushed: true,
+            },
+            {
+                context: { name: 'b', variables: {} },
+                result: { succeeded: true, push: false, commitMessage: 'feat: skipped' },
+                pushed: false,
+            },
+            {
+                context: { name: 'c', variables: {} },
+                result: { succeeded: true, push: true, commitMessage: 'fix: second' },
+                pushed: true,
+            },
+        ])).toBe('feat: first; fix: second');
+
+        expect(prTitleFromContexts([
+            {
+                context: { name: 'a', variables: {} },
+                result: { succeeded: true, push: true },
+                pushed: true,
+            },
+        ])).toBeUndefined();
+    });
 });
 
 describe('this repo on a worker (project.json and groups)', () => {

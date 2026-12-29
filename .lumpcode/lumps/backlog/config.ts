@@ -11,6 +11,7 @@ import {
     type FeatureBacklogPromptInput,
 } from 'lumpcode';
 
+import { backlogCommitMessage } from '../../helpers/commitMessages';
 import { learningsPrompts, repoTestImplPrompt } from '../../helpers/learningsPrompts';
 import { defineLump } from '../../templates/main';
 
@@ -153,5 +154,6 @@ export default defineLump(featureBacklog<
     maxAttempts: MAX_FIX_ATTEMPTS,
     prompts,
     workflows: { impl: implWithReview },
+    commitMessage: backlogCommitMessage('feat'),
     timeoutMillis: 1000 * 60 * 60 * 4, // 4 hours
 }));

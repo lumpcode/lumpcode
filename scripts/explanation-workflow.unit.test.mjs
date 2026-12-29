@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { backlogCommitMessage, formatReportCommitMessage } from '../.lumpcode/helpers/commitMessages.ts';
 import { reportWorkflow, scratchReportPath } from '../.lumpcode/helpers/reportWorkflow.ts';
 import { ALL_UNITS_VALIDATE_COMMAND } from '../.lumpcode/helpers/validateCommands.ts';
 
@@ -116,6 +117,7 @@ const lumps = [
         name: 'bugHunter',
         skill: BUGHUNTER_SKILL,
         task: 'fix the one bug it describes with a regression test',
+        commitType: 'fix',
         check: ALL_UNITS_VALIDATE_COMMAND,
         allowNoChange: true,
         prompt: [
@@ -128,6 +130,7 @@ const lumps = [
         name: 'polisher',
         skill: POLISHER_SKILL,
         task: 'land the one cohesive structural polish it describes',
+        commitType: 'refactor',
         check: ALL_UNITS_VALIDATE_COMMAND,
         allowNoChange: true,
         prompt: [
@@ -140,6 +143,7 @@ const lumps = [
         name: 'trimmer',
         skill: TRIMMER_SKILL,
         task: 'land the one cohesive trim it describes',
+        commitType: 'refactor',
         check: ALL_UNITS_VALIDATE_COMMAND,
         allowNoChange: true,
         prompt: [
@@ -152,6 +156,7 @@ const lumps = [
         name: 'writer',
         skill: WRITER_SKILL,
         task: 'land the full page audit and fixes it describes',
+        commitType: 'docs',
         extraReading: [
             '.agents/memory/writing/docs.md',
             '.agents/memory/writing/website.md',
@@ -172,19 +177,24 @@ describe('reportWorkflow', () => {
             const root = tempRoot();
             const reportPath = scratchReportPath(lump.name);
             const runtime = fakeRuntime([], () => {
-                writeReport(root, reportPath, 'The PR body.\n');
+                writeReport(root, reportPath, '# Fix edge case in queue.\n\nThe PR body.\n');
             });
             const workflow = reportWorkflow({
                 lumpName: lump.name,
                 skill: lump.skill,
                 task: lump.task,
+                commitType: lump.commitType,
                 extraReading: lump.extraReading,
                 check: lump.check,
                 allowNoChange: lump.allowNoChange,
                 loadPendingReports: async () => [],
             });
             const result = await workflow(workflowInput(runtime, root));
-            expect(result, lump.name).toEqual({ succeeded: true, message: 'The PR body.' });
+            expect(result, lump.name).toEqual({
+                succeeded: true,
+                message: '# Fix edge case in queue.\n\nThe PR body.',
+                commitMessage: `${lump.commitType}: fix edge case in queue`,
+            });
             expect(runtime.prompts[0], lump.name).toBe(lump.prompt);
             expect(existsSync(join(root, reportPath)), lump.name).toBe(false);
 
@@ -192,6 +202,7 @@ describe('reportWorkflow', () => {
             expect(source, lump.name).toContain(`lumpName: '${lump.name}'`);
             expect(source, lump.name).toContain(`skill: '${lump.skill}'`);
             expect(source, lump.name).toContain(`task: '${lump.task}'`);
+            expect(source, lump.name).toContain(`commitType: '${lump.commitType}'`);
             expect(source, lump.name).toContain('reportWorkflow(');
             if (lump.check === undefined) {
                 expect(source, lump.name).not.toContain('check:');
@@ -489,3 +500,48 @@ function importedNamesEndingInStep(source) {
     }
     return names;
 }
+
+describe('commitMessages', () => {
+    it('formats Conventional Commits from report headlines without double-prefixing or breaking acronyms', () => {
+        expect(formatReportCommitMessage({
+            commitType: 'fix',
+            report: '# Adopted orphans counted as running executors\n\n## Bug\n...',
+            fallbackSubject: 'bugHunter update',
+        })).toBe('fix: adopted orphans counted as running executors');
+
+        expect(formatReportCommitMessage({
+            commitType: 'docs',
+            report: '# CLI flags: update worker-status defaults.\n',
+            fallbackSubject: 'writer update',
+        })).toBe('docs: CLI flags: update worker-status defaults');
+
+        expect(formatReportCommitMessage({
+            commitType: 'refactor',
+            report: '# refactor(cli): already prefixed\n',
+            fallbackSubject: 'polisher update',
+        })).toBe('refactor(cli): already prefixed');
+
+        expect(formatReportCommitMessage({
+            commitType: 'fix',
+            report: 'No PR report content provided.',
+            fallbackSubject: 'bugHunter update',
+        })).toBe('fix: bugHunter update');
+    });
+
+    it('formats stage-aware Conventional Commits for backlog items and umbrella tickets', () => {
+        const forBacklog = backlogCommitMessage('feat');
+        const makeInput = (name, stage) => ({
+            lumpName: 'backlog',
+            baseBranch: 'dev',
+            lumpVariables: {},
+            result: { succeeded: true, push: true },
+            context: { name, variables: { BACKLOG_STAGE: stage, TASK_NAME: 'ignored-when-prefixed' } },
+        });
+
+        expect(forBacklog(makeInput('my-item_req', 'req'))).toBe('sp(req): specify my-item');
+        expect(forBacklog(makeInput('my-item_testPlan', 'testPlan'))).toBe('sp(test): plan tests for my-item');
+        expect(forBacklog(makeInput('my-item_testImpl', 'testImpl'))).toBe('test: add tests for my-item');
+        expect(forBacklog(makeInput('umbrella-01-core', 'impl'))).toBe('feat: umbrella-01-core');
+        expect(forBacklog(makeInput('umbrella', 'completion'))).toBe('chore(backlog): complete umbrella');
+    });
+});

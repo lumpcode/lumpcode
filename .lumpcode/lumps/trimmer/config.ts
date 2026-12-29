@@ -15,6 +15,7 @@ export default defineLump({
         lumpName: 'trimmer',
         skill: '.agents/skills/trimmer/SKILL.md',
         task: 'land the one cohesive trim it describes',
+        commitType: 'refactor',
         check: ALL_UNITS_VALIDATE_COMMAND,
         allowNoChange: true,
     }),

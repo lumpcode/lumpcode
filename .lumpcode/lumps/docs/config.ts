@@ -4,6 +4,7 @@ import {
     type BaseBacklogItem,
 } from 'lumpcode';
 
+import { backlogCommitMessage } from '../../helpers/commitMessages';
 import { defineLump } from '../../templates/main';
 
 type DocsContextVariables = {
@@ -21,6 +22,7 @@ export default defineLump(backlog<BaseBacklogItem, LumpVariables>({
     maximumNumberOfConcurrentBranches: 2,
     verbose: true,
     keepHistory: true,
+    commitMessage: backlogCommitMessage('docs'),
     async resolveItem() {
         return { stage: 'implementation' };
     },
