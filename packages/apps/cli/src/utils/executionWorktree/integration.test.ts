@@ -45,7 +45,7 @@ describe('executionWorktree', () => {
 
     expect(added.success).toBe(true);
     const found = await findExecutionWorktree({ projectRoot: dirs.projectRoot, worktreePath });
-    expect(found.success && found.data).toMatchObject({ locked: true, head: sha, owner: reason('le-a') });
+    expect(found.success && found.data).toMatchObject({ locked: true, head: sha, owner: reason('le-a'), missing: false });
     expect(found.success && found.data?.branch).toBeUndefined();
     // No unlocked moment: the add itself takes the lock (git writes `locked` before checkout).
     expect(execGit('worktree list --porcelain', dirs.projectRoot)).toMatch(/locked "\{\\"pid\\":4242/);

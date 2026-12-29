@@ -185,6 +185,22 @@ describe('followupWorktree', () => {
       expect((await worktreeAt())?.branch).toBe(WORK_BRANCH);
     });
 
+    it('recreates a worktree whose folder was deleted while git still lists it locked on workBranch', async () => {
+      const added = await addLockedExecutionWorktree({ projectRoot: project.projectRoot, worktreePath, sha: `origin/${WORK_BRANCH}`, reason: { ...DEAD_OWNER, lumpExecutionId: EXECUTION_ID }, gitLock });
+      expect(added.success).toBe(true);
+      execGit(`switch -q -c ${WORK_BRANCH}`, worktreePath);
+      await fs.rm(worktreePath, { recursive: true, force: true });
+
+      const result = await ensure({ pushed: true });
+
+      expect(result).toEqual({ success: true, data: { recreated: true, missing: false } });
+      expect(existsSync(path.join(worktreePath, 'work.txt'))).toBe(true);
+      const worktree = await worktreeAt();
+      expect(worktree?.branch).toBe(WORK_BRANCH);
+      expect(worktree?.owner).toEqual({ ...owner, lumpExecutionId: EXECUTION_ID });
+      expect(refreshLog()).toHaveLength(1);
+    });
+
     it('switches a detached worktree at the path to workBranch and relocks it', async () => {
       const added = await addLockedExecutionWorktree({ projectRoot: project.projectRoot, worktreePath, sha: 'origin/main', reason: { ...DEAD_OWNER, lumpExecutionId: EXECUTION_ID }, gitLock });
       expect(added.success).toBe(true);
