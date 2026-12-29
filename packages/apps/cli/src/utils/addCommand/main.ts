@@ -1,14 +1,11 @@
 import type { Command } from 'commander';
-import { Argument, Option } from 'commander';
+import { Argument } from 'commander';
 import * as z from 'zod';
 
 import type { CommandOutput } from '../../types';
 import type { CommandHandler } from '../../types/CommandHandler';
 import type { CommandInputSchema } from '../../types/CommandInputSchema';
 import { cliLog } from '../cliLog';
-
-/** An option whose description starts with this is hidden from `--help`: its handler fails naming the replacement. */
-export const REMOVED_OPTION_PREFIX = 'Removed:';
 
 type Exit = (code: number) => never;
 
@@ -71,15 +68,9 @@ function registerOption(command: Command, key: string, schema: z.ZodType): boole
   }
   if (!isScalar(inner)) return false;
 
-  const description = schema.description ?? inner.description ?? '';
-  const isRemoved = description.startsWith(REMOVED_OPTION_PREFIX);
-  const isValuelessFlag = inner instanceof z.ZodBoolean && (isRemoved || addOption === 'option');
+  const isValuelessFlag = inner instanceof z.ZodBoolean && addOption === 'option';
   const flags = isValuelessFlag ? `--${key}` : `--${key} <${inner.type}>`;
-  if (isRemoved) {
-    command.addOption(new Option(flags, description).hideHelp());
-  } else {
-    command[addOption](flags, inner.description);
-  }
+  command[addOption](flags, inner.description);
   return true;
 }
 

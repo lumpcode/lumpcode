@@ -10,14 +10,10 @@ import {
   getValidatedProjectName,
   legacyDaemonConfigWarning,
   readProjectLocalConfig,
-  REMOVED_CLI_OPTIONS,
   startWorker,
   type StartWorkerOutput,
   workerLogFilePath,
 } from '../../utils';
-
-/** Options removed in 0.12.0 and what replaces each (`main` fails on them before parsing); hidden from `--help`. */
-const REMOVED_OPTIONS = REMOVED_CLI_OPTIONS.start!;
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -25,13 +21,6 @@ const inputSchema = z.object({
       .number()
       .optional()
       .describe('Override local.json maxParallelRun for this worker (kept by restart; stop then start without it to drop it)'),
-    cronSetup: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['cronSetup']}`),
-    include: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['include']}`),
-    exclude: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['exclude']}`),
-    daemonId: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['daemonId']}`),
-    lumpName: z.string().optional().describe(`Removed: ${REMOVED_OPTIONS['lumpName']}`),
-    superviseOnly: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS['superviseOnly']}`),
-    foreground: z.boolean().optional().describe(`Removed: ${REMOVED_OPTIONS['foreground']}`),
   }),
   arguments: z.object({}),
 });
@@ -70,11 +59,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (!localConfigResult.success) return commandFailure(localConfigResult.data);
   const projectName = nameResult.data;
   const logFilePath = workerLogFilePath({ globalConfigFolderPath, projectName });
-
-  const removed = Object.keys(REMOVED_OPTIONS).filter((key) => (input.options as Record<string, unknown>)[key] !== undefined);
-  if (removed.length > 0) {
-    return failure({ messages: removed.map((key) => `--${key} was removed in 0.12.0: ${REMOVED_OPTIONS[key]}.`) });
-  }
 
   const dedicatedRequired = assertDedicatedWorkerRequired({ mode: localConfigResult.data.mode, command: 'start' });
   if (!dedicatedRequired.success) {
