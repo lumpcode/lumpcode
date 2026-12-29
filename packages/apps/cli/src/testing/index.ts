@@ -11,3 +11,4 @@ export {
 } from './multiBranchFixtures';
 export { writeRunnableLumpConfigTs } from './runnableLumpConfigTs';
 export { LUMP_PLAN_UTIL_CONFIG_TS } from './tsLumpFixtures';
+export { useTempDir } from './useTempDir';

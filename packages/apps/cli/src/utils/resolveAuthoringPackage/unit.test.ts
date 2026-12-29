@@ -1,10 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { expectFailure, expectSuccess } from '../../testing';
+import { expectFailure, expectSuccess, useTempDir } from '../../testing';
 import {
   createFakeLumpcodeLibrary,
   EXPECTED_AUTHORING_PACKAGES,
@@ -28,20 +27,15 @@ function assertFailure(result: Awaited<ReturnType<typeof resolveAuthoringPackage
 }
 
 describe('resolveAuthoringPackage', () => {
-  let root: string;
+  const root = useTempDir('lump-resolve-authoring-');
   let projectRoot: string;
   let importerPath: string;
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-resolve-authoring-'));
-    projectRoot = path.join(root, 'project');
+    projectRoot = path.join(root(), 'project');
     importerPath = path.join(projectRoot, '.lumpcode', 'lumps', 'my-lump', 'config.ts');
     await fs.mkdir(path.dirname(importerPath), { recursive: true });
     await fs.writeFile(importerPath, 'export default {};\n', 'utf-8');
-  });
-
-  afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
   });
 
   it('RA1 tracks exactly lumpcode and the four @lumpcode authoring packages', () => {
@@ -65,7 +59,7 @@ describe('resolveAuthoringPackage', () => {
 
   it('RA3 keeps the project copy when LUMPCODE_LIBRARY_DIR is also set', async () => {
     await writeProjectAuthoringPackage({ root: projectRoot, name: '@lumpcode/cli-utils', version: '0.0.3' });
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       const resolved = assertSuccess(
@@ -79,7 +73,7 @@ describe('resolveAuthoringPackage', () => {
   it.each(SCOPED_AUTHORING_PACKAGES)(
     'RA4 never serves %s from LUMPCODE_LIBRARY_DIR, even though the lumpcode install contains it',
     async (specifier) => {
-      const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
+      const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '0.0.9' });
 
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const message = assertFailure(await resolveAuthoringPackage({ specifier, importerPath }));
@@ -89,7 +83,7 @@ describe('resolveAuthoringPackage', () => {
   );
 
   it('RA5 resolves the lumpcode package itself from LUMPCODE_LIBRARY_DIR', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       const resolved = assertSuccess(await resolveAuthoringPackage({ specifier: 'lumpcode', importerPath }));
@@ -101,7 +95,7 @@ describe('resolveAuthoringPackage', () => {
 
   it('RA6 uses a project install of lumpcode over LUMPCODE_LIBRARY_DIR', async () => {
     await writeProjectAuthoringPackage({ root: projectRoot, name: 'lumpcode', version: '0.0.5' });
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       const resolved = assertSuccess(await resolveAuthoringPackage({ specifier: 'lumpcode', importerPath }));
@@ -110,7 +104,7 @@ describe('resolveAuthoringPackage', () => {
   });
 
   it('RA7 resolves a @lumpcode subpath from the project only, reporting the owning package', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '0.0.9' });
     const specifier = '@lumpcode/recipes/schemas/backlogDesc.schema.json';
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
@@ -126,7 +120,7 @@ describe('resolveAuthoringPackage', () => {
   });
 
   it('RA8 reads the version from the resolved copy, not from the CLI', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '3.2.1' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '3.2.1' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       const resolved = assertSuccess(await resolveAuthoringPackage({ specifier: 'lumpcode', importerPath }));
@@ -147,7 +141,7 @@ describe('resolveAuthoringPackage', () => {
   });
 
   it('RA10 fails with the install message when LUMPCODE_LIBRARY_DIR has no lumpcode entry', async () => {
-    const emptyLibrary = path.join(root, 'empty-lumpcode');
+    const emptyLibrary = path.join(root(), 'empty-lumpcode');
     await fs.mkdir(emptyLibrary, { recursive: true });
     await fs.writeFile(
       path.join(emptyLibrary, 'package.json'),
@@ -164,7 +158,7 @@ describe('resolveAuthoringPackage', () => {
   it.each(['lodash', '@lumpcode/dashboard', '@lumpcode/cli', 'lumpcode-extra', '@lumpcode/recipes-extra', './helper'])(
     'RA11 rejects %s, which is not an authoring package',
     async (specifier) => {
-      const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root, version: '0.0.9' });
+      const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: root(), version: '0.0.9' });
       await withLumpcodeLibraryDir(libraryDir, async () => {
         const message = assertFailure(await resolveAuthoringPackage({ specifier, importerPath }));
         expect(message).toContain(specifier);

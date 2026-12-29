@@ -1,9 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import { groupCronStatePath } from '../workerPaths';
 import { compactUtcTime, dueCronOccurrence, dueItemId, readGroupCronState, writeGroupCronState } from './main';
 
@@ -92,16 +92,8 @@ describe('dueItemId', () => {
 });
 
 describe('group cron state file', () => {
-  let globalConfigFolderPath: string;
-  const where = () => ({ globalConfigFolderPath, projectName: 'proj', groupId: 'nightly' });
-
-  beforeEach(async () => {
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'group-cron-state-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-  });
+  const globalConfigFolderPath = useTempDir('group-cron-state-');
+  const where = () => ({ globalConfigFolderPath: globalConfigFolderPath(), projectName: 'proj', groupId: 'nightly' });
 
   it('round-trips with version 1, written atomically (no temp file left)', async () => {
     expect(await readGroupCronState(where())).toBeUndefined();
@@ -109,7 +101,7 @@ describe('group cron state file', () => {
     await writeGroupCronState({ ...where(), lastFiredAt: '2026-12-13T10:05:00.000Z' });
     expect(await readGroupCronState(where())).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:05:00.000Z' });
     const filePath = groupCronStatePath(where());
-    expect(filePath).toBe(path.join(globalConfigFolderPath, 'workers', 'proj', 'groups', 'nightly.cron.json'));
+    expect(filePath).toBe(path.join(globalConfigFolderPath(), 'workers', 'proj', 'groups', 'nightly.cron.json'));
     expect(JSON.parse(await fs.readFile(filePath, 'utf8'))).toEqual({ version: 1, lastFiredAt: '2026-12-13T10:05:00.000Z' });
     expect(await fs.readdir(path.dirname(filePath))).toEqual(['nightly.cron.json']);
   });

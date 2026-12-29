@@ -1,22 +1,17 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import { createOrchestratorStatus, type OrchestratorStatus } from './main';
 
 describe('createOrchestratorStatus', () => {
-  let dir: string;
+  const dir = useTempDir('orchestrator-status-');
   let filePath: string;
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orchestrator-status-'));
-    filePath = path.join(dir, 'status', 'orchestrator.json');
-  });
-
-  afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    filePath = path.join(dir(), 'status', 'orchestrator.json');
   });
 
   const read = async () => JSON.parse(await fs.readFile(filePath, 'utf8')) as OrchestratorStatus;
