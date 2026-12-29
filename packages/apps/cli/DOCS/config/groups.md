@@ -33,15 +33,15 @@ The path is `.lumpcode/groups/<id>.json` (or `.yml`, `.yaml`). The file name is 
 | `discoveryBranch` | Required. The branch this file is committed on: an exact name, no `*` or `?`. |
 | `include` | Lump names the group covers, `*` globs allowed. Omit for every lump. |
 | `exclude` | Lump names removed after `include`, globs allowed. |
-| `weights` | Exact lump names to an integer from 1 to 10. A lump left out weighs 1. See [Weights](#weights). |
+| `weights` | Exact lump names to an integer from 1 to 10. A lump left out weighs 1. A weight for a lump the group does not cover does nothing; the worker log warns about it each time the group fires. See [Weights](#weights). |
 | `cron` | When the group fires. A string is one cron expression in UTC; `{ "expression", "timezone" }` takes an IANA timezone. Omit for every five minutes. |
 | `disabled` | `true` stops the group from firing. |
 
-Unknown keys make the file invalid. Editors validate it through `$schema`, which the CLI ignores.
+Unknown keys make the file invalid. The one exception is a 0.11 `maxRunsPerTrigger`, which is ignored with a warning in the worker log ([delete it](../reference/migrate-0-12.md#daemons-become-groups)). Editors validate it through `$schema`, which the CLI ignores.
 
 ## Where the worker reads groups
 
-The worker reads groups from every branch it watches (`primaryBranches` in [project config](project.md)) and keeps a file only on the branch its `discoveryBranch` names. A copy of the file on another branch does nothing. So a group is changed, paused or removed by a commit on its own branch.
+The worker reads groups from every branch it watches. That is `primaryBranch`, or every remote branch `primaryBranches` expands to, globs like `feature/*` included ([project config](project.md), overridable in [local config](local.md#several-primary-branches)). It keeps a file only on the branch its `discoveryBranch` names. A copy of the file on another branch does nothing. So a group is changed, paused or removed by a commit on its own branch.
 
 `discoveryBranch` says where the group is defined, not where its lumps run: a group covers its lumps on every branch they are discovered on.
 
@@ -71,7 +71,7 @@ One group has one schedule. For two schedules, commit two groups and keep their 
 
 ## Pause a group or a lump
 
-- One group: set `"disabled": true` (or delete the file) on its branch and push.
+- One group: set `"disabled": true` (or delete the file) on its branch and push. Turns it already queued and not yet planned end `cancelled`; runs already started finish. Dropping a lump from `include` (or adding it to `exclude`) cancels that lump's queued turns the same way.
 - One lump: set `disabled` on the lump. Every group skips it.
 - Every lump on one worker: `"disabled": true` in that worker's [local config](local.md), then `lumpcode restart`. Groups still fire and plan nothing.
 
