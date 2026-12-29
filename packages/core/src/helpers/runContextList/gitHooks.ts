@@ -19,7 +19,15 @@ import type {
 } from '../../types';
 import type { GitAndWorkspaceFnsInput } from '../../types/GitAndWorkspaceFnsInput';
 import type { GitDiscardFn } from '../../types/GitDiscardFn';
-import { failure, formatExecFailureMessage, isCommitSha, isWorkspacePath, success } from '../../utils';
+import {
+  commitMessageIncludesMarker,
+  failure,
+  formatExecFailureMessage,
+  isCommitSha,
+  isWorkspacePath,
+  success,
+} from '../../utils';
+import { appendCommitTrailer } from '../appendCommitTrailer';
 import { execAsync } from '../execAsync';
 
 export type GitHookExecOutcome =
@@ -138,6 +146,7 @@ export async function commitContextChanges<V extends LumpVariables>(input: {
   context: Context;
   lumpVariables: V;
   baseBranch: BranchName;
+  commitMessage?: string | undefined;
   workspacePath: WorkspacePath;
   logger: Logger;
 }): Promise<Failure<RunLumpFailureData> | undefined> {
@@ -151,7 +160,11 @@ export async function commitContextChanges<V extends LumpVariables>(input: {
     workspacePath,
     logger,
   } = input;
-  const commitMessage = gitCommitMessageFn({ context, lumpVariables, baseBranch });
+  const marker = gitCommitMessageFn({ context, lumpVariables, baseBranch });
+  const base = input.commitMessage?.trim() || marker;
+  const commitMessage = commitMessageIncludesMarker(base, marker)
+    ? base
+    : appendCommitTrailer({ message: base, trailer: marker });
   const addCommitOutcome = await runGitResultHook({
     getResult: () =>
       gitAddCommitFn({

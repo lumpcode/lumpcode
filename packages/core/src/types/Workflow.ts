@@ -35,6 +35,8 @@ export interface WorkflowResult<RV extends JsonObject = JsonObject> {
   /** Default true. false: no commit, no push, context stays toDo. */
   push?: boolean;
   message?: string;
+  /** Commit subject (or subject + body) for Lumpcode's context commit. Marker trailer is appended automatically. */
+  commitMessage?: string;
   /** The context's trace: stored on its workflow history entry and in `contextResults`. */
   variables?: RV;
 }

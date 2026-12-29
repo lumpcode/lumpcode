@@ -104,9 +104,17 @@ Once the followup is closed, a new `lock` throws.
 `git` is the same object as in a workflow ([Commit and push to another branch](workflows.md#commit-and-push-to-another-branch)), with two differences in a followup:
 
 - `git.push()` without `to` pushes to the run's branch. When the run pushed nothing there is no such branch, and `to` is required.
-- `git.commit({ message, context })` names the context in the commit: `Address review 123 - LUMP followup: tickets - add-auth`. That suffix is not a marker: status, the open-branch count and `clean` ignore it, and `contexts.ofCommit(sha)` reads it, so a later comment on that commit reaches the same context. Without `context`, the message is kept as is.
+- `git.commit({ message, context })` names the context in a trailer and keeps your subject:
 
-`contexts.ofCommit(sha)` returns the context whose `LUMP:` marker the commit carries, else the one its `LUMP followup:` suffix names, else `undefined` (a commit by a person, or a sha a rebase removed). It fetches the branch first when it does not know the sha.
+  ```text commit
+  fix: address review 123
+
+  LUMP-Followup: tickets - add-auth
+  ```
+
+  That trailer is not a marker: status, the open-branch count and `clean` ignore it, and `contexts.ofCommit(sha)` reads it, so a later comment on that commit reaches the same context. Without `context`, the message is kept as is.
+
+`contexts.ofCommit(sha)` returns the context whose `LUMP:` marker the commit carries, else the one its `LUMP-Followup:` trailer names, else `undefined` (a commit by a person, or a sha a rebase removed). It fetches the branch first when it does not know the sha.
 
 Once the followup is closed, `git.commit` throws, and so does `git.push` to the run's branch. A push to the run's branch checks the remote right before pushing, so a branch merged or deleted during an agent turn is never pushed again.
 

@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 
 import type {
+  BranchName,
   Failure,
   Logger,
   LumpName,
@@ -35,6 +36,7 @@ import {
   resolveGetKeepHistoryFilePathFn,
   resolveProjectName,
   resolveWorkflowField,
+  wrapWorkflowWithCommitMessage,
 } from './helpers';
 
 export async function jsConfigToRunLumpInput({
@@ -105,6 +107,7 @@ export async function jsConfigToRunLumpInput({
     workflow: rawWorkflow,
     finish: rawFinish,
     followup: _followup,
+    commitMessage,
     ...rest
   } = config;
 
@@ -115,7 +118,7 @@ export async function jsConfigToRunLumpInput({
 
   const workflowResult = resolveWorkflowField(rawWorkflow);
   if (!workflowResult.success) return workflowResult;
-  const workflow = workflowResult.data;
+  const rawWorkflowFn = workflowResult.data;
 
   const discoveryResult = resolveConcreteDiscoveryBranch({
     config,
@@ -182,6 +185,15 @@ export async function jsConfigToRunLumpInput({
     : undefined;
   liveStep?.setCommandModules(commandModules);
 
+  const workflow = commitMessage
+    ? wrapWorkflowWithCommitMessage({
+        workflow: rawWorkflowFn,
+        commitMessage,
+        lumpName: lumpName as LumpName,
+        baseBranch: baseBranch as BranchName,
+        mode,
+      })
+    : rawWorkflowFn;
   const prepare = typeof rawPrepare === 'function' ? rawPrepare : undefined;
   const finish = resolveFinishField(rawFinish, mode);
 

@@ -280,6 +280,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
           cwd: projectRoot,
           lumpName,
           contextNames: runSuccess.result.contextNames,
+          contextResults: runSuccess.result.contextResults ?? [],
         });
         if (!commitRes.success) {
           return failure({

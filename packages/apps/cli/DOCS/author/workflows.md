@@ -170,6 +170,7 @@ The return value decides. Every field is optional.
 | `{ succeeded: false }` | Still committed and pushed, marked as failing. `openPr` opens the PR as a draft. |
 | `{ push: false }` | This context only: nothing is committed, its changes are discarded, and it stays to do for the next pass. The other contexts of the branch still run and are pushed. Ignored in shared mode. |
 | `{ message }` | Shown in the run output and the dashboard, and used in the default PR body. |
+| `{ commitMessage }` | The subject (and body) of the context's commit. Lumpcode appends `LUMP: <lumpName> - <contextName>` as a trailer. Wins over the lump's `commitMessage`; see [Commit message](../config/lump.md#commit-message). |
 | `{ variables }` | The context's trace: stored in its history and in `contextResults`. |
 | a thrown error | Not pushed, with the error as the message, and the branch stops. |
 

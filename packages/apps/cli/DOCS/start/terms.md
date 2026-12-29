@@ -7,7 +7,7 @@ Lumpcode has a small vocabulary. Six words carry most of the docs.
 | **Lump** | One software factory: a folder at `.lumpcode/lumps/<lumpName>/` with a config that says what to work on, the workflow for each piece, and which agent. |
 | **Context** | One unit of work in a lump: a file, a component and its test, a ticket, a package. It has a `name` and `variables` the workflow reads. |
 | **Workflow** | The async function that does one context's work: it prompts the agent, runs commands like your tests, and decides whether the branch is pushed. See [Write a workflow](../author/workflows.md). |
-| **Marker commit** | The commit Lumpcode writes for each context it commits: `LUMP: <lumpName> - <contextName>`. Lumpcode knows what is done by finding that line on your git remote. |
+| **Marker commit** | The commit Lumpcode writes for each context it commits, carrying the line `LUMP: <lumpName> - <contextName>` (the whole message, or a trailer under a custom subject). Lumpcode knows what is done by finding that line on your git remote. |
 | **Worker** | A clone you never edit, running `lumpcode start`. Committed **groups** tell it which lumps to run and when. |
 | **Project** | A git repo with a `.lumpcode/` folder. |
 
@@ -27,7 +27,7 @@ Each context is in one of three states, read from your git remote:
 
 Runs are **resumable**: finished contexts are skipped. `branchPushed` is not finished, so a context that `dependsOnContexts` another waits until you merge.
 
-If a squash drops the `LUMP: …` line, the context looks `toDo` again. Keep the line, or run `lumpcode context-status <lumpName> <contextName> --setToFinished`.
+If a squash drops the `LUMP: …` line, the context looks `toDo` again. Keep the line ([what drops it](run.md#where-done-lives)), or run `lumpcode context-status <lumpName> <contextName> --setToFinished`.
 
 ## Two modes
 

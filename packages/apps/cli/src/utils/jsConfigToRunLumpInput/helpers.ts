@@ -1,9 +1,11 @@
 import type {
   BranchFn,
+  BranchName,
   Context,
   Contexts,
   ContextsFn,
   Failure,
+  LumpName,
   RunLumpInput,
   Success,
   WorkflowFn,
@@ -37,6 +39,30 @@ export function resolveWorkflowField(workflowFn: unknown): Success<WorkflowFn> |
     return failure(`workflow must be a function (got ${kind}).`);
   }
   return success(workflowFn as WorkflowFn);
+}
+
+/**
+ * Fills `WorkflowResult.commitMessage` from the lump's `commitMessage` when the workflow returned none.
+ * Dedicated mode skips `push: false` (never committed); shared `[c]` commits those contexts too.
+ */
+export function wrapWorkflowWithCommitMessage(input: {
+  workflow: WorkflowFn;
+  commitMessage: NonNullable<LumpJsConfig['commitMessage']>;
+  lumpName: LumpName;
+  baseBranch: BranchName;
+  mode: Mode | undefined;
+}): WorkflowFn {
+  const { workflow, commitMessage, lumpName, baseBranch, mode } = input;
+  return async (workflowInput) => {
+    const returned = (await workflow(workflowInput)) ?? {};
+    if (returned.commitMessage?.trim()) return returned;
+    const { commitMessage: _blank, ...rest } = returned;
+    const result = { ...rest, succeeded: rest.succeeded ?? true, push: rest.push ?? true };
+    if (mode !== 'shared' && !result.push) return result;
+    const { context, lumpVariables } = workflowInput;
+    const resolved = commitMessage({ lumpName, context, lumpVariables, baseBranch, result }).trim();
+    return resolved ? { ...result, commitMessage: resolved } : result;
+  };
 }
 
 export function resolveGetKeepHistoryFilePathFn({

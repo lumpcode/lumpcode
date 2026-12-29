@@ -1,3 +1,4 @@
+import { parseFollowupCommitContexts } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { execGit } from '../../execGit';
@@ -133,7 +134,7 @@ describePosix('createFollowupInput: branch, isClosed and git closure checks', ()
       const { input } = await buildFollowupInput(f);
       await import('node:fs/promises').then((fs) => fs.writeFile(`${f.workspacePath}/fix.txt`, 'fix'));
       expect(await input.git.commit({ message: 'fix: review', context: input.contexts[1] })).toEqual({ committed: true });
-      expect(execGit('log -1 --format=%s', f.workspacePath)).toBe(`fix: review - LUMP followup: ${LUMP} - b`);
+      expect(parseFollowupCommitContexts({ message: execGit('log -1 --format=%B', f.workspacePath), lumpName: LUMP })).toEqual(['b']);
 
       await requestFollowupClose({ ...f.worker, id: ID, reason: 'closed' });
       f.gitSpy.start();

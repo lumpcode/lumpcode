@@ -100,7 +100,7 @@ export function modulePathFieldsMessage(found: readonly { field: string; value: 
 
 /**
  * Fails, first failure wins, on removed fields, then a bad `agent`, then module path strings in function fields,
- * then a `maxParallelRuns` that is not a positive integer, then a non-function `prepare`, `finish`, or `followup`,
+ * then a `maxParallelRuns` that is not a positive integer, then a non-function `prepare`, `finish`, `followup`, or `commitMessage`,
  * then a missing `workflow`, then a missing `contexts`, then a `contexts` that is neither a list nor a function.
  * Unknown keys and `lumpVariables` keys are never checked.
  */
@@ -139,6 +139,10 @@ export function validateLumpJsConfigFields(input: {
 
   if (fields.followup !== undefined && typeof fields.followup !== 'function') {
     return failure('followup must be a function.');
+  }
+
+  if (fields.commitMessage !== undefined && typeof fields.commitMessage !== 'function') {
+    return failure('commitMessage must be a function.');
   }
 
   if (config.workflow === undefined) {

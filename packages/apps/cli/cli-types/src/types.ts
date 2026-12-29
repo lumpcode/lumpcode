@@ -7,7 +7,7 @@ export type { ContextsKitFn } from '../../src/types/ContextsKitFn';
 export type { GroupConfig, GroupCron } from '../../src/types/GroupConfig';
 export type { LocalConfig } from '../../src/types/LocalConfig';
 export type { LumpAgentCommand, LumpAgentConfig, LumpAgentOptions } from '../../src/types/LumpAgentConfig';
-export type { LumpJsConfig } from '../../src/types/LumpJsConfig';
+export type { LumpCommitMessageFn, LumpCommitMessageFnInput, LumpJsConfig } from '../../src/types/LumpJsConfig';
 export type { MergeObjs } from '../../src/types/MergeObjs';
 export type { Mode } from '../../src/types/Mode';
 export type { OutputDetail } from '../../src/types/OutputDetail';

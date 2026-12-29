@@ -1,41 +1,49 @@
 import { describe, expect, it } from 'vitest';
 
+import { commitMessageIncludesMarker } from '../../utils';
 import {
   formatFollowupCommitMessage,
-  LUMP_FOLLOWUP_COMMIT_PREFIX,
+  LUMP_FOLLOWUP_TRAILER_KEY,
   parseFollowupCommitContexts,
 } from './main';
 
 describe('followupCommitMarker', () => {
-  it('exports the canonical prefix', () => {
-    expect(LUMP_FOLLOWUP_COMMIT_PREFIX).toBe('LUMP followup: ');
+  it('exports the canonical trailer key', () => {
+    expect(LUMP_FOLLOWUP_TRAILER_KEY).toBe('LUMP-Followup');
   });
 
   describe('formatFollowupCommitMessage', () => {
-    it('appends the marker to a single-line message', () => {
+    it('keeps a blank line after a single-line Conventional Commit subject', () => {
       expect(
-        formatFollowupCommitMessage({ message: 'Address review', lumpName: 'backlog', contextName: 'git-input' }),
-      ).toBe('Address review - LUMP followup: backlog - git-input');
+        formatFollowupCommitMessage({ message: 'fix: review', lumpName: 'backlog', contextName: 'ctx' }),
+      ).toBe('fix: review\n\nLUMP-Followup: backlog - ctx');
     });
 
-    it('trims trailing whitespace on line 1 before appending', () => {
-      expect(
-        formatFollowupCommitMessage({ message: 'Address review  \t', lumpName: 'backlog', contextName: 'ctx' }),
-      ).toBe('Address review - LUMP followup: backlog - ctx');
-    });
-
-    it('appends to line 1 only and keeps body lines verbatim', () => {
-      const message = 'Fix lint\n\nBody line one  \n  indented body line\n';
-      expect(formatFollowupCommitMessage({ message, lumpName: 'backlog', contextName: 'ctx_1' })).toBe(
-        'Fix lint - LUMP followup: backlog - ctx_1\n\nBody line one  \n  indented body line\n',
+    it('joins an existing trailer block', () => {
+      const message = 'fix: review\n\nBody.\n\nCo-authored-by: Jane <jane@example.com>';
+      expect(formatFollowupCommitMessage({ message, lumpName: 'backlog', contextName: 'ctx' })).toBe(
+        `${message}\nLUMP-Followup: backlog - ctx`,
       );
     });
 
-    it('never contains the run marker `LUMP: `', () => {
-      for (const message of ['x', 'LUMP followup', 'multi\nline', 'trailing ']) {
+    it('does not duplicate a LUMP-Followup trailer already naming the context', () => {
+      const message = 'fix: review\n\nLUMP-Followup: backlog - ctx';
+      expect(formatFollowupCommitMessage({ message, lumpName: 'backlog', contextName: 'ctx' })).toBe(message);
+    });
+
+    it('still appends when the message only names another context or lump', () => {
+      const message = 'fix: review\n\nLUMP-Followup: other - ctx\nLUMP-Followup: backlog - ctx-2';
+      expect(formatFollowupCommitMessage({ message, lumpName: 'backlog', contextName: 'ctx' })).toBe(
+        `${message}\nLUMP-Followup: backlog - ctx`,
+      );
+    });
+
+    it('never matches the run marker `LUMP: ` (status and open-branch counting)', () => {
+      for (const message of ['x', 'LUMP-Followup', 'multi\nline', 'trailing ', 'feat: y']) {
         const formatted = formatFollowupCommitMessage({ message, lumpName: 'my-lump', contextName: 'ctx' });
         expect(formatted).not.toContain('LUMP: ');
-        expect(formatted).toContain(`${LUMP_FOLLOWUP_COMMIT_PREFIX}my-lump - ctx`);
+        expect(commitMessageIncludesMarker(formatted, 'LUMP: my-lump - ctx')).toBe(false);
+        expect(formatted).toContain(`${LUMP_FOLLOWUP_TRAILER_KEY}: my-lump - ctx`);
       }
     });
 
@@ -49,7 +57,7 @@ describe('followupCommitMarker', () => {
     it('returns [] when the message has no marker for the lump', () => {
       expect(parseFollowupCommitContexts({ message: 'plain commit', lumpName: 'my-lump' })).toEqual([]);
       expect(
-        parseFollowupCommitContexts({ message: 'x - LUMP followup: other - ctx', lumpName: 'my-lump' }),
+        parseFollowupCommitContexts({ message: 'x\n\nLUMP-Followup: other - ctx', lumpName: 'my-lump' }),
       ).toEqual([]);
     });
 
@@ -59,38 +67,57 @@ describe('followupCommitMarker', () => {
 
     it('end-bounds the context name on [A-Za-z0-9_-]', () => {
       expect(
-        parseFollowupCommitContexts({ message: 'x - LUMP followup: my-lump - ctx-1.extra', lumpName: 'my-lump' }),
+        parseFollowupCommitContexts({ message: 'x\n\nLUMP-Followup: my-lump - ctx-1.extra', lumpName: 'my-lump' }),
       ).toEqual(['ctx-1']);
       expect(
-        parseFollowupCommitContexts({ message: 'x - LUMP followup: my-lump - ctx_2)', lumpName: 'my-lump' }),
+        parseFollowupCommitContexts({ message: 'x\n\nLUMP-Followup: my-lump - ctx_2)', lumpName: 'my-lump' }),
       ).toEqual(['ctx_2']);
     });
 
     it('does not match a lump whose name only shares a prefix', () => {
       expect(
-        parseFollowupCommitContexts({ message: 'x - LUMP followup: my-lump-two - ctx', lumpName: 'my-lump' }),
+        parseFollowupCommitContexts({ message: 'x\n\nLUMP-Followup: my-lump-two - ctx', lumpName: 'my-lump' }),
       ).toEqual([]);
     });
 
     it('escapes regex characters in the lump name', () => {
       expect(
-        parseFollowupCommitContexts({ message: 'x - LUMP followup: aXb - ctx', lumpName: 'a.b' }),
+        parseFollowupCommitContexts({ message: 'x\n\nLUMP-Followup: aXb - ctx', lumpName: 'a.b' }),
       ).toEqual([]);
     });
 
-    it('extracts every marker anywhere in the message (squash or rebase)', () => {
+    it('parses the LUMP-Followup trailer', () => {
+      expect(
+        parseFollowupCommitContexts({ message: 'fix: lint\n\nLUMP-Followup: my-lump - ctx-a', lumpName: 'my-lump' }),
+      ).toEqual(['ctx-a']);
+      expect(
+        parseFollowupCommitContexts({ message: 'fix: lint\n\nLUMP-Followup: my-lump-two - ctx-a', lumpName: 'my-lump' }),
+      ).toEqual([]);
+    });
+
+    it('extracts every trailer in a squash, deduplicated in order of appearance', () => {
       const squashed = [
         'Squashed followups (#42)',
         '',
-        '* Fix lint - LUMP followup: my-lump - ctx-a',
-        '* Address review - LUMP followup: my-lump - ctx-b',
-        '* Other - LUMP followup: other-lump - ctx-c',
-        '* Again - LUMP followup: my-lump - ctx-a',
+        '* Fix lint',
+        '',
+        'LUMP-Followup: my-lump - ctx-a',
+        '',
+        '* fix: review',
+        '',
+        'LUMP-Followup: my-lump - ctx-b',
+        '',
+        '* Other',
+        '',
+        'LUMP-Followup: other-lump - ctx-c',
+        'LUMP-Followup: my-lump - ctx-a',
+        'LUMP-Followup: my-lump - ctx-c',
+        'LUMP-Followup: my-lump - ctx-b',
       ].join('\n');
       expect(parseFollowupCommitContexts({ message: squashed, lumpName: 'my-lump' })).toEqual([
         'ctx-a',
         'ctx-b',
-        'ctx-a',
+        'ctx-c',
       ]);
     });
   });

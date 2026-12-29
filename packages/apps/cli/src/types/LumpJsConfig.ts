@@ -1,9 +1,13 @@
 import type {
+  BranchName,
+  Context,
+  ContextResult,
   Contexts,
   FinishInput,
   FollowupInput,
   JsonObject,
   JsonValue,
+  LumpName,
   LumpVariables,
   MaybePromise,
   PrepareInput,
@@ -50,6 +54,30 @@ type LumpFollowupFn<
   AO extends JsonObject,
   FR extends JsonValue,
 > = { followup(input: FollowupInput<V, RV, CV, AO, FR>): Promise<void> }['followup'];
+
+export type LumpCommitMessageFnInput<
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
+  CV extends JsonObject = JsonObject,
+> = {
+  lumpName: LumpName;
+  context: Context<CV>;
+  lumpVariables: V;
+  baseBranch: BranchName;
+  result: ContextResult<RV>['result'];
+};
+
+export type LumpCommitMessageFn<
+  V extends LumpVariables = LumpVariables,
+  RV extends JsonObject = JsonObject,
+  CV extends JsonObject = JsonObject,
+> = (input: LumpCommitMessageFnInput<V, RV, CV>) => string;
+
+type LumpCommitMessageMethod<
+  V extends LumpVariables,
+  RV extends JsonObject,
+  CV extends JsonObject,
+> = { commitMessage(input: LumpCommitMessageFnInput<V, RV, CV>): string }['commitMessage'];
 
 export type LumpJsConfig<
   V extends LumpVariables = LumpVariables,
@@ -105,6 +133,8 @@ export type LumpJsConfig<
   workflow: LumpWorkflowFn<V, RV, CV, AgentOptionsOf<C>, P>;
   /** Runs once per batch in `finally` after the workflow loop and push, before teardown / followup handover. */
   finish?: LumpFinishFn<V, RV, CV, P, FR>;
+  /** Commit subject (or subject + body) for a context whose workflow returned no `commitMessage`. `LUMP:` is appended as a trailer. */
+  commitMessage?: LumpCommitMessageMethod<V, RV, CV>;
   /** Runs after a dedicated run, in its own process, until the branch closes. Register listeners and return. */
   followup?: LumpFollowupFn<V, RV, CV, AgentOptionsOf<C>, FR>;
   /** Limit for the whole workflow (and `prepare`). Omitted: the engine default, 2 hours. */
