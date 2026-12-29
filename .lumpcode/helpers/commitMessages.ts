@@ -1,11 +1,35 @@
 import type { Context, LumpCommitMessageFnInput, LumpVariables } from 'lumpcode';
 
 const CONVENTIONAL_PREFIX_RE = /^(feat|fix|refactor|docs|test|chore|perf|ci|build|style|sp)(\([^)]+\))?!?: /i;
+const SCOPED_HEADLINE_RE = /^([^:(),;!?]{1,30}):\s+(.+)$/;
 const STAGE_SUFFIX_RE = /_(req|testPlan|testImpl)$/;
 const FALLBACK_REPORT_MESSAGE = 'No PR report content provided.';
+const MAX_SUBJECT_LENGTH = 72;
 
 function lowerLead(text: string): string {
     return text.replace(/^[A-Z](?=[a-z]| )/, (ch) => ch.toLowerCase());
+}
+
+function truncateSubject(subject: string, maxLength = MAX_SUBJECT_LENGTH): string {
+    if (subject.length <= maxLength) {
+        return subject;
+    }
+    const prefixEnd = subject.indexOf(': ');
+    const minKeep = prefixEnd >= 0 ? prefixEnd + 2 : 0;
+    const head = subject.slice(0, maxLength);
+
+    const clauseMatches = [...head.matchAll(/,\s+|;\s+|\s+—\s+|\s+-\s+/g)];
+    for (let i = clauseMatches.length - 1; i >= 0; i -= 1) {
+        const idx = clauseMatches[i]!.index;
+        if (idx !== undefined && idx >= minKeep + 20) {
+            return head.slice(0, idx).trimEnd();
+        }
+    }
+
+    const clipped = subject.slice(0, maxLength - 1);
+    const lastSpace = clipped.lastIndexOf(' ');
+    const cut = lastSpace > minKeep ? clipped.slice(0, lastSpace) : clipped;
+    return `${cut.replace(/[,;:\s—-]+$/, '')}…`;
 }
 
 /** Extracts the first markdown heading (or first non-empty line) from a PR report body. */
@@ -21,7 +45,7 @@ export function extractReportHeadline(report: string): string | undefined {
     return raw.replace(/\.+$/, '').trim() || undefined;
 }
 
-/** Formats a Conventional Commit subject from a PR report's headline. */
+/** Formats a concise Conventional Commit subject from a PR report's headline. */
 export function formatReportCommitMessage(input: {
     commitType: string;
     report: string;
@@ -32,9 +56,17 @@ export function formatReportCommitMessage(input: {
         return `${input.commitType}: ${input.fallbackSubject}`;
     }
     if (CONVENTIONAL_PREFIX_RE.test(headline)) {
-        return headline;
+        return truncateSubject(headline);
     }
-    return `${input.commitType}: ${lowerLead(headline)}`;
+    const scoped = SCOPED_HEADLINE_RE.exec(headline);
+    if (scoped !== null) {
+        const rawScope = scoped[1]!.trim();
+        const rawSummary = scoped[2]!.trim();
+        if (rawScope.length > 0 && !rawScope.includes('. ') && rawSummary.length > 0) {
+            return truncateSubject(`${input.commitType}(${lowerLead(rawScope)}): ${lowerLead(rawSummary)}`);
+        }
+    }
+    return truncateSubject(`${input.commitType}: ${lowerLead(headline)}`);
 }
 
 function backlogSubjectName(context: Context): string {

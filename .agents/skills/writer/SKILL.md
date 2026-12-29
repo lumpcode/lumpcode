@@ -39,7 +39,7 @@ Do not churn phrasing on a page that is already accurate and clear. If your audi
 Write the PR report to the scratch path named in the prompt before you finish (it becomes the GitHub PR body and is not committed):
 
 ```markdown
-# <one line>
+# <scope>: <short summary, <= 72 chars total as commit subject>
 
 ## Page audited
 Path of the page audited and what source files/schemas it was verified against.

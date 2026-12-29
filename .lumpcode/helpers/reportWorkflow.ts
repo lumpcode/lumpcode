@@ -144,6 +144,7 @@ export function reportWorkflow<
                 skill,
                 reportPath,
                 task,
+                commitType,
                 extraReading,
                 pendingReports,
                 allowNoChange,
@@ -227,6 +228,7 @@ function skillPrompt(input: {
     skill: string;
     reportPath: string;
     task: string;
+    commitType?: string;
     extraReading?: string[];
     pendingReports: PendingPrReport[];
     allowNoChange: boolean;
@@ -239,6 +241,11 @@ function skillPrompt(input: {
     lines.push(
         `Write the PR report (which will be used as the GitHub PR body, not committed) to @${input.reportPath} and ${input.task}.`,
     );
+    if (input.commitType !== undefined) {
+        lines.push(
+            `Start @${input.reportPath} with a short H1 heading (\`# <scope>: <summary>\`, <= 72 chars including \`${input.commitType}(<scope>): \`) — it becomes the git commit subject and PR title.`,
+        );
+    }
     if (input.allowNoChange) {
         lines.push(
             `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${input.reportPath}) and stop.`,

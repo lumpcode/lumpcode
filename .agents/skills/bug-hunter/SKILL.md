@@ -32,7 +32,7 @@ Inspect `packages/core`, `packages/recipes`, `packages/apps/cli`, `packages/apps
 A reviewer should be able to verify and merge from the PR description alone:
 
 ```markdown
-# <one-line bug summary>
+# <scope>: <short bug summary, <= 72 chars total as commit subject>
 
 ## Bug
 What was wrong and where (`file:line`), and which invariant or doc it violated.
