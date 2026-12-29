@@ -1,6 +1,6 @@
 import type { Context, LumpCommitMessageFnInput, LumpVariables } from 'lumpcode';
 
-const CONVENTIONAL_PREFIX_RE = /^(feat|fix|refactor|docs|test|chore|perf|ci|build|style)(\([^)]+\))?!?: /i;
+const CONVENTIONAL_PREFIX_RE = /^(feat|fix|refactor|docs|test|chore|perf|ci|build|style|sp)(\([^)]+\))?!?: /i;
 const STAGE_SUFFIX_RE = /_(req|testPlan|testImpl)$/;
 const FALLBACK_REPORT_MESSAGE = 'No PR report content provided.';
 
@@ -60,9 +60,9 @@ export function backlogCommitMessage<V extends LumpVariables = LumpVariables>(
             : '';
         switch (stage) {
             case 'req':
-                return `docs(spec): specify ${subject}`;
+                return `sp(req): specify ${subject}`;
             case 'testPlan':
-                return `docs(test): plan tests for ${subject}`;
+                return `sp(test): plan tests for ${subject}`;
             case 'testImpl':
                 return `test: add tests for ${subject}`;
             case 'completion':

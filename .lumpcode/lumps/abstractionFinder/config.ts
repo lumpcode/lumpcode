@@ -38,8 +38,8 @@ You can use @packages/apps/cli/cli.dupes.json to help you find repetitions.
         return {
             succeeded: true,
             commitMessage: created
-                ? `chore(abstractions): propose ${created}`
-                : 'chore(abstractions): propose CLI abstraction',
+                ? `sp(abstractions): propose ${created}`
+                : 'sp(abstractions): propose CLI abstraction',
         };
     },
 }));

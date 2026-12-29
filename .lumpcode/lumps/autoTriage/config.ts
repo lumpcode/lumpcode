@@ -52,7 +52,7 @@ Leave every todo whose stages contain manualReq untouched.
         if (check.succeeded) {
             return {
                 message: `Triaged ideas for ${date}.`,
-                commitMessage: `chore(triage): triage ideas for ${date}`,
+                commitMessage: `sp(triage): triage ideas for ${date}`,
             };
         }
         return { push: false, message: 'A manualReq todo was changed; not pushed.' };

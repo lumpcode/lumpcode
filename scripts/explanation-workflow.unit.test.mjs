@@ -538,8 +538,8 @@ describe('commitMessages', () => {
             context: { name, variables: { BACKLOG_STAGE: stage, TASK_NAME: 'ignored-when-prefixed' } },
         });
 
-        expect(forBacklog(makeInput('my-item_req', 'req'))).toBe('docs(spec): specify my-item');
-        expect(forBacklog(makeInput('my-item_testPlan', 'testPlan'))).toBe('docs(test): plan tests for my-item');
+        expect(forBacklog(makeInput('my-item_req', 'req'))).toBe('sp(req): specify my-item');
+        expect(forBacklog(makeInput('my-item_testPlan', 'testPlan'))).toBe('sp(test): plan tests for my-item');
         expect(forBacklog(makeInput('my-item_testImpl', 'testImpl'))).toBe('test: add tests for my-item');
         expect(forBacklog(makeInput('umbrella-01-core', 'impl'))).toBe('feat: umbrella-01-core');
         expect(forBacklog(makeInput('umbrella', 'completion'))).toBe('chore(backlog): complete umbrella');
