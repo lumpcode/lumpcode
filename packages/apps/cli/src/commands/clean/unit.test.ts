@@ -11,6 +11,7 @@ import { execGit, removeTempTestDirs } from '../../utils';
 import { executionWorktreePath } from '../../utils/executionWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { acquireGitCommonDirLock } from '../../utils/gitCommonDirLock';
+import { readOwnStartId } from '../../utils/processStartId';
 import { command } from './main';
 
 describe('clean command', () => {
@@ -429,5 +430,24 @@ exit 0
     expect(after.success && after.data.data!.deletedBranches).toEqual([handed]);
     expect(await fs.stat(worktreePath).then(() => true, () => false)).toBe(false);
     expect(execGit(`branch --list "${LUMP_BRANCH_PREFIX}*"`, projectRoot)).toBe('');
+  });
+
+  it('skips a branch whose worktree a live executor holds, and still cleans the others', async () => {
+    const running = createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'button', useMarkerMessage: true });
+    const other = createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'form', useMarkerMessage: true });
+    const worktreePath = executionWorktreePath({ projectRoot, branch: running });
+    await fs.mkdir(path.dirname(worktreePath), { recursive: true });
+    const reason = JSON.stringify({ pid: process.pid, startId: await readOwnStartId(), lumpExecutionId: 'le-running' });
+    execGit(`worktree add --lock --reason '${reason}' ${worktreePath} ${running}`, projectRoot);
+    await fs.writeFile(path.join(worktreePath, 'agent-work.txt'), 'in progress');
+
+    const result = await command.handlerMaker({ projectRoot, globalConfigFolderPath })({ options: {}, arguments: {} });
+
+    expectSuccess(result);
+    expect(result.data.data!.deletedBranches).toEqual([other]);
+    expect(result.data.messages.some((message) => message.includes(running) && message.includes('lumpcode cancel le-running'))).toBe(true);
+    expect(await fs.readFile(path.join(worktreePath, 'agent-work.txt'), 'utf8')).toBe('in progress');
+    expect(execGit(`branch --list ${running}`, projectRoot)).toContain(running);
+    expect(execGit('ls-remote --heads origin', projectRoot)).toContain(`${REFS_HEADS_PREFIX}${running}`);
   });
 });
