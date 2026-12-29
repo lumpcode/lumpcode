@@ -14,13 +14,6 @@ import {
 
 import { formatJsonFileContent } from '../writeJsonFile';
 import {
-  claimLegacyLock,
-  LEGACY_LOCK_FILE_NAME,
-  readLegacyLockState,
-  releaseLegacyLock,
-  releaseLegacyLockSync,
-} from './legacyLock';
-import {
   anyLockFileOwner,
   findOtherLiveHolder,
   heldTokens,
@@ -38,7 +31,6 @@ import {
   WORKSPACE_LOCK_WAIT_TIMEOUT_MS,
   type WorkspaceFileBusyError,
   type WorkspaceFileLockSpec,
-  workspaceLegacyLockFilePath,
   type WorkspaceLockHolder,
   type WorkspaceLockMode,
   workspaceLocksDirPath,
@@ -50,7 +42,6 @@ export {
   type ReleaseWorkspaceFileLockFn,
   type WorkspaceFileBusyError,
   type WorkspaceFileLockSpec,
-  workspaceLegacyLockFilePath,
   type WorkspaceLockMode,
   workspaceLocksDirPath,
 } from './messages';
@@ -78,13 +69,11 @@ async function tryAcquireWorkspaceFileLockOnce(input: {
   locksDir: string;
   pathHash: string | undefined;
   ownFileName: string;
-  /** Absent for a folder lock, which has no legacy file. */
-  legacyPath: string | undefined;
   payload: Record<string, unknown> & { token: string };
   spec: WorkspaceFileLockSpec;
   logger?: Logger;
 }): Promise<TryAcquireResult> {
-  const { locksDir, pathHash, ownFileName, legacyPath, payload, spec, logger } = input;
+  const { locksDir, pathHash, ownFileName, payload, spec, logger } = input;
   const ownPath = path.join(locksDir, ownFileName);
   const content = formatJsonFileContent({ data: payload, trailingNewline: true });
 
@@ -95,12 +84,6 @@ async function tryAcquireWorkspaceFileLockOnce(input: {
     const other = await findOtherLiveHolder({ locksDir, pathHash, ownFileName, spec, logger });
     if (other) {
       return { status: 'busy', holder: other.holder };
-    }
-    if (legacyPath !== undefined) {
-      const legacy = await claimLegacyLock({ legacyPath, content, spec, logger });
-      if (!legacy.claimed) {
-        return { status: 'busy', holder: legacy.holder };
-      }
     }
     acquired = true;
     return { status: 'acquired' };
@@ -148,14 +131,6 @@ export async function removeWorkspaceFileLocksHeldByDeadPid(input: {
     if (owner?.pid === pid && !(await ownerLiveness(owner)).live) {
       logger?.info(`Removing ${spec.staleLogNoun} left by pid ${pid} at "${filePath}"`);
       await fs.unlink(filePath).catch(() => {});
-      continue;
-    }
-    if (spec.locksDirPath === undefined && LEGACY_LOCK_FILE_NAME.test(fileName)) {
-      const legacy = await readLegacyLockState(filePath);
-      if (legacy.state === 'stale' && legacy.holder?.pid === pid) {
-        logger?.info(`Removing ${spec.staleLogNoun} left by pid ${pid} at "${filePath}"`);
-        await fs.unlink(filePath).catch(() => {});
-      }
     }
   }
 }
@@ -188,11 +163,7 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
   const normalizedWorkspacePath = path.resolve(lockedPath);
   await fs.mkdir(locksDir, { recursive: true });
 
-  const isFolderLock = spec.locksDirPath !== undefined;
-  const pathHash = isFolderLock ? undefined : workspacePathHash(normalizedWorkspacePath);
-  const legacyPath = isFolderLock
-    ? undefined
-    : workspaceLegacyLockFilePath({ globalConfigFolderPath, workspacePath: normalizedWorkspacePath, spec });
+  const pathHash = spec.locksDirPath === undefined ? workspacePathHash(normalizedWorkspacePath) : undefined;
   const startId = await ownStartId();
   const startedAt = new Date().toISOString();
 
@@ -220,7 +191,6 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
       locksDir,
       pathHash,
       ownFileName,
-      legacyPath,
       payload,
       spec,
       logger,
@@ -228,13 +198,11 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
 
     if (attempt.status === 'acquired') {
       const releaseAsync = async () => {
-        if (legacyPath !== undefined) await releaseLegacyLock(legacyPath, token);
         await fs.unlink(ownPath).catch(() => {});
         heldTokens.delete(token);
       };
       const release = Object.assign(releaseAsync, {
         sync: () => {
-          if (legacyPath !== undefined) releaseLegacyLockSync(legacyPath, token);
           try {
             fsSync.unlinkSync(ownPath);
           } catch {
