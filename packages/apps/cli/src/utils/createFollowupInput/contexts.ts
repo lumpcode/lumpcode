@@ -103,7 +103,7 @@ async function commitMessage(workspacePath: string, sha: string): Promise<string
   return gitStdout(workspacePath, ['log', '-n', '1', '--format=%B', sha, '--']).catch(() => undefined);
 }
 
-/** Read-only `contexts` with `ofCommit`: the `LUMP:` marker first, then `LUMP followup:`, among the run's contexts. */
+/** Read-only `contexts` with `ofCommit`: the `LUMP:` marker first, then the `LUMP-Followup:` trailer, among the run's contexts. */
 export function followupContexts(input: {
   entries: FollowupContext[];
   record: FollowupRecord;

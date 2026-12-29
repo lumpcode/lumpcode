@@ -18,7 +18,7 @@
 
 ### Breaking-change gate
 - Only versions shipped to npm (`npm view lumpcode versions`) count as breaking; nightlies and unreleased `dev` do not.
-- Change/remove unreleased APIs directly with no compatibility shims, warnings, or migration notes. Shipped breaking changes follow the release plan (`0.11` warn → `0.12` fail naming replacement).
+- Change/remove unreleased APIs and on-disk/git formats (commit markers, trailers, records) directly with no compatibility shims, parsers for the old form, warnings, migration notes, or "legacy" mentions in code, docs, or tests. Shipped breaking changes follow the release plan (`0.11` warn → `0.12` fail naming replacement).
 
 ### Worker VM scripts
 - `npm run azure-daemon-vm` / `hetzner-daemon-vm` (`scripts/{azure,hetzner}-daemon-vm/deploy.mjs`): keep `"daemon"` naming for existing `~/.config/{azure,hetzner}-daemon-vm/` state compatibility. Provision SSH + VM only; clone, `project-setup`, and `start` stay on-box.

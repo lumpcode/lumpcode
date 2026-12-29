@@ -83,17 +83,27 @@ describePosix('createFollowupInput: contexts, ofCommit and the plain fields', ()
       expect(await input.contexts.ofCommit(sha.slice(0, 10))).toBe(input.contexts[1]);
     });
 
-    it('resolves a followup commit by its LUMP followup: marker', async () => {
+    it('resolves a commit written by git.commit({ context }) via its LUMP-Followup: trailer', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
-      const sha = f.commitInWorkspace(`fix: review - LUMP followup: ${LUMP} - a`);
-      expect(await input.contexts.ofCommit(sha)).toBe(input.contexts[0]);
+      await fs.writeFile(path.join(f.workspacePath, 'fix.txt'), 'fix');
+      await input.git.commit({ message: 'fix: review', context: input.contexts[0] });
+      expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[0]);
     });
 
-    it('the LUMP: marker wins over a LUMP followup: marker in the same message', async () => {
+    it('resolves a squash of several LUMP-Followup: trailers to the first context named', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
-      await fs.writeFile(path.join(f.workspacePath, 'msg.txt'), `LUMP: ${LUMP} - b\n\nreverts x - LUMP followup: ${LUMP} - a\n`);
+      const squash = `Followups (#9)\n\n* fix: a\n\nLUMP-Followup: ${LUMP} - b\n\n* fix: b\n\nLUMP-Followup: ${LUMP} - a\n`;
+      await fs.writeFile(path.join(f.workspacePath, 'msg.txt'), squash);
+      execGit('commit -q --allow-empty -F msg.txt', f.workspacePath);
+      expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[1]);
+    });
+
+    it('the LUMP: marker wins over a LUMP-Followup: trailer in the same message', async () => {
+      await f.writeRecord();
+      const { input } = await buildFollowupInput(f);
+      await fs.writeFile(path.join(f.workspacePath, 'msg.txt'), `LUMP: ${LUMP} - b\n\nreverts x\n\nLUMP-Followup: ${LUMP} - a\n`);
       execGit('commit -q --allow-empty -F msg.txt', f.workspacePath);
       expect(await input.contexts.ofCommit(execGit('rev-parse HEAD', f.workspacePath))).toBe(input.contexts[1]);
     });
@@ -101,7 +111,7 @@ describePosix('createFollowupInput: contexts, ofCommit and the plain fields', ()
     it('gives undefined for a human commit, another lump, or a context outside the run', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
-      for (const message of ['fix typo by hand', `LUMP: other - a`, `LUMP: ${LUMP} - zzz`, `x - LUMP followup: ${LUMP} - zzz`]) {
+      for (const message of ['fix typo by hand', `LUMP: other - a`, `LUMP: ${LUMP} - zzz`, `x\n\nLUMP-Followup: ${LUMP} - zzz`]) {
         expect(await input.contexts.ofCommit(f.commitInWorkspace(message))).toBeUndefined();
       }
     });
@@ -109,7 +119,7 @@ describePosix('createFollowupInput: contexts, ofCommit and the plain fields', ()
     it('fetches the work branch once for a sha only on origin, then resolves it', async () => {
       await f.writeRecord();
       const { input } = await buildFollowupInput(f);
-      const sha = f.pushFromOther(WORK_BRANCH, `fix: by a reviewer - LUMP followup: ${LUMP} - b`);
+      const sha = f.pushFromOther(WORK_BRANCH, `fix: by a reviewer\n\nLUMP-Followup: ${LUMP} - b`);
       expect(() => execGit(`cat-file -e ${sha}^{commit}`, f.workspacePath)).toThrow();
       f.gitSpy.start();
 

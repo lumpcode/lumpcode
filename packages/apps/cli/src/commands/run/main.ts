@@ -202,7 +202,12 @@ async function reviewSharedRun(
     contextResults: run.result.contextResults ?? [],
   });
   if (review.data !== 'commit') return success({ messages: [RUN_SUCCESS_MESSAGE], data: run });
-  const committed = await commitSharedRunReview({ cwd: projectRoot, lumpName, contextNames });
+  const committed = await commitSharedRunReview({
+    cwd: projectRoot,
+    lumpName,
+    contextNames,
+    contextResults: run.result.contextResults ?? [],
+  });
   if (!committed.success) return failure({ messages: [committed.data.message], data: committed.data });
   return success({
     messages: [

@@ -478,7 +478,7 @@ describe('run command — shared run review (shared-run-review)', () => {
 
     expect(result.success).toBe(true);
     expect(promptSpy).toHaveBeenCalledWith(expect.objectContaining({ contextResults }));
-    expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({ contextNames: ['ctxA', 'ctxB'] }));
+    expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({ contextNames: ['ctxA', 'ctxB'], contextResults }));
   });
 });
 
