@@ -13,7 +13,7 @@ import { countWorkerRunningLumpExecutions } from '../orchestratorDispatcher';
 import type { OrchestratorStatus } from '../orchestratorStatus';
 import { openDueQueue } from '../orchestratorTick';
 import { readProcessStartId } from '../processStartId';
-import { orchestratorStatusPath, workerQueueDirPath } from '../workerPaths';
+import { orchestratorStatusPath } from '../workerPaths';
 import { writeWorkerState } from '../workerState';
 import { writeJsonFile } from '../writeJsonFile';
 import { NO_GROUP_MESSAGE, readWorkerStatus, WORKER_SHOULD_RUN_MESSAGE } from './main';
@@ -182,15 +182,28 @@ describe('readWorkerStatus', () => {
   });
 
   it('an orphan adopted by a live recoverer is not counted as a running executor', async () => {
-    await runningLumpExecution('le-adopted00000000', { worker: true });
-    const runningDir = path.join(workerQueueDirPath({ ...worker(), queue: 'execution' }), 'running');
-    const [fileName] = await fs.readdir(runningDir);
-    await fs.rename(path.join(runningDir, fileName!), path.join(runningDir, fileName!.replace(/\.json$/, '.orphan.json')));
+    const queue = openExecutionQueue(worker());
+    await queue.enqueueClaimed(fixtureLumpExecution('le-adopted00000000', { worker: true }), { pid: 999_999, startId: 'x' });
+    let adopted!: () => void;
+    const inPolicy = new Promise<void>((resolve) => (adopted = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    // This test process is the live recoverer while the policy waits.
+    const recovery = queue.recoverOrphans(async () => {
+      adopted();
+      await released;
+      return { requeue: true };
+    });
+    await inPolicy;
 
-    const status = await read();
-
-    expect(status.executionQueue.running[0]).toMatchObject({ id: 'le-adopted00000000', orphan: true });
-    expect(status.capacity.running).toBe(0);
-    expect((await countWorkerRunningLumpExecutions(openExecutionQueue(worker()))).count).toBe(0);
+    try {
+      const status = await read();
+      expect(status.executionQueue.running[0]).toMatchObject({ id: 'le-adopted00000000', ownerAlive: true, orphan: true });
+      expect(status.capacity.running).toBe(0);
+      expect((await countWorkerRunningLumpExecutions(queue)).count).toBe(0);
+    } finally {
+      release();
+      await recovery;
+    }
   });
 });
