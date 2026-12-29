@@ -54,7 +54,7 @@ Do not open a trivial nit PR (such as renaming a single local variable or tweaki
 Write the PR report to the scratch path named in the prompt before you finish (it becomes the GitHub PR body and is not committed). A reviewer should be able to merge from the PR description alone:
 
 ```markdown
-# <one line>
+# <scope>: <short summary, <= 72 chars total as commit subject>
 
 ## What changed
 Which function/cycle/module was polished and how (include before/after complexity or cycle info, plus before/after file count and total production LOC).

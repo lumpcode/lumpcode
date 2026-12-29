@@ -49,7 +49,7 @@ Do not open a tiny noise PR. If the best cohesive trim you can prove deletes few
 Write the PR report to the scratch path named in the prompt before you finish (it becomes the GitHub PR body and is not committed):
 
 ```markdown
-# <one line>
+# <scope>: <short summary, <= 72 chars total as commit subject>
 
 ## What was removed
 Bullet list of files/symbols/dependencies removed and approximate net lines deleted.

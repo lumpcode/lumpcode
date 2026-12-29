@@ -123,6 +123,7 @@ const lumps = [
         prompt: [
             `Follow @${BUGHUNTER_SKILL}`,
             `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('bugHunter')} and fix the one bug it describes with a regression test.`,
+            `Start @${scratchReportPath('bugHunter')} with a short H1 heading (\`# <scope>: <summary>\`, <= 72 chars including \`fix(<scope>): \`) — it becomes the git commit subject and PR title.`,
             `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('bugHunter')}) and stop.`,
         ].join('\n'),
     },
@@ -136,6 +137,7 @@ const lumps = [
         prompt: [
             `Follow @${POLISHER_SKILL}`,
             `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('polisher')} and land the one cohesive structural polish it describes.`,
+            `Start @${scratchReportPath('polisher')} with a short H1 heading (\`# <scope>: <summary>\`, <= 72 chars including \`refactor(<scope>): \`) — it becomes the git commit subject and PR title.`,
             `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('polisher')}) and stop.`,
         ].join('\n'),
     },
@@ -149,6 +151,7 @@ const lumps = [
         prompt: [
             `Follow @${TRIMMER_SKILL}`,
             `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('trimmer')} and land the one cohesive trim it describes.`,
+            `Start @${scratchReportPath('trimmer')} with a short H1 heading (\`# <scope>: <summary>\`, <= 72 chars including \`refactor(<scope>): \`) — it becomes the git commit subject and PR title.`,
             `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('trimmer')}) and stop.`,
         ].join('\n'),
     },
@@ -166,6 +169,7 @@ const lumps = [
             `Follow @${WRITER_SKILL}`,
             'Read @.agents/memory/writing/docs.md and @.agents/memory/writing/website.md before you edit.',
             `Write the PR report (which will be used as the GitHub PR body, not committed) to @${scratchReportPath('writer')} and land the full page audit and fixes it describes.`,
+            `Start @${scratchReportPath('writer')} with a short H1 heading (\`# <scope>: <summary>\`, <= 72 chars including \`docs(<scope>): \`) — it becomes the git commit subject and PR title.`,
             `If you find nothing meeting the skill's bar outside any pending PRs below, leave the working tree clean (do not edit any files and do not write @${scratchReportPath('writer')}) and stop.`,
         ].join('\n'),
     },
@@ -502,7 +506,7 @@ function importedNamesEndingInStep(source) {
 }
 
 describe('commitMessages', () => {
-    it('formats Conventional Commits from report headlines without double-prefixing or breaking acronyms', () => {
+    it('formats scoped Conventional Commits from report headlines without double-prefixing or breaking acronyms', () => {
         expect(formatReportCommitMessage({
             commitType: 'fix',
             report: '# Adopted orphans counted as running executors\n\n## Bug\n...',
@@ -513,7 +517,19 @@ describe('commitMessages', () => {
             commitType: 'docs',
             report: '# CLI flags: update worker-status defaults.\n',
             fallbackSubject: 'writer update',
-        })).toBe('docs: CLI flags: update worker-status defaults');
+        })).toBe('docs(CLI flags): update worker-status defaults');
+
+        expect(formatReportCommitMessage({
+            commitType: 'docs',
+            report: '# Groups page: clarify pausing and watched branches\n',
+            fallbackSubject: 'writer update',
+        })).toBe('docs(groups page): clarify pausing and watched branches');
+
+        expect(formatReportCommitMessage({
+            commitType: 'docs',
+            report: '# groups.md: clarify pausing queued turns\n',
+            fallbackSubject: 'writer update',
+        })).toBe('docs(groups.md): clarify pausing queued turns');
 
         expect(formatReportCommitMessage({
             commitType: 'refactor',
@@ -526,6 +542,24 @@ describe('commitMessages', () => {
             report: 'No PR report content provided.',
             fallbackSubject: 'bugHunter update',
         })).toBe('fix: bugHunter update');
+    });
+
+    it('keeps long report headlines within 72 chars using clause or word boundaries', () => {
+        const clauseTrimmed = formatReportCommitMessage({
+            commitType: 'docs',
+            report: '# Groups: say what happens to queued turns when you pause a group, and which branches the worker watches\n',
+            fallbackSubject: 'writer update',
+        });
+        expect(clauseTrimmed).toBe('docs(groups): say what happens to queued turns when you pause a group');
+        expect(clauseTrimmed.length).toBeLessThanOrEqual(72);
+
+        const wordTrimmed = formatReportCommitMessage({
+            commitType: 'docs',
+            report: '# Groups page: document every detail about pausing groups and cancelling queued turns in the worker\n',
+            fallbackSubject: 'writer update',
+        });
+        expect(wordTrimmed).toBe('docs(groups page): document every detail about pausing groups and…');
+        expect(wordTrimmed.length).toBeLessThanOrEqual(72);
     });
 
     it('formats stage-aware Conventional Commits for backlog items and umbrella tickets', () => {
