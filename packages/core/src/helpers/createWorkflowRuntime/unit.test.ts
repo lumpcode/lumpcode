@@ -14,6 +14,7 @@ import type {
   CommandDescriptor,
   CommandOutputEvent,
   CreateAgentInput,
+  ExtractAnswerFn,
   HistoryEntry,
   JsonObject,
   Logger,
@@ -76,6 +77,16 @@ function makeCommand(
   };
   commandFn.commandName = commandName;
   return commandFn;
+}
+
+/** A command module whose process writes `OUT` to stdout and `ERR` to stderr, then runs `tail`. */
+function answeringModule(extractAnswer: ExtractAnswerFn, tail = '') {
+  const command: AgentCommandFn = () => ({
+    executable: process.execPath,
+    args: ['-e', `process.stdout.write('OUT'); process.stderr.write('ERR'); ${tail}`],
+  });
+  command.commandName = 'answering';
+  return { command, extractAnswer };
 }
 
 describe('createWorkflowRuntime', () => {
@@ -769,5 +780,96 @@ describe('createWorkflowRuntime agent command input', () => {
       options: { tier: 'call' },
     }]);
     expect(history[0]).toMatchObject({ model: 'm1', extraArgs: ['--x'], options: { tier: 'call' } });
+  });
+
+  it.skip('gives extractAnswer unmixed stdout and stderr and returns its answer, while history and chunks stay raw', async () => {
+    const inputs: Array<{ stdout: string; stderr: string }> = [];
+    const module = answeringModule((input) => {
+      inputs.push(input);
+      return 'ANSWER';
+    });
+    const runtime = createWorkflowRuntime(runtimeInput({ command: module }));
+
+    const byDefault = await runtime.agent.prompt('hi');
+    const bySession = await (await runtime.agent.session(module, { label: 'given' })).prompt('hi');
+
+    expect(byDefault).toEqual({ output: 'ANSWER', succeeded: true, exitCode: 0, timedOut: false });
+    expect(bySession.output).toBe('ANSWER');
+    expect(inputs).toEqual([{ stdout: 'OUT', stderr: 'ERR' }, { stdout: 'OUT', stderr: 'ERR' }]);
+    expect(history.map((entry) => entry.commandResult)).toEqual(['OUTERR', 'OUTERR']);
+    const chunks = events.flatMap((event) => (event.kind === 'chunk' ? [event.chunk] : []));
+    expect(chunks.join('')).toContain('OUT');
+    expect(chunks.join('')).toContain('ERR');
+  });
+
+  it.skip("keeps an extracted '', and falls back to the raw output on undefined, a non-string or a throw (logged)", async () => {
+    const warnings: string[] = [];
+    const logger: Logger = {
+      error: () => {},
+      warn: (message) => { warnings.push(message); },
+      info: () => {},
+      verbose: () => {},
+      child: () => logger,
+    };
+    const extractors: ExtractAnswerFn[] = [
+      () => '',
+      () => undefined,
+      () => 42 as unknown as string,
+      () => { throw new Error('bad ndjson'); },
+    ];
+
+    const outputs: string[] = [];
+    for (const extract of extractors) {
+      const runtime = createWorkflowRuntime(runtimeInput({ command: answeringModule(extract), logger }));
+      const result = await runtime.agent.prompt('hi');
+      expect(result.succeeded).toBe(true);
+      outputs.push(result.output);
+    }
+
+    expect(outputs).toEqual(['', 'OUTERR', 'OUTERR', 'OUTERR']);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('bad ndjson');
+  });
+
+  it.skip('calls no extractAnswer on a failed, timed-out or skipped prompt', async () => {
+    const extract = vi.fn<ExtractAnswerFn>(() => 'ANSWER');
+    const failing = createWorkflowRuntime(runtimeInput({ command: answeringModule(extract, 'process.exit(3);') }));
+    const hanging = createWorkflowRuntime(runtimeInput({ command: answeringModule(extract, 'setInterval(() => {}, 1000);') }));
+    const skip: AgentCommandFn = () => null;
+    skip.commandName = 'skipper';
+    const skipped = createWorkflowRuntime(runtimeInput({ command: { command: skip, extractAnswer: extract } }));
+
+    const failed = await failing.agent.prompt('hi');
+    const timedOut = await hanging.agent.prompt('hi', { timeoutMillis: 500 });
+
+    expect(failed).toEqual({ output: 'OUTERR', succeeded: false, exitCode: 3, timedOut: false });
+    expect(timedOut).toMatchObject({ output: 'OUTERR', succeeded: false, timedOut: true });
+    expect(await skipped.agent.prompt('hi')).toEqual({ output: '', succeeded: true, exitCode: 0, timedOut: false });
+    expect(extract).not.toHaveBeenCalled();
+  });
+
+  it.skip('gives createAgent a runAgentCall that applies the extractAnswer it is passed', async () => {
+    let runAgentCall: CreateAgentInput['runAgentCall'] | undefined;
+    createWorkflowRuntime(runtimeInput({
+      createAgent: (input) => {
+        runAgentCall = input.runAgentCall;
+        return {
+          session: async () => { throw new Error('unused'); },
+          prompt: async () => { throw new Error('unused'); },
+        };
+      },
+    }));
+    const module = answeringModule(({ stdout }) => `answer:${stdout}`);
+
+    const result = await runAgentCall!({
+      commandFn: module.command,
+      commandName: 'host',
+      prompt: 'hi',
+      sessionId: 'host-session',
+      extractAnswer: module.extractAnswer,
+    });
+
+    expect(result.output).toBe('answer:OUT');
+    expect(history[0]?.commandResult).toBe('OUTERR');
   });
 });
