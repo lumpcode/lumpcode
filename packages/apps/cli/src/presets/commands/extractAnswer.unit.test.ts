@@ -141,7 +141,7 @@ const PRESETS: Record<string, PresetCase> = {
 
 const cases = Object.entries(PRESETS);
 
-describe.skip('preset extractAnswer', () => {
+describe('preset extractAnswer', () => {
   describe.each(cases)('%s', (_name, preset) => {
     it('returns only the closing answer of a multi-tool turn, without narration, events or stderr', () => {
       expect(preset.extract({ stdout: preset.multiTool, stderr: STDERR })).toBe('Final answer.');

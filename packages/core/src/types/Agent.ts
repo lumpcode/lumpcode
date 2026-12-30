@@ -1,4 +1,4 @@
-import type { AgentCommandFn } from './AgentCommand';
+import type { AgentCommandFn, ExtractAnswerFn } from './AgentCommand';
 import type { Context } from './Context';
 import type { JsonObject } from './Json';
 import type { LumpVariables } from './LumpVariables';
@@ -8,7 +8,7 @@ import type { ProjectRoot, WorkspacePath } from './Tagged';
 /** An agent command function, or any object with one as `command` (a command module). */
 export type AgentCommandSource<Options extends JsonObject = JsonObject> =
   | AgentCommandFn<Options>
-  | { command: AgentCommandFn<Options> };
+  | { command: AgentCommandFn<Options>; extractAnswer?: ExtractAnswerFn };
 
 /** A preset tag ('claude-code', 'grok', a custom preset), a command function or a command module. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -123,6 +123,8 @@ export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
     options?: JsonObject;
     timeoutMillis?: number;
     label?: string;
+    /** Applied to a succeeded call's stdout / stderr to fill `AgentResult.output`. */
+    extractAnswer?: ExtractAnswerFn;
   }): Promise<AgentResult>;
   /**
      * Registers a callback run once when the agent's scope ends. Core ends a workflow's scope

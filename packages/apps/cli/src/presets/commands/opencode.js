@@ -3,7 +3,7 @@
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { createOpenCodeSession } from './utils/createOpenCodeSession.js';
 import { resolveOpenCodeArgs } from './utils/resolveOpenCodeArgs.js';
-import { createNdjsonPresenter } from './utils/presentNdjson.js';
+import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { presentOpenCodeEvent } from './utils/presentOpenCodeLine.js';
 import { openCodeSessionExists, deleteOpenCodeSession } from './utils/openCodeSession.js';
 
@@ -44,3 +44,14 @@ export const command = (async ({
 });
 
 export const presentOutput = () => createNdjsonPresenter(presentOpenCodeEvent);
+
+export const extractAnswer = ({ stdout }) => {
+    const events = parseNdjsonEvents(stdout);
+    if (!events) return undefined;
+    let text = '';
+    for (const event of events) {
+        if (event.type === 'tool_use') text = '';
+        else if (event.type === 'text' && typeof event.part?.text === 'string') text += event.part.text;
+    }
+    return text;
+};

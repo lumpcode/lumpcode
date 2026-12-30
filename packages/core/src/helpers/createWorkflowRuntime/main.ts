@@ -1,7 +1,6 @@
 import type {
   Agent,
   AgentCommand,
-  AgentResult,
   CommandDescriptor,
   CommandOutputEvent,
   Context,
@@ -19,7 +18,7 @@ import type {
 } from '../../types';
 import { MAX_TIMER_DELAY_MS } from '../execBinary';
 import { createCallStreamController, type LiveCall } from './callStream';
-import { createDefaultAgent, defaultPromptLabel } from './defaultAgent';
+import { createDefaultAgent } from './defaultAgent';
 import {
   abortError,
   mergeEnv,
@@ -28,6 +27,7 @@ import {
   runRuntimeBinary,
   shellCommandText,
 } from './processRunner';
+import { createRunAgentCall } from './runAgentCall';
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
@@ -94,7 +94,6 @@ export function createWorkflowRuntime<
   const signals = [runSignal, timeoutSignal].filter((s): s is AbortSignal => s !== undefined);
   const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
 
-  const promptsInFlight = new Set<SessionId>();
   const scopeEndCallbacks: Array<() => Promise<void>> = [];
   let scopeEnded = false;
 
@@ -185,89 +184,19 @@ export function createWorkflowRuntime<
     };
   }
 
-  async function runAgentCall(
-    callInput: Parameters<CreateAgentInput<V>['runAgentCall']>[0],
-  ): Promise<AgentResult> {
-    if (signal.aborted) throw abortError();
-    if (promptsInFlight.has(callInput.sessionId)) {
-      throw new Error(`Session ${callInput.sessionId} is already running a prompt.`);
-    }
-    promptsInFlight.add(callInput.sessionId);
-
-    const call = stream.beginCall();
-    const label = callInput.label ?? defaultPromptLabel(callInput.prompt);
-    let outcome: ProcessOutcome | undefined;
-    let started = false;
-
-    try {
-      const descriptor = await callInput.commandFn({
-        prompt: callInput.prompt,
-        sessionId: callInput.sessionId,
-        ...(callInput.model !== undefined ? { model: callInput.model } : {}),
-        ...(callInput.extraArgs !== undefined ? { extraArgs: callInput.extraArgs } : {}),
-        options: callInput.options ?? {},
-        context,
-        lumpVariables,
-        projectRoot,
-        workspacePath,
-      });
-
-      if (descriptor != null) {
-        started = true;
-        emit({
-          kind: 'start',
-          callId: call.id,
-          contextName: context.name,
-          executable: descriptor.executable,
-          callKind: 'prompt',
-          label,
-          sessionId: callInput.sessionId,
-          commandName: callInput.commandName,
-          lumpVariables,
-          ...recordedSettings(callInput),
-        });
-        outcome = await runRuntimeBinary({
-          executable: descriptor.executable,
-          args: descriptor.args,
-          cwd: workspacePath,
-          env: mergeEnv(descriptor.env, undefined),
-          timeoutMillis: callInput.timeoutMillis,
-          call,
-          signal,
-          logger,
-          lumpName,
-          contextName: context.name,
-          stream,
-        });
-      } else {
-        outcome = { output: '', succeeded: true, exitCode: 0, timedOut: false, aborted: false };
-      }
-    } finally {
-      stream.finishCall(call);
-      promptsInFlight.delete(callInput.sessionId);
-      if (started) emitEnd(call, outcome);
-    }
-
-    if (!outcome) throw abortError();
-    if (started) {
-      await recordCall({
-        kind: 'prompt',
-        label,
-        command: callInput.commandName,
-        prompt: callInput.prompt,
-        outcome,
-        sessionId: callInput.sessionId,
-        settings: callInput,
-      });
-    }
-    if (outcome.aborted) throw abortError();
-    return {
-      output: outcome.output,
-      succeeded: outcome.succeeded,
-      exitCode: outcome.exitCode,
-      timedOut: outcome.timedOut,
-    };
-  }
+  const runAgentCall = createRunAgentCall<V>({
+    context,
+    lumpVariables,
+    projectRoot,
+    workspacePath,
+    signal,
+    logger,
+    lumpName,
+    stream,
+    emit,
+    emitEnd,
+    recordCall,
+  });
 
   const shell: Shell = (command, options) => runShell(command, options);
   const agent = createAgent

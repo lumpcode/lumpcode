@@ -68,6 +68,8 @@ Options are `model`, `extraArgs`, `options`, `timeoutMillis` and `label`. `optio
 
 Every prompt returns `{ output, succeeded, exitCode, timedOut }`. A failed prompt does not throw; check `succeeded`, or wrap it in `mustSucceed`.
 
+On a succeeded prompt, `output` is the agent's final answer: with every preset, the text of its last message after its last tool call, without event framing or stderr. A turn that ends on a tool call gives `''`. On a failed or timed-out prompt, `output` is the raw stdout and stderr. History and the transcript always keep the raw output. A custom command module returns raw output unless it exports `extractAnswer` ([Custom command module](agents.md#custom-command-module)).
+
 Presets load the first time a workflow uses them.
 
 ## Sessions

@@ -165,7 +165,7 @@ interface SessionOptions<Options extends JsonObject = JsonObject> extends Prompt
 }
 
 interface AgentResult {
-  output: string
+  output: string // succeeded: the final answer when the command extracts one; else stdout and stderr together
   succeeded: boolean
   exitCode: number | null
   timedOut: boolean
@@ -313,7 +313,12 @@ interface AgentCommandModule<Options extends JsonObject = JsonObject> {
   }) => Promise<string>
   sessionExists?: (input: { sessionId: string; workspacePath: string }) => Promise<boolean> // absent: never resumed
   deleteSession?: (input: { sessionId: string; workspacePath: string }) => Promise<void> // absent: data left, logged
+  extractAnswer?: ExtractAnswerFn // absent: prompt() returns raw output
 }
+
+type ExtractAnswerInput = { stdout: string; stderr: string }
+/** A succeeded prompt's final answer, for AgentResult.output; undefined keeps the raw output. */
+type ExtractAnswerFn = (input: ExtractAnswerInput) => string | undefined
 ```
 
 `Options` types the `options` a call passes and `command` reads. Each preset's is exported from `lumpcode` as `<Preset>PresetOptions` (`ClaudeCodePresetOptions`, …): `{ permissions?, outputDetail? }`. `command` receives the prompt's `sessionId`. Use that id as the chat. `createSession` creates every session, the default one of `agent.prompt()` included. A module without `createSession` still runs; Lumpcode supplies a UUID. A module that still exports `setup` or `teardown` fails to load. `sessionExists` and `deleteSession`: [Custom command module](../author/agents.md#custom-command-module).
