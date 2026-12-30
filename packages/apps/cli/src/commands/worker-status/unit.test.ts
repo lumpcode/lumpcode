@@ -87,6 +87,52 @@ describe('worker-status command', () => {
     });
   });
 
+  it.skip('prints a Health section right after Processes: git not checked yet, then checked with read and write, failing with its error and last ok, and each agent', async () => {
+    const writeStatus = (health?: Record<string, unknown>) =>
+      writeJsonFile({
+        filePath: orchestratorStatusPath(worker()),
+        mkdir: true,
+        data: { version: 1, updatedAt: new Date().toISOString(), watchedBranches: [], discoveryWorktreeSlots: [], groups: [], ...(health ? { health } : {}) },
+      });
+    const sectionAfterProcesses = async () => {
+      const result = await status();
+      expectSuccess(result);
+      const lines = result.data.messages;
+      const start = lines.indexOf('Health');
+      expect(lines[start - 1]).toBe('  orchestrator: down');
+      const end = lines.findIndex((line) => line.startsWith('Capacity:'));
+      expect(end).toBeGreaterThan(start);
+      return lines.slice(start + 1, end);
+    };
+
+    await writeStatus();
+    expect(await sectionAfterProcesses()).toEqual(['  git: not checked yet']);
+
+    await writeStatus({ git: { status: 'unknown', read: { status: 'ok', checkedAt: '2026-12-16T10:00:00.000Z', lastOkAt: '2026-12-16T10:00:00.000Z' } }, agents: [] });
+    expect(await sectionAfterProcesses()).toEqual(['  git: unknown (read ok 2026-12-16T10:00:00.000Z, write not checked)']);
+
+    await writeStatus({
+      git: {
+        status: 'error',
+        read: { status: 'ok', checkedAt: '2026-12-16T10:05:00.000Z', lastOkAt: '2026-12-16T10:05:00.000Z' },
+        write: { status: 'error', checkedAt: '2026-12-16T10:05:00.000Z', lastOkAt: '2026-12-16T09:55:00.000Z', error: 'Permission denied (publickey).' },
+      },
+      agents: [{ command: 'codex', status: 'error', checkedAt: '2026-12-16T10:04:00.000Z', lastOkAt: '2026-12-16T09:00:00.000Z', message: 'not logged in' }],
+    });
+    const failing = await sectionAfterProcesses();
+    expect(failing).toHaveLength(2);
+    expect(failing[0]).toMatch(/^ {2}git: error \(read ok 2026-12-16T10:05:00\.000Z, write error 2026-12-16T10:05:00\.000Z\)/);
+    expect(failing[0]).toContain('Permission denied (publickey).');
+    expect(failing[0]).toContain('last ok 2026-12-16T09:55:00.000Z');
+    expect(failing[1]).toMatch(/^ {2}agent codex: error /);
+    expect(failing[1]).toContain('not logged in');
+    expect(failing[1]).toContain('last ok 2026-12-16T09:00:00.000Z');
+
+    const json = await status({ json: true });
+    if (!json.success) throw new Error('unreachable');
+    expect(json.data.data?.health?.git).toMatchObject({ status: 'error', write: { error: 'Permission denied (publickey).' } });
+  });
+
   it('with the worker stopped it still prints the queues', async () => {
     await writeDesired('stopped');
     await openExecutionQueue(worker()).enqueue(fixtureLumpExecution('le-left0000000000', { worker: true }));

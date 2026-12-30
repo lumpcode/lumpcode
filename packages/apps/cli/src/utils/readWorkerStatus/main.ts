@@ -4,7 +4,7 @@ import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLoca
 import { openExecutionQueue } from '../executionQueue';
 import type { ProcessOwner } from '../fileQueue';
 import { lumpBranchName } from '../lumpBranchName';
-import type { OrchestratorStatus } from '../orchestratorStatus';
+import type { OrchestratorStatus, WorkerHealthStatus } from '../orchestratorStatus';
 import { openDueQueue } from '../orchestratorTick';
 import { isOwnerProcessLive, readProcessStartedAt } from '../processStartId';
 import { readJsonFile } from '../readJsonFile';
@@ -67,6 +67,8 @@ export type WorkerStatus = {
   groups: OrchestratorStatus['groups'];
   watchedBranches: OrchestratorStatus['watchedBranches'];
   discoveryWorktreeSlots: OrchestratorStatus['discoveryWorktreeSlots'];
+  /** The last recorded Git (and agent) health; absent until the orchestrator records one. */
+  health?: WorkerHealthStatus;
   dueQueue: { queued: WorkerStatusDueItem[]; running: WorkerStatusDueItem[] };
   executionQueue: { queued: WorkerStatusLumpExecution[]; running: WorkerStatusLumpExecution[] };
 };

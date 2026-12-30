@@ -127,6 +127,7 @@ export * from './trackExecutorLeftovers';
 export * from './transpileTypeScriptToCachedMjs';
 export * from './updateContextStatusRecord';
 export * from './validateLumpDiscoveryBranchAllowlist';
+export * from './workerHealth';
 export * from './workerLocks';
 export * from './workerLog';
 export * from './workerNotRunningWarning';

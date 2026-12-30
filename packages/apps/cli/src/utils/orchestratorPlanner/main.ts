@@ -54,6 +54,8 @@ export type PlannerContext = {
   killLeftovers?: typeof killExecutionLeftovers;
   /** Stops waiting for children: the claimed due items are re-queued. */
   signal?: AbortSignal;
+  /** Called when a slot move fails at `stage: 'fetch'`. */
+  onFetchFailure?: () => void;
 };
 
 export type PlanBatchResult = {

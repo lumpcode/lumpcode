@@ -205,6 +205,23 @@ describe('planBatch', () => {
     expect((await executions()).map((item) => item.contextNames[0]).sort()).toEqual(['m1', 's1']);
   }, 30_000);
 
+  it.skip.each([
+    ['fetch', 1],
+    ['refreshCommand', 0],
+  ] as const)('a slot move failing at %s calls onFetchFailure %i time(s)', async (stage, expected) => {
+    await setup();
+    await project.lump('a', contextsLumpConfig({ contexts: [['x', 1]] }));
+    await project.group('g', { discoveryBranch: 'main' });
+    await enqueue(project.dueItem({ lumpName: 'a' }));
+    let fetchFailures = 0;
+    const failing: BranchDiscoveryRunner = async (input) => ({ success: true, data: { ok: false, branch: input.discovery.branch, stage, error: 'fatal: Authentication failed' } });
+
+    const result = await planBatch(await context({ runBranchDiscovery: failing, onFetchFailure: () => void fetchFailures++ }));
+
+    expect(result.notReadyBranches).toEqual(['main']);
+    expect(fetchFailures).toBe(expected);
+  });
+
   it('the same lump plans the same contexts from slot 0 and slot 1, with execution worktrees present', async () => {
     await setup({ localJson: { maxParallelRun: 2, maxDiscoveryWorktrees: 2 } });
     await project.lump(

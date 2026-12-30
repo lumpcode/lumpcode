@@ -59,6 +59,8 @@ export type BranchDiscoveryContext = {
   readyDelayMs?: number;
   runBranchDiscovery?: BranchDiscoveryRunner;
   signal?: AbortSignal;
+  /** Called when a slot move fails at `stage: 'fetch'`. */
+  onFetchFailure?: () => void;
 };
 
 export function createPlannerState(): PlannerState {
