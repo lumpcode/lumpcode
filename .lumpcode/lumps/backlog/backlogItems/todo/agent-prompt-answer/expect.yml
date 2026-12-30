@@ -68,10 +68,10 @@ files:
     "+": 2
     symbols:
       createCliAgent: update
-  packages/apps/cli/src/presets/commands/utils/extractNdjsonAnswer.js:
-    desc: "New shared NDJSON line-parser helper for preset extractAnswer implementations."
+  packages/apps/cli/src/presets/commands/utils/presentNdjson.js:
+    desc: "Export shared parseNdjsonEvents helper alongside createNdjsonPresenter for preset extractAnswer implementations."
     "-": 0
-    "+": 25
+    "+": 18
     symbols:
       parseNdjsonEvents: create
   packages/apps/cli/src/presets/commands/claude-code.js:

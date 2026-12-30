@@ -1,13 +1,17 @@
-desc: "Unit and type tests for answerFormat, JSON Schema and Standard JSON Schema validation, repair retries, CommandDescriptor.cleanup, preset wiring, and narrowed mustSucceed."
+desc: "Unit and type tests for answerFormat, Standard JSON Schema v1 & DI plain JSON Schema validation, repair retries, CommandDescriptor.cleanup, preset wiring, and narrowed mustSucceed."
 files:
   packages/core/src/helpers/createWorkflowRuntime/answerFormat.unit.test.ts:
-    desc: "New unit tests for answerFormat normalization (including non-plain-object rejection), plain JSON Schema (type arrays, integer, schema-valued additionalProperties, deep-equal uniqueItems, cyclic $ref) and Standard JSON Schema v1 (with issues[].path) validation, fence stripping, in-session repair retries, per-attempt stream/history under outer promptsInFlight, remaining timeout <= 0 handling, skipped prompt returning succeeded: false, defaultAgent session rejection, and CommandDescriptor.cleanup lifecycle in both runAgentCall and runShell."
+    desc: "New unit tests for answerFormat normalization (non-plain-object rejection, invalid retries, missing ~standard.jsonSchema, missing validateJsonSchema DI for plain JSON Schema), Standard JSON Schema v1 (with issues[].path) and injected validateJsonSchema dispatch, fence stripping, in-session repair retries, per-attempt stream/history under outer promptsInFlight, remaining timeout <= 0 handling, skipped prompt returning succeeded: false, and CommandDescriptor.cleanup via runDescriptorCleanup in both runAgentCall and runShell."
     "-": 0
-    "+": 280
-  packages/core/src/types/typedVariables.types.test.ts:
-    desc: "Type tests for AgentResult<T>, StandardJsonSchema inference (with Record<string, unknown> jsonSchema.input), plain JsonSchema with explicit prompt<T>(), typed PromptOptions variable overload, and rejecting answerFormat on agent.session()."
+    "+": 230
+  packages/core/src/types/AgentCommand.types.test.ts:
+    desc: "Type tests for AgentResult<T>, StandardJsonSchema inference (with Record<string, unknown> jsonSchema.input), plain JsonObject with explicit prompt<T>() and default JsonValue, typed PromptOptions variable overload, and rejecting answerFormat on agent.session()."
     "-": 0
-    "+": 55
+    "+": 50
+  packages/apps/cli/src/utils/validateJsonSchema/unit.test.ts:
+    desc: "New unit tests for CLI Zod-backed validateJsonSchema (z.fromJSONSchema) on valid/invalid plain JSON Schemas, formatted path errors, malformed schema handling, and real Zod >=4.3 ~standard.jsonSchema compatibility."
+    "-": 0
+    "+": 70
   packages/apps/cli/src/presets/commands/answerSchema.unit.test.ts:
     desc: "New unit tests verifying native flags on claude-code/codex/antigravity/grok (including codex temp file cleanup), prompt-suffix fallback on copilot/deepseek-harness/opencode, and claude-code structured_output extraction."
     "-": 0
@@ -20,3 +24,7 @@ files:
     desc: "Test narrowed AgentResult<T> return type, preserved ShellResult & { succeeded: true } return type, and inclusion of result.error in thrown errors."
     "-": 0
     "+": 35
+  packages/recipes/src/kit/kit.types.test.ts:
+    desc: "Update mustSucceed(shellResult) type assertion to ShellResult & { succeeded: true }."
+    "-": 1
+    "+": 1

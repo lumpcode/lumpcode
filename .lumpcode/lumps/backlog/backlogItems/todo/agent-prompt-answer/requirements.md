@@ -74,7 +74,7 @@ Trace on a multi-tool turn:
 
 ### 2. Shipped preset extractors (all 7 presets)
 
-Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM, Node builtins + `./utils/` only). One shared NDJSON line-parser helper under `packages/apps/cli/src/presets/commands/utils/extractNdjsonAnswer.js` parses JSON lines from `stdout` (ignoring blank lines and non-JSON noise) and returns `undefined` when zero valid JSON events were seen so unexpected plain-text output falls back to raw `output`.
+Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM, Node builtins + `./utils/` only). One shared `parseNdjsonEvents` helper exported from the existing `packages/apps/cli/src/presets/commands/utils/presentNdjson.js` parses JSON lines from `stdout` (ignoring blank lines and non-JSON noise) and returns `undefined` when zero valid JSON events were seen so unexpected plain-text output falls back to raw `output`.
 
 | Preset | Final answer extracted from NDJSON `stdout` |
 | --- | --- |
@@ -101,7 +101,7 @@ Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM,
 1. `@lumpcode/core` types (`AgentCommand.ts`, `Agent.ts`): add `ExtractAnswerInput` and `ExtractAnswerFn`, extend `AgentCommandSource` and `CreateAgentInput['runAgentCall']`.
 2. `@lumpcode/core` runtime (`processRunner.ts`, `runAgentCall.ts`, `main.ts`, `defaultAgent.ts`): preserve `stdout`/`stderr` on `ProcessOutcome`, extract `runAgentCall` from `createWorkflowRuntime/main.ts` (currently near the 300-line lint cap) into `createWorkflowRuntime/runAgentCall.ts`, invoke `extractAnswer` defensively on succeeded non-skipped calls, and forward `extractAnswer` from object modules in `defaultAgent`.
 3. `@lumpcode/cli` & `@lumpcode/cli-types`: add `extractAnswer` to `AgentCommandModule`, re-export `ExtractAnswerFn` / `ExtractAnswerInput` from `@lumpcode/cli-types`, forward `extractAnswer` in `jsConfigToRunLumpInput/helpers.ts` and `createCliAgent/{helpers,main}.ts`.
-4. Shipped presets: add shared `packages/apps/cli/src/presets/commands/utils/extractNdjsonAnswer.js` and export `extractAnswer` from all 7 preset files (`claude-code.js`, `codex.js`, `antigravity.js`, `grok.js`, `copilot.js`, `deepseek-harness.js`, `opencode.js`).
+4. Shipped presets: add `parseNdjsonEvents` to `packages/apps/cli/src/presets/commands/utils/presentNdjson.js` and export `extractAnswer` from all 7 preset files (`claude-code.js`, `codex.js`, `antigravity.js`, `grok.js`, `copilot.js`, `deepseek-harness.js`, `opencode.js`).
 5. Docs: update `packages/apps/cli/DOCS/author/workflows.md`, `packages/apps/cli/DOCS/author/agents.md`, and `packages/apps/cli/DOCS/config/types.md`.
 6. Keep every modified file ≤ 300 effective lines (`npm run lint`).
 
@@ -129,5 +129,5 @@ Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM,
 - On a failed or timed-out prompt, `result.output` still contains raw `stdout + stderr` and `extractAnswer` is not called.
 - `keepHistory` entries and live transcripts still receive the raw process output unchanged.
 - A custom command without `extractAnswer`, or an `extractAnswer` returning `undefined`, a non-string, or throwing (logged as warning), falls back to raw output without failing the prompt; returning `''` yields `''`.
-- All 7 presets share one NDJSON line-parsing helper (`extractNdjsonAnswer.js`) with no duplicate NDJSON split/parse loops across preset files.
+- All 7 presets share one NDJSON line-parsing helper (`parseNdjsonEvents` in `presentNdjson.js`) with no duplicate NDJSON split/parse loops across preset files.
 - `npm run build`, `npm run check-types`, `npm run lint`, unit tests, and `npm run test:e2e:ci -w=@lumpcode/cli` pass with every modified file ≤ 300 effective lines.
