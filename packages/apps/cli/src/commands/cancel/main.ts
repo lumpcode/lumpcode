@@ -20,11 +20,11 @@ import { isOwnerProcessLive } from '../../utils/processStartId';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
-    lumpName: z.string().optional().describe('Cancel every queued due item and every queued or running LumpExecution of this lump'),
-    force: z.boolean().optional().describe('SIGKILL a running executor that does not stop in time, then stop its agents, remove its worktree and free its contexts'),
+    lumpName: z.string().optional().describe('Cancel every queued turn and every queued or running run of this lump'),
+    force: z.boolean().optional().describe('SIGKILL a running run that does not stop in time, then stop its agents, remove its worktree and free its contexts'),
   }),
   arguments: z.object({
-    id: z.string().optional().describe('LumpExecution or due item id from worker-status (a unique prefix is enough)'),
+    id: z.string().optional().describe('Run or queued turn id from worker-status (a unique prefix is enough)'),
   }),
 });
 
@@ -122,7 +122,7 @@ function parseSelector(input: { id: string | undefined; lumpName: string | undef
   const hasId = id !== undefined && id !== '';
   if (hasId && lumpName === undefined) return success({ id });
   if (!hasId && lumpName !== undefined) return success({ lumpName });
-  return failure('Pass one LumpExecution or due item id (from `lumpcode worker-status`), or --lumpName.');
+  return failure('Pass one run or queued turn id (from `lumpcode worker-status`), or --lumpName.');
 }
 
 function toCandidate(input: { entry: QueueListEntry<{ id: string; lumpName: string }, unknown>; kind: Candidate['kind']; folder: Candidate['folder'] }): Candidate {
@@ -156,7 +156,7 @@ function selectTargets(input: { candidates: Candidate[]; selector: Selector }): 
   const exact = candidates.filter((candidate) => candidate.id === id);
   const matches = exact.length > 0 ? exact : candidates.filter((candidate) => candidate.id.startsWith(id));
   if (matches.length === 0) {
-    return failure(`No queued or running LumpExecution or due item "${id}". Ids are in \`lumpcode worker-status\`; a finished one cannot be cancelled.`);
+    return failure(`No queued or running run or turn "${id}". Ids are in \`lumpcode worker-status\`; a finished one cannot be cancelled.`);
   }
   if (matches.length > 1) {
     return failure(`"${id}" matches ${matches.length} ids (${matches.map((match) => match.id).join(', ')}): give more of the id.`);
@@ -180,7 +180,7 @@ async function cancelTarget(input: { candidate: Candidate; queues: Queues }): Pr
   if (await queue.cancelQueued(candidate.id, cancelledResult('cancelled by lumpcode cancel'))) {
     const isExecution = candidate.kind === 'lumpExecution';
     return {
-      outcome: outcomeFor(candidate, 'cancelled', `Cancelled ${isExecution ? 'LumpExecution' : 'due item'} ${candidate.id} (${candidate.lumpName}): it will not run${isExecution ? ' and its contexts are free' : ''}.`),
+      outcome: outcomeFor(candidate, 'cancelled', `Cancelled ${isExecution ? 'run' : 'turn'} ${candidate.id} (${candidate.lumpName}): it will not run${isExecution ? ' and its contexts are free' : ''}.`),
     };
   }
   const claimed = await findClaimedRunningCandidate({ candidate, queues });
@@ -192,24 +192,24 @@ async function cancelRunning(input: { candidate: Candidate; executionQueue: Exec
   const { candidate, executionQueue } = input;
   if (candidate.kind === 'dueItem') {
     return {
-      outcome: outcomeFor(candidate, 'refused', `Due item ${candidate.id} is being planned and cannot be cancelled until its batch ends (about a minute): then cancel its LumpExecution (\`lumpcode worker-status\`).`),
+      outcome: outcomeFor(candidate, 'refused', `Turn ${candidate.id} is being planned and cannot be cancelled until its batch ends (about a minute): then cancel its run (\`lumpcode worker-status\`).`),
     };
   }
   if (candidate.orphan) {
-    return { outcome: outcomeFor(candidate, 'gone', `LumpExecution ${candidate.id}: its executor already died; the worker is cleaning it up and ends it as orphaned.`) };
+    return { outcome: outcomeFor(candidate, 'gone', `Run ${candidate.id}: its process already died; the worker is cleaning it up and ends it as orphaned.`) };
   }
   const { owner } = candidate;
   if (!owner || !(await isOwnerProcessLive(owner))) {
-    return { outcome: outcomeFor(candidate, 'gone', `LumpExecution ${candidate.id} has no live executor: the worker's next recovery ends it.`) };
+    return { outcome: outcomeFor(candidate, 'gone', `Run ${candidate.id} has no live process: the worker's next recovery ends it.`) };
   }
   if (!(await recordCancelIntentAndSignalExecutor({ executionQueue, executionId: candidate.id, owner }))) {
-    return { outcome: outcomeFor(candidate, 'gone', `LumpExecution ${candidate.id} ended before it could be cancelled.`) };
+    return { outcome: outcomeFor(candidate, 'gone', `Run ${candidate.id} ended before it could be cancelled.`) };
   }
   return {
     outcome: outcomeFor(
       candidate,
       'signalled',
-      `Sent SIGTERM to the executor of ${candidate.id} (${candidate.lumpName}, pid ${owner.pid}): it stops its agent and pushes nothing, or, already pushing, finishes the push and ends "cancelled after push".`,
+      `Sent SIGTERM to run ${candidate.id} (${candidate.lumpName}, pid ${owner.pid}): it stops its agent and pushes nothing, or, already pushing, finishes the push and ends "cancelled after push".`,
     ),
     killTarget: { candidate, owner },
   };
@@ -260,7 +260,7 @@ async function forceKillAndRecoverExecutors(input: {
     owners: toKill.map((entry) => entry.owner),
     waitMs,
     logger,
-    label: 'executor',
+    label: 'run',
   });
   const killedEntries = toKill.filter((entry) => killed.includes(entry.owner.pid));
   if (killedEntries.length > 0) {
@@ -275,8 +275,8 @@ async function forceKillAndRecoverExecutors(input: {
     const outcome = outcomes.find((candidate) => candidate.id === entry.candidate.id)!;
     outcome.outcome = 'killed';
     outcome.message = doneIdsAfterRecovery.has(entry.candidate.id)
-      ? `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; its agents are stopped, its worktree removed and its contexts freed.`
-      : `Killed the executor of ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; the worker is cleaning it up and ends it cancelled.`;
+      ? `Killed run ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; its agents are stopped, its worktree removed and its contexts freed.`
+      : `Killed run ${entry.candidate.id} (pid ${entry.owner.pid}) after the wait; the worker is cleaning it up and ends it cancelled.`;
   }
 }
 
@@ -284,6 +284,6 @@ export const command = {
   handlerMaker,
   name: 'cancel',
   description:
-    'Cancel a queued or running LumpExecution or a queued due item by id (from worker-status; a unique prefix is enough), or everything of --lumpName. A running LumpExecution stops its agent and pushes nothing; --force kills an executor that does not stop.',
+    'Cancel a queued or running run or a queued turn by id (from worker-status; a unique prefix is enough), or everything of --lumpName. A running run stops its agent and pushes nothing; --force kills one that does not stop.',
   inputSchema,
 } satisfies Command;

@@ -1,9 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import { readProcessStartId, UNKNOWN_START_ID } from '../processStartId';
 import { createFileQueue, type FileQueue, parseRunningFileName, type ProcessOwner } from './main';
 
@@ -14,26 +14,21 @@ const DEAD: ProcessOwner = { pid: 999_999_999, startId: '42' };
 const startIdSupported = process.platform === 'linux' || process.platform === 'darwin';
 
 describe('createFileQueue', () => {
-  let queueDir: string;
+  const queueDir = useTempDir('file-queue-');
   let queue: FileQueue<Job, JobResult>;
   let self: ProcessOwner;
 
   beforeEach(async () => {
-    queueDir = await fs.mkdtemp(path.join(os.tmpdir(), 'file-queue-'));
-    queue = createFileQueue<Job, JobResult>({ queueDir });
+    queue = createFileQueue<Job, JobResult>({ queueDir: queueDir() });
     self = { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' };
   });
 
-  afterEach(async () => {
-    await fs.rm(queueDir, { recursive: true, force: true });
-  });
-
-  const files = (folder: string) => fs.readdir(path.join(queueDir, folder)).then((names) => names.sort());
+  const files = (folder: string) => fs.readdir(path.join(queueDir(), folder)).then((names) => names.sort());
   const readJson = async (folder: string, name: string) =>
-    JSON.parse(await fs.readFile(path.join(queueDir, folder, name), 'utf8')) as Job & { result?: JobResult };
+    JSON.parse(await fs.readFile(path.join(queueDir(), folder, name), 'utf8')) as Job & { result?: JobResult };
   const writeRaw = async (folder: string, name: string, data: unknown) => {
-    await fs.mkdir(path.join(queueDir, folder), { recursive: true });
-    await fs.writeFile(path.join(queueDir, folder, name), JSON.stringify(data));
+    await fs.mkdir(path.join(queueDir(), folder), { recursive: true });
+    await fs.writeFile(path.join(queueDir(), folder, name), JSON.stringify(data));
   };
   const job = (id: string): Job => ({ id, payload: `p-${id}` });
 
@@ -62,7 +57,7 @@ describe('createFileQueue', () => {
 
   it('lets exactly one of two concurrent claims win', async () => {
     await queue.enqueue(job('a'));
-    const other = createFileQueue<Job, JobResult>({ queueDir });
+    const other = createFileQueue<Job, JobResult>({ queueDir: queueDir() });
     const results = await Promise.all([queue.claim('a', self), other.claim('a', { pid: process.ppid, startId: '7' })]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await files('running')).toHaveLength(1);
@@ -228,7 +223,7 @@ describe('createFileQueue', () => {
 
     it('two recoverers on the same orphan: one handles it, the other tolerates it', async () => {
       await queue.enqueueClaimed(job('a'), DEAD);
-      const other = createFileQueue<Job, JobResult>({ queueDir });
+      const other = createFileQueue<Job, JobResult>({ queueDir: queueDir() });
       const policyA = vi.fn(async () => ({ result: { status: 'orphaned' } as JobResult }));
       const policyB = vi.fn(async () => ({ result: { status: 'orphaned' } as JobResult }));
       await Promise.all([queue.recoverOrphans(policyA), other.recoverOrphans(policyB)]);
@@ -253,7 +248,7 @@ describe('createFileQueue', () => {
       for (let i = 0; i < 20; i++) {
         await queue.enqueueClaimed(job(`j${i}`), DEAD);
       }
-      const other = createFileQueue<Job, JobResult>({ queueDir });
+      const other = createFileQueue<Job, JobResult>({ queueDir: queueDir() });
       const policy = vi.fn(async () => ({ requeue: true }) as const);
       await Promise.all([queue.recoverOrphans(policy), other.recoverOrphans(policy)]);
       expect(policy).toHaveBeenCalledTimes(20);
@@ -281,7 +276,7 @@ describe('createFileQueue', () => {
   });
 
   it('watch fires on a new file and stops when closed', async () => {
-    const watcher = createFileQueue<Job, JobResult>({ queueDir, watchIntervalMs: 60_000 });
+    const watcher = createFileQueue<Job, JobResult>({ queueDir: queueDir(), watchIntervalMs: 60_000 });
     const onChange = vi.fn();
     const stop = watcher.watch(onChange);
     try {
@@ -297,7 +292,7 @@ describe('createFileQueue', () => {
   }, 15_000);
 
   it('watch re-reads periodically', async () => {
-    const watcher = createFileQueue<Job, JobResult>({ queueDir, watchIntervalMs: 20 });
+    const watcher = createFileQueue<Job, JobResult>({ queueDir: queueDir(), watchIntervalMs: 20 });
     const onChange = vi.fn();
     const stop = watcher.watch(onChange);
     try {

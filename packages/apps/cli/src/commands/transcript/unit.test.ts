@@ -128,7 +128,7 @@ describe('transcript command', () => {
     await doneLumpExecution('le-silent00000000', { createdAt: '2026-12-16T10:00:00.000Z' });
     const result = await transcript({ execution: 'le-silent00000000', noFollow: true });
     expectFailure(result);
-    expect(result.data.messages[0]).toContain('No transcript was written for LumpExecution le-silent00000000');
+    expect(result.data.messages[0]).toContain('No transcript was written for run le-silent00000000');
     expect(result.data.messages[0]).toContain('writeTranscripts is false');
   });
 

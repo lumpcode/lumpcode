@@ -81,15 +81,19 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (!stored.success) logger.warn(`${stored.data}: starting without the stored options`);
 
   const messages: string[] = [];
+  const stoppedPids: number[] = [];
   const supervisors = await listLiveWorkerProcessLockHolders({ ...worker, process: 'supervisor' });
   if (supervisors.length > 0) {
-    await stopWorkerProcesses({ owners: supervisors, waitMs, logger, label: 'supervisor' });
-    messages.push(`Stopped the supervisor (pid ${supervisors.map((holder) => holder.pid).join(', ')}).`);
+    await stopWorkerProcesses({ owners: supervisors, waitMs, logger, label: 'worker' });
+    stoppedPids.push(...supervisors.map((holder) => holder.pid));
   }
   const orchestrators = await listLiveWorkerProcessLockHolders({ ...worker, process: 'orchestrator' });
   if (orchestrators.length > 0) {
-    await stopWorkerProcesses({ owners: orchestrators, waitMs, logger, label: 'orchestrator' });
-    messages.push(`Stopped the orchestrator (pid ${orchestrators.map((holder) => holder.pid).join(', ')}).`);
+    await stopWorkerProcesses({ owners: orchestrators, waitMs, logger, label: 'worker' });
+    stoppedPids.push(...orchestrators.map((holder) => holder.pid));
+  }
+  if (stoppedPids.length > 0) {
+    messages.push(`Stopped the previous worker (pid ${stoppedPids.join(', ')}).`);
   }
 
   const maxParallelRun = cliMaxParallelRun ?? state?.maxParallelRun;
@@ -118,6 +122,6 @@ export const command = {
   handlerMaker,
   name: 'restart',
   description:
-    'Restart the project\'s worker (supervisor and orchestrator) so a new CLI version or a local.json edit applies; running lumps go on. Keeps the stored --maxParallelRun unless given a new one.',
+    'Restart the project\'s worker so a new CLI version or a local.json edit applies; active runs go on. Keeps the stored --maxParallelRun unless given a new one.',
   inputSchema,
 } satisfies Command;

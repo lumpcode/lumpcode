@@ -1,9 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import { CLI_VERSION } from '../cliVersion';
 import { readProcessStartId } from '../processStartId';
 import { workerDirPath, workerLocksDirPath, workerQueueDirPath } from '../workerPaths';
@@ -24,23 +24,15 @@ const projectName = 'demo';
 const DEAD_PID = 999_999_999;
 
 describe('workerLocks', () => {
-  let globalConfigFolderPath: string;
-  const base = () => ({ globalConfigFolderPath, projectName });
+  const globalConfigFolderPath = useTempDir('worker-locks-');
+  const base = () => ({ globalConfigFolderPath: globalConfigFolderPath(), projectName });
   const lockFiles = async (name: string) =>
     (await fs.readdir(workerLocksDirPath({ ...base(), name })).catch(() => [] as string[])).filter((f) =>
       f.endsWith('.lock'),
     );
 
-  beforeEach(async () => {
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'worker-locks-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-  });
-
   it('places worker paths under workers/<project>/', () => {
-    const dir = path.join(globalConfigFolderPath, 'workers', projectName);
+    const dir = path.join(globalConfigFolderPath(), 'workers', projectName);
     expect(workerDirPath(base())).toBe(dir);
     expect(workerLocksDirPath({ ...base(), name: 'discoveryWorktreeSlots/2' })).toBe(path.join(dir, 'locks', 'discoveryWorktreeSlots', '2'));
     expect(workerQueueDirPath({ ...base(), queue: 'execution' })).toBe(path.join(dir, 'queues', 'execution'));

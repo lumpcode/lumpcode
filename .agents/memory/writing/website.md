@@ -23,4 +23,5 @@ Positioning, vocabulary, landing layout, and docs IA for `packages/apps/website`
   - **Start**: Overview, First PR (splits CLI install from optional `/lumpcode` editor skill), Worker (assumes committed `.lumpcode/`, wipe warning next to `mode: dedicated`, links to groups), Watch it work, Core terms, How a run works, What is a software factory (kept last for pager flow).
   - **Examples** (`examples/`): overview, sweeps, issue-queues, backlogs, pipelines, building-blocks (anonymized real patterns).
   - **Author** / **Config**: Lump, Project, Local, Groups (0.11 `daemons` redirects here), Advanced, Types.
-- Keep user-facing docs free of internal worker processes (`supervisor`, `orchestrator`, `executor`) and "no dashboard" claims.
+  - **Reference**: Commands, Packages, Troubleshooting, How Lumpcode works (sole home for internal implementation terms like `LumpExecution`, supervisor, orchestrator, executor, queues), Migrate to 0.12, Migrate to 0.11.
+- Keep user-facing docs, the landing page, and the dashboard free of internal implementation names (`LumpExecution`, `supervisor`, `orchestrator`, `executor`, `due item` / `due queue`, `execution queue`) outside `reference/how-lumpcode-works.md`, and free of "no dashboard" claims. Only expose code/type names importable from `lumpcode` or real config/CLI identifiers.

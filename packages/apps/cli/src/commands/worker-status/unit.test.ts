@@ -59,11 +59,14 @@ describe('worker-status command', () => {
     expectSuccess(human);
     const text = human.data.messages.join('\n');
     expect(human.data.messages[0]).toBe(`Worker of "${projectName}": running (desired: running)`);
-    for (const section of ['Processes', 'Capacity: 0 / 2', 'Groups', 'Watched branches', 'Discovery worktree slots', 'Due queue', 'Execution queue']) {
+    for (const section of ['Process: up', 'Capacity: 0 / 2 worker run(s) active, 1 queued', 'Groups', 'Watched branches', 'Discovery worktrees', 'Waiting to plan', 'Runs']) {
       expect(text).toContain(section);
     }
-    expect(text).toContain(`supervisor: up (pid ${supervisor.pid}`);
-    expect(text).toContain('orchestrator: down');
+    expect(text).toContain(`Process: up (pid ${supervisor.pid}`);
+    expect(text).toContain('restarting scheduler');
+    expect(text).not.toContain('supervisor');
+    expect(text).not.toContain('orchestrator');
+    expect(text).not.toContain('LumpExecution');
     expect(text).toContain('global (on main) */5 * * * * UTC: ok');
     expect(text).toContain('default (on main, implicit) */5 * * * * UTC: ok');
     expect(text).toContain('0 (main worktree): main at 0123456789ab, free');
@@ -105,7 +108,7 @@ describe('worker-status command', () => {
 
     if (!result.success) throw new Error('unreachable');
     expect(result.data.messages[0]).toBe('the worker should run but does not: run `lumpcode start`');
-    expect(result.data.messages.join('\n')).toContain('supervisor: down');
+    expect(result.data.messages.join('\n')).toContain('Process: down');
     expect(result.data.data).toMatchObject({ state: 'shouldRunButDoesNot', processes: { supervisor: { up: false } } });
   });
 

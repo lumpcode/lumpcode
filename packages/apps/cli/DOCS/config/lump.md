@@ -160,7 +160,7 @@ In shared mode, `[c]` uses the message when a single context ran. To keep the ma
 
 `keepHistory: true` appends one YAML object per call to `.lumpcode/lumps/<lumpName>/history/<contextName>.yaml` (gitignored): each prompt and `shell` call of a workflow with its output, then the workflow's result. Agent output can contain secrets. History is the after-the-fact record.
 
-On a worker clone, each LumpExecution writes the live feed to `.lumpcode/lumps/<lumpName>/transcripts/<discoveryBranch>/<lumpExecutionId>.log` (gitignored, beside `history/`). That file is gated on `writeTranscripts` (omit = on), not `keepHistory`. Read it with `lumpcode transcript`, not by opening the path by hand. `lumpcode run` also prints the feed in the terminal; a laptop `run` writes no transcript.
+On a worker clone, each run writes the live feed to `.lumpcode/lumps/<lumpName>/transcripts/<discoveryBranch>/<runId>.log` (gitignored, beside `history/`). That file is gated on `writeTranscripts` (omit = on), not `keepHistory`. Read it with `lumpcode transcript`, not by opening the path by hand. `lumpcode run` also prints the feed in the terminal; a laptop `run` writes no transcript.
 
 ```yaml history/foo.yaml
 - kind: prompt

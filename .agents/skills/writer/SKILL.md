@@ -17,7 +17,7 @@ Pick **one full page** of public documentation or site copy, verify every techni
 - `packages/apps/website/` — landing and site chrome
 - Root or package `README.md` files
 
-Read `.agents/memory/writing/` (`docs.md`, `website.md`, and `articles.md` when you touch `articles/`) and follow it. In particular: a lump is a software factory; a context is a unit of work; review is a pull request the operator merges; the CLI stops at `git push` (opening a PR is opt-in via `openPr` in `finish`).
+Read `.agents/memory/writing/` (`docs.md`, `website.md`, and `articles.md` when you touch `articles/`) and follow it. In particular: a lump is a software factory; a context is a unit of work; review is a pull request the operator merges; the CLI stops at `git push` (opening a PR is opt-in via `openPr` in `finish`); and **public surface only** — outside `DOCS/reference/how-lumpcode-works.md`, only use code/type names importable from `lumpcode` (plus real config keys, CLI flags, and error codes). Never copy internal implementation names (`LumpExecution`, `supervisor`, `orchestrator`, `executor`, `due item`, `due/execution queue`, `followup host`) from source code into operator docs.
 
 Check any `## Pending review` PRs included in the prompt first and pick a different page so you do not duplicate an open PR.
 
@@ -25,7 +25,7 @@ Check any `## Pending review` PRs included in the prompt first and pick a differ
 
 1. Choose one page that has real drift or clarity issues (prioritize pages covering 0.12 features: worker, groups, followups, workflows, agents/presets, config schemas, commands, troubleshooting, and migration).
 2. Cross-check every command name, flag, default, config field, schema path, file path, and cross-link on that page against the actual source in `packages/apps/cli/src/`, `packages/core/src/`, and `packages/recipes/src/`.
-3. Fix every stale 0.11 claim (e.g. old daemon terms, removed flags/fields), wrong default, missing essential operator fact, dead link, and muddy or redundant paragraph on that page. Update closely coupled cross-links on sibling pages only when needed to stay consistent.
+3. Fix every stale 0.11 claim (e.g. old daemon terms, removed flags/fields), leaked internal implementation term (move or link internals to `DOCS/reference/how-lumpcode-works.md`), wrong default, missing essential operator fact, dead link, and muddy or redundant paragraph on that page. Update closely coupled cross-links on sibling pages only when needed to stay consistent.
 4. If you edit `packages/apps/website/`, verify `npm run typecheck -w=@lumpcode/website` passes.
 
 Leave product code, config behavior, and new features to the other lumps. Leave docs changes that need a new product decision out of scope.

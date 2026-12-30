@@ -1,10 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { expectFailure, expectSuccess } from '../../testing';
+import { expectFailure, expectSuccess, useTempDir } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { initLocalGitRepo } from '../../utils';
 import { writeJsonFile } from '../../utils/writeJsonFile';
@@ -23,32 +22,25 @@ ${followupLine}
 }
 
 describe('lump-plan command: followup', () => {
-  let projectRoot: string;
-  let globalConfigFolderPath: string;
+  const projectRoot = useTempDir('lump-plan-followup-');
+  const globalConfigFolderPath = useTempDir('lump-plan-followup-global-');
   let localConfigFolderPath: string;
 
   beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-plan-followup-'));
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-plan-followup-global-'));
-    localConfigFolderPath = path.join(projectRoot, '.lumpcode');
+    localConfigFolderPath = path.join(projectRoot(), '.lumpcode');
     await fs.mkdir(path.join(localConfigFolderPath, 'lumps', 'my-lump'), { recursive: true });
     await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
     await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'plan-followup-test' } });
-    initLocalGitRepo({ cwd: projectRoot });
-  });
-
-  afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
+    initLocalGitRepo({ cwd: projectRoot() });
   });
 
   async function plan(followupLine: string, options: Record<string, unknown> = {}) {
     await fs.writeFile(path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'), lumpConfig(followupLine), 'utf-8');
     return command.handlerMaker({
-      projectRoot,
-      runBranchInspection: inProcessBranchInspection({ projectRoot }),
+      projectRoot: projectRoot(),
+      runBranchInspection: inProcessBranchInspection({ projectRoot: projectRoot() }),
       localConfigFolderPath,
-      globalConfigFolderPath,
+      globalConfigFolderPath: globalConfigFolderPath(),
     })({ options, arguments: { lumpName: 'my-lump' } });
   }
 

@@ -18,7 +18,7 @@ lumpcode dashboard
 # Dashboard: http://127.0.0.1:4747
 ```
 
-A read-only page of what `lumpcode worker-status` prints: the worker's processes, its groups and their next fire, and the LumpExecutions queued and running. It refreshes every few seconds and warns when its data is stale. Nothing on the page can start or stop anything.
+A read-only page of what `lumpcode worker-status` prints: whether the worker is up, its groups and their next fire, and the runs queued and running. It refreshes every few seconds and warns when its data is stale. Nothing on the page can start or stop anything.
 
 It stays in the foreground until Ctrl+C. Change the port with `--port`. On a remote worker, keep the default `127.0.0.1` bind and tunnel to it:
 
@@ -30,13 +30,13 @@ ssh -L 4747:127.0.0.1:4747 my-worker
 
 ## Transcripts
 
-Every worker run writes the agent's live output to a transcript file, one per LumpExecution. Follow the latest one of a lump, or pick one by id:
+Every worker run writes the agent's live output to a transcript file. Follow the latest one of a lump, or pick one by id:
 
 ```bash
 lumpcode transcript --lumpName backlog          # the latest of this lump: last 10 lines, then live
 lumpcode transcript --lumpName backlog --lines 0 --noFollow   # whole file
-lumpcode transcript --list                      # every LumpExecution with its result, oldest first
-lumpcode transcript --execution <id>            # one LumpExecution (a unique prefix is enough)
+lumpcode transcript --list                      # every run with its result, oldest first
+lumpcode transcript --execution <id>            # one run (a unique prefix is enough)
 ```
 
 `lumpcode run` prints the same feed in the terminal; on a worker clone it also writes the file. A laptop `run` writes none. A run's [followup](../author/followups.md#logs) appends to the same file.
@@ -64,26 +64,25 @@ Too noisy? Set `agent: { options: { outputDetail: 'quiet' } }` on the lump to ke
 ## Worker status and log
 
 ```bash
-lumpcode worker-status            # processes, capacity, groups, branches, queues
+lumpcode worker-status            # worker state, capacity, groups, branches, runs
 lumpcode worker-status --json     # the same, in full
 lumpcode worker-log               # follow the worker log
 lumpcode worker-log --noFollow --lines 100
-lumpcode worker-log --execution <id>      # every line of one LumpExecution or turn
-lumpcode worker-log --process orchestrator   # only what was fired, planned, skipped, and dispatched
+lumpcode worker-log --execution <id>      # every line of one run
 ```
 
-`worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the LumpExecutions queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
+`worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the runs queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
 
-The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, and errors. It also records each [followup](../author/followups.md) a run hands over. Each line starts with its time, then the part of the worker that wrote it in brackets, and quotes the LumpExecution or turn id it is about. Filter by id with `--execution`, or by part with `--process` (values in [`worker-log`](../reference/commands.md#lumpcode-worker-log)). The agent's output is in the transcript, not here.
+The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, each [followup](../author/followups.md) handed over, and errors. Each line starts with its time, then the part of the worker that wrote it in brackets, and quotes the run or turn id it is about. Filter by run id with `--execution`, or by internal worker process with `--process` (see [How Lumpcode works](../reference/how-lumpcode-works.md#worker-logs-and-json-output)). The agent's output is in the transcript, not here.
 
 ## Cancel a run
 
 ```bash
-lumpcode cancel <id>                # a queued or running LumpExecution, or a queued turn
+lumpcode cancel <id>                # a queued or running run, or a queued turn
 lumpcode cancel --lumpName backlog  # everything queued or running for this lump
 ```
 
-A running LumpExecution stops its agent and pushes nothing; its contexts go back to `toDo`. `--force` kills one that does not stop. Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `lumpcode context-status <lumpName> <contextName> --setToFinished`.
+A running run stops its agent and pushes nothing; its contexts go back to `toDo`. `--force` kills one that does not stop. Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `lumpcode context-status <lumpName> <contextName> --setToFinished`.
 
 ## What is done
 
