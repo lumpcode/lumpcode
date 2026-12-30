@@ -1,6 +1,6 @@
 import { type Failure, type Logger, type Success, success } from '@lumpcode/core';
 
-import { DEFAULT_GROUP_CRON, groupIdFromPath, type NormalizedGroupConfig, parseGroupConfigFile } from '../groupConfig';
+import { DEFAULT_GROUP_CRON, groupFileStem, type NormalizedGroupConfig, parseGroupConfigFile } from '../groupConfig';
 import { runGitCommand } from '../runGitCommand';
 
 const GROUPS_TREE_PATH = '.lumpcode/groups';
@@ -20,7 +20,7 @@ export type BranchGroupsRead = {
   /** Files that failed to parse or validate: reported, never run. */
   invalid: Array<{ id: string; path: string; error: string }>;
   warnings: string[];
-  /** Any valid group-id file in `.lumpcode/groups/` on this branch, even an inert copy. */
+  /** Any `.json` / `.yml` / `.yaml` file in `.lumpcode/groups/` on this branch, even an inert copy or an invalid one. */
   hasGroupFiles: boolean;
   /** Any entry in `.lumpcode/daemons/` on this branch (suppresses the implicit default group). */
   hasLegacyDaemons: boolean;
@@ -32,7 +32,7 @@ const cache = new Map<string, BranchGroupsRead>();
  * Reads `.lumpcode/groups/*.{json,yml,yaml}` of one watched branch at `sha` with `git ls-tree`
  * and `git show <sha>:<path>`: no worktree, no refresh, no user code. Cached by
  * sha. A file whose `discoveryBranch` names another branch is an inert copy (one verbose line);
- * an invalid file is reported in `invalid`, never thrown. A git failure is a Failure: the
+ * an invalid file, a file name that is not a group id included, is reported in `invalid`, never thrown. A git failure is a Failure: the
  * caller keeps that branch's last read.
  */
 export async function readBranchGroups(input: {
@@ -60,7 +60,7 @@ export async function readBranchGroups(input: {
     hasLegacyDaemons: legacyDaemons.data.split('\n').some(Boolean),
   };
   for (const filePath of listed.data.split('\n').filter(Boolean).sort()) {
-    const id = groupIdFromPath(filePath);
+    const id = groupFileStem(filePath);
     if (id === undefined) continue;
     read.hasGroupFiles = true;
     const shown = await runGitCommand({ cwd: projectRoot, args: ['show', `${sha}:${filePath}`] });

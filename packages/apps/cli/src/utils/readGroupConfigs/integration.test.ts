@@ -136,6 +136,18 @@ describe('readBranchGroups and resolveWatchedGroups', () => {
     expect(resolveWatchedGroups([mainRead], { implicitPrimaryBranch: 'main' })).toEqual([]);
   });
 
+  it('a group file whose name is not a group id is invalidFile and suppresses the implicit default group', async () => {
+    await project.push('main', { '.lumpcode/groups/nightly.v2.json': JSON.stringify({ discoveryBranch: 'main', cron: '0 2 * * *' }) });
+    const mainRead = await read('main');
+    expect(mainRead.hasGroupFiles).toBe(true);
+    expect(mainRead.invalid).toEqual([
+      { id: 'nightly.v2', path: '.lumpcode/groups/nightly.v2.json', error: expect.stringContaining('a group id uses [a-zA-Z0-9_-] only') },
+    ]);
+    expect(resolveWatchedGroups([mainRead], { implicitPrimaryBranch: 'main' }).map((group) => [group.id, group.state])).toEqual([
+      ['nightly.v2', 'invalidFile'],
+    ]);
+  });
+
   it('a legacy .lumpcode/daemons/ entry suppresses the implicit default group', async () => {
     await project.push('main', { '.lumpcode/daemons/legacy.json': JSON.stringify({ discoveryBranch: 'main' }) });
     const mainRead = await read('main');
