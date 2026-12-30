@@ -86,6 +86,7 @@ describe('E2E worker lifecycle', () => {
     const status = await waitForWorkerStatus({ project, what: 'both processes up', predicate: (s) => s.processes.orchestrator.up });
     expect(status).toMatchObject({ state: 'running', processes: { supervisor: { up: true, pid: first.pid } }, groups: [{ id: 'e2e', state: 'ok' }] });
     expect(status.watchedBranches.map((branch) => branch.branch)).toEqual(['main']);
+    // impl (worker-git-health): expect(status.health?.git).toMatchObject({ status: 'ok', read: { status: 'ok' }, write: { status: 'ok' } });
 
     const done = await pollUntil({ timeoutMs: 30_000, intervalMs: 200, poll: () => readExecutionQueue(project, 'done').find((item) => item.result?.status === 'pushed') });
     const supervisorLog = await runE2eCli({ project, args: ['worker-log', '--noFollow', '--lines', '0', '--process', 'supervisor', '--json'] });
