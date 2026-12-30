@@ -63,7 +63,7 @@ export type AgentCommandSource<Options extends JsonObject = JsonObject> =
   - Succeeded process (`outcome.succeeded === true`) with no `extractAnswer`: returns raw `outcome.output` (existing custom commands and bare `AgentCommandFn`s stay unchanged).
   - Succeeded process with `extractAnswer`: calls `extractAnswer({ stdout: outcome.stdout, stderr: outcome.stderr })` inside `try / catch`:
     - Returned `string` (including `''` on a pure tool-only turn with no closing text): used as `AgentResult.output`.
-    - Returned `undefined` (for example stdout was not recognized NDJSON): falls back to `outcome.output`.
+    - Returned `undefined` or a non-string value (for example stdout was not recognized NDJSON, or an untyped JS module returned another type): falls back to `outcome.output`.
     - Thrown error: logs a warning via `logger?.warn(...)` and falls back to `outcome.output` without failing the prompt.
 
 Trace on a multi-tool turn:
@@ -78,15 +78,16 @@ Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM,
 
 | Preset | Final answer extracted from NDJSON `stdout` |
 | --- | --- |
-| `claude-code` | `result` string on the last `type === 'result'` event; if absent, joined `type === 'text'` blocks of the last `type === 'assistant'` message that contained text; `''` if valid NDJSON had neither. |
-| `codex` | `item.text` of the last `type === 'item.completed'` event whose `item.type === 'agent_message'`; `''` if valid NDJSON had none. |
-| `antigravity` | `result.response` on the last `event === 'result'` event; if absent, concatenated `text_delta` chunks of the last `step_update` `agent_response` step; `''` if valid NDJSON had neither. |
+| `claude-code` | `result` string on the last `type === 'result'` event; if absent, joined text (`typeof message.content === 'string'` or `type === 'text'` blocks) of the last `type === 'assistant'` message after any `tool_use` block (resetting on `tool_use`); `''` if valid NDJSON had neither. |
+| `codex` | `item.text` of the last `type === 'item.completed'` event whose `item.type === 'agent_message'` after the last tool item (`command_execution`, `file_change`, `mcp_tool_call`; resetting on tool items); `''` if valid NDJSON had none. |
+| `antigravity` | `result.response` on the last `event === 'result'` event; if absent, concatenated `text_delta` chunks of the last `step_update` `agent_response` step (grouped by `step_index`, resetting on any `tool` or subagent step); `''` if valid NDJSON had neither. |
 | `grok` | Concatenated `data` of `type === 'text'` events after the last `type === 'tool_call'` event (resetting the buffer on every `tool_call`); `''` if valid NDJSON had none after the last tool call. |
-| `copilot` | Text (`content`, `delta`, or `text`) of the last `type === 'assistant.message'` event, or concatenated `assistant.message_delta` chunks after the last `tool.execution_start` when no `assistant.message` followed; `''` if valid NDJSON had neither. |
-| `deepseek-harness` | `text` on the last `type === 'final'` event; if absent, `text` on the last `type === 'text'` event after the last `tool_call`; `''` if valid NDJSON had neither. |
+| `copilot` | Text (`content`, `delta`, or `text`) of the last `type === 'assistant.message'` event after the last `tool.execution_start`, or concatenated `assistant.message_delta` chunks after the last `tool.execution_start` when no `assistant.message` followed (resetting both on every `tool.execution_start`); `''` if valid NDJSON had neither. |
+| `deepseek-harness` | `text` on the last `type === 'final'` event; if absent, `text` on the last `type === 'text'` event after the last `tool_call` (resetting on every `tool_call`); `''` if valid NDJSON had neither. |
 | `opencode` | Concatenated `part.text` of `type === 'text'` events after the last `type === 'tool_use'` event (resetting on every `tool_use`); `''` if valid NDJSON had none after the last tool use. |
 
-- Extractors preserve exact message text (do not strip internal formatting; trim only if needed? No: return the event's text as emitted by the harness so callers decide whether to `.trim()`).
+- All 7 presets reset their captured text on tool events (while keeping authoritative `result` / `final` events primary where present), so a turn that narrates before a tool and exits `0` with no closing text returns `''` rather than pre-tool narration.
+- Extractors return the event's text as emitted by the harness (do not strip internal formatting or auto-trim; callers decide whether to `.trim()`).
 - Extractors must not mutate module-level state so parallel lump lines never interfere.
 
 ### 3. CLI module loading and wiring
@@ -98,7 +99,7 @@ Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM,
 ## Technical approach
 
 1. `@lumpcode/core` types (`AgentCommand.ts`, `Agent.ts`): add `ExtractAnswerInput` and `ExtractAnswerFn`, extend `AgentCommandSource` and `CreateAgentInput['runAgentCall']`.
-2. `@lumpcode/core` runtime (`processRunner.ts`, `main.ts`, `defaultAgent.ts`): preserve `stdout`/`stderr` on `ProcessOutcome`, invoke `extractAnswer` defensively on succeeded non-skipped calls in `runAgentCall`, forward `extractAnswer` from object modules in `defaultAgent`.
+2. `@lumpcode/core` runtime (`processRunner.ts`, `runAgentCall.ts`, `main.ts`, `defaultAgent.ts`): preserve `stdout`/`stderr` on `ProcessOutcome`, extract `runAgentCall` from `createWorkflowRuntime/main.ts` (currently near the 300-line lint cap) into `createWorkflowRuntime/runAgentCall.ts`, invoke `extractAnswer` defensively on succeeded non-skipped calls, and forward `extractAnswer` from object modules in `defaultAgent`.
 3. `@lumpcode/cli` & `@lumpcode/cli-types`: add `extractAnswer` to `AgentCommandModule`, re-export `ExtractAnswerFn` / `ExtractAnswerInput` from `@lumpcode/cli-types`, forward `extractAnswer` in `jsConfigToRunLumpInput/helpers.ts` and `createCliAgent/{helpers,main}.ts`.
 4. Shipped presets: add shared `packages/apps/cli/src/presets/commands/utils/extractNdjsonAnswer.js` and export `extractAnswer` from all 7 preset files (`claude-code.js`, `codex.js`, `antigravity.js`, `grok.js`, `copilot.js`, `deepseek-harness.js`, `opencode.js`).
 5. Docs: update `packages/apps/cli/DOCS/author/workflows.md`, `packages/apps/cli/DOCS/author/agents.md`, and `packages/apps/cli/DOCS/config/types.md`.
@@ -107,9 +108,9 @@ Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM,
 ## Testing strategy
 
 - **Unit (`@lumpcode/core`)**:
-  - `packages/core/src/helpers/createWorkflowRuntime/unit.test.ts`: `extractAnswer` receives unmixed `stdout`/`stderr` and sets `result.output` on success while `onHistoryEntry` keeps raw `stdout + stderr`; `''` return is preserved; `undefined` return falls back to raw output; thrown `extractAnswer` logs a warning and falls back to raw output; failed (non-zero / timeout) and skipped (`null`) calls do not call `extractAnswer` and keep raw failure output / `''`; `defaultAgent` forwards `extractAnswer` from object modules.
+  - `packages/core/src/helpers/createWorkflowRuntime/unit.test.ts`: `extractAnswer` receives unmixed `stdout`/`stderr` and sets `result.output` on success while `onHistoryEntry` keeps raw `stdout + stderr`; `''` return is preserved; `undefined` and non-string returns fall back to raw output; thrown `extractAnswer` logs a warning and falls back to raw output; failed (non-zero / timeout) and skipped (`null`) calls do not call `extractAnswer` and keep raw failure output / `''`; `defaultAgent` forwards `extractAnswer` from object modules.
 - **Unit (`@lumpcode/cli`)**:
-  - `packages/apps/cli/src/presets/commands/extractAnswer.unit.test.ts`: covers all 7 presets on multi-tool transcripts (extracts final answer only, drops narration/thinking/tool events/stderr), pure tool-only transcripts (`''`), non-JSON plain output (`undefined` fallback), and parallel-call statelessness.
+  - `packages/apps/cli/src/presets/commands/extractAnswer.unit.test.ts`: covers all 7 presets on multi-tool transcripts (extracts final answer only, drops narration/thinking/tool events/stderr), tool-ending turns with pre-tool narration (`''`, not pre-tool narration), pure tool-only transcripts (`''`), `claude-code` string `message.content` fallback, non-JSON plain output (`undefined` fallback), and parallel-call statelessness.
   - `packages/apps/cli/src/utils/createCliAgent/unit.test.ts`: verifies `extractAnswer` is forwarded from both tag-loaded and inline `AgentCommandModule`s to `runAgentCall`.
   - `packages/apps/cli/src/utils/jsConfigToRunLumpInput/testing/general.unit.test.ts`: verifies `loadWorkflowCommandModule` preserves exported `extractAnswer`.
   - `packages/apps/cli/src/types/AgentCommandModule.types.test.ts`: type-checks `extractAnswer` on `AgentCommandModule`.
@@ -124,9 +125,9 @@ Every shipped preset runs in NDJSON mode and exports `extractAnswer` (plain ESM,
 
 ## Acceptance criteria
 
-- On a succeeded prompt with any of the 7 shipped presets, `result.output` equals the final assistant message extracted from NDJSON `stdout` (no JSON event framing, no stderr, no pre-tool narration).
+- On a succeeded prompt with any of the 7 shipped presets, `result.output` equals the final assistant message extracted from NDJSON `stdout` (no JSON event framing, no stderr, no pre-tool narration), and a turn ending on a tool call with no closing text returns `''`.
 - On a failed or timed-out prompt, `result.output` still contains raw `stdout + stderr` and `extractAnswer` is not called.
 - `keepHistory` entries and live transcripts still receive the raw process output unchanged.
-- A custom command without `extractAnswer`, or an `extractAnswer` returning `undefined` or throwing (logged as warning), falls back to raw output without failing the prompt; returning `''` yields `''`.
+- A custom command without `extractAnswer`, or an `extractAnswer` returning `undefined`, a non-string, or throwing (logged as warning), falls back to raw output without failing the prompt; returning `''` yields `''`.
 - All 7 presets share one NDJSON line-parsing helper (`extractNdjsonAnswer.js`) with no duplicate NDJSON split/parse loops across preset files.
 - `npm run build`, `npm run check-types`, `npm run lint`, unit tests, and `npm run test:e2e:ci -w=@lumpcode/cli` pass with every modified file ≤ 300 effective lines.

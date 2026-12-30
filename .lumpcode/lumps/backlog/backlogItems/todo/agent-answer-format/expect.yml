@@ -23,10 +23,11 @@ files:
     symbols:
       CommandDescriptor: update
       AgentCommandInput: update
+      ExtractAnswerInput: update
   packages/core/src/types/Agent.ts:
-    desc: "Parameterize AgentResult<T = string> with error?: string on failure, split SessionPromptOptions from call-only PromptOptions.answerFormat, add typed prompt overloads, and accept answerFormat on CreateAgentInput.runAgentCall."
+    desc: "Parameterize AgentResult<T = string> with error?: string on failure, split SessionPromptOptions from call-only PromptOptions.answerFormat, add 4 typed prompt overloads, and return Promise<AgentResult<unknown>> from CreateAgentInput.runAgentCall."
     "-": 20
-    "+": 55
+    "+": 62
     symbols:
       PromptOptions: update
       SessionOptions: update
@@ -48,24 +49,36 @@ files:
     desc: "Re-export formatAnswerSchemaPrompt from core utils barrel."
     "-": 0
     "+": 1
-  packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts:
-    desc: "New core owner for answerFormat normalization, Standard JSON Schema and plain JSON Schema validation, markdown fence stripping, and repair prompt building."
+  packages/core/src/helpers/createWorkflowRuntime/validateJsonSchema.ts:
+    desc: "New plain JSON Schema draft-07/draft-2020-12 validator (type arrays, integer, schema-valued additionalProperties, deep-equal uniqueItems, $defs/$ref with cycle guard)."
     "-": 0
-    "+": 220
+    "+": 160
+    symbols:
+      validateJsonSchema: create
+  packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts:
+    desc: "New core owner for answerFormat normalization, Standard JSON Schema v1 validation (with issues[].path), markdown fence stripping, and repair prompt building."
+    "-": 0
+    "+": 110
     symbols:
       normalizeAnswerFormat: create
       parseAndValidateAnswer: create
       buildRepairPrompt: create
-  packages/core/src/helpers/createWorkflowRuntime/main.ts:
-    desc: "Run descriptor.cleanup in finally and execute answerFormat parsing, validation, and in-session repair retries in runAgentCall."
+  packages/core/src/helpers/createWorkflowRuntime/runAgentCall.ts:
+    desc: "Run descriptor.cleanup in finally per attempt, fail skipped prompts when answerFormat is set, and execute parsing, validation, and in-session repair retries under outer promptsInFlight."
     "-": 10
-    "+": 65
+    "+": 75
+    symbols:
+      createRunAgentCall: update
+  packages/core/src/helpers/createWorkflowRuntime/main.ts:
+    desc: "Run descriptor.cleanup in runShell finally block when passed a CommandDescriptor."
+    "-": 1
+    "+": 8
     symbols:
       createWorkflowRuntime: update
   packages/core/src/helpers/createWorkflowRuntime/defaultAgent.ts:
-    desc: "Forward call-only answerFormat from prompt() to runAgentCall."
+    desc: "Forward call-only answerFormat from prompt() to runAgentCall and reject answerFormat on agent.session() at runtime."
     "-": 4
-    "+": 8
+    "+": 12
     symbols:
       createDefaultAgent: update
   packages/apps/cli/cli-types/src/types.ts:
@@ -77,15 +90,15 @@ files:
     "-": 0
     "+": 1
   packages/apps/cli/src/utils/createCliAgent/helpers.ts:
-    desc: "Reject answerFormat in validateSessionOptions."
+    desc: "Reject answerFormat in validateSessionOptions and hold extracted helper from main.ts so main.ts stays <= 300 effective lines."
     "-": 1
-    "+": 6
+    "+": 20
     symbols:
       validateSessionOptions: update
   packages/apps/cli/src/utils/createCliAgent/main.ts:
-    desc: "Forward call-only answerFormat in session.prompt() to runAgentCall."
-    "-": 2
-    "+": 6
+    desc: "Forward call-only answerFormat in session.prompt() to runAgentCall while staying under the 300-line limit."
+    "-": 14
+    "+": 8
     symbols:
       createCliAgent: update
   packages/apps/cli/src/presets/commands/utils/appendAnswerSchemaPrompt.js:
@@ -100,6 +113,7 @@ files:
     "+": 14
     symbols:
       command: update
+      extractAnswer: update
   packages/apps/cli/src/presets/commands/codex.js:
     desc: "Write answerSchema to a temp file in os.tmpdir(), pass --output-schema before resume, and return cleanup to remove it."
     "-": 2
@@ -137,9 +151,9 @@ files:
     symbols:
       command: update
   packages/recipes/src/kit/mustSucceed/main.ts:
-    desc: "Widen mustSucceed to AgentResult<unknown> | ShellResult, narrow return type to Extract<R, { succeeded: true }>, and include result.error in thrown errors."
+    desc: "Constrain mustSucceed to R extends { succeeded: boolean; output: unknown; error?: string }, return R & { succeeded: true }, and include result.error in thrown errors."
     "-": 4
-    "+": 10
+    "+": 12
     symbols:
       mustSucceed: update
   packages/apps/cli/DOCS/author/workflows.md:

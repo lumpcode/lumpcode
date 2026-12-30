@@ -1,13 +1,13 @@
 desc: "Unit and type tests for clean final agent answer extraction across @lumpcode/core, @lumpcode/cli, and all 7 shipped presets."
 files:
   packages/core/src/helpers/createWorkflowRuntime/unit.test.ts:
-    desc: "Test extractAnswer on succeeded prompts (unmixed stdout/stderr, empty string preserved, undefined and thrown fallbacks, raw history preserved, skipped/failed calls bypass extractor, defaultAgent object module forwarding)."
+    desc: "Test extractAnswer on succeeded prompts (unmixed stdout/stderr, empty string preserved, undefined, non-string, and thrown fallbacks, raw history preserved, skipped/failed calls bypass extractor, defaultAgent object module forwarding)."
     "-": 0
-    "+": 110
+    "+": 120
   packages/apps/cli/src/presets/commands/extractAnswer.unit.test.ts:
-    desc: "New unit tests covering extractAnswer across all 7 presets: multi-tool transcripts, pure tool-only transcripts, plain non-JSON fallback, and parallel statelessness."
+    desc: "New unit tests covering extractAnswer across all 7 presets: multi-tool transcripts, tool-ending turns with pre-tool narration returning '', pure tool-only transcripts, claude-code string content fallback, plain non-JSON fallback, and parallel statelessness."
     "-": 0
-    "+": 170
+    "+": 210
   packages/apps/cli/src/utils/createCliAgent/unit.test.ts:
     desc: "Test that createCliAgent forwards extractAnswer from tag-loaded and inline AgentCommandModules to runAgentCall."
     "-": 0

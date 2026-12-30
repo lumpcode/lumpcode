@@ -19,7 +19,7 @@ Adding an optional `answerFormat` parameter on `prompt()` lets callers pass a pl
 - Accept plain JSON Schema objects and Standard JSON Schema v1 (`~standard.jsonSchema` + `~standard.validate`) on `prompt()` via `answerFormat: schema | { schema, retries?: number }` (call-only, not on `SessionOptions` or lump `agent`), with zero `zod` dependency in `@lumpcode/core`.
 - Enforce the schema natively in the 4 presets with CLI schema flags (`claude-code`, `codex` with `CommandDescriptor.cleanup` for its temp schema file, `antigravity`, `grok`), and append schema instructions in the 3 presets without a CLI flag (`copilot`, `deepseek-harness`, `opencode`), exporting `formatAnswerSchemaPrompt` for custom commands.
 - Always parse (with single outer markdown code-fence stripping) and validate in `@lumpcode/core`, running configurable in-session repair retries (default `2`) on exit-`0` mismatch and returning the raw last answer in `output` plus `error` when retries exhaust.
-- Widen and narrow `mustSucceed` in `@lumpcode/recipes` so `mustSucceed(res).output` narrows to `T` and thrown errors include `res.error` when present.
+- Widen and narrow `mustSucceed` in `@lumpcode/recipes` (`R extends { succeeded: boolean; output: unknown; error?: string }` returning `R & { succeeded: true }`) so `mustSucceed(res).output` narrows to `T` for `AgentResult<T>`, keeps working for `ShellResult`, and includes `res.error` when throwing.
 
 ## Non-goals
 
@@ -39,9 +39,9 @@ Adding an optional `answerFormat` parameter on `prompt()` lets callers pass a pl
 | `@lumpcode/core` types | `JsonSchema`, `StandardJsonSchema<T>`, `AnswerSchema<T>`, `AnswerFormatOptions<S>`, `AnswerFormat<S>`, `InferAnswer<F>`, `InferAnswerSchema<S>` | Supports both plain JSON Schema and zero-dep Standard JSON Schema v1 (Zod ≥4.2, Valibot, ArkType) with type inference on `prompt()`. |
 | `@lumpcode/core` `PromptOptions` | `answerFormat?: AnswerFormat<...>` (call-only; excluded from `SessionOptions`) | Configures schema and optional repair `retries` per prompt without dangling options on sessions. |
 | `@lumpcode/core` `AgentCommandInput` & `ExtractAnswerInput` | `answerSchema?: JsonObject`; `hasAnswerSchema?: boolean` | Lets adapters enforce the schema natively (or append instructions) and lets `claude-code` read `structured_output`. |
-| `@lumpcode/core` `CommandDescriptor` | `cleanup?: () => MaybePromise<void>` | Guarantees leak-free cleanup of per-call temp files (Codex `--output-schema <file>`) in `runAgentCall`'s `finally`. |
+| `@lumpcode/core` `CommandDescriptor` | `cleanup?: () => MaybePromise<void>` | Guarantees leak-free cleanup of per-call temp files (Codex `--output-schema <file>`) in both `runAgentCall` and `runShell` `finally` blocks. |
 | `@lumpcode/core` → `@lumpcode/cli-utils` → `lumpcode` | `formatAnswerSchemaPrompt(prompt, answerSchema)` | Lets custom `.lumpcode/commands/*` modules append the standard JSON Schema instruction block in one line. |
-| `@lumpcode/recipes` `mustSucceed` | Widens to `AgentResult<unknown> \| ShellResult`, returns `Extract<R, { succeeded: true }>`, includes `result.error` | Enables `const { output } = mustSucceed(await session.prompt('...', { answerFormat }))` with typed `output: T`. |
+| `@lumpcode/recipes` `mustSucceed` | Widens to `R extends { succeeded: boolean; output: unknown; error?: string }`, returns `R & { succeeded: true }`, includes `result.error` | Enables `const { output } = mustSucceed(await session.prompt('...', { answerFormat }))` with typed `output: T` while keeping `ShellResult` unchanged. |
 
 ### 1. `AgentResult<T>` and `prompt()` signatures
 
@@ -59,10 +59,15 @@ export interface StandardJsonSchema<T = unknown> {
     readonly version: 1;
     readonly validate: (value: unknown) => MaybePromise<
       | { readonly value: T; readonly issues?: undefined }
-      | { readonly issues: ReadonlyArray<{ readonly message: string }> }
+      | {
+          readonly issues: ReadonlyArray<{
+            readonly message: string;
+            readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>;
+          }>;
+        }
     >;
     readonly jsonSchema: {
-      readonly input: (options: { readonly target: string }) => JsonObject;
+      readonly input: (options: { readonly target: 'draft-2020-12' }) => Record<string, unknown>;
     };
   };
 }
@@ -80,18 +85,21 @@ export type AnswerFormat<S extends AnswerSchema<unknown> = AnswerSchema<JsonValu
   | AnswerFormatOptions<S>;
 ```
 
-- `SessionPromptOptions<Options>` holds the session-shareable fields (`model`, `extraArgs`, `options`, `timeoutMillis`, `label`); `SessionOptions` extends `SessionPromptOptions` (so `answerFormat` is rejected on `agent.session()` at compile time and runtime).
+- `SessionPromptOptions<Options>` holds the session-shareable fields (`model`, `extraArgs`, `options`, `timeoutMillis`, `label`); `SessionOptions` extends `SessionPromptOptions` (so `answerFormat` is rejected on `agent.session()` at compile time, and at runtime in both `createCliAgent` and core's `createDefaultAgent`).
 - `PromptOptions<Options, F>` extends `SessionPromptOptions<Options>` with optional `answerFormat?: F`.
-- `Agent.prompt` and `AgentSession.prompt` expose typed overloads:
+- `CreateAgentInput['runAgentCall']` accepts optional `answerFormat` and returns `Promise<AgentResult<unknown>>`.
+- `Agent.prompt` and `AgentSession.prompt` expose typed overloads (keeping `Parameters<Agent['prompt']>` compatible with `options`):
   - `prompt<S extends StandardJsonSchema<unknown>>(text, options & { answerFormat: AnswerFormat<S> }): Promise<AgentResult<InferAnswerSchema<S>>>`
   - `prompt<T = JsonValue>(text, options & { answerFormat: AnswerFormat<JsonSchema> }): Promise<AgentResult<T>>`
-  - `prompt(text, options?: SessionPromptOptions<Options>): Promise<AgentResult>`
+  - `prompt(text, options?: SessionPromptOptions<Options> & { answerFormat?: undefined }): Promise<AgentResult>`
+  - `prompt(text, options?: PromptOptions<Options>): Promise<AgentResult<unknown>>`
 
 ### 2. Schema resolution, parsing, validation, and repair retries
 
-All schema handling is owned by one core helper (`packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts`); presets stay zero-dep and never validate JSON.
+All schema handling is owned by core helpers (`packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts` and `validateJsonSchema.ts`); presets stay zero-dep and never validate JSON.
 
 - **Up-front normalization** (before spawning any process):
+  - Reject non-plain-object `answerFormat` values (`null`, primitives, arrays) with a clear thrown Error before spawning.
   - Unwrap `{ schema, retries }` when `'schema' in format && format.schema !== undefined`; otherwise treat `format` as the bare schema with `retries = 2`.
   - Reject negative, NaN, or non-integer `retries` with a clear thrown Error before spawning.
   - If `'~standard' in schema`: require `version === 1`, `typeof validate === 'function'`, and `typeof jsonSchema?.input === 'function'`. If `jsonSchema.input` is missing (such as Zod v3 or 4.0–4.1), throw a clear Error stating that `answerFormat` requires a Standard JSON Schema v1 (Zod ≥4.2, Valibot, ArkType) or a plain JSON Schema object. Call `jsonSchema.input({ target: 'draft-2020-12' })` once to produce `answerSchema: JsonObject`.
@@ -101,22 +109,24 @@ All schema handling is owned by one core helper (`packages/core/src/helpers/crea
   - If that fails and the trimmed string is wrapped in a single outer markdown code fence (```` ```json ... ``` ```` or ```` ``` ... ``` ````), strip the fence and try `JSON.parse` once more.
   - Do not extract JSON substrings from surrounding prose.
 - **Validation**:
-  - For Standard JSON Schema: `await schema['~standard'].validate(parsed)` (formats `issues` messages on failure, uses `result.value` on success so transforms/defaults apply).
-  - For plain JSON Schema: validate `parsed` against `answerSchema` supporting the standard draft-07 / draft-2020-12 keywords (`type`, `properties`, `required`, `additionalProperties`, `items`, `prefixItems`, `enum`, `const`, `anyOf`, `oneOf`, `allOf`, `not`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minItems`, `maxItems`, `uniqueItems`, `$defs`/`definitions` + local `#/...` `$ref`).
-- **Repair retry loop** (in `runAgentCall`):
-  - Agent runs Turn 1 and exits non-zero, times out, aborts, or returns `descriptor == null` → **no retry**; return immediately.
+  - For Standard JSON Schema: `await schema['~standard'].validate(parsed)` (formats `issues` with optional `path` segments, e.g. `foo.bar: message`, on failure; uses `result.value` on success so transforms/defaults apply).
+  - For plain JSON Schema (`validateJsonSchema.ts`): validate `parsed` against `answerSchema` supporting the standard draft-07 / draft-2020-12 keywords (`type` string or string array including `integer`, `properties`, `required`, boolean or schema-valued `additionalProperties`, `items`, `prefixItems`, `enum`, `const`, `anyOf`, `oneOf`, `allOf`, `not`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minItems`, `maxItems`, deep-equal `uniqueItems`, `$defs`/`definitions` + local `#/...` `$ref` with cycle guard).
+- **Repair retry loop** (in `runAgentCall.ts`):
+  - `promptsInFlight` holds `callInput.sessionId` for the entire outer retry loop so no concurrent prompt interleaves between Turn 1 and repair turns; each attempt runs its own `stream.beginCall()` / `emit({ kind: 'start', ... })` / `descriptor.cleanup()` / `stream.finishCall()` / `emitEnd()` / `recordCall()` cycle.
+  - Agent runs Turn 1 and exits non-zero, times out, or aborts → **no retry**; return immediately.
+  - Command returns `descriptor == null` (skipped, e.g. blank prompt) when `answerFormat` is set → **no retry**; return `{ output: '', error: 'Prompt was skipped (no command executed); cannot satisfy answerFormat.', succeeded: false, exitCode: 0, timedOut: false }` so `succeeded: true` always guarantees `output: T`.
   - Agent exits `0`, then JSON parse or schema validation fails:
-    - If `attempt < retries`, `signal` is not aborted, and remaining `timeoutMillis` (when set) is `> 0`: run a repair turn in the **same session** with `answerSchema` still passed, label `${label} (format retry ${attempt + 1}/${retries})`, and prompt instructing *"Your previous answer did not match the required JSON Schema: `<error>`. Do not edit files or run tools. Reply with ONLY a valid JSON value matching this schema:"* followed by the compact JSON Schema.
+    - If `attempt < retries`, `signal` is not aborted, and remaining `timeoutMillis` (when set) is `> 0`: run a repair turn in the **same session** with `answerSchema` still passed, `timeoutMillis` set to the remaining budget (when set), label `${label} (format retry ${attempt + 1}/${retries})`, and prompt instructing *"Your previous answer did not match the required JSON Schema: `<error>`. Do not edit files or run tools. Reply with ONLY a valid JSON value matching this schema:"* followed by the compact JSON Schema.
     - Each repair turn is logged to the transcript and `onHistoryEntry` like any normal prompt.
     - If a repair turn exits non-zero or times out, stop immediately and return `{ output: outcome.output, succeeded: false, exitCode: outcome.exitCode, timedOut: outcome.timedOut }`.
-    - When retries exhaust on exit-`0` mismatch, return `{ output: lastRawAnswer, error: lastValidationError, succeeded: false, exitCode: 0, timedOut: false }` — keeping the raw unprefixed last answer in `output` so callers can still read or fall back to it.
+    - When retries exhaust on exit-`0` mismatch (or remaining `timeoutMillis <= 0` prevents another retry), return `{ output: lastRawAnswer, error: lastValidationError, succeeded: false, exitCode: 0, timedOut: false }`, keeping the raw unprefixed last answer in `output` so callers can still read or fall back to it.
 
 ### 3. `CommandDescriptor.cleanup` lifecycle
 
 Codex requires `--output-schema <FILE>` on disk; per-call cleanup prevents temp-file leaks without requiring presets to hook into workflow teardown.
 
 - `CommandDescriptor` adds `cleanup?: () => MaybePromise<void>`.
-- `runAgentCall` runs `await descriptor?.cleanup?.()` inside its `finally` block right after `runRuntimeBinary` settles (normal exit, non-zero exit, timeout, abort, or spawn error), before returning and before any repair retry turn starts.
+- Both `runAgentCall` (after each attempt's `runRuntimeBinary` settles, before returning and before any repair retry turn starts) and `runShell` (when passed a `CommandDescriptor`) run `await descriptor?.cleanup?.()` inside their `finally` block (normal exit, non-zero exit, timeout, abort, or spawn error).
 - Errors thrown by `cleanup` are logged via `logger?.warn(...)` and never mask the process outcome or abort.
 
 ### 4. Preset wiring (all 7 presets)
@@ -138,23 +148,23 @@ No `supportsAnswerSchema` capability flag is added; each adapter owns how `answe
 ## Technical approach
 
 1. `@lumpcode/core` types & helper: add `packages/core/src/types/AnswerFormat.ts`, update `Agent.ts` (`AgentResult<T>`, `SessionPromptOptions`, `PromptOptions`, overloads on `Agent`/`AgentSession`, `CreateAgentInput.runAgentCall`) and `AgentCommand.ts` (`answerSchema`, `cleanup`, `ExtractAnswerInput.hasAnswerSchema`), export `formatAnswerSchemaPrompt` from `packages/core/src/utils/formatAnswerSchemaPrompt/`.
-2. `@lumpcode/core` runtime: add `packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts` (normalization, JSON + fence parsing, plain JSON Schema + Standard Schema validation, repair prompt builder), wire `cleanup` and repair retries in `createWorkflowRuntime/main.ts`, forward `answerFormat` in `defaultAgent.ts`.
-3. `@lumpcode/cli` & authoring re-exports: forward `answerFormat` in `createCliAgent/main.ts` and reject `answerFormat` in `createCliAgent/helpers.ts` `validateSessionOptions`; re-export new types from `@lumpcode/cli-types` and `formatAnswerSchemaPrompt` from `@lumpcode/cli-utils`.
+2. `@lumpcode/core` runtime: add `packages/core/src/helpers/createWorkflowRuntime/answerFormat.ts` (normalization, JSON + fence parsing, Standard Schema validation, repair prompt builder) and `validateJsonSchema.ts` (plain JSON Schema validator), wire `cleanup` and repair retries in `createWorkflowRuntime/runAgentCall.ts`, run `descriptor.cleanup` in `runShell` (`createWorkflowRuntime/main.ts`), and forward `answerFormat` + reject `answerFormat` on `session()` in `defaultAgent.ts`.
+3. `@lumpcode/cli` & authoring re-exports: forward `answerFormat` in `createCliAgent/main.ts`, reject `answerFormat` in `createCliAgent/helpers.ts` `validateSessionOptions` (moving a small helper out of `createCliAgent/main.ts` if needed to stay under 300 effective lines); re-export new types from `@lumpcode/cli-types` and `formatAnswerSchemaPrompt` from `@lumpcode/cli-utils`.
 4. Presets: add `packages/apps/cli/src/presets/commands/utils/appendAnswerSchemaPrompt.js` and update all 7 preset files (plus `claude-code.js` `structured_output` extraction and `codex.js` temp file + `cleanup`).
-5. `@lumpcode/recipes`: update `packages/recipes/src/kit/mustSucceed/main.ts` to accept `AgentResult<unknown> | ShellResult`, return `Extract<R, { succeeded: true }>`, and include `result.error` when present.
+5. `@lumpcode/recipes`: update `packages/recipes/src/kit/mustSucceed/main.ts` to constrain `R extends { succeeded: boolean; output: unknown; error?: string }`, return `R & { succeeded: true }`, and include `result.error` when present.
 6. Docs: update `DOCS/author/workflows.md`, `DOCS/author/agents.md`, `DOCS/config/types.md`, and `DOCS/examples/building-blocks.md`.
 7. Keep every modified file ≤ 300 effective lines (`npm run lint`).
 
 ## Testing strategy
 
 - **Unit (`@lumpcode/core`)**:
-  - `packages/core/src/helpers/createWorkflowRuntime/answerFormat.unit.test.ts`: plain JSON Schema validation (all supported keywords + `$defs`/`$ref`), Standard JSON Schema v1 sync/async validation + transform output, rejection of Zod-like objects lacking `~standard.jsonSchema`, invalid `retries` rejection, markdown code-fence stripping (and non-extraction from prose), repair retry loop (recovers on retry 1/2, stops on `retries: 0`, preserves raw last answer in `output` + `error` on exhaustion, no retry on non-zero exit/timeout/abort/skip, respects remaining `timeoutMillis`), and `CommandDescriptor.cleanup` firing on exit, non-zero exit, timeout, abort, and swallowing cleanup errors with a warning.
-  - `packages/core/src/types/typedVariables.types.test.ts`: type checks `AgentResult<T>`, `StandardJsonSchema` inference, plain `JsonSchema` + explicit `prompt<T>()`, and `@ts-expect-error` rejecting `answerFormat` on `agent.session()`.
+  - `packages/core/src/helpers/createWorkflowRuntime/answerFormat.unit.test.ts`: plain JSON Schema validation (all supported keywords, `type` arrays, `integer`, schema-valued `additionalProperties`, deep-equal `uniqueItems`, `$defs`/`$ref` + cycle guard), Standard JSON Schema v1 sync/async validation + transform output + `issues[].path` formatting, rejection of non-plain-object `answerFormat` and Zod-like objects lacking `~standard.jsonSchema`, invalid `retries` rejection, markdown code-fence stripping (and non-extraction from prose), repair retry loop (recovers on retry 1/2, stops on `retries: 0`, preserves raw last answer in `output` + `error` on exhaustion or remaining `timeoutMillis <= 0`, no retry on non-zero exit/timeout/abort, skipped `descriptor == null` returns `succeeded: false` with `error` and no retry, per-attempt start/end/history events under outer `promptsInFlight`), `defaultAgent` rejecting `answerFormat` on `session()`, and `CommandDescriptor.cleanup` firing in both `runAgentCall` and `runShell` on exit, non-zero exit, timeout, abort, and swallowing cleanup errors with a warning.
+  - `packages/core/src/types/typedVariables.types.test.ts`: type checks `AgentResult<T>`, `StandardJsonSchema` inference (with `Record<string, unknown>` `jsonSchema.input` return), plain `JsonSchema` + explicit `prompt<T>()`, passing a typed `PromptOptions` variable, and `@ts-expect-error` rejecting `answerFormat` on `agent.session()`.
 - **Unit (`@lumpcode/cli`)**:
   - `packages/apps/cli/src/presets/commands/answerSchema.unit.test.ts`: verifies native flags on `claude-code` (`--json-schema`), `codex` (`--output-schema <tmpfile>` before `resume` + `cleanup` deletes the file), `antigravity` (`--json-schema`), `grok` (`--json-schema`), prompt suffix on `copilot` / `deepseek-harness` / `opencode`, and `claude-code` `extractAnswer` preferring `structured_output` when `hasAnswerSchema: true`.
   - `packages/apps/cli/src/utils/createCliAgent/unit.test.ts`: verifies `answerFormat` forwards to `runAgentCall` on `prompt()` and is rejected on `agent.session()`.
 - **Unit (`@lumpcode/recipes`)**:
-  - `packages/recipes/src/kit/mustSucceed/unit.test.ts`: verifies narrowed return type (`output: T`) for `AgentResult<T>` and thrown message includes `result.error` alongside `result.output`.
+  - `packages/recipes/src/kit/mustSucceed/unit.test.ts`: verifies narrowed return type (`output: T`) for `AgentResult<T>`, preserved `ShellResult` return type (`succeeded: true`, `output: string`, never `never`), and thrown message includes `result.error` alongside `result.output`.
 - **Full validation**:
   - `npm run build`, `npm run check-types`, `npm run lint`, unit tests (`@lumpcode/core`, `@lumpcode/cli`, `@lumpcode/recipes`), and `npm run test:e2e:ci -w=@lumpcode/cli`.
 
@@ -169,8 +179,8 @@ No `supportsAnswerSchema` capability flag is added; each adapter owns how `answe
 
 - `prompt(text, { answerFormat })` with a Standard JSON Schema v1 (Zod ≥4.2, Valibot, ArkType) infers `T` on `res.output` when `res.succeeded === true`, with zero `zod` dependency in `@lumpcode/core`.
 - `prompt<T>(text, { answerFormat: jsonSchema })` validates against the JSON Schema and narrows `res.output` to `T` when `res.succeeded === true`.
-- `answerFormat` on `agent.session()` is rejected at compile time and runtime.
-- On exit-`0` parse or schema mismatch, `prompt()` runs up to `retries` (default `2`) in-session repair turns and, if still invalid, returns `{ succeeded: false, output: <raw last answer>, error: <validation reason>, exitCode: 0, timedOut: false }`; non-zero exit, timeout, and abort never trigger repair retries.
-- `claude-code`, `codex` (with `cleanup` deleting its `os.tmpdir()` schema file in `finally`), `antigravity`, and `grok` pass their native CLI schema flag; `copilot`, `deepseek-harness`, and `opencode` append schema instructions via `appendAnswerSchemaPrompt.js`; `claude-code` `extractAnswer` reads `structured_output` when `hasAnswerSchema` is `true`.
-- `mustSucceed` accepts `AgentResult<T>`, narrows its return to `{ succeeded: true; output: T }`, and includes `result.error` when throwing.
+- `answerFormat` on `agent.session()` is rejected at compile time and at runtime (both `createCliAgent` and core `createDefaultAgent`).
+- On exit-`0` parse or schema mismatch, `prompt()` runs up to `retries` (default `2`) in-session repair turns and, if still invalid (or remaining `timeoutMillis <= 0`), returns `{ succeeded: false, output: <raw last answer>, error: <validation reason>, exitCode: 0, timedOut: false }`; skipped commands (`descriptor == null`) return `{ succeeded: false, output: '', error: ..., exitCode: 0, timedOut: false }` without retry; non-zero exit, timeout, and abort never trigger repair retries.
+- `claude-code`, `codex` (with `cleanup` deleting its `os.tmpdir()` schema file in `finally`, and `runShell` also honoring `CommandDescriptor.cleanup`), `antigravity`, and `grok` pass their native CLI schema flag; `copilot`, `deepseek-harness`, and `opencode` append schema instructions via `appendAnswerSchemaPrompt.js`; `claude-code` `extractAnswer` reads `structured_output` when `hasAnswerSchema` is `true`.
+- `mustSucceed` constrains `R extends { succeeded: boolean; output: unknown; error?: string }`, narrows its return to `R & { succeeded: true }` (so `AgentResult<T>` gives `output: T` and `ShellResult` stays `ShellResult & { succeeded: true }`), and includes `result.error` when throwing.
 - `npm run build`, `npm run check-types`, `npm run lint`, unit tests across touched packages, and `npm run test:e2e:ci -w=@lumpcode/cli` pass with every modified file ≤ 300 effective lines.
