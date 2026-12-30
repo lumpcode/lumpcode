@@ -1,5 +1,6 @@
 import type { Logger } from '@lumpcode/core';
 
+import type { LumpExecutionResult } from '../../types/LumpExecution';
 import type { ExecutionQueue } from '../executionQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
@@ -88,6 +89,8 @@ export function runDispatcherLoop(input: {
   entryScript?: string;
   startFailureBackoffMs?: number;
   maxStartFailures?: number;
+  /** Called with the `done/<id>.json` result of each executor that exits after claiming. */
+  onExecutionDone?: (result: LumpExecutionResult) => void;
 }): DispatcherLoop {
   const { executionQueue: queue, logger } = input;
   const start = input.startExecutor ?? defaultStarter(input);

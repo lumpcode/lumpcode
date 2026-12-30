@@ -12,6 +12,7 @@ import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
+import type { GitWriteProbe } from '../workerHealth';
 import { acquireWorkerProcessLock } from '../workerLocks';
 import { createWorkerLogLogger } from '../workerLog';
 import { orchestratorStatusPath } from '../workerPaths';
@@ -32,6 +33,9 @@ export type RunOrchestratorInput = {
   runBranchDiscovery?: BranchDiscoveryRunner;
   startExecutor?: ExecutorStarter;
   watchIntervalMs?: number;
+  /** Tests: the Git write probe (default `probeGitWriteAccess`) and its interval (default 5 min). */
+  probeGitWrite?: GitWriteProbe;
+  gitWriteProbeIntervalMs?: number;
   /** Tests: observe the tick state and each planned batch. */
   onTick?: (state: TickState) => void;
   onBatch?: (result: PlanBatchResult) => void;

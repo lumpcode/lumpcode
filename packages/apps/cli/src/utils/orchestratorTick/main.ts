@@ -6,6 +6,7 @@ import type { OrchestratorGroupStatus, OrchestratorStatusHandle } from '../orche
 import { resolveWatchedGroups } from '../readGroupConfigs';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
 import { sweepSessions as defaultSweepSessions } from '../sweepSessions';
+import type { WorkerHealthTracker } from '../workerHealth';
 import {
   createTickState,
   expandWatchedBranches,
@@ -30,6 +31,8 @@ type TickInput = {
   logger: Logger;
   now?: Date;
   status?: OrchestratorStatusHandle;
+  /** Records the tick's `ls-remote` as the Git read check and runs the write probe when due. */
+  health?: WorkerHealthTracker;
   /** Timeout of the tick's `ls-remote` and of its ref refresh (tests shorten it). */
   networkTimeoutMs?: number;
   /** The orchestrator stopping: kills the tick's network calls, which then fail as a network failure does. */

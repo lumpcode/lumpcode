@@ -1,5 +1,14 @@
 type DashboardProcess = { up: boolean; pid?: number; cliVersion?: string };
 
+type DashboardHealthStatus = 'ok' | 'error' | 'unknown';
+
+type DashboardGitProbe = { status: 'ok' | 'error'; checkedAt: string; lastOkAt?: string; error?: string };
+
+type DashboardHealth = {
+  git?: { status: DashboardHealthStatus; read?: DashboardGitProbe; write?: DashboardGitProbe };
+  agents: Array<{ command: string; status: DashboardHealthStatus; checkedAt: string; lastOkAt?: string; detail?: string; message?: string }>;
+};
+
 type DashboardLumpExecution = {
   id: string;
   lumpName: string;
@@ -18,7 +27,7 @@ type DashboardLumpExecution = {
 /**
  * The `lumpcode worker-status --json` shape the page renders (the CLI's `WorkerStatus`, which
  * must stay assignable to it): processes, capacity, groups, watched branches, discovery
- * worktree slots and both queues.
+ * worktree slots, Git and agent health, and both queues.
  */
 export type DashboardStatus = {
   projectName: string;
@@ -44,6 +53,7 @@ export type DashboardStatus = {
     held: boolean;
     lastMoveError?: { branch: string; at: string; error: string };
   }>;
+  health?: DashboardHealth;
   dueQueue: {
     queued: Array<{ id: string; groupId: string; lumpName: string; dueAt: string; position?: number }>;
     running: Array<{ id: string; groupId: string; lumpName: string; dueAt: string; pid?: number }>;
