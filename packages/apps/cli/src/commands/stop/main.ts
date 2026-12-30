@@ -26,7 +26,7 @@ const inputSchema = z.object({
     force: z
       .boolean()
       .optional()
-      .describe('Also stop the worker\'s running executors (their agents are stopped, nothing is pushed) instead of draining'),
+      .describe('Also stop active worker runs (their agents are stopped, nothing is pushed) instead of draining'),
   }),
   arguments: z.object({}),
 });
@@ -92,10 +92,10 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         owners,
         waitMs: injections.executorForceStopWaitMs ?? EXECUTOR_FORCE_STOP_WAIT_MS,
         logger,
-        label: 'executor',
+        label: 'run',
       });
       messages.push(
-        `Stopped ${owners.length} executor(s)${killed.length > 0 ? ` (${killed.length} killed after the wait: orphaned, the next start cleans them)` : ''}.`,
+        `Stopped ${owners.length} active run(s)${killed.length > 0 ? ` (${killed.length} killed after the wait: orphaned, the next start cleans them)` : ''}.`,
       );
     }
   } else {
@@ -104,26 +104,26 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
       return success({
         messages: [
           ...messages,
-          `Draining: ${count} executor(s) running, the worker of "${projectName}" stops when they end; follow it with \`lumpcode worker-status\` (log: ${workerLogFilePath(worker)}).`,
+          `Draining: ${count} run(s) active, the worker of "${projectName}" stops when they end; follow it with \`lumpcode worker-status\` (log: ${workerLogFilePath(worker)}).`,
         ],
         data: { projectName, status: 'draining' as const, executors: count },
       });
     }
   }
 
-  const stopped: string[] = [];
+  const stoppedPids: number[] = [];
   if (supervisors.length > 0) {
-    await stopWorkerProcesses({ owners: supervisors, waitMs: processExitWaitMs, logger, label: 'supervisor' });
-    stopped.push(`supervisor pid ${supervisors.map((holder) => holder.pid).join(', ')}`);
+    await stopWorkerProcesses({ owners: supervisors, waitMs: processExitWaitMs, logger, label: 'worker' });
+    stoppedPids.push(...supervisors.map((holder) => holder.pid));
   }
   await stopRemainingOrchestrators({ worker, waitMs: processExitWaitMs, logger });
-  if (orchestrators.length > 0) stopped.push(`orchestrator pid ${orchestrators.map((holder) => holder.pid).join(', ')}`);
+  if (orchestrators.length > 0) stoppedPids.push(...orchestrators.map((holder) => holder.pid));
   messages.push(
-    stopped.length > 0
-      ? `Stopped the worker of "${projectName}" (${stopped.join(', ')}).`
+    stoppedPids.length > 0
+      ? `Stopped the worker of "${projectName}" (pid ${stoppedPids.join(', ')}).`
       : `The worker of "${projectName}" is not running.`,
   );
-  return success({ messages, data: { projectName, status: stopped.length > 0 ? ('stopped' as const) : ('notRunning' as const) } });
+  return success({ messages, data: { projectName, status: stoppedPids.length > 0 ? ('stopped' as const) : ('notRunning' as const) } });
 };
 
 async function listLiveWorkerExecutorOwners(
@@ -144,7 +144,7 @@ async function stopRemainingOrchestrators(input: {
 }): Promise<void> {
   const orchestratorsLeft = await listLiveWorkerProcessLockHolders({ ...input.worker, process: 'orchestrator' });
   if (orchestratorsLeft.length > 0) {
-    await stopWorkerProcesses({ owners: orchestratorsLeft, waitMs: input.waitMs, logger: input.logger, label: 'orchestrator' });
+    await stopWorkerProcesses({ owners: orchestratorsLeft, waitMs: input.waitMs, logger: input.logger, label: 'worker' });
   }
 }
 
@@ -152,6 +152,6 @@ export const command = {
   handlerMaker,
   name: 'stop',
   description:
-    'Stop the project\'s worker: no new executor starts, running ones finish (push included), then the worker stops. Returns at once while executors still run. Pass `--force` to stop the running executors too (nothing is pushed).',
+    'Stop the project\'s worker: no new run starts, active ones finish (push included), then the worker stops. Returns at once while runs are active. Pass `--force` to stop active runs too (nothing is pushed).',
   inputSchema,
 } satisfies Command;

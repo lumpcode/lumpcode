@@ -19,10 +19,10 @@ import { commandFailure } from '../../utils/commandFailure';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
-    execution: z.string().optional().describe('LumpExecution id (or a unique prefix) whose transcript to print'),
-    lumpName: z.string().optional().describe('Print the latest LumpExecution of this lump (with --list: only its LumpExecutions)'),
+    execution: z.string().optional().describe('Run id (or a unique prefix) whose transcript to print'),
+    lumpName: z.string().optional().describe('Print the latest run of this lump (with --list: only its runs)'),
     ...followableTailOptionFields,
-    list: z.boolean().optional().describe('List LumpExecutions (id, lump, contexts, branch, result) instead of printing a transcript'),
+    list: z.boolean().optional().describe('List runs (id, lump, contexts, branch, result) instead of printing a transcript'),
   }),
   arguments: z.object({}),
 });
@@ -56,7 +56,7 @@ export interface Injections {
   spawnFn?: typeof nodeSpawn;
 }
 
-const NO_TRANSCRIPT = 'writeTranscripts is false for this lump, or the LumpExecution ended before its agent wrote anything';
+const NO_TRANSCRIPT = 'writeTranscripts is false for this lump, or the run ended before its agent wrote anything';
 
 /**
  * Every LumpExecution known on this machine, oldest first: the execution queue (queued, running,
@@ -119,7 +119,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     return failure({ messages: ['--list cannot be combined with --execution, --lines, or --noFollow.'] });
   }
   if (!list && execution === undefined && lumpName === undefined) {
-    return failure({ messages: ['Pass --execution <lumpExecutionId> or --lumpName to print a transcript, or --list to list LumpExecutions.'] });
+    return failure({ messages: ['Pass --execution <id> or --lumpName to print a transcript, or --list to list runs.'] });
   }
   if (!list && jsonOutput && !noFollow) {
     return failure({ messages: ['--json requires --noFollow when printing a transcript.'] });
@@ -130,7 +130,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
 
   if (list) {
     return success({
-      messages: rows.length > 0 ? rows.map(formatRow) : [`No LumpExecution${lumpName !== undefined ? ` of "${lumpName}"` : ''} on this machine yet.`],
+      messages: rows.length > 0 ? rows.map(formatRow) : [`No run${lumpName !== undefined ? ` of "${lumpName}"` : ''} on this machine yet.`],
       data: { lumpExecutions: rows },
     });
   }
@@ -139,17 +139,17 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (execution !== undefined) {
     const matches = rows.filter((candidate) => candidate.lumpExecutionId.startsWith(execution));
     if (matches.length > 1) {
-      return failure({ messages: [`"${execution}" matches ${matches.length} LumpExecutions (${matches.map((match) => match.lumpExecutionId).join(', ')}): give more of the id.`] });
+      return failure({ messages: [`"${execution}" matches ${matches.length} runs (${matches.map((match) => match.lumpExecutionId).join(', ')}): give more of the id.`] });
     }
     row = matches[0];
-    if (!row) return failure({ messages: [`No LumpExecution "${execution}"${lumpName !== undefined ? ` of "${lumpName}"` : ''}. Use --list to see them.`] });
+    if (!row) return failure({ messages: [`No run "${execution}"${lumpName !== undefined ? ` of "${lumpName}"` : ''}. Use --list to see them.`] });
   } else {
     const startedRows = rows.filter((candidate) => candidate.result !== 'queued');
     row = startedRows.at(-1);
-    if (!row) return failure({ messages: [`No LumpExecution of "${lumpName}" has run on this machine yet. Use --list to see them.`] });
+    if (!row) return failure({ messages: [`No run of "${lumpName}" has started on this machine yet. Use --list to see them.`] });
   }
   if (!row.transcriptFilePath) {
-    return failure({ messages: [`No transcript was written for LumpExecution ${row.lumpExecutionId} (${row.lumpName}, ${row.result}): ${NO_TRANSCRIPT}.`] });
+    return failure({ messages: [`No transcript was written for run ${row.lumpExecutionId} (${row.lumpName}, ${row.result}): ${NO_TRANSCRIPT}.`] });
   }
 
   const found = row as TranscriptListRow & { transcriptFilePath: string };
@@ -173,6 +173,6 @@ export const command = {
   handlerMaker,
   name: 'transcript',
   description:
-    'Print or follow the agent transcript of a LumpExecution (follows live by default): --execution <id>, or the latest of --lumpName. Pass --list to list LumpExecutions with their result, --noFollow to print and exit.',
+    'Print or follow the agent transcript of a run (follows live by default): --execution <id>, or the latest of --lumpName. Pass --list to list runs with their result, --noFollow to print and exit.',
   inputSchema,
 } satisfies Command;

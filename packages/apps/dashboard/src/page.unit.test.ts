@@ -116,24 +116,30 @@ describe('dashboard page', () => {
     const html = renderDashboardView({ fetchedAt: '2026-12-16T12:00:00.000Z', status: idleStatus }, Date.parse('2026-12-16T12:00:01.000Z'));
     expect(html).toContain('acme');
     expect(html).toContain('Worker: stopped.');
-    expect(html).toContain('<span>Supervisor</span> down');
-    expect(html).toContain('<span>Orchestrator</span> down');
-    expect(html).toContain('0 / 1 worker LumpExecutions running, 0 queued.');
+    expect(html).toContain('<span>Process</span> down');
+    expect(html).not.toContain('Supervisor');
+    expect(html).not.toContain('Orchestrator');
+    expect(html).toContain('0 / 1 worker runs active, 0 queued.');
     expect(html).toContain('No group: only lumpcode run starts work.');
   });
 
-  it('renders processes, capacity, groups, slots and both queues from a worker-status snapshot', () => {
+  it('renders health, capacity, groups, discovery worktrees and runs from a worker-status snapshot', () => {
     const html = renderDashboardView({ fetchedAt: '2026-12-16T12:00:00.000Z', status: richStatus }, Date.parse('2026-12-16T12:00:01.000Z'));
     expect(html).toContain('Worker: running.');
-    expect(html).toContain('<span>Supervisor</span> up (pid 42, CLI 0.12.0)');
-    expect(html).toContain('<span>Orchestrator</span> up (pid 43, CLI 0.12.0)');
-    expect(html).toContain('1 / 2 worker LumpExecutions running, 1 queued. 1 lumpcode run apart (not counted).');
+    expect(html).toContain('<span>Process</span> up (pid 42, CLI 0.12.0)');
+    expect(html).not.toContain('Supervisor');
+    expect(html).not.toContain('Orchestrator');
+    expect(html).not.toContain('LumpExecution');
+    expect(html).toContain('1 / 2 worker runs active, 1 queued. 1 lumpcode run apart (not counted).');
     expect(html).toContain('<span>global</span> on dev, */5 * * * * UTC: ok, next fire 2026-12-16T12:05:00.000Z, last fire 2026-12-16T12:00:00.000Z');
     expect(html).toContain('<span>default</span> on dev, implicit, */5 * * * * UTC: ok');
     expect(html).toContain('invalidFile, cron: invalid &lt;expr&gt;');
     expect(html).toContain('<span>dev</span> at 0123456789ab');
-    expect(html).toContain('<span>Slot 0 (main worktree)</span> dev at 0123456789ab, free');
-    expect(html).toContain('<span>Slot 1</span> release at unknown sha, held; last move to release failed at 2026-12-16T11:59:00.000Z: refreshCommand failed');
+    expect(html).toContain('<span>Worktree 0 (main)</span> dev at 0123456789ab, free');
+    expect(html).toContain('<span>Worktree 1</span> release at unknown sha, held; last move to release failed at 2026-12-16T11:59:00.000Z: refreshCommand failed');
+    expect(html).toContain('<h2>Discovery worktrees</h2>');
+    expect(html).toContain('<h2>Waiting to plan</h2>');
+    expect(html).toContain('<h2>Runs</h2>');
     expect(html).toContain('1. <span>cron-global-20261216T120000Z-1</span> qol (group global) due 2026-12-16T12:00:00.000Z');
     expect(html).toContain('<span>le-running</span> backlog (ctx-a, ctx-b) on dev → lump/backlog/running (group global), since 2026-12-16T12:00:30.000Z, pid 99');
     expect(html).toContain('<span>le-manual</span> backlog (ctx-c) on dev → lump/backlog/manual (lumpcode run)');
@@ -173,7 +179,7 @@ describe('dashboard page', () => {
     expect(html).toContain(`at least ${SNAPSHOT_STALE_AFTER_MS / 1000} seconds old`);
     expect(html).toContain('Latest read failed: still failing.');
     expect(html).not.toContain('Status read failed:');
-    expect(html).toContain('<span>Supervisor</span> down');
+    expect(html).toContain('<span>Process</span> down');
   });
 
   it('shows the failure note and no sections before the first success', () => {

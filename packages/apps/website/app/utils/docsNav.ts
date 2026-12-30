@@ -62,6 +62,7 @@ export const docsNav: DocsNavSection[] = [
       { title: 'Commands', path: '/docs/reference/commands' },
       { title: 'Packages', path: '/docs/reference/packages' },
       { title: 'Troubleshooting', path: '/docs/reference/troubleshooting' },
+      { title: 'How Lumpcode works', path: '/docs/reference/how-lumpcode-works' },
       { title: 'Migrate to 0.12', path: '/docs/reference/migrate-0-12' },
       { title: 'Migrate to 0.11', path: '/docs/reference/migrate-0-11' },
     ],
