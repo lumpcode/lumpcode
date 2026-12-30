@@ -1,26 +1,18 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import { newLumpExecutionId, openExecutionQueue } from './main';
 
 describe('executionQueue', () => {
-  let globalConfigFolderPath: string;
-
-  beforeEach(async () => {
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'exec-queue-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-  });
+  const globalConfigFolderPath = useTempDir('exec-queue-');
 
   it('keeps its folders under workers/<project>/queues/execution', async () => {
-    const queue = openExecutionQueue({ globalConfigFolderPath, projectName: 'demo' });
+    const queue = openExecutionQueue({ globalConfigFolderPath: globalConfigFolderPath(), projectName: 'demo' });
     await queue.list('queued');
-    const dir = path.join(globalConfigFolderPath, 'workers', 'demo', 'queues', 'execution');
+    const dir = path.join(globalConfigFolderPath(), 'workers', 'demo', 'queues', 'execution');
     expect((await fs.readdir(dir)).sort()).toEqual(['done', 'queued', 'running']);
   });
 

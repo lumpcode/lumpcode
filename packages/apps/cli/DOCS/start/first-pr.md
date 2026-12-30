@@ -38,9 +38,12 @@ lumpcode setup
 
 Setup is interactive. It checks git and your agents, then asks a few questions:
 
+- **Project name**: guessed from the repo. Press Enter to keep it.
 - **Primary branch**: guessed from `origin` (`main`, `dev`, …). It must exist on the remote.
 - **Mode for this machine**: pick **shared** on your laptop. It means "rehearse here, never reset, never push".
 - **Format of the first lump**: **TypeScript** (the default) or JavaScript. Setup also writes `.lumpcode/tsconfig.json`, which gives your editor the types. It never installs packages.
+- **Agent**: one of the agents it found on `PATH`, written as the lump's `agent.command`. With none found, it links to [Agents](../author/agents.md) and asks for a command tag.
+- **Lump name**: `myFirstLump` by default.
 
 It writes `.lumpcode/` (with the `global` [group](../config/groups.md) a worker will use later) and a first lump at `.lumpcode/lumps/myFirstLump/`, then **pauses so you can edit the config**.
 
@@ -64,7 +67,7 @@ export default defineConfig({
 
 Each folder name `{NAME}` where both files exist becomes one **context**, one unit of work. Its paths are in `context.variables`, so `@${COMPONENT}` becomes `@src/components/UserCard/index.tsx`. `workflow` runs once per context; this one sends one prompt to your agent. In `agent`, use `'grok'`, `'copilot'`, `'codex'`, `'opencode'`, `'antigravity'`, or `'deepseek-harness'` if that is your agent. Tests, retries and a second agent come later, in [Write a workflow](../author/workflows.md).
 
-Not sure yet? Keep the stub setup wrote. It is already a `workflow`: one context per file with the suffix you confirmed (`.ts` by default), and one prompt asking the agent to improve that file. A run handles one file, which is a cheap first run.
+Not sure yet? Keep the stub setup wrote. It is already a `workflow`: one context per file with the lump's suffix (`.ts` for TypeScript, `.js` for JavaScript; setup asks for another suffix only when the repo has none of those files), and one prompt asking the agent to improve that file. A run handles one file, which is a cheap first run.
 
 ## 4. Rehearse on this branch
 
@@ -72,17 +75,21 @@ When you press Enter, setup commits and pushes the `.lumpcode/` files (or prints
 
 The run happens **in place**: the agent edits files in this folder, on this branch. A dirty tree is fine. Nothing is pushed and no `lump/…` branch is created.
 
-When the run finishes, setup shows the changed files and asks:
+When the run finishes, setup prints the branch it ran on and leaves the changes uncommitted. Review them, commit, push this branch, and open a PR yourself.
 
-- `c` to commit the changes with `LUMP: myFirstLump - <context>` markers (still no push)
-- `e` to leave the tree as is
-
-Review, then push this branch and open a PR yourself. After editing the lump, check it without calling the agent, then run it again:
+After editing the lump, check it without calling the agent, then run it again:
 
 ```bash
 lumpcode lump-plan myFirstLump --contexts
 lumpcode run myFirstLump
 ```
+
+`lumpcode run` works in place the same way, then lists the changed files and asks:
+
+- `c` to commit the changes with `LUMP: myFirstLump - <context>` markers (still no push)
+- `e` to leave the tree as is
+
+Committed contexts stay `toDo` until you push this branch; until then, the next `run` picks them again.
 
 ## Next: let a worker do it
 

@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import type { Logger } from '@lumpcode/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import { acquireSessionRegistryLock } from '../workerLocks';
 import { sessionRegistryPath } from '../workerPaths';
 import { openSessionRegistry, type SessionRecord } from './main';
@@ -46,13 +46,12 @@ function record(overrides: Partial<SessionRecord> = {}): SessionRecord {
 }
 
 describe('openSessionRegistry', () => {
-  let globalConfigFolderPath: string;
+  const globalConfigFolderPath = useTempDir('session-registry-');
   let warnings: string[];
   let logger: Logger;
   const projectName = 'proj';
 
   beforeEach(async () => {
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'session-registry-'));
     warnings = [];
     logger = {
       error: () => {},
@@ -63,16 +62,12 @@ describe('openSessionRegistry', () => {
     };
   });
 
-  afterEach(async () => {
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-  });
-
   function open() {
-    return openSessionRegistry({ globalConfigFolderPath, projectName, logger });
+    return openSessionRegistry({ globalConfigFolderPath: globalConfigFolderPath(), projectName, logger });
   }
 
   function filePath(): string {
-    return sessionRegistryPath({ globalConfigFolderPath, projectName });
+    return sessionRegistryPath({ globalConfigFolderPath: globalConfigFolderPath(), projectName });
   }
 
   async function writeRaw(content: string): Promise<void> {
@@ -128,7 +123,7 @@ describe('openSessionRegistry', () => {
   it.skipIf(viteNodeCli === undefined)('loses no record when two processes put at once', async () => {
     const runs = ['a', 'b'].map((prefix) => execFileAsync(
       process.execPath,
-      [viteNodeCli!, workerPath, globalConfigFolderPath, projectName, prefix, '8'],
+      [viteNodeCli!, workerPath, globalConfigFolderPath(), projectName, prefix, '8'],
       { timeout: 90_000 },
     ));
     await Promise.all(runs);
@@ -153,7 +148,7 @@ describe('openSessionRegistry', () => {
 
   it('renames a broken file only under the lock, so it never moves away a file a writer just replaced', async () => {
     await writeRaw('{"version": 1, "sessions": [');
-    const lock = await acquireSessionRegistryLock({ globalConfigFolderPath, projectName, mode: 'wait' });
+    const lock = await acquireSessionRegistryLock({ globalConfigFolderPath: globalConfigFolderPath(), projectName, mode: 'wait' });
     if (!lock.success) throw new Error(lock.data.message);
     const listing = open().list();
     await new Promise((resolve) => setTimeout(resolve, 300));

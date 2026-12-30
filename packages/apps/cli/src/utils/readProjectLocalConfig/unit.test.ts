@@ -1,11 +1,9 @@
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type * as z from 'zod';
 
-import { expectFailure, expectSuccess } from '../../testing';
+import { expectFailure, expectSuccess, useTempDir } from '../../testing';
 import type { LocalConfig, ProjectConfig } from '../../types';
 import type { LocalJsonConfig } from '../../types/LocalJsonConfig';
 import type { ProjectJsonConfig } from '../../types/ProjectJsonConfig';
@@ -20,19 +18,11 @@ import type { resolvedProjectLocalConfigSchema } from './main';
 import { readProjectLocalConfig, resetWorkspaceStrategyWarnings, WORKSPACE_STRATEGY_REMOVED_WARNING } from './main';
 
 describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
-  let dir: string;
-
-  beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-local-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
+  const dir = useTempDir('lump-project-local-');
 
   async function writePair(project: unknown, local: unknown) {
-    await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: project });
-    await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: local });
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: project });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: local });
   }
 
   it('M1: local wins shared primaryBranch', async () => {
@@ -40,14 +30,14 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
       { projectName: 'demo', primaryBranch: 'dev' },
       { mode: 'dedicated', primaryBranch: 'main' },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.primaryBranch).toBe('main');
   });
 
   it('M2: primary only on project', async () => {
     await writePair({ projectName: 'demo', primaryBranch: 'dev' }, { mode: 'shared' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.primaryBranch).toBe('dev');
     expect(result.data.mode).toBe('shared');
@@ -55,14 +45,14 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
 
   it('M3: primary only on local', async () => {
     await writePair({ projectName: 'demo' }, { mode: 'dedicated', primaryBranch: 'main' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.primaryBranch).toBe('main');
   });
 
   it('M4: primary missing on both fails naming both files', async () => {
     await writePair({ projectName: 'demo' }, { mode: 'shared' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectFailure(result);
     expect(result.data).toMatch(/project\.json/i);
     expect(result.data).toMatch(/local\.json/i);
@@ -71,7 +61,7 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
 
   it('M5: no workspaceStrategy in the resolved config', async () => {
     await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'shared' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data).not.toHaveProperty('workspaceStrategy');
   });
@@ -84,8 +74,8 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
     );
     const warnings: string[] = [];
     const logger = { ...noopLogger, warn: (message: string) => warnings.push(message) };
-    const first = await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
-    const second = await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
+    const first = await readProjectLocalConfig({ localConfigFolderPath: dir(), logger });
+    const second = await readProjectLocalConfig({ localConfigFolderPath: dir(), logger });
     expect(first.success && second.success).toBe(true);
     if (!first.success) throw new Error('unreachable');
     expect(first.data).not.toHaveProperty('workspaceStrategy');
@@ -100,8 +90,8 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
     await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'shared', workspaceStrategy: 'checkout' });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await readProjectLocalConfig({ localConfigFolderPath: dir });
-      await readProjectLocalConfig({ localConfigFolderPath: dir });
+      await readProjectLocalConfig({ localConfigFolderPath: dir() });
+      await readProjectLocalConfig({ localConfigFolderPath: dir() });
       const lines = stderr.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('workspaceStrategy'));
       expect(lines).toEqual([`Warning: ${WORKSPACE_STRATEGY_REMOVED_WARNING}\n`]);
     } finally {
@@ -117,13 +107,13 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
       // What every worker process runs first (an unknown name stops right after).
       await runInternalEntry({ name: 'not-an-entry', readInput: async () => '{}', exit: () => undefined, writeError: () => undefined });
       // An executor or branch discovery child reads the config without a logger: nothing on stderr.
-      await readProjectLocalConfig({ localConfigFolderPath: dir });
+      await readProjectLocalConfig({ localConfigFolderPath: dir() });
       expect(stderr.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('workspaceStrategy'))).toEqual([]);
       // The orchestrator reads it again with its worker.log logger: one prefixed warning.
       const warnings: string[] = [];
       const logger = { ...noopLogger, warn: (message: string) => warnings.push(message) };
-      await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
-      await readProjectLocalConfig({ localConfigFolderPath: dir, logger });
+      await readProjectLocalConfig({ localConfigFolderPath: dir(), logger });
+      await readProjectLocalConfig({ localConfigFolderPath: dir(), logger });
       expect(warnings).toEqual([WORKSPACE_STRATEGY_REMOVED_WARNING]);
     } finally {
       resetWorkspaceStrategyWarnings();
@@ -136,14 +126,14 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
       { projectName: 'demo', primaryBranch: 'main', command: 'claude-code' },
       { mode: 'shared', command: 'copilot' },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.command).toBe('copilot');
   });
 
   it('M8: projectName always from project', async () => {
     await writePair({ projectName: 'from-project', primaryBranch: 'main' }, { mode: 'shared' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.projectName).toBe('from-project');
   });
@@ -157,7 +147,7 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
         maxParallelRun: 3,
       },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.mode).toBe('dedicated');
     expect(result.data.disabled).toBe(true);
@@ -169,26 +159,26 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
       { projectName: 'demo', primaryBranch: 'main' },
       { mode: 'dedicated', logRetention: { maxAgeDays: 7 } },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.logRetention).toEqual({ maxAgeDays: 7 });
   });
 
   it('M10: propagates underlying file Failure', async () => {
     await writePair({ projectName: 'x', mode: 'shared' }, { mode: 'shared', primaryBranch: 'main' });
-    const badProject = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const badProject = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectFailure(badProject);
     expect(badProject.data).toContain('mode');
 
     await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'shared', projectName: 'nope' });
-    const badLocal = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const badLocal = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectFailure(badLocal);
     expect(badLocal.data).toContain('projectName');
   });
 
   it('M11: deprecated projectBaseBranch only on project is merge-ok', async () => {
     await writePair({ projectName: 'demo', projectBaseBranch: 'legacy' }, { mode: 'shared' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(resolvePrimaryBranches(result.data)).toEqual(['legacy']);
   });
@@ -204,7 +194,7 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
         primaryBranch: 'main',
       },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.primaryBranch).toBe('main');
     // Per-key merge (local wins): local sets singular primaryBranch, project's primaryBranches remains.
@@ -215,19 +205,11 @@ describe('readProjectLocalConfig (clean-local-project-json-config)', () => {
 });
 
 describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-command M*)', () => {
-  let dir: string;
-
-  beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-local-refresh-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
+  const dir = useTempDir('lump-project-local-refresh-');
 
   async function writePair(project: unknown, local: unknown) {
-    await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: project });
-    await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: local });
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: project });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: local });
   }
 
   it('M13: local wins refreshCommand', async () => {
@@ -235,7 +217,7 @@ describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-c
       { projectName: 'demo', primaryBranch: 'main', refreshCommand: 'npm i' },
       { mode: 'dedicated', refreshCommand: 'npm ci' },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect((result.data as { refreshCommand?: string }).refreshCommand).toBe('npm ci');
   });
@@ -245,7 +227,7 @@ describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-c
       { projectName: 'demo', primaryBranch: 'main', refreshCommand: 'npm i' },
       { mode: 'dedicated' },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect((result.data as { refreshCommand?: string }).refreshCommand).toBe('npm i');
   });
@@ -255,7 +237,7 @@ describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-c
       { projectName: 'demo', primaryBranch: 'main' },
       { mode: 'dedicated', refreshCommand: 'npm i' },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect((result.data as { refreshCommand?: string }).refreshCommand).toBe('npm i');
   });
@@ -265,38 +247,30 @@ describe('readProjectLocalConfig refreshCommand (daemon-primary-branch-refresh-c
       { projectName: 'demo', primaryBranch: 'main', refreshCommand: '' },
       { mode: 'dedicated' },
     );
-    const fromProject = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const fromProject = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expect(fromProject.success).toBe(false);
 
     await writePair(
       { projectName: 'demo', primaryBranch: 'main' },
       { mode: 'dedicated', refreshCommand: '' },
     );
-    const fromLocal = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const fromLocal = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectFailure(fromLocal);
     expect(fromLocal.data).toMatch(/refreshCommand/i);
   });
 });
 
 describe('readProjectLocalConfig envFiles', () => {
-  let dir: string;
-
-  beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-local-envfiles-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
+  const dir = useTempDir('lump-project-local-envfiles-');
 
   async function writePair(project: unknown, local: unknown) {
-    await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: project });
-    await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: local });
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: project });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: local });
   }
 
   it('reads envFiles from project.json', async () => {
     await writePair({ projectName: 'demo', primaryBranch: 'main', envFiles: ['.env', '**/.env'] }, { mode: 'dedicated' });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.envFiles).toEqual(['.env', '**/.env']);
   });
@@ -306,19 +280,19 @@ describe('readProjectLocalConfig envFiles', () => {
       { projectName: 'demo', primaryBranch: 'main', envFiles: ['.env'] },
       { mode: 'dedicated', envFiles: ['.npmrc'] },
     );
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectSuccess(result);
     expect(result.data.envFiles).toEqual(['.npmrc']);
   });
 
   it('rejects an empty or non-string entry', async () => {
     await writePair({ projectName: 'demo', primaryBranch: 'main', envFiles: [''] }, { mode: 'dedicated' });
-    const empty = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const empty = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expectFailure(empty);
     expect(empty.data).toMatch(/envFiles/);
 
     await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'dedicated', envFiles: [3] });
-    const notString = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    const notString = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expect(notString.success).toBe(false);
   });
 });
@@ -347,36 +321,28 @@ describe('ResolvedProjectLocalConfig types (clean-local-project-json-config T*)'
 });
 
 describe('readProjectLocalConfig — maxDiscoveryWorktrees and projectJsonSource', () => {
-  let dir: string;
-
-  beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-local-pool-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
-  });
+  const dir = useTempDir('lump-project-local-pool-');
 
   it('accepts maxDiscoveryWorktrees in local.json and copies it to the resolved config', async () => {
-    await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main' } });
-    await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', maxDiscoveryWorktrees: 2 } });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main' } });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', maxDiscoveryWorktrees: 2 } });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.maxDiscoveryWorktrees).toBe(2);
   });
 
   it('rejects maxDiscoveryWorktrees below 1', async () => {
-    await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main' } });
-    await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', maxDiscoveryWorktrees: 0 } });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main' } });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', maxDiscoveryWorktrees: 0 } });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.data).toMatch(/maxDiscoveryWorktrees/);
   });
 
   it('rejects maxDiscoveryWorktrees in project.json (local only)', async () => {
-    await writeJsonFile({ filePath: path.join(dir, PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main', maxDiscoveryWorktrees: 2 } });
-    await writeJsonFile({ filePath: path.join(dir, LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated' } });
-    const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: { projectName: 'demo', primaryBranch: 'main', maxDiscoveryWorktrees: 2 } });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated' } });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
     expect(result.success).toBe(false);
   });
 
