@@ -12,7 +12,7 @@ function escapeHtml(value: string): string {
 
 const STATE_LABEL: Record<DashboardStatus['state'], string> = {
   running: 'running',
-  draining: 'draining: stop waits for its executors',
+  draining: 'draining: waiting for active runs to finish',
   stopped: 'stopped',
   shouldRunButDoesNot: 'not running, but it should: run lumpcode start',
 };
@@ -27,18 +27,27 @@ function section(title: string, body: string): string {
   return `<section class="card"><h2>${escapeHtml(title)}</h2>${body}</section>`;
 }
 
-function renderProcesses(status: DashboardStatus): string {
-  const line = (name: string, process: DashboardStatus['processes']['supervisor']) =>
-    process.up
-      ? `<span>${escapeHtml(name)}</span> up (pid ${process.pid ?? '?'}${process.cliVersion ? `, CLI ${escapeHtml(process.cliVersion)}` : ''})`
-      : `<span>${escapeHtml(name)}</span> down`;
-  return section('Processes', list([line('Supervisor', status.processes.supervisor), line('Orchestrator', status.processes.orchestrator)], ''));
+function renderWorkerHealth(status: DashboardStatus): string {
+  const { supervisor, orchestrator } = status.processes;
+  const version = supervisor.cliVersion ?? orchestrator.cliVersion;
+  const versionBit = version ? `, CLI ${escapeHtml(version)}` : '';
+  let text: string;
+  if (supervisor.up && orchestrator.up) {
+    text = `up (pid ${supervisor.pid ?? '?'}${versionBit})`;
+  } else if (supervisor.up) {
+    text = `up (pid ${supervisor.pid ?? '?'}${versionBit}), restarting scheduler`;
+  } else if (orchestrator.up) {
+    text = `degraded (pid ${orchestrator.pid ?? '?'}${versionBit})`;
+  } else {
+    text = 'down';
+  }
+  return section('Worker', `<p><span>Process</span> ${text}</p>`);
 }
 
 function renderCapacity(status: DashboardStatus): string {
   const { capacity } = status;
   const run = capacity.runLumpExecutions > 0 ? ` ${capacity.runLumpExecutions} lumpcode run apart (not counted).` : '';
-  return section('Capacity', `<p>${capacity.running} / ${capacity.maxParallelRun} worker LumpExecutions running, ${capacity.queued} queued.${run}</p>`);
+  return section('Capacity', `<p>${capacity.running} / ${capacity.maxParallelRun} worker runs active, ${capacity.queued} queued.${run}</p>`);
 }
 
 function renderGroups(status: DashboardStatus): string {
@@ -56,36 +65,36 @@ function renderGroups(status: DashboardStatus): string {
   return section('Groups', list(items, 'No group: only lumpcode run starts work.')) + section('Watched branches', list(watched, 'None read yet.'));
 }
 
-function renderSlots(status: DashboardStatus): string {
+function renderDiscoveryWorktrees(status: DashboardStatus): string {
   const items = status.discoveryWorktreeSlots.map((slot) => {
     const where = slot.branch ? `${escapeHtml(slot.branch)} at ${escapeHtml(shortSha(slot.refreshedSha))}` : 'no branch yet';
     const error = slot.lastMoveError
       ? `; last move to ${escapeHtml(slot.lastMoveError.branch)} failed at ${escapeHtml(slot.lastMoveError.at)}: ${escapeHtml(slot.lastMoveError.error)}`
       : '';
-    return `<span>Slot ${slot.index}${slot.index === 0 ? ' (main worktree)' : ''}</span> ${where}, ${slot.held ? 'held' : 'free'}${error}`;
+    return `<span>Worktree ${slot.index}${slot.index === 0 ? ' (main)' : ''}</span> ${where}, ${slot.held ? 'held' : 'free'}${error}`;
   });
-  return section('Discovery worktree slots', list(items, 'None used yet.'));
+  return section('Discovery worktrees', list(items, 'None used yet.'));
 }
 
-function lumpExecutionItem(item: DashboardStatus['executionQueue']['running'][number]): string {
+function runItem(item: DashboardStatus['executionQueue']['running'][number]): string {
   const head = item.position !== undefined ? `${item.position}. ` : '';
   const origin = item.origin === 'run' ? ' (lumpcode run)' : item.groupId ? ` (group ${escapeHtml(item.groupId)})` : '';
   const since = item.startedAt ? `, since ${escapeHtml(item.startedAt)}` : '';
   const owner = item.pid === undefined
     ? ''
     : item.ownerAlive !== false && item.orphan
-      ? ', its executor died: the worker is cleaning it up'
+      ? ', its process died: the worker is cleaning it up'
       : `, pid ${item.pid}${item.ownerAlive === false ? ' gone' : ''}`;
   return `${head}<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (${escapeHtml(item.contextNames.join(', '))}) on ${escapeHtml(item.discoveryBranch)} → ${escapeHtml(item.branch)}${origin}${since}${owner}`;
 }
 
 function renderQueues(status: DashboardStatus): string {
-  const due = [
+  const waiting = [
     ...status.dueQueue.running.map((item) => `<span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) being planned`),
     ...status.dueQueue.queued.map((item) => `${item.position ?? ''}. <span>${escapeHtml(item.id)}</span> ${escapeHtml(item.lumpName)} (group ${escapeHtml(item.groupId)}) due ${escapeHtml(item.dueAt)}`),
   ];
-  const executions = [...status.executionQueue.running.map(lumpExecutionItem), ...status.executionQueue.queued.map(lumpExecutionItem)];
-  return section('Due queue', list(due, 'Empty.')) + section('Execution queue', list(executions, 'Empty.'));
+  const runs = [...status.executionQueue.running.map(runItem), ...status.executionQueue.queued.map(runItem)];
+  return section('Waiting to plan', list(waiting, 'Empty.')) + section('Runs', list(runs, 'Empty.'));
 }
 
 function renderNotices(view: DashboardView, nowMs: number): string {
@@ -127,10 +136,10 @@ export function renderDashboardView(view: DashboardView, nowMs: number): string 
       <h2 class="project">${escapeHtml(status.projectName)}</h2>
       <p class="lede">Worker: ${escapeHtml(STATE_LABEL[status.state])}. This page only watches.</p>
       ${notes}
-      ${renderProcesses(status)}
+      ${renderWorkerHealth(status)}
       ${renderCapacity(status)}
       ${renderGroups(status)}
-      ${renderSlots(status)}
+      ${renderDiscoveryWorktrees(status)}
       ${renderQueues(status)}
       ${updated}`;
 }

@@ -53,7 +53,7 @@ npm workspaces (not pnpm), Node 22, TypeScript, Vitest, Commander, Zod (CLI only
 
 - Do not write that Lumpcode opens pull requests. The CLI stops at `git push`; opening a PR is opt-in (`openPr` in a lump's `finish`).
 - Do not add a status store beside git. Marker commits on the remote are the only source of truth.
-- Do not document `login` or `logout` as operator commands, nor the worker's internal processes (supervisor, orchestrator, executor).
+- Do not document `login` or `logout` as operator commands, nor internal implementation names (`LumpExecution`, `supervisor`, `orchestrator`, `executor`, `due item`, internal queues) in user-facing docs, website, dashboard, or CLI human output — only expose types/terms importable from `lumpcode` or real config/CLI identifiers (internals belong solely on `DOCS/reference/how-lumpcode-works.md`).
 - Do not import another command's `main` module from a command; shared logic goes in a CLI util.
 - Do not run `git init` for fixtures outside `os.tmpdir()`.
 - Do not store unrelated secrets or VM config under `~/.lumpcode`.

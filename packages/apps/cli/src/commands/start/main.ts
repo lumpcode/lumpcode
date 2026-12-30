@@ -97,6 +97,6 @@ export const command = {
   handlerMaker,
   name: 'start',
   description:
-    'Start the project\'s worker (detached, output in worker.log): its supervisor keeps the orchestrator alive, which runs the lumps of the groups in `.lumpcode/groups/` on their schedules. Pass `--maxParallelRun` to override local.json.',
+    'Start the project\'s worker (detached, output in worker.log): runs the lumps of the groups in `.lumpcode/groups/` on their schedules. Pass `--maxParallelRun` to override local.json.',
   inputSchema,
 } satisfies Command;

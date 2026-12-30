@@ -157,7 +157,7 @@ describe('stop command', () => {
 
       expect(result.success).toBe(true);
       expect(Date.now() - startedAt).toBeLessThan(2_000);
-      expect(result.data.messages.join(' ')).toMatch(/Draining: 1 executor\(s\) running, the worker .* stops when they end/);
+      expect(result.data.messages.join(' ')).toMatch(/Draining: 1 run\(s\) active, the worker .* stops when they end/);
       expect(result.data.data).toMatchObject({ status: 'draining', executors: 1 });
       expect(await holders('supervisor')).toHaveLength(1);
 
@@ -184,7 +184,7 @@ describe('stop command', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(result.data.messages.join(' ')).toMatch(/Stopped 2 executor\(s\) \(1 killed after the wait/);
+    expect(result.data.messages.join(' ')).toMatch(/Stopped 2 active run\(s\) \(1 killed after the wait/);
     expect(isProcessAlive(polite.pid!, { onProbeError: 'dead' })).toBe(false);
     expect(isProcessAlive(stubborn.pid!, { onProbeError: 'dead' })).toBe(false);
     expect(isProcessAlive(run.pid!)).toBe(true);

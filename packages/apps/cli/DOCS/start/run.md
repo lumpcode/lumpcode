@@ -11,7 +11,7 @@ On a laptop (`mode: "shared"`), `lumpcode run myLump`:
 3. **Runs** the lump's `prepare` (when set), then the workflow for each context, one after the other, on your current branch: your prompts, your agent, your checks. `finish` runs last, with no `branch`, since nothing is pushed.
 4. **Asks** at the end: `c` to commit with markers (no push), or `e` to leave the tree as is.
 
-On a worker, and for `lumpcode run` on a worker clone (`mode: "dedicated"`), each run is one **LumpExecution**:
+On a worker, and for `lumpcode run` on a worker clone (`mode: "dedicated"`), each run goes through these steps:
 
 1. **Read.** In a discovery worktree brought to the latest commit of the discovery branch, load the lump and pick work as above. The picked contexts are reserved, so no other run takes them.
 2. **Prepare.** Create an execution worktree at that commit, copy the `envFiles`, run the `refreshCommand`, load the config again, and drop any reserved context that is no longer `toDo`.

@@ -12,8 +12,8 @@ const inputSchema = z.object({
     process: z
       .string()
       .optional()
-      .describe('Keep the lines of one process: supervisor, orchestrator (all its loops), orchestrator:tick, orchestrator:planner, orchestrator:dispatcher, executor (every executor)'),
-    execution: z.string().optional().describe('Keep the lines quoting this LumpExecution (or due item) id'),
+      .describe('Keep the lines of one internal worker process (see How Lumpcode works in the docs)'),
+    execution: z.string().optional().describe('Keep the lines quoting this run or turn id'),
     ...followableTailOptionFields,
   }),
   arguments: z.object({}),
@@ -59,7 +59,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   if (!nameResult.success) return commandFailure(nameResult.data);
   const projectName = nameResult.data;
   if (input.options.process !== undefined && input.options.process.trim() === '') {
-    return failure({ messages: ['--process needs a process name (supervisor, orchestrator, executor).'] });
+    return failure({ messages: ['--process needs a process name.'] });
   }
 
   const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
@@ -85,6 +85,6 @@ export const command = {
   handlerMaker,
   name: 'worker-log',
   description:
-    'Print the project\'s worker log (every process, one line each, prefixed by its process name), following it live by default. Pass --process or --execution to filter, --lines to limit the first lines, --noFollow to print and exit.',
+    'Print the project\'s worker log, following it live by default. Pass --process or --execution to filter, --lines to limit the first lines, --noFollow to print and exit.',
   inputSchema,
 } satisfies Command;
