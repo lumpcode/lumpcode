@@ -12,7 +12,7 @@ Run `lumpcode` from the repo root that contains `.lumpcode/` and a git checkout 
 
 ### `lumpcode run <lumpName>`
 
-One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs one LumpExecution in its own execution worktree, then commits and pushes `lump/…`; a context whose workflow returns `{ push: false }` is left out. In shared mode `push` is ignored, and the prompt lists each context's `message` first. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
+One run of one lump: load, pick the next `toDo` contexts, run the workflow for each context of the batch ([How a run works](../start/run.md#one-run-step-by-step)). On a laptop (`mode: "shared"`), the agent writes on this branch. After a successful run with contexts, a TTY (not `--json`) offers `[c]` commit LUMP markers (no push) or `[e]` exit dirty. On a worker clone (`dedicated`), it runs in its own execution worktree, then commits and pushes `lump/…`; a context whose workflow returns `{ push: false }` is left out. In shared mode `push` is ignored, and the prompt lists each context's `message` first. It works whether the worker runs or not, does not count toward `maxParallelRun`, and Ctrl-C cancels it.
 
 | Option | Role |
 | --- | --- |
@@ -74,39 +74,39 @@ Starts the worker, detached. Already running: says so and does nothing. Dedicate
 
 | Option | Role |
 | --- | --- |
-| `--maxParallelRun` | How many LumpExecutions run at once. Overrides `local.json`; `restart` keeps it, `stop` then `start` without it drops it. |
-| `--verbose` | Extra detail from every worker process. |
+| `--maxParallelRun` | How many runs the worker has at once. Overrides `local.json`; `restart` keeps it, `stop` then `start` without it drops it. |
+| `--verbose` | Extra detail in the worker log. |
 
 The worker reads `project.json` (from your git remote's primary branch) and `local.json` once, when it starts: run `restart` after a change. Lumps and groups are read from git as they change. There is no foreground mode: run `start`, then `worker-log`, which follows.
 
 ### `lumpcode stop`
 
-Drains: no new LumpExecution starts, running ones finish (push included), then the worker stops. With runs in progress it returns at once (`draining`); `worker-status` follows the drain, and a `start` during it cancels the drain. Never touches a `lumpcode run`. Also stops the project's 0.11 background processes and removes their files.
+Drains: no new run starts, active ones finish (push included), then the worker stops. With runs in progress it returns at once (`draining`); `worker-status` follows the drain, and a `start` during it cancels the drain. Never touches a `lumpcode run`. Also stops the project's 0.11 background processes and removes their files.
 
 | Option | Role |
 | --- | --- |
-| `--force` | Also stop the running LumpExecutions: agents stopped, nothing pushed, worktrees removed, contexts back to `toDo`. One that does not stop in time is killed; the next `start` cleans it up. |
+| `--force` | Also stop the active runs: agents stopped, nothing pushed, worktrees removed, contexts back to `toDo`. One that does not stop in time is killed; the next `start` cleans it up. |
 
-Queued LumpExecutions stay queued for the next `start`; `cancel` removes them.
+Queued runs stay queued for the next `start`; `cancel` removes them.
 
 ### `lumpcode restart`
 
-Restarts the worker's long-lived processes, one after the other, so a new CLI version or a `local.json` edit applies. Running LumpExecutions go on. Keeps the stored `--maxParallelRun` unless given a new one. Use it after `npm i -g lumpcode`.
+Restarts the worker so a new CLI version or a `local.json` edit applies. Active runs go on. Keeps the stored `--maxParallelRun` unless given a new one. Use it after `npm i -g lumpcode`.
 
 ### `lumpcode worker-status`
 
-The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its processes with pid and CLI version, its capacity (LumpExecutions running out of `maxParallelRun`; `lumpcode run` ones apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the due queue (group turns waiting to be planned, oldest first) and the execution queue (LumpExecutions queued and running, with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
+The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its health (pid and CLI version), its capacity (worker runs active out of `maxParallelRun`; manual `lumpcode run` apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the turns waiting to be planned (oldest first), and the runs queued and running (with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
 
 With no group files on any watched branch (and no legacy `.lumpcode/daemons/`), it shows the implicit `default` group; when no group applies (for example legacy daemon files or only inert group copies), it says the worker schedules nothing and only `lumpcode run` starts work.
 
 ### `lumpcode worker-log`
 
-Prints the worker log and follows it live. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, `executor <id>`, or `followup <id>`, and quotes the LumpExecution or turn id it is about.
+Prints the worker log and follows it live. Each line is tagged with the internal process that wrote it and quotes the run or turn id it is about.
 
 | Option | Role |
 | --- | --- |
-| `--process` | Keep one process's lines. `orchestrator` matches its three loops, `executor` every executor, `followup` every followup host. |
-| `--execution` | Keep the lines that quote this LumpExecution or turn id. |
+| `--process` | Keep one internal process's lines (see [How Lumpcode works](how-lumpcode-works.md#worker-logs-and-json-output) for the names). |
+| `--execution` | Keep the lines that quote this run or turn id. |
 | `--noFollow` | Print and exit. |
 | `--lines` | Lines to print first. Omitted is 10; `0` is the whole file. |
 
@@ -114,16 +114,16 @@ Prints the worker log and follows it live. Each line starts with its process: `s
 
 ### `lumpcode transcript`
 
-Prints and follows the agent transcript of one LumpExecution: `--execution <id>` (a unique prefix is enough), or the latest of `--lumpName`. `--list` lists LumpExecutions (id, lump, contexts, branch, result), oldest first; with `--lumpName`, only that lump's. `--noFollow` and `--lines` work as on `worker-log`. With `writeTranscripts: false` there is no transcript, and it says so.
+Prints and follows the agent transcript of one run: `--execution <id>` (a unique prefix is enough), or the latest of `--lumpName`. `--list` lists runs (id, lump, contexts, branch, result), oldest first; with `--lumpName`, only that lump's. `--noFollow` and `--lines` work as on `worker-log`. With `writeTranscripts: false` there is no transcript, and it says so.
 
 ### `lumpcode cancel [id]`
 
-Cancels a queued or running LumpExecution, or a group turn still queued, by its id from `worker-status` (a unique prefix is enough). A queued one is dropped and its contexts are free again. A running one stops its agent, pushes nothing, removes its worktree, and its contexts go back to `toDo`; one already pushing finishes the push.
+Cancels a queued or running run, or a group turn still queued, by its id from `worker-status` (a unique prefix is enough). A queued one is dropped and its contexts are free again. A running one stops its agent, pushes nothing, removes its worktree, and its contexts go back to `toDo`; one already pushing finishes the push.
 
 | Option | Role |
 | --- | --- |
-| `--lumpName` | Cancel every queued turn and every queued or running LumpExecution of this lump. |
-| `--force` | Kill a running executor that does not stop in time. |
+| `--lumpName` | Cancel every queued turn and every queued or running run of this lump. |
+| `--force` | Kill a running run that does not stop in time. |
 
 Cancelling does not remove the work: a later run can plan it again. To stop for good, disable the lump, or finish the context with `context-status --setToFinished`.
 

@@ -56,7 +56,7 @@ The worker reads `local.json`, and `project.json` from your git remote's primary
 3. Lump `"disabled": true` soft-skips (exit 0). Local `"disabled": true` pauses every lump on that machine (after `lumpcode restart`).
 4. The lump's `maxParallelRuns` is reached: its earlier runs are still queued or running.
 5. `maximumNumberOfConcurrentBranches` can skip while older `lump/<name>/*` branches are still open. A branch stops counting when its `LUMP:` lines are already on a non-lump branch, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
-6. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Check `lumpcode worker-log --process orchestrator:planner`.
+6. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Check `lumpcode worker-log`.
 7. The lump fails to load in the worker's worktrees: a missing `.env` file or dependency needs [`envFiles` or `refreshCommand`](../config/project.md#prepare-every-worktree); a missing package, see [Cannot import a package](#cannot-import-a-package). A failed `refreshCommand` shows in `worker-status` under the discovery worktrees.
 
 ## Cannot import a package
@@ -118,7 +118,7 @@ Groups only run on a **dedicated worker**; shared mode ignores them. `lumpcode w
 3. **`duplicateId`.** The same file name on two branches, or `<id>.json` beside `<id>.yml`. No copy runs: rename one.
 4. **Ignored copy.** `discoveryBranch` must equal the branch the file is committed on, exactly. A copy on another branch, for example a feature branch cut from `dev`, does nothing.
 5. **`disabled`.** The group has `"disabled": true`.
-6. **Fired, ran nothing.** Its lumps had nothing to do, were disabled, or hit `maxParallelRuns` or `maximumNumberOfConcurrentBranches`. A new or re-enabled group also waits for its next occurrence. `lumpcode worker-log --process orchestrator` says which.
+6. **Fired, ran nothing.** Its lumps had nothing to do, were disabled, or hit `maxParallelRuns` or `maximumNumberOfConcurrentBranches`. A new or re-enabled group also waits for its next occurrence. `lumpcode worker-log` says which.
 
 Follow one run with `lumpcode worker-log --execution <id>`, the id from `worker-status` or `transcript --list`.
 

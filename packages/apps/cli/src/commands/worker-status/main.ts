@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
 import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
-import type { WorkerProcessStatus, WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
+import type { WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema,
@@ -26,7 +26,7 @@ export interface Injections {
 
 const STATE_LABEL: Record<WorkerStatus['state'], string> = {
   running: 'running',
-  draining: 'draining (stop waits for its executors)',
+  draining: 'draining (waiting for active runs to finish)',
   stopped: 'stopped',
   shouldRunButDoesNot: 'not running, but it should',
 };
@@ -38,14 +38,19 @@ function section(title: string, emptyLabel: string, items: string[]): string[] {
   return [title, ...(items.length > 0 ? items : [`  ${emptyLabel}`])];
 }
 
-function processLine(name: string, status: WorkerProcessStatus): string {
-  if (!status.up) return `  ${name}: down`;
-  return `  ${name}: up (pid ${status.pid}${status.cliVersion ? `, CLI ${status.cliVersion}` : ''})`;
+function workerHealthLine(processes: WorkerStatus['processes']): string {
+  const { supervisor, orchestrator } = processes;
+  const version = supervisor.cliVersion ?? orchestrator.cliVersion;
+  const versionBit = version ? `, CLI ${version}` : '';
+  if (supervisor.up && orchestrator.up) return `Process: up (pid ${supervisor.pid}${versionBit})`;
+  if (supervisor.up) return `Process: up (pid ${supervisor.pid}${versionBit}), restarting scheduler`;
+  if (orchestrator.up) return `Process: degraded (pid ${orchestrator.pid}${versionBit})`;
+  return 'Process: down';
 }
 
 function capacityLine({ running, maxParallelRun, queued, runLumpExecutions }: WorkerStatus['capacity']): string {
   const apart = runLumpExecutions > 0 ? `; ${runLumpExecutions} lumpcode run apart (not counted)` : '';
-  return `Capacity: ${running} / ${maxParallelRun} worker LumpExecution(s) running, ${queued} queued${apart}`;
+  return `Capacity: ${running} / ${maxParallelRun} worker run(s) active, ${queued} queued${apart}`;
 }
 
 function groupLine(group: WorkerStatus['groups'][number]): string {
@@ -63,11 +68,11 @@ function slotLine(slot: WorkerStatus['discoveryWorktreeSlots'][number]): string 
 function ownerSuffix(item: WorkerStatusLumpExecution): string {
   if (item.pid === undefined) return '';
   if (!item.ownerAlive) return `, pid ${item.pid} gone (orphan: the next recovery ends it)`;
-  if (item.orphan) return `, its executor died: the worker is cleaning it up (pid ${item.pid})`;
+  if (item.orphan) return `, its process died: the worker is cleaning it up (pid ${item.pid})`;
   return `, pid ${item.pid}`;
 }
 
-function lumpExecutionLine(item: WorkerStatusLumpExecution): string {
+function runLine(item: WorkerStatusLumpExecution): string {
   const head = item.position !== undefined ? `${item.position}.` : '-';
   const since = item.startedAt ? `, since ${item.startedAt}` : '';
   const origin = item.origin === 'run' ? ' [lumpcode run]' : item.groupId ? ` [group ${item.groupId}]` : '';
@@ -81,18 +86,16 @@ export function formatWorkerStatus(status: WorkerStatus): string[] {
   return [
     ...notes.map((note, index) => (index === 0 && actionable ? note : `Note: ${note}`)),
     `Worker of "${status.projectName}": ${STATE_LABEL[state]}${status.desired ? ` (desired: ${status.desired})` : ''}`,
-    'Processes',
-    processLine('supervisor', processes.supervisor),
-    processLine('orchestrator', processes.orchestrator),
+    workerHealthLine(processes),
     capacityLine(status.capacity),
     ...section('Groups', 'none', status.groups.map(groupLine)),
     ...section('Watched branches', 'none read yet', status.watchedBranches.map((branch) => `  ${branch.branch} at ${shortSha(branch.remoteSha)}`)),
-    ...section('Discovery worktree slots', 'none used yet', status.discoveryWorktreeSlots.map(slotLine)),
-    ...section('Due queue (oldest first)', 'empty', [
+    ...section('Discovery worktrees', 'none used yet', status.discoveryWorktreeSlots.map(slotLine)),
+    ...section('Waiting to plan (oldest first)', 'empty', [
       ...dueQueue.running.map((item) => `  - ${item.id} ${item.lumpName} [group ${item.groupId}] being planned${item.pid ? ` (pid ${item.pid})` : ''}`),
       ...dueQueue.queued.map((item) => `  ${item.position}. ${item.id} ${item.lumpName} [group ${item.groupId}] due ${item.dueAt}`),
     ]),
-    ...section('Execution queue', 'empty', [...executionQueue.running, ...executionQueue.queued].map(lumpExecutionLine)),
+    ...section('Runs', 'empty', [...executionQueue.running, ...executionQueue.queued].map(runLine)),
     `Log: ${status.logFilePath} (lumpcode worker-log)`,
   ];
 }
@@ -115,6 +118,6 @@ export const command = {
   handlerMaker,
   name: 'worker-status',
   description:
-    'Show the project\'s worker: its processes, capacity, groups, watched branches, discovery worktree slots, and the due and execution queues (ids for `lumpcode cancel`). Works with the worker stopped. Pass --json for the full shape.',
+    'Show the project\'s worker: its health, capacity, groups, watched branches, discovery worktrees, turns waiting to be planned, and queued or running runs (ids for `lumpcode cancel`). Works with the worker stopped. Pass --json for the full shape.',
   inputSchema,
 } satisfies Command;

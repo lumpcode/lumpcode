@@ -1,9 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
+import { useTempDir } from '../../testing';
 import {
   CLI_VERSION,
   createFakeLumpcodeLibrary,
@@ -43,23 +43,18 @@ function expectOk(result: { success: boolean; data?: unknown }) {
 }
 
 describe('writeAuthoringTypes', () => {
-  let root: string;
+  const root = useTempDir('lump-authoring-types-');
   let projectRoot: string;
   let typesDir: string;
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-authoring-types-'));
-    projectRoot = path.join(root, 'project');
+    projectRoot = path.join(root(), 'project');
     typesDir = path.join(projectRoot, '.lumpcode', '.types');
     await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
   });
 
-  afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
-  });
-
   it('WT1 copies lumpcode and, nested under its node_modules, the four scoped packages (package.json and .d.ts only)', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
@@ -90,7 +85,7 @@ describe('writeAuthoringTypes', () => {
   });
 
   it('WT2 records the CLI version in .lumpcode/.types/.version', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
@@ -100,7 +95,7 @@ describe('writeAuthoringTypes', () => {
   });
 
   it('WT3 leaves the folder untouched when .version matches the running CLI', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       expectOk(await writeAuthoringTypes({ projectRoot, into: 'gitignore' }));
@@ -117,7 +112,7 @@ describe('writeAuthoringTypes', () => {
   });
 
   it('WT4 rewrites the whole folder when .version differs from the running CLI', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
     const stale = path.join(scopedTypesDir(typesDir, '@lumpcode/recipes'), 'stale.d.ts');
     await fs.mkdir(path.dirname(stale), { recursive: true });
     await fs.writeFile(stale, 'export {};\n', 'utf-8');
@@ -140,7 +135,7 @@ describe('writeAuthoringTypes', () => {
   });
 
   it('WT6 adds .lumpcode/.types/ to the root .gitignore once, keeping existing lines', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
     await fs.writeFile(path.join(projectRoot, '.gitignore'), 'dist/\n', 'utf-8');
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
@@ -154,7 +149,7 @@ describe('writeAuthoringTypes', () => {
   });
 
   it('WT7 writes the folder even when the project installs lumpcode (one rule, whatever the project has)', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
     await writeProjectAuthoringPackage({ root: projectRoot, name: 'lumpcode', version: '0.0.5' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
@@ -180,19 +175,14 @@ type LumpcodeTsconfig = {
 };
 
 describe('ensureLumpcodeTsconfig', () => {
-  let root: string;
+  const root = useTempDir('lump-authoring-tsconfig-');
   let projectRoot: string;
   let tsconfigPath: string;
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-authoring-tsconfig-'));
-    projectRoot = path.join(root, 'project');
+    projectRoot = path.join(root(), 'project');
     tsconfigPath = path.join(projectRoot, '.lumpcode', 'tsconfig.json');
     await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
-  });
-
-  afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
   });
 
   async function readTsconfig(): Promise<LumpcodeTsconfig> {

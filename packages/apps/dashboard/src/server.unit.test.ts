@@ -113,7 +113,7 @@ describe('startDashboardServer', () => {
         expect(html).not.toMatch(/<button/i);
       });
       const view = await fetch(`${started.data.url}/view`);
-      expect(await view.text()).toContain('<span>Supervisor</span> up (pid 3)');
+      expect(await view.text()).toContain('<span>Process</span> up (pid 3)');
     } finally {
       await started.data.close();
     }

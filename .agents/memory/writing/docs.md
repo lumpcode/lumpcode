@@ -9,7 +9,8 @@ Rules for `README.md`, package READMEs, `packages/apps/cli/DOCS/`, and published
   - **Lump**: committed factory (`.lumpcode/lumps/`, both repetitive sweeps and planned roadmaps).
   - **LUMP** backronym (*Loop Using Multiple Prompts*): only in root README **Why the name**, never on the website.
   - **Loop engineering**: allowed in `DOCS/start/terms.md` and `loop-engineering` npm keyword, not README intros.
-  - Use **project workspace**, **execution workspace**, **branch workspace** (`ontology/workspaces.md`), **PR merge** (not vague "human review"), and **resumable** (not "idempotent"). Prefer periods/commas over unnecessary em dashes.
+  - Use **project workspace**, **execution workspace**, **branch workspace** (`ontology/workspaces.md`), **discovery worktree**, **execution worktree**, **PR merge** (not vague "human review"), and **resumable** (not "idempotent"). Prefer periods/commas over unnecessary em dashes.
+  - **Public surface only**: in user-facing docs, the website, the dashboard, and CLI human output, only use code/type names that users can import from `lumpcode` (plus config keys, CLI flags, and real error codes they see). Keep internal implementation names (`LumpExecution`, `Supervisor`, `Orchestrator`, `Executor`, `DueItem`, due/execution queues, followup host) out of operator copy — say **run**, **worker**, **turn**, **queued/running runs**, **followup**. Internal architecture belongs solely on `DOCS/reference/how-lumpcode-works.md`.
 
 ### Structure & canonical pages
 - **Workflow first**: all public examples use TypeScript `async workflow({ context, agent, shell })` with `contexts` written before `workflow` and `agent: { command }` (typechecked against built packages).

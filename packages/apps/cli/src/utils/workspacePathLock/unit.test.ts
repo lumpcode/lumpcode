@@ -2,36 +2,28 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { expectFailure, expectSuccess } from '../../testing';
+import { expectFailure, expectSuccess, useTempDir } from '../../testing';
 import { acquireWorkspacePathLock } from './main';
 
 describe('workspacePathLock', () => {
-  let globalConfigFolderPath: string;
+  const globalConfigFolderPath = useTempDir('lump-path-lock-global-');
   const workspacePath = path.join(os.tmpdir(), 'lump-path-lock-spec-test');
-
-  beforeEach(async () => {
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-path-lock-global-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-  });
 
   it('uses workspace-path-locks subdir and workspacePathBusy code', async () => {
     const acquired = await acquireWorkspacePathLock({
-      globalConfigFolderPath,
+      globalConfigFolderPath: globalConfigFolderPath(),
       workspacePath,
       lumpName: 'lump-a',
       mode: 'fail',
     });
     expectSuccess(acquired);
 
-    expect(await fs.readdir(path.join(globalConfigFolderPath, 'workspace-path-locks'))).not.toHaveLength(0);
+    expect(await fs.readdir(path.join(globalConfigFolderPath(), 'workspace-path-locks'))).not.toHaveLength(0);
 
     const second = await acquireWorkspacePathLock({
-      globalConfigFolderPath,
+      globalConfigFolderPath: globalConfigFolderPath(),
       workspacePath,
       lumpName: 'lump-b',
       mode: 'fail',

@@ -21,10 +21,16 @@ files:
     symbols:
       ProcessOutcome: update
       runRuntimeBinary: update
+  packages/core/src/helpers/createWorkflowRuntime/runAgentCall.ts:
+    desc: "Extract runAgentCall from createWorkflowRuntime/main.ts and call extractAnswer defensively on succeeded non-skipped calls while keeping raw output in recordCall and failures."
+    "-": 0
+    "+": 115
+    symbols:
+      createRunAgentCall: create
   packages/core/src/helpers/createWorkflowRuntime/main.ts:
-    desc: "Call extractAnswer defensively on succeeded non-skipped calls in runAgentCall while keeping raw output in recordCall and failures."
-    "-": 4
-    "+": 24
+    desc: "Delegate agent calls to createRunAgentCall so main.ts stays well under the 300-line limit."
+    "-": 82
+    "+": 18
     symbols:
       createWorkflowRuntime: update
   packages/core/src/helpers/createWorkflowRuntime/defaultAgent.ts:
@@ -62,28 +68,28 @@ files:
     "+": 2
     symbols:
       createCliAgent: update
-  packages/apps/cli/src/presets/commands/utils/extractNdjsonAnswer.js:
-    desc: "New shared NDJSON line-parser helper for preset extractAnswer implementations."
+  packages/apps/cli/src/presets/commands/utils/presentNdjson.js:
+    desc: "Export shared parseNdjsonEvents helper alongside createNdjsonPresenter for preset extractAnswer implementations."
     "-": 0
-    "+": 25
+    "+": 18
     symbols:
       parseNdjsonEvents: create
   packages/apps/cli/src/presets/commands/claude-code.js:
-    desc: "Export extractAnswer reading final result or last assistant text from Claude Code NDJSON."
+    desc: "Export extractAnswer reading final result or last post-tool assistant text (blocks or string content) from Claude Code NDJSON."
     "-": 0
-    "+": 24
+    "+": 28
     symbols:
       extractAnswer: create
   packages/apps/cli/src/presets/commands/codex.js:
-    desc: "Export extractAnswer reading the last agent_message from Codex NDJSON."
+    desc: "Export extractAnswer reading the last post-tool agent_message from Codex NDJSON."
     "-": 0
-    "+": 16
+    "+": 20
     symbols:
       extractAnswer: create
   packages/apps/cli/src/presets/commands/antigravity.js:
-    desc: "Export extractAnswer reading result.response or final agent_response deltas from Antigravity NDJSON."
+    desc: "Export extractAnswer reading result.response or final post-tool agent_response deltas (by step_index) from Antigravity NDJSON."
     "-": 0
-    "+": 26
+    "+": 30
     symbols:
       extractAnswer: create
   packages/apps/cli/src/presets/commands/grok.js:
@@ -93,9 +99,9 @@ files:
     symbols:
       extractAnswer: create
   packages/apps/cli/src/presets/commands/copilot.js:
-    desc: "Export extractAnswer reading the final assistant message or deltas from Copilot NDJSON."
+    desc: "Export extractAnswer reading post-tool assistant.message or deltas (both reset on tool.execution_start) from Copilot NDJSON."
     "-": 0
-    "+": 26
+    "+": 28
     symbols:
       extractAnswer: create
   packages/apps/cli/src/presets/commands/deepseek-harness.js:

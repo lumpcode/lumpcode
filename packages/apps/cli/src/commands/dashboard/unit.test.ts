@@ -141,7 +141,7 @@ describe('dashboard command', () => {
       });
       const html = await (await fetch(url)).text();
       expect(html).toContain('dashboard-dedicated');
-      expect(html).toContain('<span>Supervisor</span> down');
+      expect(html).toContain('<span>Process</span> down');
       expect(html).toContain('le-queued00000001');
       expect(html).not.toMatch(/<button/i);
       expect(html).not.toMatch(/<form/i);

@@ -50,11 +50,11 @@ Each machine sets a mode in its gitignored `.lumpcode/local.json`:
 ## Words you will see on a worker
 
 - **Group**: a committed file under `.lumpcode/groups/` that picks lumps and a schedule. See [Groups](../config/groups.md).
-- **LumpExecution**: one run of one lump on one branch, with the contexts reserved for it. `worker-status`, `worker-log`, `transcript` and `cancel` name each one by its id.
+- **Run**: one run of one lump on one branch, with the contexts reserved for it. `worker-status`, `worker-log`, `transcript` and `cancel` name each one by its id.
 - **Discovery worktree**: a checkout where the worker reads lumps on one discovery branch. The clone's own checkout is the first; the others live in `.lumpcode/discovery/`.
-- **Execution worktree**: the folder one LumpExecution's agent edits, under `.lumpcode/worktrees/`, removed after the push (or when the lump's followup closes). See [The worker's worktrees](run.md#the-workers-worktrees).
+- **Execution worktree**: the folder one run's agent edits, under `.lumpcode/worktrees/`, removed after the push (or when the lump's followup closes). See [The worker's worktrees](run.md#the-workers-worktrees).
 - **Project workspace**: the clone's main checkout, the one holding `.lumpcode/`. `projectRoot` in workflow inputs.
 - **Execution workspace**: the checkout a run works in: your current checkout for a laptop `run`, the execution worktree on a worker.
 - **Branch workspace**: the folder the agent and `shell` work in. `workspacePath` in workflow inputs.
 
-`lumpcode worker-log` tags each line with the worker process that wrote it; filter with `--process` ([Commands](../reference/commands.md#lumpcode-worker-log)).
+For what happens under the hood of a worker, see [How Lumpcode works](../reference/how-lumpcode-works.md).

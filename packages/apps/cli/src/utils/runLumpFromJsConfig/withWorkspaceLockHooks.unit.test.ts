@@ -1,11 +1,7 @@
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
 import type { SetupWorkspaceFn } from '@lumpcode/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { expectSuccess } from '../../testing';
+import { expectSuccess, useTempDir } from '../../testing';
 import { noopLogger } from '../noopLogger';
 import { acquireWorkspacePathLock } from '../workspacePathLock';
 import {
@@ -16,18 +12,8 @@ import {
 } from './withWorkspaceLockHooks';
 
 describe('withWorkspaceLockHooks', () => {
-  let globalConfigFolderPath: string;
-  let executionWorkspacePath: string;
-
-  beforeEach(async () => {
-    globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-lock-hooks-'));
-    executionWorkspacePath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-lock-hooks-exec-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-    await fs.rm(executionWorkspacePath, { recursive: true, force: true });
-  });
+  const globalConfigFolderPath = useTempDir('lump-lock-hooks-');
+  const executionWorkspacePath = useTempDir('lump-lock-hooks-exec-');
 
   const setupInput = {
     baseBranch: 'main',
@@ -38,15 +24,15 @@ describe('withWorkspaceLockHooks', () => {
   function makeInnerSetup(): SetupWorkspaceFn {
     return async () => ({
       command: 'echo setup',
-      workspacePath: executionWorkspacePath,
+      workspacePath: executionWorkspacePath(),
     });
   }
 
   function makeCtx(overrides: Partial<Parameters<typeof withWorkspaceLockHooks>[0]['ctx']> = {}) {
     return {
       mode: 'shared' as const,
-      executionWorkspacePath,
-      globalConfigFolderPath,
+      executionWorkspacePath: executionWorkspacePath(),
+      globalConfigFolderPath: globalConfigFolderPath(),
       lumpName: 'my-lump',
       logger: noopLogger,
       ...overrides,
@@ -81,7 +67,7 @@ describe('withWorkspaceLockHooks', () => {
         ...setupInput,
         branchName: 'feature/shared-in-place-run',
       }),
-    ).resolves.toMatchObject({ workspacePath: executionWorkspacePath });
+    ).resolves.toMatchObject({ workspacePath: executionWorkspacePath() });
 
     expect(session.releaseBranchPathLock).toBeTypeOf('function');
 
@@ -90,8 +76,8 @@ describe('withWorkspaceLockHooks', () => {
 
   it('waits for another run holding the checkout path lock, then runs setup', async () => {
     const held = await acquireWorkspacePathLock({
-      globalConfigFolderPath,
-      workspacePath: executionWorkspacePath,
+      globalConfigFolderPath: globalConfigFolderPath(),
+      workspacePath: executionWorkspacePath(),
       lumpName: 'other-run',
       mode: 'fail',
     });
@@ -130,8 +116,8 @@ describe('withWorkspaceLockHooks', () => {
     expect(session.releaseBranchPathLock).toBeUndefined();
 
     const reacquired = await acquireWorkspacePathLock({
-      globalConfigFolderPath,
-      workspacePath: executionWorkspacePath,
+      globalConfigFolderPath: globalConfigFolderPath(),
+      workspacePath: executionWorkspacePath(),
       lumpName: 'after-sync',
       mode: 'fail',
     });
