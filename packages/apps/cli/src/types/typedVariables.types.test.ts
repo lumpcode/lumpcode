@@ -1,37 +1,12 @@
 /**
  * Type-level contracts for CLI authoring types (`AgentCommandModule<Options>` is in `AgentCommandModule.types.test.ts`).
  */
-import * as path from 'node:path';
-
 import type { WorkflowFn } from '@lumpcode/core';
-import ts from 'typescript';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import { semanticErrors } from '../testing/semanticErrors';
 import type { AgentCommandModule } from './AgentCommandModule';
 import type { LumpJsConfig } from './LumpJsConfig';
-
-/** Type-checks one in-memory module next to this folder and returns its error messages. */
-function semanticErrors(source: string): string[] {
-  const fileName = path.join(__dirname, '__probe__.ts');
-  const options: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ES2020,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    strict: true,
-    skipLibCheck: true,
-    noEmit: true,
-  };
-  const host = ts.createCompilerHost(options);
-  const { getSourceFile, fileExists, readFile } = host;
-  host.fileExists = (f) => f === fileName || fileExists(f);
-  host.readFile = (f) => (f === fileName ? source : readFile(f));
-  host.getSourceFile = (f, ...rest) =>
-    f === fileName ? ts.createSourceFile(f, source, ts.ScriptTarget.ES2020, true) : getSourceFile(f, ...rest);
-  const program = ts.createProgram([fileName], options, host);
-  return program
-    .getSemanticDiagnostics(program.getSourceFile(fileName))
-    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-}
 
 type V = { model?: string; myHookFlag: boolean };
 type RV = { model?: string; newChat?: boolean; stepOnly: number };
