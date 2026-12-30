@@ -226,7 +226,7 @@ One row after refresh. `--discoveryBranch` as on `lump-plan`. `--setToFinished` 
 
 ### `lumpcode clean`
 
-`git fetch --all`, then deletes matching remote refs and local branches, plus worktrees under `.lumpcode/worktrees/`. A branch or worktree a followup holds is skipped, with a message, until `followup-close`. `--lumpName` scopes to `lump/<name>/*`. `--contextName` requires `--lumpName` and deletes `lump/<lumpName>/*` branches whose unmerged commits carry that marker.
+`git fetch --all`, then deletes matching remote refs and local branches, plus worktrees under `.lumpcode/worktrees/`. A branch or worktree a followup holds is skipped, with a message, until `followup-close`; so is one a running LumpExecution works in, until it ends or you `cancel` it. `--lumpName` scopes to `lump/<name>/*`. `--contextName` requires `--lumpName` and deletes `lump/<lumpName>/*` branches whose unmerged commits carry that marker.
 
 ### `lumpcode reset-presets`
 

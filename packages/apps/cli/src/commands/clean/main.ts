@@ -17,9 +17,11 @@ import * as z from 'zod';
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
+import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
-import { listProtectedFollowupWorktrees, protectingFollowupId } from '../../utils/followupWorktree';
+import { listExecutionWorktrees } from '../../utils/executionWorktree';
+import { listProtectedFollowupWorktrees, normalizeWorktreePath, protectingFollowupId } from '../../utils/followupWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
 import { lumpWorktreePath } from '../../utils/getLumpWorktreePath';
 import { getValidatedProjectName } from '../../utils/getValidatedProjectName';
@@ -27,6 +29,7 @@ import { isNonLumpRemoteTrackingRef } from '../../utils/isReachableFromNonLumpRe
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
 import { localConfigFolderPath } from '../../utils/localConfigFolderPath';
 import { lumpBranchGlob } from '../../utils/lumpBranchGlob';
+import { isOwnerProcessLive } from '../../utils/processStartId';
 import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
 import { shellBestEffort } from '../../utils/shellBestEffort';
@@ -162,11 +165,24 @@ async function removeWorktreesForBranches(executionWorkspacePath: string, branch
   }
 }
 
+type LiveWorktree = { path: string; branch?: string; owner: WorktreeLockReason };
+
+/** The worktrees locked by a live executor (worker or dedicated `lumpcode run`), paths normalized. */
+async function liveExecutionWorktrees(projectRoot: string): Promise<LiveWorktree[]> {
+  const listed = await listExecutionWorktrees({ projectRoot });
+  const live: LiveWorktree[] = [];
+  for (const { path: worktreePath, branch, owner } of listed.success ? listed.data : []) {
+    if (owner && (await isOwnerProcessLive(owner))) live.push({ path: await normalizeWorktreePath(worktreePath), ...(branch ? { branch } : {}), owner });
+  }
+  return live;
+}
+
 /**
- * Drops the branches a followup record holds (branch or worktree path): their worktree, local
- * and remote branch stay until `lumpcode followup-close <id>`. Returns one message per skipped branch.
+ * Drops the branches a followup record holds (branch or worktree path) until `lumpcode
+ * followup-close <id>`, and those whose worktree a live executor holds until it ends: their
+ * worktree, local and remote branch stay. Returns one message per skipped branch.
  */
-async function withoutFollowupBranches(input: {
+async function withoutHeldBranches(input: {
   projectRoot: string;
   refs: DiscoveredRefs;
   globalConfigFolderPath: string;
@@ -174,14 +190,23 @@ async function withoutFollowupBranches(input: {
 }): Promise<{ refs: DiscoveredRefs; messages: string[] }> {
   const { projectRoot, refs } = input;
   const protectedSet = await listProtectedFollowupWorktrees(input);
+  const liveWorktrees = await liveExecutionWorktrees(projectRoot);
   const held = new Set<string>();
   const messages: string[] = [];
   for (const branch of new Set([...refs.remoteBranches, ...refs.localBranches])) {
     const worktreePath = branch.startsWith(LUMP_BRANCH_PREFIX) ? lumpWorktreePath({ executionWorkspacePath: projectRoot, branchName: branch }) : undefined;
     const followupId = await protectingFollowupId({ protectedSet, branch, ...(worktreePath ? { worktreePath } : {}) });
-    if (followupId === undefined) continue;
+    const normalizedPath = worktreePath ? await normalizeWorktreePath(worktreePath) : undefined;
+    const running = liveWorktrees.find((worktree) => worktree.branch === branch || worktree.path === normalizedPath);
+    if (followupId !== undefined) {
+      messages.push(`Skipped "${branch}": followup ${followupId} still holds it; run \`lumpcode followup-close ${followupId}\` to close it`);
+    } else if (running !== undefined) {
+      const { lumpExecutionId, pid } = running.owner;
+      messages.push(`Skipped "${branch}": LumpExecution ${lumpExecutionId} (pid ${pid}) is running in it; wait for it or run \`lumpcode cancel ${lumpExecutionId}\``);
+    } else {
+      continue;
+    }
     held.add(branch);
-    messages.push(`Skipped "${branch}": followup ${followupId} still holds it; run \`lumpcode followup-close ${followupId}\` to close it`);
   }
   const keep = (branch: string) => !held.has(branch);
   return { refs: { remoteBranches: refs.remoteBranches.filter(keep), localBranches: refs.localBranches.filter(keep) }, messages };
@@ -292,7 +317,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
         lumpBranchGlob({ lumpName }),
       );
 
-  const { refs, messages: skipped } = await withoutFollowupBranches({
+  const { refs, messages: skipped } = await withoutHeldBranches({
     projectRoot: executionWorkspacePath,
     refs: discovered,
     globalConfigFolderPath: gitLock.globalConfigFolderPath,
