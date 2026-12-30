@@ -162,11 +162,11 @@ describe('dashboard page', () => {
     }
     const ok = { status: 'ok' as const, checkedAt: '2026-12-16T12:00:00.000Z', lastOkAt: '2026-12-16T12:00:00.000Z' };
 
-    it.skip('without health: Git not checked yet', () => {
+    it('without health: Git not checked yet', () => {
       expect(healthCard(render(idleStatus))).toContain('not checked yet');
     });
 
-    it.skip('Git ok with read and write timestamps', () => {
+    it('Git ok with read and write timestamps', () => {
       const card = healthCard(render({ ...richStatus, health: { git: { status: 'ok', read: ok, write: { ...ok, checkedAt: '2026-12-16T11:58:00.000Z' } }, agents: [] } }));
       expect(card).toContain('ok');
       expect(card).toContain('2026-12-16T12:00:00.000Z');
@@ -174,13 +174,13 @@ describe('dashboard page', () => {
       expect(card).not.toContain('error');
     });
 
-    it.skip('Git unknown until the write check ran', () => {
+    it('Git unknown until the write check ran', () => {
       const card = healthCard(render({ ...idleStatus, health: { git: { status: 'unknown', read: ok }, agents: [] } }));
       expect(card).toContain('unknown');
       expect(card).toContain('not checked');
     });
 
-    it.skip('Git error: the escaped error and last ok in the card, the top note above every card', () => {
+    it('Git error: the escaped error and last ok in the card, the top note above every card', () => {
       const note = 'git write check failed: remote: <denied> to deploy-key';
       const html = render({
         ...idleStatus,
@@ -194,7 +194,7 @@ describe('dashboard page', () => {
       expect(html.indexOf('<p class="note">git write check failed: remote: &lt;denied&gt; to deploy-key</p>')).toBeLessThan(html.indexOf('<h2>Processes</h2>'));
     });
 
-    it.skip('lists each agent with its status, detail or message, checkedAt, and last ok when failing', () => {
+    it('lists each agent with its status, detail or message, checkedAt, and last ok when failing', () => {
       const card = healthCard(render({
         ...idleStatus,
         health: {

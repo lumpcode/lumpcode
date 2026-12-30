@@ -4,6 +4,7 @@ import * as z from 'zod';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
 import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
+import type { GitProbeStatus } from '../../utils/orchestratorStatus';
 import type { WorkerProcessStatus, WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
 
 const inputSchema = z.object({
@@ -52,12 +53,37 @@ function lumpExecutionLine(item: WorkerStatusLumpExecution): string {
   return `  ${head} ${item.id} ${item.lumpName} (${item.contextNames.join(', ')}) on ${item.discoveryBranch} -> ${item.branch}${origin}${since}${owner}`;
 }
 
+function probeLabel(probe: GitProbeStatus | undefined): string {
+  return probe ? `${probe.status} ${probe.checkedAt}` : 'not checked';
+}
+
+function failureDetail(name: string, error: string | undefined, lastOkAt: string | undefined): string {
+  return `; ${name} failed: ${error ?? 'unknown error'}, ${lastOkAt ? `last ok ${lastOkAt}` : 'never ok'}`;
+}
+
+function healthLines(health: WorkerStatus['health']): string[] {
+  const { git } = health ?? {};
+  if (!git) return ['  git: not checked yet'];
+  const failures = (['read', 'write'] as const)
+    .map((check) => ({ check, probe: git[check] }))
+    .filter(({ probe }) => probe?.status === 'error')
+    .map(({ check, probe }) => failureDetail(check, probe?.error, probe?.lastOkAt));
+  const lines = [`  git: ${git.status} (read ${probeLabel(git.read)}, write ${probeLabel(git.write)})${failures.join('')}`];
+  for (const agent of health?.agents ?? []) {
+    const text = agent.detail ?? agent.message;
+    const failed = agent.status === 'error' ? failureDetail('check', text, agent.lastOkAt) : text ? `: ${text}` : '';
+    lines.push(`  agent ${agent.command}: ${agent.status} (checked ${agent.checkedAt})${failed}`);
+  }
+  return lines;
+}
+
 /** The human sections of `worker-status`; the first line is the one to act on when the worker should run but does not. */
 export function formatWorkerStatus(status: WorkerStatus): string[] {
   const lines = [...status.notes.map((note) => (note === status.notes[0] && status.state === 'shouldRunButDoesNot' ? note : `Note: ${note}`))];
   lines.push(`Worker of "${status.projectName}": ${STATE_LABEL[status.state]}${status.desired ? ` (desired: ${status.desired})` : ''}`);
 
   lines.push('Processes', processLine('supervisor', status.processes.supervisor), processLine('orchestrator', status.processes.orchestrator));
+  lines.push('Health', ...healthLines(status.health));
 
   const { capacity } = status;
   lines.push(
@@ -119,6 +145,6 @@ export const command = {
   handlerMaker,
   name: 'worker-status',
   description:
-    'Show the project\'s worker: its processes, capacity, groups, watched branches, discovery worktree slots, and the due and execution queues (ids for `lumpcode cancel`). Works with the worker stopped. Pass --json for the full shape.',
+    'Show the project\'s worker: its processes, Git health, capacity, groups, watched branches, discovery worktree slots, and the due and execution queues (ids for `lumpcode cancel`). Works with the worker stopped. Pass --json for the full shape.',
   inputSchema,
 } satisfies Command;

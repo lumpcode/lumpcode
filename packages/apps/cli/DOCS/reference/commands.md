@@ -95,17 +95,17 @@ Restarts the worker's long-lived processes, one after the other, so a new CLI ve
 
 ### `lumpcode worker-status`
 
-The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its processes with pid and CLI version, its capacity (LumpExecutions running out of `maxParallelRun`; `lumpcode run` ones apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the due queue (group turns waiting to be planned, oldest first) and the execution queue (LumpExecutions queued and running, with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
+The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its processes with pid and CLI version, its [Git health](../start/observe.md#git-health) (read and write access to `origin`, with the error and last success when a check fails), its capacity (LumpExecutions running out of `maxParallelRun`; `lumpcode run` ones apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the due queue (group turns waiting to be planned, oldest first) and the execution queue (LumpExecutions queued and running, with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
 
 With no group files on any watched branch (and no legacy `.lumpcode/daemons/`), it shows the implicit `default` group; when no group applies (for example legacy daemon files or only inert group copies), it says the worker schedules nothing and only `lumpcode run` starts work.
 
 ### `lumpcode worker-log`
 
-Prints the worker log and follows it live. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, `executor <id>`, or `followup <id>`, and quotes the LumpExecution or turn id it is about.
+Prints the worker log and follows it live. Each line starts with its process: `supervisor`, `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, `orchestrator:health`, `executor <id>`, or `followup <id>`, and quotes the LumpExecution or turn id it is about.
 
 | Option | Role |
 | --- | --- |
-| `--process` | Keep one process's lines. `orchestrator` matches its three loops, `executor` every executor, `followup` every followup host. |
+| `--process` | Keep one process's lines. `orchestrator` matches all its lines, `executor` every executor, `followup` every followup host. |
 | `--execution` | Keep the lines that quote this LumpExecution or turn id. |
 | `--noFollow` | Print and exit. |
 | `--lines` | Lines to print first. Omitted is 10; `0` is the whole file. |
@@ -129,7 +129,7 @@ Cancelling does not remove the work: a later run can plan it again. To stop for 
 
 ### `lumpcode dashboard`
 
-One read-only page of what `worker-status` prints. Dedicated-only (`sharedModeNoWorker` on a shared checkout). Stays in the foreground until Ctrl+C or SIGTERM. Does not open a browser.
+One read-only page of what `worker-status` prints, `Health` card included. Dedicated-only (`sharedModeNoWorker` on a shared checkout). Stays in the foreground until Ctrl+C or SIGTERM. Does not open a browser.
 
 | Option | Default | Role |
 | --- | --- | --- |

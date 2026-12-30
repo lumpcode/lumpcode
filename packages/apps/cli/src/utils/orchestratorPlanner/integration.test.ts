@@ -205,7 +205,7 @@ describe('planBatch', () => {
     expect((await executions()).map((item) => item.contextNames[0]).sort()).toEqual(['m1', 's1']);
   }, 30_000);
 
-  it.skip.each([
+  it.each([
     ['fetch', 1],
     ['refreshCommand', 0],
   ] as const)('a slot move failing at %s calls onFetchFailure %i time(s)', async (stage, expected) => {

@@ -50,7 +50,7 @@ describe('createOrchestratorStatus', () => {
     expect(status.get().discoveryWorktreeSlots).toEqual(written.discoveryWorktreeSlots);
   });
 
-  it.skip('setHealth writes health beside the other parts and replaces it whole', async () => {
+  it('setHealth writes health beside the other parts and replaces it whole', async () => {
     const status = createOrchestratorStatus({ filePath });
     await status.setBranches([{ branch: 'main', remoteSha: 'a'.repeat(40) }]);
     const failedRead = { status: 'error' as const, checkedAt: '2026-12-13T10:01:00.000Z', lastOkAt: '2026-12-13T10:00:00.000Z', error: 'Could not resolve host' };

@@ -122,8 +122,9 @@ export function createOrchestratorStatus(input: { filePath: string; now?: () => 
       state = { ...state, groups: groups.map((group) => ({ ...group, cron: { ...group.cron } })) };
       return write();
     },
-    setHealth() {
-      return Promise.reject(new Error('not implemented'));
+    setHealth(health) {
+      state = { ...state, health: structuredClone(health) };
+      return write();
     },
     write,
   };

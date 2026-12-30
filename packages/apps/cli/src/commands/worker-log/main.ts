@@ -12,7 +12,7 @@ const inputSchema = z.object({
     process: z
       .string()
       .optional()
-      .describe('Keep the lines of one process: supervisor, orchestrator (all its loops), orchestrator:tick, orchestrator:planner, orchestrator:dispatcher, executor (every executor)'),
+      .describe('Keep the lines of one process: supervisor, orchestrator (all its loops), orchestrator:tick, orchestrator:planner, orchestrator:dispatcher, orchestrator:health, executor (every executor)'),
     execution: z.string().optional().describe('Keep the lines quoting this LumpExecution (or due item) id'),
     ...followableTailOptionFields,
   }),

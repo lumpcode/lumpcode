@@ -84,7 +84,7 @@ describe('worker-status command', () => {
     });
   });
 
-  it.skip('prints a Health section right after Processes: git not checked yet, then checked with read and write, failing with its error and last ok, and each agent', async () => {
+  it('prints a Health section right after Processes: git not checked yet, then checked with read and write, failing with its error and last ok, and each agent', async () => {
     const writeStatus = (health?: Record<string, unknown>) =>
       writeJsonFile({
         filePath: orchestratorStatusPath(worker()),

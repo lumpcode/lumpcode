@@ -228,6 +228,7 @@ function collect({ batch, branch, outcome, wanted }: OnBranch & { outcome: Child
   if (!outcome.data.ok) {
     batch.notReady.push(branch);
     batch.moveErrors.set(branch, `${outcome.data.stage}: ${outcome.data.error}`);
+    if (outcome.data.stage === 'fetch') batch.ctx.onFetchFailure?.();
     logger.warn(`branch ${branch} not ready: ${outcome.data.stage} failed: ${outcome.data.error}`);
     return;
   }

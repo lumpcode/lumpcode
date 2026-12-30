@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { type Failure, failure, type Success, success } from '@lumpcode/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpyLogger } from '../../testing/createSpyLogger';
 import { createOrchestratorStatus, type GitProbeStatus } from '../orchestratorStatus';
@@ -19,7 +19,7 @@ describe('deriveGitHealthStatus', () => {
   const ok: GitProbeStatus = { status: 'ok', checkedAt: at(0), lastOkAt: at(0) };
   const error: GitProbeStatus = { status: 'error', checkedAt: at(0), error: 'boom' };
 
-  it.skip.each([
+  it.each([
     ['nothing checked', {}, 'unknown'],
     ['read ok, write not checked yet', { read: ok }, 'unknown'],
     ['read and write ok', { read: ok, write: ok }, 'ok'],
@@ -59,7 +59,7 @@ describe('createWorkerHealthTracker', () => {
     return { probes, probe, logger, status, tracker, tick, infos };
   }
 
-  it.skip('first tick with ls-remote ok: probes write in the project root, records both ok, logs once; unchanged ticks stay silent', async () => {
+  it('first tick with ls-remote ok: probes write in the project root, records both ok, logs once; unchanged ticks stay silent', async () => {
     const { probes, logger, status, tracker, tick, infos } = setup();
 
     await tick(0);
@@ -79,7 +79,7 @@ describe('createWorkerHealthTracker', () => {
     expect(logger.warnings).toEqual([]);
   });
 
-  it.skip('probes write again only once 5 minutes passed since the last write check', async () => {
+  it('probes write again only once 5 minutes passed since the last write check', async () => {
     const { probes, tick } = setup();
     await tick(0);
     await tick(4 * MINUTE + 59 * SECOND);
@@ -88,7 +88,7 @@ describe('createWorkerHealthTracker', () => {
     expect(probes).toHaveLength(2);
   });
 
-  it.skip('a failed ls-remote records a read error keeping lastOkAt, skips a due write probe, and warns once per message', async () => {
+  it('a failed ls-remote records a read error keeping lastOkAt, skips a due write probe, and warns once per message', async () => {
     const { probes, logger, tracker, tick } = setup();
     const unreachable = 'git ls-remote --heads origin failed: Could not resolve host: example.com';
 
@@ -116,7 +116,7 @@ describe('createWorkerHealthTracker', () => {
     expect(logger.warnings).toEqual([`git read check failed: ${unreachable}`, `git read check failed: ${unreachable}`, `git read check failed: ${timedOut}`]);
   });
 
-  it.skip('read recovery probes write on the same tick, inside the 5 minutes, and logs the recovery', async () => {
+  it('read recovery probes write on the same tick, inside the 5 minutes, and logs the recovery', async () => {
     const { probes, tracker, tick, infos } = setup();
     await tick(0);
     await tick(30 * SECOND, failure('Could not resolve host'));
@@ -127,7 +127,19 @@ describe('createWorkerHealthTracker', () => {
     expect(infos()).toEqual([OK_LINE, OK_LINE]);
   });
 
-  it.skip('a failed write probe: error with its message and lastOkAt, warned once while unchanged, recovered by the next ok probe', async () => {
+  it('read recovering while write still fails logs the read recovery once', async () => {
+    const { probe, logger, tick, infos } = setup();
+    probe.next = failure('Permission denied (publickey).');
+    await tick(0);
+    await tick(30 * SECOND, failure('Could not resolve host'));
+    await tick(MINUTE);
+    await tick(MINUTE + 30 * SECOND);
+
+    expect(infos()).toEqual(['git read check ok']);
+    expect(logger.warnings).toEqual(['git write check failed: Permission denied (publickey).', 'git read check failed: Could not resolve host']);
+  });
+
+  it('a failed write probe: error with its message and lastOkAt, warned once while unchanged, recovered by the next ok probe', async () => {
     const { probe, logger, tracker, tick, infos } = setup();
     await tick(0);
     probe.next = failure('remote: Permission to acme/app.git denied to deploy-key.');
@@ -147,7 +159,7 @@ describe('createWorkerHealthTracker', () => {
     expect(infos()).toEqual([OK_LINE, OK_LINE]);
   });
 
-  it.skip('requestWriteProbe: the next tick probes inside the 5 minutes, once', async () => {
+  it('requestWriteProbe: the next tick probes inside the 5 minutes, once', async () => {
     const { probes, tracker, tick } = setup();
     await tick(0);
     tracker.requestWriteProbe();
@@ -157,7 +169,7 @@ describe('createWorkerHealthTracker', () => {
     expect(probes).toHaveLength(2);
   });
 
-  it.skip('recordPushed records write ok at pushedAt, recovers a write error, and restarts the 5 minutes from it', async () => {
+  it('recordPushed records write ok at pushedAt, recovers a write error, and restarts the 5 minutes from it', async () => {
     const { probe, probes, status, tracker, tick, infos } = setup();
     await tick(0);
     probe.next = failure('Permission denied (publickey).');
@@ -174,5 +186,43 @@ describe('createWorkerHealthTracker', () => {
     expect(probes).toHaveLength(2);
     await tick(11 * MINUTE);
     expect(probes).toHaveLength(3);
+  });
+
+  /** A tracker whose write probe waits until `release(result)`. */
+  function setupHeld() {
+    const probes: Array<(result: Success<void> | Failure<string>) => void> = [];
+    const tracker = createWorkerHealthTracker({
+      projectRoot: '/repo',
+      logger: createSpyLogger(),
+      probeWrite: () => new Promise((resolve) => probes.push(resolve)),
+    });
+    const tick = (offsetMs: number) => tracker.recordTick({ lsRemote: success(new Map()), now: new Date(T0 + offsetMs) });
+    return { probes, tracker, tick };
+  }
+
+  it('a push recorded while a write probe runs is not overwritten by the probe result', async () => {
+    const { probes, tracker, tick } = setupHeld();
+    const ticked = tick(0);
+    await vi.waitFor(() => expect(probes).toHaveLength(1));
+
+    const pushed = tracker.recordPushed(at(10 * SECOND));
+    probes[0]?.(failure('Connection reset by peer'));
+    await Promise.all([ticked, pushed]);
+
+    expect(tracker.get().git).toMatchObject({ status: 'ok', write: { status: 'ok', checkedAt: at(10 * SECOND), lastOkAt: at(10 * SECOND) } });
+  });
+
+  it('requestWriteProbe while a write probe runs still makes the next tick probe', async () => {
+    const { probes, tracker, tick } = setupHeld();
+    const first = tick(0);
+    await vi.waitFor(() => expect(probes).toHaveLength(1));
+    tracker.requestWriteProbe();
+    probes[0]?.(success(undefined));
+    await first;
+
+    const second = tick(30 * SECOND);
+    await vi.waitFor(() => expect(probes).toHaveLength(2));
+    probes[1]?.(success(undefined));
+    await second;
   });
 });
