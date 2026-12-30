@@ -2,8 +2,6 @@ import * as path from 'node:path';
 
 import type { Logger, SetupWorkspaceFn } from '@lumpcode/core';
 
-import type { Mode } from '../../types/Mode';
-import { branchWorkspacePath } from '../branchWorkspacePath';
 import {
   acquireWorkspacePathLock,
   type ReleaseWorkspacePathLockFn,
@@ -18,8 +16,8 @@ export type WorkspaceLockSession = {
   pendingFailure?: RunLumpFromJsConfigFailure;
 };
 
+/** A shared run's branch workspace is the execution checkout itself. */
 export type WorkspaceLockHooksContext = {
-  mode: Mode;
   executionWorkspacePath: string;
   globalConfigFolderPath: string;
   lumpName: string;
@@ -70,25 +68,19 @@ export function withWorkspaceLockHooks(input: {
   const { setupWorkspaceFn, session, ctx } = input;
 
   return async (setupInput) => {
-    const branchWorkspacePathValue = branchWorkspacePath({
-      executionWorkspacePath: ctx.executionWorkspacePath,
-      branchName: setupInput.branchName,
-      mode: ctx.mode,
-    });
-
-    const resolvedBranchPath = path.resolve(branchWorkspacePathValue);
+    const workspacePath = path.resolve(ctx.executionWorkspacePath);
 
     if (
       !(await acquirePathLockOrBusy({
         globalConfigFolderPath: ctx.globalConfigFolderPath,
-        workspacePath: resolvedBranchPath,
+        workspacePath,
         lumpName: ctx.lumpName,
         projectName: ctx.projectName,
         logger: ctx.logger,
         session,
       }))
     ) {
-      return blockedSetupResult(branchWorkspacePathValue);
+      return blockedSetupResult(workspacePath);
     }
 
     return setupWorkspaceFn(setupInput);

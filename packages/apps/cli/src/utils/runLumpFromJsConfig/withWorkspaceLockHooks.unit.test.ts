@@ -30,7 +30,6 @@ describe('withWorkspaceLockHooks', () => {
 
   function makeCtx(overrides: Partial<Parameters<typeof withWorkspaceLockHooks>[0]['ctx']> = {}) {
     return {
-      mode: 'shared' as const,
       executionWorkspacePath: executionWorkspacePath(),
       globalConfigFolderPath: globalConfigFolderPath(),
       lumpName: 'my-lump',

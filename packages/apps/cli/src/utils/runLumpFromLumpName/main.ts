@@ -25,7 +25,6 @@ export async function runLumpFromLumpName(input: {
   localConfigFolderPath: string;
   globalConfigFolderPath: string;
   sourceProjectRoot: string;
-  projectName?: string;
   logger: Logger;
   /** When set, skips re-reading project.json and local.json. */
   localConfig?: ResolvedProjectLocalConfig;
@@ -43,7 +42,6 @@ export async function runLumpFromLumpName(input: {
     localConfigFolderPath,
     globalConfigFolderPath,
     sourceProjectRoot,
-    projectName,
     logger,
     localConfig: providedLocalConfig,
     discoveryBranchOpt,
@@ -103,7 +101,6 @@ export async function runLumpFromLumpName(input: {
     localConfigFolderPath,
     globalConfigFolderPath,
     sourceProjectRoot,
-    projectName,
     logger,
     localConfig,
     signal,
