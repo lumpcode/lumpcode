@@ -1,9 +1,10 @@
-import { success } from '@lumpcode/core';
+import { failure, success } from '@lumpcode/core';
 import * as z from 'zod';
 
 import { globalConfigFolderPath, localConfigFolderPath } from '../../constants';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
 import {
@@ -77,64 +78,98 @@ function resolveDepth(options: Input['options']): LumpPlanDepth {
   return 'validate';
 }
 
-function formatHumanPlan(data: PlanLumpOutput, todoOnly?: boolean): string[] {
-  const lines: string[] = [
-    `Lump "${data.lumpName}" is valid.`,
+function formatAgentLine(agent: NonNullable<PlanLumpOutput['agent']>): string {
+  const command = agent.module ? 'imported module' : agent.command ?? 'no default command';
+  const model = agent.model !== undefined ? ` (model ${agent.model})` : '';
+  return `agent: ${command}${model}`;
+}
+
+function formatNextBatchLines(plan: NonNullable<PlanLumpOutput['plan']>): string[] {
+  if (plan.skipped) return [`plan: skipped (${plan.skipped.reason})`, `  ${plan.skipped.reasonDetail}`];
+  const contextNames = plan.contextNames ?? [];
+  if (contextNames.length === 0) return ['plan: no todo contexts'];
+  return [
+    `plan branch: ${plan.branchName ?? '(none)'}`,
+    `plan batch contexts: ${contextNames.join(', ')}`,
+    ...(plan.setupWorkspaceCommand ? ['setupWorkspaceCommand:', `  ${plan.setupWorkspaceCommand}`] : []),
+    ...(plan.teardownWorkspaceCommand ? [`teardownWorkspaceCommand: ${plan.teardownWorkspaceCommand}`] : []),
   ];
-  for (const warning of data.warnings ?? []) {
-    lines.push(warning);
-  }
-  lines.push(
+}
+
+function formatHumanPlan(data: PlanLumpOutput, todoOnly?: boolean): string[] {
+  return [
+    `Lump "${data.lumpName}" is valid.`,
+    ...(data.warnings ?? []),
     `discoveryBranch: ${data.discoveryBranch}`,
     `baseBranch: ${data.baseBranch}`,
     `executionWorkspacePath: ${data.executionWorkspacePath}`,
     `disabled: ${data.disabled}`,
-  );
-  if (data.agent !== undefined) {
-    const command = data.agent.module ? 'imported module' : data.agent.command ?? 'no default command';
-    const model = data.agent.model !== undefined ? ` (model ${data.agent.model})` : '';
-    lines.push(`agent: ${command}${model}`);
-  }
-  if (data.followup) lines.push('followup: yes');
+    ...(data.agent !== undefined ? [formatAgentLine(data.agent)] : []),
+    ...(data.followup ? ['followup: yes'] : []),
+    ...(data.contexts ? [`contexts (${data.contexts.length}):`, ...data.contexts.map((ctx) => `  - ${ctx.name}`)] : []),
+    ...(todoOnly && data.todoContextNames?.length ? [`todoOnly filter: ${data.todoContextNames.join(', ')}`] : []),
+    ...(data.plan ? formatNextBatchLines(data.plan) : []),
+  ];
+}
 
-  if (data.contexts) {
-    lines.push(`contexts (${data.contexts.length}):`);
-    for (const ctx of data.contexts) {
-      lines.push(`  - ${ctx.name}`);
-    }
-  }
+type PlanRequest = {
+  injections: Injections;
+  input: Input;
+  depth: LumpPlanDepth;
+  contextName: string | undefined;
+  discoveryBranchOpt: string | undefined;
+};
 
-  if (todoOnly && data.todoContextNames?.length) {
-    lines.push(`todoOnly filter: ${data.todoContextNames.join(', ')}`);
+/** Dedicated mode: a child loads the config on the discovery branch, so it reports which authoring packages it imported. */
+async function planOnDiscoveryBranch(request: PlanRequest, localConfig: ResolvedProjectLocalConfig) {
+  const { injections, input, depth, contextName, discoveryBranchOpt } = request;
+  let primaryBranch: string;
+  try {
+    primaryBranch = resolvePrimaryBranch(localConfig);
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : String(error));
   }
+  const inspected = await inspectLumpOnDiscoveryBranch({
+    ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
+    projectRoot: injections.projectRoot,
+    globalConfigFolderPath: injections.globalConfigFolderPath,
+    logger: createCliLogger({ json: !!input.options.json }),
+    primaryBranch,
+    ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
+    lumpName: input.arguments.lumpName,
+    read: {
+      kind: 'plan',
+      depth,
+      ...(input.options.todoOnly !== undefined ? { todoOnly: input.options.todoOnly } : {}),
+      ...(contextName !== undefined ? { contextName } : {}),
+    },
+  });
+  if (!inspected.success) return inspected;
+  return success({ plan: inspected.data.plan as PlanLumpOutput, authoringPackages: inspected.data.authoringPackages ?? [] });
+}
 
-  if (data.plan) {
-    if (data.plan.skipped) {
-      lines.push(`plan: skipped (${data.plan.skipped.reason})`);
-      lines.push(`  ${data.plan.skipped.reasonDetail}`);
-    } else {
-      const contextNames = data.plan.contextNames ?? [];
-      if (contextNames.length === 0) {
-        lines.push('plan: no todo contexts');
-      } else {
-        lines.push(`plan branch: ${data.plan.branchName ?? '(none)'}`);
-        lines.push(`plan batch contexts: ${contextNames.join(', ')}`);
-        if (data.plan.setupWorkspaceCommand) {
-          lines.push('setupWorkspaceCommand:');
-          lines.push(`  ${data.plan.setupWorkspaceCommand}`);
-        }
-        if (data.plan.teardownWorkspaceCommand) {
-          lines.push(`teardownWorkspaceCommand: ${data.plan.teardownWorkspaceCommand}`);
-        }
-      }
-    }
-  }
-
-  return lines;
+async function planInProcess(request: PlanRequest) {
+  const { injections, input, depth, contextName, discoveryBranchOpt } = request;
+  const { lumpName } = input.arguments;
+  const planned = await planLumpFromJsConfig({
+    lumpName,
+    localConfigFolderPath: injections.localConfigFolderPath,
+    globalConfigFolderPath: injections.globalConfigFolderPath,
+    projectRoot: injections.projectRoot,
+    depth,
+    todoOnly: input.options.todoOnly,
+    contextName,
+    discoveryBranchOpt,
+  });
+  if (!planned.success) return planned;
+  return success({
+    plan: planned.data,
+    authoringPackages: lumpAuthoringPackages({ localConfigFolderPath: injections.localConfigFolderPath, lumpName }),
+  });
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
-  const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = injections;
+  const { projectRoot, localConfigFolderPath } = injections;
   const lumpName = input.arguments.lumpName;
   const depth = resolveDepth(input.options);
 
@@ -144,55 +179,23 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const typesResult = await writeAuthoringTypes({ projectRoot, into: 'exclude' });
   const typesWarnings = typesResult.success ? [] : [`Editor types not written: ${typesResult.data}`];
 
-  const contextName = input.options.contextName?.trim() || undefined;
-  const discoveryBranchOpt = input.options.discoveryBranch?.trim() || undefined;
   const configResult = await readProjectLocalConfig({ localConfigFolderPath });
   if (!configResult.success) return commandFailure(configResult.data);
 
-  let planResult: Awaited<ReturnType<typeof planLumpFromJsConfig>>;
-  /** Dedicated mode: the child loaded the config, so it reports which authoring packages it imported. */
-  let childAuthoringPackages: AuthoringPackageEntry[] | undefined;
-  if (configResult.data.mode === 'dedicated') {
-    let primaryBranch: string;
-    try {
-      primaryBranch = resolvePrimaryBranch(configResult.data);
-    } catch (error) {
-      return commandFailure(error instanceof Error ? error.message : String(error));
-    }
-    const inspected = await inspectLumpOnDiscoveryBranch({
-      ...(injections.runBranchInspection ? { runner: injections.runBranchInspection } : {}),
-      projectRoot,
-      globalConfigFolderPath,
-      logger: createCliLogger({ json: !!input.options.json }),
-      primaryBranch,
-      ...(discoveryBranchOpt !== undefined ? { discoveryBranchOpt } : {}),
-      lumpName,
-      read: {
-        kind: 'plan',
-        depth,
-        ...(input.options.todoOnly !== undefined ? { todoOnly: input.options.todoOnly } : {}),
-        ...(contextName !== undefined ? { contextName } : {}),
-      },
-    });
-    planResult = inspected.success ? { success: true, data: inspected.data.plan as PlanLumpOutput } : inspected;
-    if (inspected.success) childAuthoringPackages = inspected.data.authoringPackages ?? [];
-  } else {
-    planResult = await planLumpFromJsConfig({
-      lumpName,
-      localConfigFolderPath,
-      globalConfigFolderPath,
-      projectRoot,
-      depth,
-      todoOnly: input.options.todoOnly,
-      contextName,
-      discoveryBranchOpt,
-    });
-  }
+  const request: PlanRequest = {
+    injections,
+    input,
+    depth,
+    contextName: input.options.contextName?.trim() || undefined,
+    discoveryBranchOpt: input.options.discoveryBranch?.trim() || undefined,
+  };
+  const planned = configResult.data.mode === 'dedicated'
+    ? await planOnDiscoveryBranch(request, configResult.data)
+    : await planInProcess(request);
+  if (!planned.success) return commandFailure(planned.data);
 
-  if (!planResult.success) return commandFailure(planResult.data);
-
-  const authoringPackages = childAuthoringPackages ?? lumpAuthoringPackages({ localConfigFolderPath, lumpName });
-  const data = { ...planResult.data, authoringPackages };
+  const { authoringPackages } = planned.data;
+  const data = { ...planned.data.plan, authoringPackages };
   const warnings = [...authoringVersionWarnings(authoringPackages), ...typesWarnings];
   const messages = input.options.json
     ? [`Plan for lump "${lumpName}" (${depth}).`, ...warnings]
