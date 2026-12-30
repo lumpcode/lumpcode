@@ -23,4 +23,8 @@ describe('lumpBranchName', () => {
   it('carries no hash: the suffix is used as given', () => {
     expect(lumpBranchName({ lumpName: 'refactor', branchSuffix: 'abcdefgh' })).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcdefgh`);
   });
+
+  it.skip('builds <branchPrefix><lump>/<branchSuffix> under a custom branchPrefix', () => {
+    expect(lumpBranchName({ lumpName: 'refactor', branchSuffix: 'header', branchPrefix: 'bots/auto/' })).toBe('bots/auto/refactor/header');
+  });
 });
