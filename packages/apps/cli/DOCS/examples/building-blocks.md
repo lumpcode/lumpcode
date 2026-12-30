@@ -4,7 +4,7 @@ Small patterns that the bigger examples combine. Each one drops into any lump's 
 
 ## Smoke test
 
-One context, a prompt that edits nothing. Use it to check the agent, your git remote, and marker commits before a real campaign.
+One context, a prompt that edits nothing. Run it before a real campaign to check that the lump loads and the agent answers.
 
 ```ts .lumpcode/lumps/smokeTest/config.ts
 import { defineConfig } from 'lumpcode'
@@ -19,9 +19,11 @@ export default defineConfig({
 ```
 
 ```bash
+lumpcode lump-plan smokeTest --contexts   # one context: README
 lumpcode run smokeTest
-lumpcode lump-status --lumpName smokeTest
 ```
+
+A laptop `run` never pushes, so press `e` at the end to leave the tree as is. To check your git remote and marker commits too, let a [worker](../start/worker.md) run it: it pushes `lump/smokeTest/README` with only the `LUMP: smokeTest - README` marker commit. Merge that branch, and `lumpcode lump-status --lumpName smokeTest` shows `README` as `finished`.
 
 ## Retry until green
 
@@ -152,7 +154,7 @@ async workflow({ agent, workspacePath }) {
 }
 ```
 
-A full lump that uses it: [Labelled bugs, verified in a browser](issue-queues.md#labelled-bugs-verified-in-a-browser). Shared code goes in `.lumpcode/helpers/`. Helpers there may be `.ts` and imported with a relative path from `config.ts`, `config.js`, or a `.js` hook module.
+A full lump that uses it: [Labelled bugs, verified in a browser](issue-queues.md#labelled-bugs-verified-in-a-browser). Shared code goes in `.lumpcode/helpers/`. Helpers there may be `.ts` and imported with a relative path from `config.ts` or `config.js`.
 
 ## Open a pull request after push
 
@@ -169,7 +171,7 @@ async finish({ branch, contexts, workspacePath, signal }) {
 
 A branch where a pushed context returned `succeeded: false` opens as a draft, and each returned `message` goes in the PR body. Options: [Recipes](../author/recipes.md#open-a-pull-request-after-push).
 
-On another host, write `finish` yourself. It runs after the push, in the branch workspace, and `branch` is set only when the push succeeded:
+On another host, write `finish` yourself. It runs after the push, in the branch workspace, and `branch` is set only when the push succeeded (never on a laptop `run`):
 
 ```ts .lumpcode/helpers/openAzurePr.ts
 import { execFileSync } from 'node:child_process'
@@ -205,7 +207,7 @@ import fs from 'node:fs'
 disabled: () => fs.readdirSync('.lumpcode/lumps/refactors/backlogItems/todo').length >= 3,
 ```
 
-To pause by hand, set `"disabled": true`, push, and merge. The worker keeps running and skips the lump. Capping a lump's open branches is built in: [`maximumNumberOfConcurrentBranches`](../start/worker.md#day-to-day-on-your-laptop).
+To pause by hand, set `disabled: true` in the lump's `config.ts`, push, and merge. The worker keeps running and skips the lump. Capping a lump's open branches is built in: [`maximumNumberOfConcurrentBranches`](../start/worker.md#day-to-day-on-your-laptop).
 
 ## Different schedules per lump
 
