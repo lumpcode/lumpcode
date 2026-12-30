@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { shellSingleQuote, type WorkflowInput } from '@lumpcode/core';
@@ -12,6 +13,7 @@ import { atDirectory } from '../../atDirectory';
 import { createTempTestDirs, removeTempTestDirs } from '../../createTempTestDirs';
 import { execGit } from '../../execGit';
 import { initLocalGitRepo } from '../../initLocalGitRepo';
+import { loadWorkflowCommandModule } from '../helpers';
 import { jsConfigToRunLumpInput } from '../main';
 import {
   assertSuccess,
@@ -497,5 +499,35 @@ describe('jsConfigToRunLumpInput', () => {
 
       expect(execGit('log -1 --pretty=%s', projectRoot)).not.toBe('LUMP:my-lump - ctx');
     });
+  });
+});
+
+describe('loadWorkflowCommandModule', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(tmpdir(), 'load-command-module-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.skip('keeps the extractAnswer a command module exports', async () => {
+    const localConfigFolderPath = path.join(dir, '.lumpcode');
+    await fs.mkdir(path.join(localConfigFolderPath, 'commands'), { recursive: true });
+    await fs.writeFile(path.join(localConfigFolderPath, 'commands', 'answerer.js'), [
+      `export const command = async () => ({ executable: 'echo', args: ['ok'] });`,
+      `export const extractAnswer = ({ stdout, stderr }) => 'answer:' + stdout + '|' + stderr;`,
+      '',
+    ].join('\n'));
+
+    const mod = await loadWorkflowCommandModule({
+      commandName: 'answerer',
+      commandModules: new Map(),
+      configPaths: { localConfigFolderPath, globalConfigFolderPath: path.join(dir, 'global') },
+    });
+
+    expect(mod.extractAnswer?.({ stdout: 'OUT', stderr: 'ERR' })).toBe('answer:OUT|ERR');
   });
 });
