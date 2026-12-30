@@ -15,5 +15,4 @@ Worker locks, lock ordering, path locks, and the `workspaceFileLock` protocol (C
 - Internal to `workspacePathLock`, `gitCommonDirLock`, and `workerLocks`. Do not duplicate core planning in CLI to derive lock keys.
 - **Acquisition**: each attempt creates `<pathHash>.<pid>.<startId>.<token>.lock` (or `<pid>.<startId>.<token>.lock` for folder locks), lists the dir, and succeeds only if its file is the sole live contender; otherwise deletes its exact filename and backs off.
 - **Liveness**: other PIDs are checked via OS process + `readProcessStartId` (mismatch = reused PID = stale; Windows/missing startId falls back to PID). Same-PID concurrency uses an in-memory `heldTokens` set (added before create, removed after delete). Requires local filesystem visibility and one PID namespace per `~/.lumpcode`.
-- **v0.10 compatibility** (path locks only; ticket `drop-legacy-lock-json`): sole holders also write `<pathHash>.lock.json` atomically (`link` / `wx`).
 - **Tests**: `workspaceFileLock/multiProcess.unit.test.ts` stress-tests multi-process contention; keep it when changing the protocol.

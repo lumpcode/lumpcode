@@ -16,9 +16,9 @@ import {
   isWorkspaceFileBusyError,
   removeWorkspaceFileLocksHeldByDeadPid,
   type WorkspaceFileLockSpec,
-  workspaceLegacyLockFilePath,
   workspaceLocksDirPath,
 } from './main';
+import { workspacePathHash } from './messages';
 
 /** Lets a test pause the lock code right before an fs call, to force an interleaving. */
 const fsGate = vi.hoisted(() => ({
@@ -292,14 +292,10 @@ describe('workspaceFileLock', () => {
     return workspaceLocksDirPath({ globalConfigFolderPath, spec: TEST_LOCK_SPEC });
   }
 
-  function legacyPath(): string {
-    return workspaceLegacyLockFilePath({ globalConfigFolderPath, workspacePath, spec: TEST_LOCK_SPEC });
-  }
-
   /** Writes a lock file as another acquisition would name it. */
   async function writeLockFile(owner: { pid: number; startId?: string; lumpName?: string }): Promise<string> {
     await fs.mkdir(locksDir(), { recursive: true });
-    const pathHash = path.basename(legacyPath(), '.lock.json');
+    const pathHash = workspacePathHash(workspacePath);
     const token = crypto.randomUUID();
     const filePath = path.join(locksDir(), `${pathHash}.${owner.pid}.${owner.startId ?? 'x'}.${token}.lock`);
     await writeJsonFile({
@@ -335,19 +331,16 @@ describe('workspaceFileLock', () => {
     const first = await acquire('first');
     if (!first.success) throw new Error('first should acquire');
     expect(await lockFiles()).toHaveLength(1);
-    await expect(fs.access(legacyPath())).resolves.toBeUndefined();
     const foreign = await writeLockFile({ pid: process.ppid });
 
     await first.data();
     expect(await lockFiles()).toEqual([path.basename(foreign)]);
-    await expect(fs.access(legacyPath())).rejects.toMatchObject({ code: 'ENOENT' });
     await fs.unlink(foreign);
 
     const second = await acquire('second');
     if (!second.success) throw new Error('second should acquire');
     second.data.sync();
     expect(await lockFiles()).toEqual([]);
-    await expect(fs.access(legacyPath())).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   describe('liveness', () => {
@@ -509,65 +502,6 @@ describe('workspaceFileLock', () => {
       } finally {
         await fs.chmod(locksDir(), 0o700);
       }
-    });
-  });
-
-  describe('v0.10.x legacy lock file', () => {
-    it('treats a live legacy holder as busy', async () => {
-      await fs.mkdir(locksDir(), { recursive: true });
-      await writeJsonFile({
-        filePath: legacyPath(),
-        data: { pid: process.ppid, lumpName: 'old-holder', startedAt: new Date().toISOString() },
-      });
-
-      const contender = await acquire('new');
-      expectFailure(contender);
-      expect(contender.data.holderLumpName).toBe('old-holder');
-      expect(await lockFiles()).toEqual([]);
-    });
-
-    it('treats a legacy file with this process pid and no token as stale', async () => {
-      await fs.mkdir(locksDir(), { recursive: true });
-      await writeJsonFile({
-        filePath: legacyPath(),
-        data: { pid: process.pid, lumpName: 'old-holder-that-had-this-pid', startedAt: new Date().toISOString() },
-      });
-
-      const acquired = await acquire('new');
-      expect(acquired.success).toBe(true);
-      if (acquired.success) await acquired.data();
-    });
-
-    it('removes a dead legacy holder and acquires', async () => {
-      await fs.mkdir(locksDir(), { recursive: true });
-      await writeJsonFile({
-        filePath: legacyPath(),
-        data: { pid: 999_999_999, lumpName: 'ghost', startedAt: new Date().toISOString() },
-      });
-
-      const acquired = await acquire('new');
-      expect(acquired.success).toBe(true);
-      if (acquired.success) await acquired.data();
-    });
-
-    it('treats a fresh unreadable legacy file as busy and an old one as stale', async () => {
-      await fs.mkdir(locksDir(), { recursive: true });
-      await fs.writeFile(legacyPath(), '', 'utf8');
-      expect((await acquire('early')).success).toBe(false);
-
-      const old = new Date(Date.now() - 11_000);
-      await fs.utimes(legacyPath(), old, old);
-      const acquired = await acquire('late');
-      expect(acquired.success).toBe(true);
-      if (acquired.success) await acquired.data();
-    });
-
-    it('holds the legacy file so an old-version wx create fails', async () => {
-      const held = await acquire('new');
-      if (!held.success) throw new Error('should acquire');
-
-      await expect(fs.writeFile(legacyPath(), '{}', { flag: 'wx' })).rejects.toMatchObject({ code: 'EEXIST' });
-      await held.data();
     });
   });
 });
