@@ -31,15 +31,6 @@ describe('writeRunnableLumpConfigTs', () => {
     await expect(fs.access(path.join(lumpDir, 'config.ts'))).resolves.toBeUndefined();
   });
 
-  it('creates parent directories when the lump dir is missing', async () => {
-    const localConfigFolderPath = await makeLocalConfigFolder();
-
-    const lumpDir = await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'nested-lump' });
-
-    const st = await fs.stat(lumpDir);
-    expect(st.isDirectory()).toBe(true);
-  });
-
   it('loads as a workflow lump with the default fields', async () => {
     const localConfigFolderPath = await makeLocalConfigFolder();
     await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });

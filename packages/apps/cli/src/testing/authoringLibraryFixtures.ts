@@ -91,14 +91,13 @@ export async function writeProjectAuthoringPackage(input: {
   root: string;
   name: string;
   version: string;
-  marker?: string;
 }): Promise<string> {
   const packageDir = path.join(input.root, 'node_modules', ...input.name.split('/'));
   await writeFakeAuthoringPackage({
     packageDir,
     name: input.name,
     version: input.version,
-    marker: input.marker ?? `project-${input.name}-${input.version}`,
+    marker: `project-${input.name}-${input.version}`,
   });
   return packageDir;
 }
@@ -112,9 +111,8 @@ export async function writeProjectAuthoringPackage(input: {
 export async function createFakeLumpcodeLibrary(input: {
   parentDir: string;
   version: string;
-  folderName?: string;
 }): Promise<{ libraryDir: string; markerFor: (packageName: string) => string }> {
-  const libraryDir = path.join(input.parentDir, input.folderName ?? 'lumpcode');
+  const libraryDir = path.join(input.parentDir, 'lumpcode');
   const markerFor = (packageName: string) => `library-${packageName}-${input.version}`;
 
   for (const name of SCOPED_AUTHORING_PACKAGES) {
