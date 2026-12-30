@@ -49,14 +49,14 @@ function errorMessage(error: unknown): string {
  * One `ls-remote --heads origin` without a lock: on success the watched branches are re-expanded,
  * the changed ones refreshed and read, and closed followups swept; on failure the last shas stay.
  */
-async function refreshWatchedBranches(input: TickInput & { now: Date }): Promise<void> {
+async function refreshWatchedBranches(input: TickInput & { now: Date }): Promise<Awaited<ReturnType<typeof lsRemoteHeads>>> {
   const { projectRoot, globalConfigFolderPath, projectName, state, logger } = input;
   // Wall clock, not `now`: compared with the followup records' `startedAt`.
   const lsRemoteStartedAt = Date.now();
   const heads = await lsRemoteHeads(projectRoot, input.networkTimeoutMs ?? TICK_LS_REMOTE_TIMEOUT_MS, input.signal);
   if (!heads.success) {
     logger.warn(`ls-remote failed, keeping the last shas: ${heads.data}`);
-    return;
+    return heads;
   }
   state.remoteShas = heads.data;
   state.lsRemoteAt = input.now.getTime();
@@ -73,6 +73,7 @@ async function refreshWatchedBranches(input: TickInput & { now: Date }): Promise
   });
   await sweepClosedFollowups({ projectRoot, globalConfigFolderPath, projectName, logger, remoteHeads: heads.data, lsRemoteStartedAt })
     .catch((error: unknown) => logger.warn(`Followup sweep failed: ${errorMessage(error)}`));
+  return heads;
 }
 
 /** Sets `readComplete` and the watched groups from the branch reads; the implicit group needs every branch read. */
@@ -111,7 +112,7 @@ export async function runOrchestratorTick(input: TickInput): Promise<{ written: 
   const { projectRoot, globalConfigFolderPath, projectName, state, dueQueue, logger } = input;
   const now = input.now ?? new Date();
 
-  await refreshWatchedBranches({ ...input, now });
+  const lsRemote = await refreshWatchedBranches({ ...input, now });
   await (input.sweepSessions ?? defaultSweepSessions)({ projectRoot, globalConfigFolderPath, projectName, logger, now })
     .catch((error: unknown) => logger.warn(`Session sweep failed: ${errorMessage(error)}`));
   resolveTickGroups({ state, localConfig: input.localConfig, logger });
@@ -126,5 +127,7 @@ export async function runOrchestratorTick(input: TickInput): Promise<{ written: 
   }
 
   if (input.status) await publishTickStatus(input.status, state, statuses);
+  // Not awaited: the write probe (up to 60 s) must not hold the planner wake nor the next tick.
+  void input.health?.recordTick({ lsRemote, now }).catch((error: unknown) => logger.warn(`Git health check failed: ${errorMessage(error)}`));
   return { written };
 }

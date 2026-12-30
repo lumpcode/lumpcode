@@ -39,14 +39,14 @@ describe('probeGitWriteAccess', () => {
     execGit(`config remote.origin.receivepack "${file}"`, cloneDir);
   }
 
-  it.skip('a writable remote without the probe ref: ok, and no ref is created, updated or deleted', async () => {
+  it('a writable remote without the probe ref: ok, and no ref is created, updated or deleted', async () => {
     const before = remoteRefs();
     expect(await probeGitWriteAccess({ cwd: cloneDir })).toEqual({ success: true, data: undefined });
     expect(remoteRefs()).toBe(before);
     expect(before).not.toContain(PROBE_REF);
   });
 
-  it.skip('a remote that has the probe ref (dry run exits 0): ok, and the ref stays', async () => {
+  it('a remote that has the probe ref (dry run exits 0): ok, and the ref stays', async () => {
     execGit(`push -q origin HEAD:${PROBE_REF}`, cloneDir);
     const before = remoteRefs();
     expect((await probeGitWriteAccess({ cwd: cloneDir })).success).toBe(true);
@@ -54,7 +54,7 @@ describe('probeGitWriteAccess', () => {
     expect(before).toContain(PROBE_REF);
   });
 
-  it.skip('an unreachable origin: a Failure with the trimmed stderr', async () => {
+  it('an unreachable origin: a Failure with the trimmed stderr', async () => {
     execGit(`remote set-url origin "${path.join(dir, 'missing.git')}"`, cloneDir);
     const result = await probeGitWriteAccess({ cwd: cloneDir });
     expect(result.success).toBe(false);
@@ -62,7 +62,7 @@ describe('probeGitWriteAccess', () => {
     expect(result.data).toBe(String(result.data).trim());
   });
 
-  it.skip('a remote refusing receive-pack (read-only token or key): a Failure with its message', async () => {
+  it('a remote refusing receive-pack (read-only token or key): a Failure with its message', async () => {
     await useReceivePack(`echo "ERROR: Permission to acme/app.git denied to deploy-key." >&2\nexit 1`);
     const before = remoteRefs();
     const result = await probeGitWriteAccess({ cwd: cloneDir });
@@ -71,7 +71,7 @@ describe('probeGitWriteAccess', () => {
     expect(remoteRefs()).toBe(before);
   });
 
-  it.skip('a hung remote: a timed-out Failure after timeoutMs', async () => {
+  it('a hung remote: a timed-out Failure after timeoutMs', async () => {
     await useReceivePack('sleep 30');
     const startedAt = Date.now();
     const result = await probeGitWriteAccess({ cwd: cloneDir, timeoutMs: 300 });

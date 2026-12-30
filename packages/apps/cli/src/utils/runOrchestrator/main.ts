@@ -12,7 +12,7 @@ import { readOwnStartId } from '../processStartId';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
 import { resolvePrimaryBranch } from '../resolvePrimaryBranches';
-import type { GitWriteProbe } from '../workerHealth';
+import { createWorkerHealthTracker, type GitWriteProbe } from '../workerHealth';
 import { acquireWorkerProcessLock } from '../workerLocks';
 import { createWorkerLogLogger } from '../workerLog';
 import { orchestratorStatusPath } from '../workerPaths';
@@ -105,11 +105,19 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
     const status = createOrchestratorStatus({ filePath: orchestratorStatusPath({ globalConfigFolderPath, projectName }) });
     const tickState = createTickState();
     const tickLogger = log('orchestrator:tick');
+    const health = createWorkerHealthTracker({
+      projectRoot,
+      logger: log('orchestrator:health'),
+      status,
+      signal,
+      ...(input.probeGitWrite ? { probeWrite: input.probeGitWrite } : {}),
+      ...(input.gitWriteProbeIntervalMs !== undefined ? { writeProbeIntervalMs: input.gitWriteProbeIntervalMs } : {}),
+    });
     logger.info(`orchestrator of "${projectName}" started (pid ${process.pid}, maxParallelRun ${maxParallelRun}, ${poolSize} discovery worktrees, primary ${primary})`);
 
     const tick = async () => {
       try {
-        const ran = await runOrchestratorTick({ projectRoot, globalConfigFolderPath, projectName, localConfig, state: tickState, dueQueue, logger: tickLogger, status, signal });
+        const ran = await runOrchestratorTick({ projectRoot, globalConfigFolderPath, projectName, localConfig, state: tickState, dueQueue, logger: tickLogger, status, health, signal });
         input.onTick?.(tickState);
         return ran.written;
       } catch (error) {
@@ -134,6 +142,7 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
       logger: log('orchestrator:planner'),
       status,
       signal,
+      onFetchFailure: () => health.requestWriteProbe(),
       ...(input.readyDelayMs !== undefined ? { readyDelayMs: input.readyDelayMs } : {}),
       ...(input.runBranchDiscovery ? { runBranchDiscovery: input.runBranchDiscovery } : {}),
       ...(input.onBatch ? { onBatch: input.onBatch } : {}),
@@ -146,6 +155,10 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<Succ
       maxParallelRun,
       logger: log('orchestrator:dispatcher'),
       verbose,
+      onExecutionDone: (result) => {
+        if (result.status === 'pushed') void health.recordPushed(result.pushedAt ?? new Date().toISOString()).catch(() => undefined);
+        else if (result.status === 'failed') health.requestWriteProbe();
+      },
       ...(input.startExecutor ? { startExecutor: input.startExecutor } : {}),
     });
 

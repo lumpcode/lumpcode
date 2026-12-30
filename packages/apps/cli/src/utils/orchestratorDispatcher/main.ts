@@ -127,6 +127,16 @@ export function runDispatcherLoop(input: {
     startFailures.set(id, { count, retryAt: Date.now() + delay });
     logger.warn(`LumpExecution ${id}: executor exited before claiming (code ${code}), started again in ${delay} ms (${count}/${maxStartFailures})`);
   }
+  /** Hands the `done/<id>.json` result to `onExecutionDone`, if any. */
+  async function reportDone(id: string): Promise<void> {
+    if (!input.onExecutionDone) return;
+    try {
+      const result = (await queue.list('done')).find(({ item }) => item.id === id)?.item.result;
+      if (result) input.onExecutionDone(result);
+    } catch (error) {
+      logger.warn(`LumpExecution ${id}: reading its result failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   let stopped = false;
   let draining = false;
   let pending = true;
@@ -196,8 +206,10 @@ export function runDispatcherLoop(input: {
         unclaimed.delete(item.id);
         seenClaimed.delete(item.id);
         logger.info(`LumpExecution ${item.id}: executor pid ${started.pid} exited (code ${code})`);
-        if (claimed) startFailures.delete(item.id);
-        else await onExitBeforeClaim(item.id, code).catch((error: unknown) => logger.error(`LumpExecution ${item.id}: ${String(error)}`));
+        if (claimed) {
+          startFailures.delete(item.id);
+          await reportDone(item.id);
+        } else await onExitBeforeClaim(item.id, code).catch((error: unknown) => logger.error(`LumpExecution ${item.id}: ${String(error)}`));
         wake();
       });
     }

@@ -158,21 +158,21 @@ describe('dashboard page', () => {
 
   describe('Health card', () => {
     const render = (status: DashboardStatus) => renderDashboardView({ status }, 0);
-    /** The Health card's HTML; it must come right after the Processes card. */
+    /** The Health card's HTML; it must come right after the Worker card. */
     function healthCard(html: string): string {
       const start = html.indexOf('<section class="card"><h2>Health</h2>');
-      expect(start).toBeGreaterThan(html.indexOf('<h2>Processes</h2>'));
+      expect(start).toBeGreaterThan(html.indexOf('<h2>Worker</h2>'));
       const end = html.indexOf('</section>', start);
       expect(html.indexOf('<h2>Capacity</h2>')).toBeGreaterThan(end);
       return html.slice(start, end);
     }
     const ok = { status: 'ok' as const, checkedAt: '2026-12-16T12:00:00.000Z', lastOkAt: '2026-12-16T12:00:00.000Z' };
 
-    it.skip('without health: Git not checked yet', () => {
+    it('without health: Git not checked yet', () => {
       expect(healthCard(render(idleStatus))).toContain('not checked yet');
     });
 
-    it.skip('Git ok with read and write timestamps', () => {
+    it('Git ok with read and write timestamps', () => {
       const card = healthCard(render({ ...richStatus, health: { git: { status: 'ok', read: ok, write: { ...ok, checkedAt: '2026-12-16T11:58:00.000Z' } }, agents: [] } }));
       expect(card).toContain('ok');
       expect(card).toContain('2026-12-16T12:00:00.000Z');
@@ -180,13 +180,13 @@ describe('dashboard page', () => {
       expect(card).not.toContain('error');
     });
 
-    it.skip('Git unknown until the write check ran', () => {
+    it('Git unknown until the write check ran', () => {
       const card = healthCard(render({ ...idleStatus, health: { git: { status: 'unknown', read: ok }, agents: [] } }));
       expect(card).toContain('unknown');
       expect(card).toContain('not checked');
     });
 
-    it.skip('Git error: the escaped error and last ok in the card, the top note above every card', () => {
+    it('Git error: the escaped error and last ok in the card, the top note above every card', () => {
       const note = 'git write check failed: remote: <denied> to deploy-key';
       const html = render({
         ...idleStatus,
@@ -197,10 +197,10 @@ describe('dashboard page', () => {
       expect(card).toContain('error');
       expect(card).toContain('remote: &lt;denied&gt; to deploy-key');
       expect(card).toContain('last ok 2026-12-16T11:50:00.000Z');
-      expect(html.indexOf('<p class="note">git write check failed: remote: &lt;denied&gt; to deploy-key</p>')).toBeLessThan(html.indexOf('<h2>Processes</h2>'));
+      expect(html.indexOf('<p class="note">git write check failed: remote: &lt;denied&gt; to deploy-key</p>')).toBeLessThan(html.indexOf('<h2>Worker</h2>'));
     });
 
-    it.skip('lists each agent with its status, detail or message, checkedAt, and last ok when failing', () => {
+    it('lists each agent with its status, detail or message, checkedAt, and last ok when failing', () => {
       const card = healthCard(render({
         ...idleStatus,
         health: {

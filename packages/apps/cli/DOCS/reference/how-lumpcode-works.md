@@ -37,10 +37,10 @@ Locks on worktrees, context reservation, and the shared git database are tied to
 Each line in `lumpcode worker-log` carries the internal process name in brackets:
 
 - `supervisor`
-- `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`
+- `orchestrator:tick`, `orchestrator:planner`, `orchestrator:dispatcher`, `orchestrator:health`
 - `executor <id>`
 - `followup <id>`
 
-Filter with `lumpcode worker-log --process <name>` (`orchestrator` matches all three loops, `executor` matches every run, `followup` matches every followup) or `--execution <id>` to follow one `LumpExecution` or due item id.
+Filter with `lumpcode worker-log --process <name>` (`orchestrator` matches all its lines, `executor` matches every run, `followup` matches every followup) or `--execution <id>` to follow one `LumpExecution` or due item id.
 
 Machine-readable `--json` outputs (such as `worker-status --json`, `transcript --list --json`, and `cancel --json`) also use these internal field names (`processes.supervisor`, `processes.orchestrator`, `dueQueue`, `executionQueue`, `lumpExecutionId`, `runLumpExecutions`, `discoveryWorktreeSlots`).

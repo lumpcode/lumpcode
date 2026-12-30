@@ -164,7 +164,7 @@ describe('runOrchestrator', () => {
       })(),
     });
 
-    it.skip('records git read and write ok at startup in orchestrator.json, logged once under orchestrator:health', async () => {
+    it('records git read and write ok at startup in orchestrator.json, logged once under orchestrator:health', async () => {
       const logger = createSpyLogger();
       let ticks = 0;
       start({ logger, tickIntervalMs: 200, onTick: () => void ticks++ });
@@ -180,7 +180,7 @@ describe('runOrchestrator', () => {
       expect(healthLines).toEqual(['[orchestrator:health] git: ok (read + write)']);
     });
 
-    it.skip('a failing write probe records git error and warns, while due items are still planned and dispatched', async () => {
+    it('a failing write probe records git error and warns, while due items are still planned and dispatched', async () => {
       await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
       const item = project.dueItem({ lumpName: 'a' });
       await project.dueQueue.enqueue(item);
@@ -203,7 +203,23 @@ describe('runOrchestrator', () => {
       expect(logger.warnings).toContain(`[orchestrator:health] git write check failed: ${denied}`);
     });
 
-    it.skip("an executor finishing 'pushed' records write ok at its pushedAt without probing again", async () => {
+    it('a write probe that hangs does not hold planning nor dispatch', async () => {
+      await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
+      await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
+      const started: string[] = [];
+
+      start({
+        probeGitWrite: ({ signal }) => new Promise((resolve) => signal?.addEventListener('abort', () => resolve(failure('aborted')))),
+        startExecutor: ({ lumpExecutionId }) => {
+          started.push(lumpExecutionId);
+          return { pid: process.pid, exited: new Promise(() => undefined) };
+        },
+      });
+
+      await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 30_000 });
+    });
+
+    it("an executor finishing 'pushed' records write ok at its pushedAt without probing again", async () => {
       await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
       await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
       const probe = countingProbe();
@@ -230,7 +246,7 @@ describe('runOrchestrator', () => {
       expect(probe).toHaveBeenCalledTimes(1);
     });
 
-    it.skip("an executor finishing 'failed' makes the next tick run the write probe, inside the 5 minutes", async () => {
+    it("an executor finishing 'failed' makes the next tick run the write probe, inside the 5 minutes", async () => {
       await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
       await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
       const probe = countingProbe();
