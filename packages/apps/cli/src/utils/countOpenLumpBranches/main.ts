@@ -14,6 +14,7 @@ import {
 } from '../isReachableFromNonLumpRemoteHead';
 import { listRemoteHeadRefs } from '../listRemoteHeadBranches';
 import { lumpBranchGlob } from '../lumpBranchGlob';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 /**
  * Counts remote `<branchPrefix><lumpName>/*` heads (default prefix `lump/`) that are still open.
@@ -45,7 +46,7 @@ export async function countOpenLumpBranches(input: {
      * they join the count by name, once, whether or not the remote already has them.
      */
   extraBranchNames?: string[];
-  /** Work-branch namespace (default `lump/`). */
+  /** Work-branch namespace (default from `resolveBranchPrefixForProject`). */
   branchPrefix?: string | undefined;
 }): Promise<number> {
   return (await listOpenLumpBranches(input)).length;
@@ -63,7 +64,8 @@ export async function listOpenLumpBranches(input: {
   remoteHeads?: ReadonlyMap<string, string>;
   branchPrefix?: string | undefined;
 }): Promise<string[]> {
-  const { executionWorkspacePath, lumpName, branchPrefix } = input;
+  const { executionWorkspacePath, lumpName } = input;
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: executionWorkspacePath });
   const branchGlob = lumpBranchGlob({ lumpName, branchPrefix });
   const shortNamePrefix = branchGlob.slice(0, -1);
   const open = new Set<string>();

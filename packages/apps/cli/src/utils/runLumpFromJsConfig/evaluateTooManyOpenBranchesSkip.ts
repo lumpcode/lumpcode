@@ -1,7 +1,6 @@
 import type { LumpJsConfig } from '../../types';
-import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
+import type { Mode } from '../../types/Mode';
 import { countOpenLumpBranches } from '../countOpenLumpBranches';
-import { resolveBranchPrefix } from '../resolveBranchPrefix';
 /** `lump-plan`'s skip when the lump's open branches reach `maximumNumberOfConcurrentBranches`. */
 export type TooManyOpenBranchesSkip = {
   skipped: true;
@@ -15,10 +14,10 @@ export async function evaluateTooManyOpenBranchesSkip(input: {
   jsConfig: LumpJsConfig;
   lumpName: string;
   executionWorkspacePath: string;
-  localConfig: Pick<ResolvedProjectLocalConfig, 'mode' | 'branchPrefix'>;
+  mode: Mode;
 }): Promise<TooManyOpenBranchesSkip | null> {
-  const { jsConfig, lumpName, executionWorkspacePath, localConfig } = input;
-  if (localConfig.mode === 'shared') {
+  const { jsConfig, lumpName, executionWorkspacePath, mode } = input;
+  if (mode === 'shared') {
     return null;
   }
 
@@ -33,7 +32,6 @@ export async function evaluateTooManyOpenBranchesSkip(input: {
   const openBranchCount = await countOpenLumpBranches({
     executionWorkspacePath,
     lumpName,
-    branchPrefix: resolveBranchPrefix(localConfig),
   });
   if (openBranchCount < maximumNumberOfConcurrentBranches) {
     return null;

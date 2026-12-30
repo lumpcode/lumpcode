@@ -1,6 +1,7 @@
 import { execAsync, shellSingleQuote } from '@lumpcode/core';
 
 import { LUMP_BRANCH_PREFIX } from '../../consts';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 /**
  * Remote-tracking head whose branch is outside `branchPrefix` (default `lump/`)
@@ -28,7 +29,8 @@ export async function isReachableFromNonLumpRemoteHead(input: {
   commitHash: string;
   branchPrefix?: string | undefined;
 }): Promise<boolean> {
-  const { cwd, commitHash, branchPrefix = LUMP_BRANCH_PREFIX } = input;
+  const { cwd, commitHash } = input;
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: cwd });
   try {
     const result = await execAsync(
       `git for-each-ref --contains ${shellSingleQuote(commitHash)} --format=${shellSingleQuote('%(refname:short)')} refs/remotes/origin`,

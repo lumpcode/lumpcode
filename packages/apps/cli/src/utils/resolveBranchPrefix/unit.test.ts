@@ -40,6 +40,13 @@ describe('resolveBranchPrefixForProject', () => {
     await expect(resolveBranchPrefixForProject({ projectRoot: project.projectRoot })).resolves.toBe('auto/');
   });
 
+  it('dedicated: resolves through the main worktree when called from a linked worktree without local.json', async () => {
+    const slotPath = path.join(project.localConfigFolderPath, 'discovery', '1');
+    execGit(`worktree add --detach -q "${slotPath}" origin/main`, project.projectRoot);
+
+    await expect(resolveBranchPrefixForProject({ projectRoot: slotPath })).resolves.toBe('auto/');
+  });
+
   it('dedicated: falls back to the disk project.json when origin/<primaryBranch> has none', async () => {
     execGit('rm -q --cached .lumpcode/project.json', project.projectRoot);
     execGit('commit -q -m "untrack project.json"', project.projectRoot);

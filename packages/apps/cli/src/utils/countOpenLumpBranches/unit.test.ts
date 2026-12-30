@@ -386,5 +386,23 @@ describe('countOpenLumpBranches', () => {
       const count = await countOpenLumpBranches({ executionWorkspacePath: projectRoot, lumpName: 'my-lump', branchPrefix: 'auto/' });
       expect(count).toBe(1);
     });
+
+    it('resolves branchPrefix from project.json when omitted', async () => {
+      const lumpcodeDir = path.join(projectRoot, '.lumpcode');
+      await fs.mkdir(lumpcodeDir, { recursive: true });
+      await fs.writeFile(path.join(lumpcodeDir, 'project.json'), JSON.stringify({ projectName: 'demo', primaryBranch: 'main', branchPrefix: 'auto/' }));
+      await fs.writeFile(path.join(lumpcodeDir, 'local.json'), JSON.stringify({ mode: 'dedicated' }));
+      execGit('add .lumpcode/project.json', projectRoot);
+      execGit('commit -m "add project.json"', projectRoot);
+      execGit('push origin main', projectRoot);
+      execGit('fetch -q origin', projectRoot);
+
+      pushBranch('auto/my-lump/ctx-a');
+      createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'legacy' });
+      execGit('fetch -q origin', projectRoot);
+
+      const names = await listOpenLumpBranches({ executionWorkspacePath: projectRoot, lumpName: 'my-lump' });
+      expect(names).toEqual(['auto/my-lump/ctx-a']);
+    });
   });
 });

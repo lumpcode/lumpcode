@@ -18,9 +18,9 @@ import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
+import { executionWorktreePath } from '../../utils/executionWorktree';
 import { listProtectedFollowupWorktrees, protectingFollowupId } from '../../utils/followupWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
-import { lumpWorktreePath } from '../../utils/getLumpWorktreePath';
 import { getValidatedProjectName } from '../../utils/getValidatedProjectName';
 import { isNonLumpRemoteTrackingRef } from '../../utils/isReachableFromNonLumpRemoteHead';
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
@@ -150,7 +150,7 @@ async function removeWorktreesForBranches(executionWorkspacePath: string, branch
     if (!branchName.startsWith(branchPrefix)) continue;
     let absWorktreePath: string;
     try {
-      absWorktreePath = lumpWorktreePath({ executionWorkspacePath: resolvedExecutionWorkspace, branchName, branchPrefix });
+      absWorktreePath = executionWorktreePath({ projectRoot: resolvedExecutionWorkspace, branch: branchName });
     } catch {
       continue;
     }
@@ -177,14 +177,18 @@ async function withoutFollowupBranches(input: {
   refs: DiscoveredRefs;
   globalConfigFolderPath: string;
   projectName: string;
-  branchPrefix: string;
 }): Promise<{ refs: DiscoveredRefs; messages: string[] }> {
-  const { projectRoot, refs, branchPrefix } = input;
+  const { projectRoot, refs } = input;
   const protectedSet = await listProtectedFollowupWorktrees(input);
   const held = new Set<string>();
   const messages: string[] = [];
   for (const branch of new Set([...refs.remoteBranches, ...refs.localBranches])) {
-    const worktreePath = branch.startsWith(branchPrefix) ? lumpWorktreePath({ executionWorkspacePath: projectRoot, branchName: branch, branchPrefix }) : undefined;
+    let worktreePath: string | undefined;
+    try {
+      worktreePath = executionWorktreePath({ projectRoot, branch });
+    } catch {
+      worktreePath = undefined;
+    }
     const followupId = await protectingFollowupId({ protectedSet, branch, ...(worktreePath ? { worktreePath } : {}) });
     if (followupId === undefined) continue;
     held.add(branch);
@@ -302,7 +306,6 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     refs: discovered,
     globalConfigFolderPath: gitLock.globalConfigFolderPath,
     projectName: nameResult.data,
-    branchPrefix,
   });
   const deleteResults = await deleteRefs(executionWorkspacePath, refs, branchPrefix);
   const deletedBranches = deletedBranchNames(refs, deleteResults);

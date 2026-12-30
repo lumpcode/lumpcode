@@ -27,6 +27,7 @@ import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { listRemoteHeadRefs } from '../listRemoteHeadBranches';
 import { lumpBranchGlob } from '../lumpBranchGlob';
 import { lumpBranchName } from '../lumpBranchName';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 /**
  * The planning pieces shared by `lumpcode run` and the orchestrator's planner. Every function
@@ -97,10 +98,11 @@ export async function listLumpRemoteHeads(input: {
   timeoutMs?: number;
   branchPrefix?: string;
 }): Promise<Success<{ heads: Map<BranchName, CommitSha>; listedAt: number }> | Failure<string>> {
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: input.projectRoot });
   const listedAt = Date.now();
   const listed = await listRemoteHeadRefs({
     cwd: input.projectRoot,
-    branchGlob: lumpBranchGlob({ lumpName: input.lumpName, branchPrefix: input.branchPrefix }),
+    branchGlob: lumpBranchGlob({ lumpName: input.lumpName, branchPrefix }),
     timeoutMillis: input.timeoutMs ?? 60_000,
   });
   if (!listed.success) return failure(`cannot list the remote branches of lump ${input.lumpName}: ${listed.data.message}`);
@@ -128,7 +130,8 @@ export async function openLumpBranches(input: {
   done: readonly LumpExecutionFile[];
   branchPrefix?: string;
 }): Promise<string[]> {
-  const { lumpName, branchPrefix } = input;
+  const { lumpName } = input;
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: input.projectRoot });
   const pushedSince = input.done
     .filter((item) => item.lumpName === lumpName && item.result?.pushedAt && Date.parse(item.result.pushedAt) >= input.listedAt)
     .map((item) => item.result?.branch ?? lumpBranchName({ lumpName, branchSuffix: item.branchSuffix, branchPrefix }));
