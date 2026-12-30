@@ -193,15 +193,13 @@ describePosix('openPr (github, fake gh on PATH)', () => {
     expect((await createdPr()).title).toBe('LUMP: customLump - foo');
   });
 
-  it.skip('infers lumpName from a <branchPrefix><lumpName>/ branch when branchPrefix is passed', async () => {
-    // Spread so `tsc` stays green until `OpenPrInput.branchPrefix` exists; inline it in impl.
-    const custom = { branchPrefix: 'auto/' };
+  it('infers lumpName from a <branchPrefix><lumpName>/ branch when branchPrefix is passed', async () => {
     await openPr({
       provider: 'github',
       branch: followupBranch('auto/backlog/foo'),
       contexts: [ctx({ name: 'foo' })],
       workspacePath,
-      ...custom,
+      branchPrefix: 'auto/',
     });
 
     expect((await createdPr()).title).toBe('LUMP: backlog - foo');

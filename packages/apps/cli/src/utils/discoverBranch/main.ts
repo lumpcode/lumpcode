@@ -20,6 +20,7 @@ import { jsConfigToRunLumpInput } from '../jsConfigToRunLumpInput';
 import { authoringVersionWarnings, lumpAuthoringPackages } from '../lumpAuthoringPackages';
 import { planLumpFromJsConfig } from '../planLumpFromJsConfig';
 import { readProjectLocalConfig } from '../readProjectLocalConfig';
+import { resolveBranchPrefix } from '../resolveBranchPrefix';
 import { resolveInspectBaseBranch } from '../resolveInspectBaseBranch';
 import { discoveryRulesMatchScanBranch, firstExactDiscoveryRule, normalizeDiscoveryRules } from '../resolveLumpBranches';
 import { resolveLumpDisabled } from '../resolveLumpDisabled';
@@ -323,6 +324,7 @@ export async function inspectBranch(
       lumpName: inspect.lumpName,
       baseBranch: baseBranch.data,
       globalConfigFolderPath: input.globalConfigFolderPath,
+      branchPrefix: resolveBranchPrefix(resolved),
     });
     return record.success ? done({ record: record.data }) : done({ error: record.data });
   } catch (error) {

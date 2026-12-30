@@ -361,12 +361,12 @@ describe('countOpenLumpBranches', () => {
     function pushBranch(branch: string): void {
       execGit('checkout main', projectRoot);
       execGit(`checkout -b ${branch}`, projectRoot);
-      execGit('commit --allow-empty -m "lump work"', projectRoot);
+      execGit(`commit --allow-empty -m "work on ${branch}"`, projectRoot);
       execGit(`push origin ${branch}`, projectRoot);
       execGit('checkout main', projectRoot);
     }
 
-    it.skip('lists only heads under branchPrefix, open while their tip sits on origin/<branchPrefix>... alone', async () => {
+    it('lists only heads under branchPrefix, open while their tip sits on origin/<branchPrefix>... alone', async () => {
       pushBranch('auto/my-lump/ctx-a');
       pushBranch('auto/my-lump/ctx-b');
       createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'legacy' });
@@ -376,7 +376,7 @@ describe('countOpenLumpBranches', () => {
       expect(names).toEqual(['auto/my-lump/ctx-a', 'auto/my-lump/ctx-b']);
     });
 
-    it.skip('does not count a branchPrefix head merged into main', async () => {
+    it('does not count a branchPrefix head merged into main', async () => {
       pushBranch('auto/my-lump/ctx-a');
       pushBranch('auto/my-lump/ctx-b');
       execGit('merge --no-ff auto/my-lump/ctx-a -m "merge"', projectRoot);

@@ -12,12 +12,12 @@ import {
 } from '@lumpcode/core';
 
 import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants/globalConfigFolderPath';
-import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { ContextStatusRecord } from '../../types';
 import { contextNamesAfterLumpPrefix } from '../contextNamesAfterLumpPrefix';
 import { getContextStatuses } from '../getContextStatus';
 import { getGitCommitMessage, getLumpCommitPrefixForLump } from '../getGitCommitMessage';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 export async function buildContextStatusRecord(input: {
   projectRoot: string;
@@ -25,6 +25,8 @@ export async function buildContextStatusRecord(input: {
   baseBranch: string;
   /** Default `~/.lumpcode`. */
   globalConfigFolderPath?: string;
+  /** Work-branch namespace; default from `resolveBranchPrefixForProject` after the fetch. */
+  branchPrefix?: string;
 }): Promise<Success<ContextStatusRecord> | Failure<string>> {
   const { projectRoot, lumpName, baseBranch } = input;
   const globalConfigFolderPath = input.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
@@ -36,6 +38,7 @@ export async function buildContextStatusRecord(input: {
   if (!fetchResult.success) {
     return failure(`Failed to fetch from remote: ${fetchResult.data}`);
   }
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot });
 
   const lumpPrefix = getLumpCommitPrefixForLump({ lumpName });
 
@@ -76,7 +79,7 @@ export async function buildContextStatusRecord(input: {
       { cwd: projectRoot },
     );
 
-    const remoteBranchPrefix = `origin/${LUMP_BRANCH_PREFIX}`;
+    const remoteBranchPrefix = `origin/${branchPrefix}`;
     const branchName = branchesResult.success
       ? branchesResult.data.stdout
         .split('\n')

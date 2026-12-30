@@ -3,9 +3,9 @@ import * as path from 'node:path';
 
 import { type Failure, pathExists, type Success, success } from '@lumpcode/core';
 
-import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 import { runGitCommand } from '../runGitCommand';
 
 /** `.lumpcode/worktrees/<branch>/` in the main worktree: the final path of a LumpExecution's worktree. */
@@ -166,7 +166,8 @@ export type RemoveExecutionWorktreeOutcome = 'removed' | 'absent' | 'otherOwner'
  * Under the git lock, in one section: reads the worktree at `worktreePath`; when
  * `expectedLumpExecutionId` is set and its lock reason names another LumpExecution, keeps it
  * (`otherOwner`). Else `git worktree remove -f -f` (the second `-f` overrides the lock), then
- * `git branch -D` of its `lump/…` branch. A folder git no longer lists is deleted (`absent`).
+ * `git branch -D` of its work branch (under `branchPrefix`, default from `resolveBranchPrefixForProject`).
+ * A folder git no longer lists is deleted (`absent`).
  */
 export async function removeExecutionWorktree(input: {
   projectRoot: string;
@@ -180,8 +181,10 @@ export async function removeExecutionWorktree(input: {
   onlyIfUnowned?: boolean;
   /** Also deleted when no worktree has it checked out (a branch left by a failed switch). */
   branch?: string;
+  branchPrefix?: string;
 }): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> {
   const { projectRoot, worktreePath, expectedLumpExecutionId } = input;
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot });
   return withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> => {
@@ -191,7 +194,7 @@ export async function removeExecutionWorktree(input: {
       if (worktree === undefined) {
         await fs.rm(worktreePath, { recursive: true, force: true });
         await runGitCommand({ cwd: projectRoot, args: ['worktree', 'prune'] });
-        if (input.branch?.startsWith(LUMP_BRANCH_PREFIX)) await deleteBranchIfFree(projectRoot, input.branch);
+        if (input.branch?.startsWith(branchPrefix)) await deleteBranchIfFree(projectRoot, input.branch);
         return success<RemoveExecutionWorktreeOutcome>('absent');
       }
       if (input.onlyIfUnowned && worktree.locked) {
@@ -203,7 +206,7 @@ export async function removeExecutionWorktree(input: {
       const removed = await runGitCommand({ cwd: projectRoot, args: ['worktree', 'remove', '-f', '-f', worktree.path] });
       if (!removed.success) return removed;
       for (const branch of new Set([worktree.branch, input.branch])) {
-        if (branch?.startsWith(LUMP_BRANCH_PREFIX)) await deleteBranchIfFree(projectRoot, branch);
+        if (branch?.startsWith(branchPrefix)) await deleteBranchIfFree(projectRoot, branch);
       }
       return success<RemoveExecutionWorktreeOutcome>('removed');
     },

@@ -12,7 +12,7 @@ describe('lumpBranchGlob', () => {
     expect(lumpBranchGlob({ lumpName: 'alpha' })).toBe(`${LUMP_BRANCH_PREFIX}alpha/*`);
   });
 
-  it.skip('scopes both globs to a custom branchPrefix', () => {
+  it('scopes both globs to a custom branchPrefix', () => {
     expect(lumpBranchGlob({ branchPrefix: 'auto/' })).toBe('auto/*');
     expect(lumpBranchGlob({ lumpName: 'alpha', branchPrefix: 'auto/' })).toBe('auto/alpha/*');
   });

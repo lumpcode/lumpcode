@@ -93,13 +93,13 @@ function dueItemView(item: DueItem): WorkerStatusDueItem {
   return { id: item.id, groupId: item.groupId, lumpName: item.lumpName, dueAt: item.dueAt, cyclePosition: item.cyclePosition };
 }
 
-function lumpExecutionView(item: LumpExecution): WorkerStatusLumpExecution {
+function lumpExecutionView(item: LumpExecution, branchPrefix: string | undefined): WorkerStatusLumpExecution {
   return {
     id: item.id,
     lumpName: item.lumpName,
     contextNames: item.contextNames,
     discoveryBranch: item.discoveryBranch,
-    branch: lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix }),
+    branch: lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix, branchPrefix }),
     trigger: item.trigger,
     origin: item.dueItemId !== undefined ? 'worker' : 'run',
     createdAt: item.createdAt,
@@ -116,8 +116,11 @@ async function ownerView(owner: ProcessOwner | undefined): Promise<{ pid?: numbe
 export async function readWorkerStatus(input: {
   globalConfigFolderPath: string;
   projectName: string;
-  /** `maxParallelRun` / `maxDiscoveryWorktrees` from the project config, used when `state.json` stores none. */
-  localConfig: Pick<ResolvedProjectLocalConfig, 'maxParallelRun' | 'maxDiscoveryWorktrees'>;
+  /**
+   * `maxParallelRun` / `maxDiscoveryWorktrees` from the project config, used when `state.json` stores none;
+   * `branchPrefix` names the work branches (default `lump/`).
+   */
+  localConfig: Pick<ResolvedProjectLocalConfig, 'maxParallelRun' | 'maxDiscoveryWorktrees' | 'branchPrefix'>;
   now?: () => Date;
 }): Promise<WorkerStatus> {
   const worker = { globalConfigFolderPath: input.globalConfigFolderPath, projectName: input.projectName };
@@ -144,7 +147,7 @@ export async function readWorkerStatus(input: {
     .sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1));
   const executionRunning: WorkerStatusLumpExecution[] = [];
   for (const { item, owner, orphan } of await executionQueue.list('running')) {
-    const view = { ...lumpExecutionView(item), ...(await ownerView(owner)), ...(orphan ? { orphan } : {}) };
+    const view = { ...lumpExecutionView(item, input.localConfig.branchPrefix), ...(await ownerView(owner)), ...(orphan ? { orphan } : {}) };
     const startedAt = view.ownerAlive && owner && !orphan ? await readProcessStartedAt(owner.pid) : undefined;
     executionRunning.push({ ...view, ...(startedAt ? { startedAt } : {}) });
   }
@@ -180,7 +183,7 @@ export async function readWorkerStatus(input: {
     discoveryWorktreeSlots: orchestratorData?.discoveryWorktreeSlots ?? [],
     dueQueue: { queued: dueQueued.map((item, index) => ({ ...dueItemView(item), position: index + 1 })), running: dueRunning },
     executionQueue: {
-      queued: executionQueued.map((item, index) => ({ ...lumpExecutionView(item), position: index + 1 })),
+      queued: executionQueued.map((item, index) => ({ ...lumpExecutionView(item, input.localConfig.branchPrefix), position: index + 1 })),
       running: executionRunning,
     },
   };

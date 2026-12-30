@@ -16,4 +16,5 @@ export type ProjectJsonConfig = Pick<
   | 'writeTranscripts'
   | 'refreshCommand'
   | 'envFiles'
+  | 'branchPrefix'
 >;

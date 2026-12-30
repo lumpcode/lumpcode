@@ -34,8 +34,10 @@ export type OpenPrInput<
   branch: OpenPrBranch;
   contexts: ReadonlyArray<OpenPrContext<CV, RV>>;
   workspacePath: WorkspacePath;
-  /** Overrides the lump name parsed from `lump/<lumpName>/...` branches. */
+  /** Overrides the lump name parsed from `<branchPrefix><lumpName>/...` branches. */
   lumpName?: string;
+  /** The project's work-branch prefix (`project.json` `branchPrefix`), used to parse `lumpName`. Default `'lump/'`. */
+  branchPrefix?: string;
   title?: (input: OpenPrTextInput<CV, RV>) => string;
   body?: (input: OpenPrTextInput<CV, RV>) => string;
   /** Draft when any pushed context has `result.succeeded === false`. Default `true`. */
@@ -87,7 +89,7 @@ export async function openPr<
   } = input;
   const pushedNames = contexts.filter((c) => c.pushed).map((c) => c.context.name).filter((name) => name.length > 0);
   const label = pushedNames.length > 0 ? pushedNames.join(', ') : branch.name;
-  const lumpName = input.lumpName ?? lumpNameFromBranch(branch.name);
+  const lumpName = input.lumpName ?? lumpNameFromBranch(branch.name, input.branchPrefix ?? LUMP_BRANCH_PREFIX);
   const textInput = { branch, contexts };
   const resolvedTitle = title?.(textInput) ?? (lumpName ? getGitCommitMessage({ lumpName, contextName: label }) : `LUMP: ${label}`);
   const resolvedBody = body?.(textInput) ?? defaultBody({ label, contexts });
@@ -145,9 +147,9 @@ function defaultBody(input: { label: string; contexts: ReadonlyArray<OpenPrConte
   return sections.length > 0 ? sections.join('\n\n') : `LUMP contexts: ${label}`;
 }
 
-function lumpNameFromBranch(branchName: string): string | undefined {
-  if (!branchName.startsWith(LUMP_BRANCH_PREFIX)) return undefined;
-  const rest = branchName.slice(LUMP_BRANCH_PREFIX.length);
+function lumpNameFromBranch(branchName: string, branchPrefix: string): string | undefined {
+  if (!branchName.startsWith(branchPrefix)) return undefined;
+  const rest = branchName.slice(branchPrefix.length);
   const slash = rest.indexOf('/');
   return slash > 0 ? rest.slice(0, slash) : undefined;
 }

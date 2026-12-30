@@ -10,7 +10,7 @@ import { writeJsonFile } from '../writeJsonFile';
 import { resolveBranchPrefix, resolveBranchPrefixForProject } from './main';
 
 describe('resolveBranchPrefix', () => {
-  it.skip('returns config.branchPrefix, else lump/', () => {
+  it('returns config.branchPrefix, else lump/', () => {
     expect(resolveBranchPrefix({ branchPrefix: 'auto/' })).toBe('auto/');
     expect(resolveBranchPrefix({})).toBe('lump/');
     expect(resolveBranchPrefix()).toBe('lump/');
@@ -33,14 +33,14 @@ describe('resolveBranchPrefixForProject', () => {
   const writeLocalJson = (data: Record<string, unknown>) =>
     writeJsonFile({ filePath: path.join(project.localConfigFolderPath, 'local.json'), data });
 
-  it.skip('dedicated: prefers project.json committed on origin/<primaryBranch> over the disk copy', async () => {
+  it('dedicated: prefers project.json committed on origin/<primaryBranch> over the disk copy', async () => {
     execGit('switch -q -c topic', project.projectRoot);
     await writeDiskProjectJson({ branchPrefix: 'disk/' });
 
     await expect(resolveBranchPrefixForProject({ projectRoot: project.projectRoot })).resolves.toBe('auto/');
   });
 
-  it.skip('dedicated: falls back to the disk project.json when origin/<primaryBranch> has none', async () => {
+  it('dedicated: falls back to the disk project.json when origin/<primaryBranch> has none', async () => {
     execGit('rm -q --cached .lumpcode/project.json', project.projectRoot);
     execGit('commit -q -m "untrack project.json"', project.projectRoot);
     execGit('push -q origin main', project.projectRoot);
@@ -49,14 +49,14 @@ describe('resolveBranchPrefixForProject', () => {
     await expect(resolveBranchPrefixForProject({ projectRoot: project.projectRoot })).resolves.toBe('disk/');
   });
 
-  it.skip('shared: reads the disk project.json', async () => {
+  it('shared: reads the disk project.json', async () => {
     await writeLocalJson({ mode: 'shared', primaryBranch: 'main' });
     await writeDiskProjectJson({ branchPrefix: 'disk/' });
 
     await expect(resolveBranchPrefixForProject({ projectRoot: project.projectRoot })).resolves.toBe('disk/');
   });
 
-  it.skip('returns lump/ when the project config is missing or unreadable', async () => {
+  it('returns lump/ when the project config is missing or unreadable', async () => {
     await fs.rm(path.join(project.localConfigFolderPath, 'local.json'));
     await expect(resolveBranchPrefixForProject({ projectRoot: project.projectRoot })).resolves.toBe('lump/');
 

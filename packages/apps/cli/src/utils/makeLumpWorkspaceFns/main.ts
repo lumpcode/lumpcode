@@ -8,7 +8,7 @@ import { execAsync, failure, shellSingleQuote } from '@lumpcode/core';
 
 import type { Mode } from '../../types/Mode';
 import { atDirectory } from '../atDirectory';
-import { lumpWorktreePath } from '../getLumpWorktreePath';
+import { executionWorktreePath as defaultExecutionWorktreePath } from '../executionWorktree';
 import {
   type GitCommonDirLockContext,
   withGitCommonDirLock,
@@ -69,7 +69,7 @@ export function makeLumpWorkspaceFns(input: MakeLumpWorkspaceFnsInput): MakeLump
     worktreePathFor: (branchName) =>
       executionWorktreePath !== undefined
         ? path.resolve(executionWorktreePath)
-        : lumpWorktreePath({ executionWorkspacePath: resolvedExecutionWorkspace, branchName }),
+        : defaultExecutionWorktreePath({ projectRoot: resolvedExecutionWorkspace, branch: branchName }),
     gitLock,
     afterSwitch: afterExecutionWorktreeSwitch,
   });

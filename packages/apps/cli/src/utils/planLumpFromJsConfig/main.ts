@@ -16,7 +16,6 @@ import {
 } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types/LumpJsConfig';
-import type { Mode } from '../../types/Mode';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { applyLumpConfigDefaults } from '../applyLumpConfigDefaults';
 import { getJsConfigFromLumpName } from '../getJsConfigFromLumpName';
@@ -86,7 +85,7 @@ type ResolvedLump = {
   discoveryBranch: string;
   lumpVariables: NonNullable<RunLumpInput['lumpVariables']>;
   executionWorkspacePath: string;
-  mode: Mode;
+  localConfig: ResolvedProjectLocalConfig;
 };
 
 /** Previews a lump at `depth`: `validate` resolves its config, `contexts` adds its contexts, `plan` its next batch. */
@@ -191,7 +190,7 @@ async function resolveLump(input: PlanInput): Promise<Success<{ output: PlanLump
       discoveryBranch: runLumpInput.discoveryBranch ?? runLumpInput.baseBranch,
       lumpVariables: runLumpInput.lumpVariables ?? {},
       executionWorkspacePath,
-      mode,
+      localConfig,
     },
   });
 }
@@ -266,11 +265,11 @@ async function readTodoContexts(
  */
 async function planNextBatch(
   input: PlanInput,
-  { jsConfig, runLumpInput, lumpVariables, executionWorkspacePath, mode }: ResolvedLump,
+  { jsConfig, runLumpInput, lumpVariables, executionWorkspacePath, localConfig }: ResolvedLump,
   todoContexts: Context[],
 ): Promise<Success<NonNullable<PlanLumpOutput['plan']>> | Failure<string>> {
   const { lumpName, contextName } = input;
-  const tooManySkip = await evaluateTooManyOpenBranchesSkip({ jsConfig, lumpName, executionWorkspacePath, mode });
+  const tooManySkip = await evaluateTooManyOpenBranchesSkip({ jsConfig, lumpName, executionWorkspacePath, localConfig });
   if (tooManySkip) {
     const { reason, openBranchCount, maximumNumberOfConcurrentBranches } = tooManySkip;
     return success({

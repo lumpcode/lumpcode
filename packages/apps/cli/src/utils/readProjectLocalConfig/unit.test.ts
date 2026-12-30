@@ -424,14 +424,14 @@ describe('readProjectLocalConfig branchPrefix (custom-branch-prefix)', () => {
   const projectJson = (fields: Record<string, unknown>) =>
     projectJsonConfigSchema.safeParse({ projectName: 'demo', primaryBranch: 'main', ...fields });
 
-  it.skip('carries a project.json branchPrefix (one or more segments) into the resolved config', async () => {
+  it('carries a project.json branchPrefix (one or more segments) into the resolved config', async () => {
     await writePair({ projectName: 'demo', primaryBranch: 'main', branchPrefix: 'bots/auto/' }, { mode: 'dedicated' });
     const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
     expectSuccess(result);
     expect(result.data.branchPrefix).toBe('bots/auto/');
   });
 
-  it.skip.each(['auto', '../', './', 'a..b/', '.hidden/', 'foo.lock/', '-bad/', 'bad./', 'auto//', '/', 'a b/', 'a*/', '@{/', ''])(
+  it.each(['auto', '../', './', 'a..b/', '.hidden/', 'foo.lock/', '-bad/', 'bad./', 'auto//', '/', 'a b/', 'a*/', '@{/', ''])(
     'rejects branchPrefix %j in project.json',
     (branchPrefix) => {
       const parsed = projectJson({ branchPrefix });
@@ -440,14 +440,14 @@ describe('readProjectLocalConfig branchPrefix (custom-branch-prefix)', () => {
     },
   );
 
-  it.skip('rejects branchPrefix in local.json (project only)', async () => {
+  it('rejects branchPrefix in local.json (project only)', async () => {
     await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'dedicated', branchPrefix: 'auto/' });
     const result = await readProjectLocalConfig({ localConfigFolderPath: dir });
     expectFailure(result);
     expect(result.data).toMatch(/branchPrefix/);
   });
 
-  it.skip.each<[string, Record<string, unknown>]>([
+  it.each<[string, Record<string, unknown>]>([
     ['main/', { primaryBranch: 'main' }],
     ['main/', { primaryBranch: 'dev', projectBaseBranch: 'main' }],
     ['auto/', { primaryBranch: 'auto/main' }],
@@ -461,16 +461,16 @@ describe('readProjectLocalConfig branchPrefix (custom-branch-prefix)', () => {
     expect(parsed.error?.issues.some((issue) => issue.path.includes('branchPrefix'))).toBe(true);
   });
 
-  it.skip('checks the default lump/ prefix when branchPrefix is omitted', () => {
+  it('checks the default lump/ prefix when branchPrefix is omitted', () => {
     expect(projectJson({ primaryBranches: ['main', 'lump/*'] }).success).toBe(false);
     expect(projectJson({ primaryBranches: ['main', 'feature/*'] }).success).toBe(true);
   });
 
-  it.skip('allows a sibling namespace under a shared first segment', () => {
+  it('allows a sibling namespace under a shared first segment', () => {
     expect(projectJson({ branchPrefix: 'release/bot/', primaryBranches: ['main', 'release/v1/*'] }).success).toBe(true);
   });
 
-  it.skip('rejects a project.json branchPrefix overlapping a local.json primaryBranches entry after merge', async () => {
+  it('rejects a project.json branchPrefix overlapping a local.json primaryBranches entry after merge', async () => {
     await writePair(
       { projectName: 'demo', primaryBranch: 'main', branchPrefix: 'feature/bot/' },
       { mode: 'dedicated', primaryBranches: ['main', 'feature/*'] },
