@@ -4,7 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createIntegrationBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, writeLocalJson, writeMinimalLump } from '../../testing';
+import { createIntegrationBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, useTempDir, writeLocalJson, writeMinimalLump } from '../../testing';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import { LUMP_PLAN_COMMAND_CONFIG_TS } from '../../testing/tsLumpFixtures';
 import { execGit, initLocalGitRepo, removeTempTestDirs } from '../../utils';
@@ -21,19 +21,18 @@ const LUMP_CONFIG_JS = `export default {
 `;
 
 describe('lump-plan command', () => {
-  let projectRoot: string;
+  const projectRoot = useTempDir('lump-plan-cmd-');
   let localConfigFolderPath: string;
   const globalConfigFolderPath = path.join(os.homedir(), '.lumpcode-test-plan-global');
 
   beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-plan-cmd-'));
-    localConfigFolderPath = path.join(projectRoot, '.lumpcode');
+    localConfigFolderPath = path.join(projectRoot(), '.lumpcode');
     await fs.mkdir(path.join(localConfigFolderPath, 'lumps', 'my-lump'), { recursive: true });
     await fs.mkdir(globalConfigFolderPath, { recursive: true });
     await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'local.json'), data: { mode: 'dedicated', primaryBranch: 'main' } });
     await writeJsonFile({ filePath: path.join(localConfigFolderPath, 'project.json'), data: { projectName: 'plan-cmd-test' } });
 
-    initLocalGitRepo({ cwd: projectRoot });
+    initLocalGitRepo({ cwd: projectRoot() });
 
     await fs.writeFile(
       path.join(localConfigFolderPath, 'lumps', 'my-lump', 'config.js'),
@@ -42,14 +41,10 @@ describe('lump-plan command', () => {
     );
   });
 
-  afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
-  });
-
   function makeHandler() {
     return command.handlerMaker({
-      projectRoot,
-      runBranchInspection: inProcessBranchInspection({ projectRoot }),
+      projectRoot: projectRoot(),
+      runBranchInspection: inProcessBranchInspection({ projectRoot: projectRoot() }),
       localConfigFolderPath,
       globalConfigFolderPath,
     });
@@ -197,12 +192,12 @@ describe('lump-plan command', () => {
   });
 
   it('leaves checkout branch unchanged', async () => {
-    const before = gitCurrentBranch(projectRoot);
+    const before = gitCurrentBranch(projectRoot());
     await makeHandler()({
       options: { contexts: true },
       arguments: { lumpName: 'my-lump' },
     });
-    expect(gitCurrentBranch(projectRoot)).toBe(before);
+    expect(gitCurrentBranch(projectRoot())).toBe(before);
   });
 });
 

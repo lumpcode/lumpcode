@@ -1,10 +1,9 @@
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { expectFailure } from '../../testing';
+import { expectFailure, useTempDir } from '../../testing';
 import { execGit } from '../execGit';
 import { initLocalGitRepo } from '../initLocalGitRepo';
 import { writeJsonFile } from '../writeJsonFile';
@@ -16,19 +15,14 @@ import {
 } from './main';
 
 describe('getProjectName', () => {
-  let base: string;
+  const base = useTempDir('lump-get-project-name-');
   let localConfig: string;
   let projectRoot: string;
 
   beforeEach(async () => {
-    base = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-get-project-name-'));
-    projectRoot = path.join(base, 'repo');
+    projectRoot = path.join(base(), 'repo');
     localConfig = path.join(projectRoot, '.lumpcode');
     await fs.mkdir(localConfig, { recursive: true });
-  });
-
-  afterEach(async () => {
-    await fs.rm(base, { recursive: true, force: true });
   });
 
   it('returns trimmed valid projectName from project.json', async () => {
@@ -126,22 +120,14 @@ describe('sanitizeInferredProjectName', () => {
 });
 
 describe('resolveInferredProjectName', () => {
-  let projectRoot: string;
-
-  beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-infer-project-name-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
-  });
+  const projectRoot = useTempDir('lump-infer-project-name-');
 
   it('returns trimmed explicitName when valid, ignoring origin', async () => {
-    initLocalGitRepo({ cwd: projectRoot });
-    execGit('remote add origin https://github.com/acme/from-origin.git', projectRoot);
+    initLocalGitRepo({ cwd: projectRoot() });
+    execGit('remote add origin https://github.com/acme/from-origin.git', projectRoot());
 
     const result = await resolveInferredProjectName({
-      projectRoot,
+      projectRoot: projectRoot(),
       explicitName: ' valid_name-1 ',
     });
     expect(result.success).toBe(true);
@@ -150,7 +136,7 @@ describe('resolveInferredProjectName', () => {
 
   it('fails with the existing invalid-name message', async () => {
     const result = await resolveInferredProjectName({
-      projectRoot,
+      projectRoot: projectRoot(),
       explicitName: 'bad name',
     });
     expectFailure(result);
@@ -160,16 +146,16 @@ describe('resolveInferredProjectName', () => {
   });
 
   it('infers from origin remote URL', async () => {
-    initLocalGitRepo({ cwd: projectRoot });
-    execGit('remote add origin https://github.com/acme/Hello_World.git', projectRoot);
+    initLocalGitRepo({ cwd: projectRoot() });
+    execGit('remote add origin https://github.com/acme/Hello_World.git', projectRoot());
 
-    const result = await resolveInferredProjectName({ projectRoot });
+    const result = await resolveInferredProjectName({ projectRoot: projectRoot() });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data).toBe('Hello_World');
   });
 
   it('infers from directory basename when origin is absent', async () => {
-    const nestedRoot = path.join(projectRoot, 'my silly app');
+    const nestedRoot = path.join(projectRoot(), 'my silly app');
     await fs.mkdir(nestedRoot, { recursive: true });
     initLocalGitRepo({ cwd: nestedRoot });
 
@@ -182,7 +168,7 @@ describe('resolveInferredProjectName', () => {
   });
 
   it('fails with Pass --projectName when inferred name is unusable', async () => {
-    const nestedRoot = path.join(projectRoot, '!!!');
+    const nestedRoot = path.join(projectRoot(), '!!!');
     await fs.mkdir(nestedRoot, { recursive: true });
 
     const result = await resolveInferredProjectName({ projectRoot: nestedRoot });

@@ -2,22 +2,17 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { expectSuccess } from '../../testing';
+import { expectSuccess, useTempDir } from '../../testing';
 import { execGit, initLocalGitRepo, LUMPCODE_GITIGNORE_BODY } from '../../utils';
 import { command } from './main';
 
 describe('project-setup command', () => {
-  let projectRoot: string;
+  const projectRoot = useTempDir('lump-project-setup-');
 
   beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-project-setup-'));
-    initLocalGitRepo({ cwd: projectRoot });
-  });
-
-  afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
+    initLocalGitRepo({ cwd: projectRoot() });
   });
 
   function makeHandler() {
@@ -27,7 +22,7 @@ describe('project-setup command', () => {
   it('creates .lumpcode layout, project.json and local.json with explicit projectName', async () => {
     const handle = makeHandler();
     const prev = process.cwd();
-    process.chdir(projectRoot);
+    process.chdir(projectRoot());
     try {
       const result = await handle({
         options: { projectName: 'my-app' },
@@ -36,22 +31,22 @@ describe('project-setup command', () => {
 
       expect(result.success).toBe(true);
 
-      const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'project.json'), 'utf-8');
+      const raw = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'project.json'), 'utf-8');
       expect(JSON.parse(raw)).toEqual({
         projectName: 'my-app',
         primaryBranch: 'main',
       });
       await Promise.all([
-        fs.access(path.join(projectRoot, '.lumpcode', 'lumps')),
-        fs.access(path.join(projectRoot, '.lumpcode', 'commands')),
+        fs.access(path.join(projectRoot(), '.lumpcode', 'lumps')),
+        fs.access(path.join(projectRoot(), '.lumpcode', 'commands')),
       ]);
 
-      const localRaw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8');
+      const localRaw = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'local.json'), 'utf-8');
       expect(JSON.parse(localRaw)).toEqual({ mode: 'shared' });
 
-      const gitignore = await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8');
+      const gitignore = await fs.readFile(path.join(projectRoot(), '.lumpcode', '.gitignore'), 'utf-8');
       expect(gitignore).toBe(LUMPCODE_GITIGNORE_BODY);
-      await expect(fs.access(path.join(projectRoot, '.gitignore'))).rejects.toThrow();
+      await expect(fs.access(path.join(projectRoot(), '.gitignore'))).rejects.toThrow();
     } finally {
       process.chdir(prev);
     }
@@ -59,11 +54,11 @@ describe('project-setup command', () => {
 
   it('writes the global group (primary branch, every 5 minutes) and names it to commit and push', async () => {
     const prev = process.cwd();
-    process.chdir(projectRoot);
+    process.chdir(projectRoot());
     try {
       const result = await makeHandler()({ options: { projectName: 'my-app', primaryBranch: 'dev' }, arguments: {} });
       expectSuccess(result);
-      const group = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8'));
+      const group = JSON.parse(await fs.readFile(path.join(projectRoot(), '.lumpcode', 'groups', 'global.json'), 'utf-8'));
       expect(group).toEqual({
         $schema: 'https://lumpcode.com/schemas/groupConfig.schema.json',
         discoveryBranch: 'dev',
@@ -72,7 +67,7 @@ describe('project-setup command', () => {
       const text = result.data.messages.join('\n');
       expect(text).toContain('.lumpcode/groups/global.json');
       expect(text).toMatch(/commit and push/);
-      expect(await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8')).toContain('/discovery/');
+      expect(await fs.readFile(path.join(projectRoot(), '.lumpcode', '.gitignore'), 'utf-8')).toContain('/discovery/');
     } finally {
       process.chdir(prev);
     }
@@ -83,7 +78,7 @@ describe('project-setup command', () => {
     it('S1: default scaffold writes projectName+primaryBranch on project; mode-only local', async () => {
       const handle = makeHandler();
       const prev = process.cwd();
-      process.chdir(projectRoot);
+      process.chdir(projectRoot());
       try {
         const result = await handle({
           options: { projectName: 'my-app' },
@@ -92,7 +87,7 @@ describe('project-setup command', () => {
         expect(result.success).toBe(true);
 
         const projectRaw = await fs.readFile(
-          path.join(projectRoot, '.lumpcode', 'project.json'),
+          path.join(projectRoot(), '.lumpcode', 'project.json'),
           'utf-8',
         );
         expect(JSON.parse(projectRaw)).toEqual({
@@ -101,12 +96,12 @@ describe('project-setup command', () => {
         });
 
         const localRaw = await fs.readFile(
-          path.join(projectRoot, '.lumpcode', 'local.json'),
+          path.join(projectRoot(), '.lumpcode', 'local.json'),
           'utf-8',
         );
         expect(JSON.parse(localRaw)).toEqual({ mode: 'shared' });
 
-        const gitignore = await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8');
+        const gitignore = await fs.readFile(path.join(projectRoot(), '.lumpcode', '.gitignore'), 'utf-8');
         expect(gitignore).toBe(LUMPCODE_GITIGNORE_BODY);
       } finally {
         process.chdir(prev);
@@ -116,7 +111,7 @@ describe('project-setup command', () => {
     it('S2: --mode dedicated + --primaryBranch develop', async () => {
       const handle = makeHandler();
       const prev = process.cwd();
-      process.chdir(projectRoot);
+      process.chdir(projectRoot());
       try {
         const result = await handle({
           options: {
@@ -129,7 +124,7 @@ describe('project-setup command', () => {
         expect(result.success).toBe(true);
 
         const projectRaw = await fs.readFile(
-          path.join(projectRoot, '.lumpcode', 'project.json'),
+          path.join(projectRoot(), '.lumpcode', 'project.json'),
           'utf-8',
         );
         expect(JSON.parse(projectRaw)).toEqual({
@@ -138,7 +133,7 @@ describe('project-setup command', () => {
         });
 
         const localRaw = await fs.readFile(
-          path.join(projectRoot, '.lumpcode', 'local.json'),
+          path.join(projectRoot(), '.lumpcode', 'local.json'),
           'utf-8',
         );
         expect(JSON.parse(localRaw)).toEqual({ mode: 'dedicated' });
@@ -153,12 +148,12 @@ describe('project-setup command', () => {
     const bareDir = await fs.mkdtemp(path.join(os.tmpdir(), bareDireBaseName));
 
     execGit('init --bare', bareDir);
-    execGit(`remote add origin ${bareDir}`, projectRoot);
-    execGit('push -u origin main', projectRoot);
+    execGit(`remote add origin ${bareDir}`, projectRoot());
+    execGit('push -u origin main', projectRoot());
 
     const handle = makeHandler();
     const prev = process.cwd();
-    process.chdir(projectRoot);
+    process.chdir(projectRoot());
     try {
       const result = await handle({
         options: {},
@@ -166,7 +161,7 @@ describe('project-setup command', () => {
       });
       expect(result.success).toBe(true);
 
-      const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'project.json'), 'utf-8');
+      const raw = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'project.json'), 'utf-8');
       const json = JSON.parse(raw) as { projectName: string };
       expect(json.projectName).toBe(path.basename(bareDir));
     } finally {
@@ -193,10 +188,10 @@ describe('project-setup command', () => {
   });
 
   it('fails when .lumpcode already exists', async () => {
-    await fs.mkdir(path.join(projectRoot, '.lumpcode'), { recursive: true });
+    await fs.mkdir(path.join(projectRoot(), '.lumpcode'), { recursive: true });
     const handle = makeHandler();
     const prev = process.cwd();
-    process.chdir(projectRoot);
+    process.chdir(projectRoot());
     try {
       const result = await handle({
         options: { projectName: 'x' },
@@ -211,7 +206,7 @@ describe('project-setup command', () => {
   it('fails when explicit projectName has invalid characters', async () => {
     const handle = makeHandler();
     const prev = process.cwd();
-    process.chdir(projectRoot);
+    process.chdir(projectRoot());
     try {
       const result = await handle({
         options: { projectName: 'bad name' },
@@ -246,10 +241,10 @@ describe('project-setup command', () => {
 
   it('writes .lumpcode/.gitignore and leaves an existing root .gitignore unchanged', async () => {
     const existing = '.lumpcode/**/contextStatusRecord.json\n.lumpcode/.cache/\ndist/\n';
-    await fs.writeFile(path.join(projectRoot, '.gitignore'), existing, 'utf-8');
+    await fs.writeFile(path.join(projectRoot(), '.gitignore'), existing, 'utf-8');
     const handle = makeHandler();
     const prev = process.cwd();
-    process.chdir(projectRoot);
+    process.chdir(projectRoot());
     try {
       const result = await handle({
         options: { projectName: 'keep-root-gitignore' },
@@ -257,9 +252,9 @@ describe('project-setup command', () => {
       });
       expect(result.success).toBe(true);
 
-      const root = await fs.readFile(path.join(projectRoot, '.gitignore'), 'utf-8');
+      const root = await fs.readFile(path.join(projectRoot(), '.gitignore'), 'utf-8');
       expect(root).toBe(existing);
-      const nested = await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8');
+      const nested = await fs.readFile(path.join(projectRoot(), '.lumpcode', '.gitignore'), 'utf-8');
       expect(nested).toBe(LUMPCODE_GITIGNORE_BODY);
     } finally {
       process.chdir(prev);

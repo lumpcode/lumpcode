@@ -8,6 +8,7 @@ import * as core from '@lumpcode/core';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
+import { useTempDir } from '../../../testing';
 import {
   CLI_VERSION,
   createFakeLumpcodeLibrary,
@@ -420,25 +421,20 @@ describe('setup contextsStubSource', () => {
   const { contextsStubSource } = setupMain as unknown as {
     contextsStubSource: (input: { format: 'js' | 'ts'; suffix: string; commandTag: string }) => string;
   };
-  let projectRoot: string;
+  const projectRoot = useTempDir('lump-setup-contexts-stub-');
 
   beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-setup-contexts-stub-'));
-    initLocalGitRepo({ cwd: projectRoot });
-    await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
-    await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
+    initLocalGitRepo({ cwd: projectRoot() });
+    await fs.mkdir(path.join(projectRoot(), '.lumpcode', 'lumps'), { recursive: true });
+    await fs.writeFile(path.join(projectRoot(), '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
     await fs.writeFile(
-      path.join(projectRoot, '.lumpcode', 'local.json'),
+      path.join(projectRoot(), '.lumpcode', 'local.json'),
       `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' })}\n`,
     );
     for (const file of ['src/a.ts', 'src/b.ts', 'src/c.js', 'node_modules/leftpad/index.ts']) {
-      await fs.mkdir(path.dirname(path.join(projectRoot, file)), { recursive: true });
-      await fs.writeFile(path.join(projectRoot, file), 'export {};\n');
+      await fs.mkdir(path.dirname(path.join(projectRoot(), file)), { recursive: true });
+      await fs.writeFile(path.join(projectRoot(), file), 'export {};\n');
     }
-  });
-
-  afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
   });
 
   it('the ts stub typechecks against lumpcode and writes contexts before workflow', () => {
@@ -446,11 +442,11 @@ describe('setup contextsStubSource', () => {
     expect(source).toMatch(/async contexts\(\{ files \}\)/);
     expect(source.indexOf('contexts(')).toBeLessThan(source.indexOf('async workflow('));
     expect(source).toContain("import type { LumpJsConfig } from 'lumpcode';");
-    expect(stubTypeErrors(path.join(projectRoot, 'config.ts'), source)).toEqual([]);
+    expect(stubTypeErrors(path.join(projectRoot(), 'config.ts'), source)).toEqual([]);
   }, 60_000);
 
   it.each(['ts', 'js'] as const)('lump-plan lists one context per matching file, node_modules excluded (%s)', async (format) => {
-    const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'first');
+    const lumpDir = path.join(projectRoot(), '.lumpcode', 'lumps', 'first');
     await fs.mkdir(lumpDir, { recursive: true });
     await fs.writeFile(
       path.join(lumpDir, `config.${format}`),
@@ -459,9 +455,9 @@ describe('setup contextsStubSource', () => {
     const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-setup-contexts-plan-'));
     try {
       const plan = await withLumpcodeLibraryDir(undefined, () => lumpPlanCommand.handlerMaker({
-        projectRoot,
-        runBranchInspection: inProcessBranchInspection({ projectRoot }),
-        localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+        projectRoot: projectRoot(),
+        runBranchInspection: inProcessBranchInspection({ projectRoot: projectRoot() }),
+        localConfigFolderPath: path.join(projectRoot(), '.lumpcode'),
         globalConfigFolderPath,
       })({ options: { contexts: true, json: true }, arguments: { lumpName: 'first' } }));
       expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);

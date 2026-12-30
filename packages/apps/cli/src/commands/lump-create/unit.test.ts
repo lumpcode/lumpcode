@@ -2,9 +2,9 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { expectFailure, expectSuccess } from '../../testing';
+import { expectFailure, expectSuccess, useTempDir } from '../../testing';
 import { CLI_VERSION, createFakeLumpcodeLibrary, withLumpcodeLibraryDir } from '../../testing/authoringLibraryFixtures';
 import { inProcessBranchInspection } from '../../testing/inProcessBranchInspection';
 import type { LumpJsConfig } from '../../types';
@@ -28,20 +28,15 @@ function stubCommandTag(config: LumpJsConfig): string {
 }
 
 describe('lump-create command', () => {
-  let projectRoot: string;
+  const projectRoot = useTempDir('lump-create-');
 
   beforeEach(async () => {
-    projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-'));
-    initLocalGitRepo({ cwd: projectRoot });
-    await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
-  });
-
-  afterEach(async () => {
-    await fs.rm(projectRoot, { recursive: true, force: true });
+    initLocalGitRepo({ cwd: projectRoot() });
+    await fs.mkdir(path.join(projectRoot(), '.lumpcode', 'lumps'), { recursive: true });
   });
 
   function makeHandler() {
-    return command.handlerMaker({ projectRoot });
+    return command.handlerMaker({ projectRoot: projectRoot() });
   }
 
   it('creates a config.ts workflow stub by default', async () => {
@@ -53,7 +48,7 @@ describe('lump-create command', () => {
 
     expectSuccess(result);
 
-    const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts');
+    const configPath = path.join(projectRoot(), '.lumpcode', 'lumps', 'add-tests', 'config.ts');
     const raw = await fs.readFile(configPath, 'utf-8');
     expect(raw).toContain('async workflow({ context, agent })');
     expect(raw).toContain('await agent.prompt(`Improve the code at @${context.variables.FILE}.`);');
@@ -70,13 +65,13 @@ describe('lump-create command', () => {
     });
 
     expect(result).toEqual({ success: false, data: { messages: [JSON_CONFIG_REMOVED] } });
-    await expect(fs.access(path.join(projectRoot, '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
+    await expect(fs.access(path.join(projectRoot(), '.lumpcode', 'lumps', 'legacy'))).rejects.toThrow();
   });
 
   it('writes agent: { command } with the default stub command, no top-level command', async () => {
     const result = await makeHandler()({ options: {}, arguments: { lumpName: 'add-tests' } });
     expect(result.success).toBe(true);
-    const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
+    const raw = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'lumps', 'add-tests', 'config.ts'), 'utf-8');
     expect(DEFAULT_STUB_COMMAND).toBe('claude-code');
     expect(raw).toContain('agent: { command: "claude-code" }');
     expect(raw).not.toMatch(/^\s*command:/m);
@@ -84,22 +79,22 @@ describe('lump-create command', () => {
 
   it('leaves agent out of the stub when the project sets a default command', async () => {
     await fs.writeFile(
-      path.join(projectRoot, '.lumpcode', 'project.json'),
+      path.join(projectRoot(), '.lumpcode', 'project.json'),
       `${JSON.stringify({ projectName: 'p', command: 'claude-code' })}\n`,
     );
-    await fs.writeFile(path.join(projectRoot, '.lumpcode', 'local.json'), `${JSON.stringify({ mode: 'shared' })}\n`);
+    await fs.writeFile(path.join(projectRoot(), '.lumpcode', 'local.json'), `${JSON.stringify({ mode: 'shared' })}\n`);
 
     const result = await makeHandler()({ options: {}, arguments: { lumpName: 'inherit' } });
     expect(result.success).toBe(true);
-    const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'inherit', 'config.ts'), 'utf-8');
+    const raw = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'lumps', 'inherit', 'config.ts'), 'utf-8');
     expect(raw).not.toMatch(/\bagent:|\bcommand:/);
     expect(raw).toContain('async workflow');
   });
 
   it('scaffolds a config.ts that lump-plan accepts as a workflow with no warning', async () => {
-    await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
+    await fs.writeFile(path.join(projectRoot(), '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
     await fs.writeFile(
-      path.join(projectRoot, '.lumpcode', 'local.json'),
+      path.join(projectRoot(), '.lumpcode', 'local.json'),
       `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' })}\n`,
     );
     const created = await makeHandler()({ options: {}, arguments: { lumpName: 'planned' } });
@@ -108,9 +103,9 @@ describe('lump-create command', () => {
     const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-plan-'));
     try {
       const plan = await lumpPlanCommand.handlerMaker({
-        projectRoot,
-        runBranchInspection: inProcessBranchInspection({ projectRoot }),
-        localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+        projectRoot: projectRoot(),
+        runBranchInspection: inProcessBranchInspection({ projectRoot: projectRoot() }),
+        localConfigFolderPath: path.join(projectRoot(), '.lumpcode'),
         globalConfigFolderPath,
       })({ options: { json: true }, arguments: { lumpName: 'planned' } });
       expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
@@ -123,18 +118,18 @@ describe('lump-create command', () => {
   });
 
   it.each(['ts', 'js'] as const)('writes contexts({ files }) over src/*.ts before workflow, and lump-plan lists src/a.ts (%s)', async (format) => {
-    await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
+    await fs.writeFile(path.join(projectRoot(), '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'p' })}\n`);
     await fs.writeFile(
-      path.join(projectRoot, '.lumpcode', 'local.json'),
+      path.join(projectRoot(), '.lumpcode', 'local.json'),
       `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' })}\n`,
     );
-    await fs.mkdir(path.join(projectRoot, 'src', 'nested'), { recursive: true });
+    await fs.mkdir(path.join(projectRoot(), 'src', 'nested'), { recursive: true });
     for (const file of ['src/a.ts', 'src/b.js', 'src/nested/c.ts', 'a.ts']) {
-      await fs.writeFile(path.join(projectRoot, file), 'export {};\n');
+      await fs.writeFile(path.join(projectRoot(), file), 'export {};\n');
     }
     expect((await makeHandler()({ options: { config: format }, arguments: { lumpName: 'sourced' } })).success).toBe(true);
 
-    const raw = await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'sourced', `config.${format}`), 'utf-8');
+    const raw = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'lumps', 'sourced', `config.${format}`), 'utf-8');
     expect(raw).toMatch(/async contexts\(\{ files \}\)/);
     expect(raw).toContain('FILE');
     expect(raw.indexOf('contexts(')).toBeLessThan(raw.indexOf('async workflow('));
@@ -143,9 +138,9 @@ describe('lump-create command', () => {
     const globalConfigFolderPath = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-plan-'));
     try {
       const plan = await lumpPlanCommand.handlerMaker({
-        projectRoot,
-        runBranchInspection: inProcessBranchInspection({ projectRoot }),
-        localConfigFolderPath: path.join(projectRoot, '.lumpcode'),
+        projectRoot: projectRoot(),
+        runBranchInspection: inProcessBranchInspection({ projectRoot: projectRoot() }),
+        localConfigFolderPath: path.join(projectRoot(), '.lumpcode'),
         globalConfigFolderPath,
       })({ options: { contexts: true, json: true }, arguments: { lumpName: 'sourced' } });
       expect(plan.success, plan.success ? '' : plan.data.messages.join('\n')).toBe(true);
@@ -166,7 +161,7 @@ describe('lump-create command', () => {
 
     expectSuccess(result);
 
-    const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'fix-imports', 'config.js');
+    const configPath = path.join(projectRoot(), '.lumpcode', 'lumps', 'fix-imports', 'config.js');
     const raw = await fs.readFile(configPath, 'utf-8');
     expect(raw).toContain('export default {');
     expect(raw).toContain('async workflow({ context, agent })');
@@ -183,7 +178,7 @@ describe('lump-create command', () => {
 
     expectSuccess(result);
 
-    const configPath = path.join(projectRoot, '.lumpcode', 'lumps', 'typed-lump', 'config.ts');
+    const configPath = path.join(projectRoot(), '.lumpcode', 'lumps', 'typed-lump', 'config.ts');
     const raw = await fs.readFile(configPath, 'utf-8');
     expect(raw).toContain('export default');
     expect(raw).toContain('} satisfies LumpJsConfig;');
@@ -192,7 +187,7 @@ describe('lump-create command', () => {
   });
 
   it('fails when config.ts already exists, whatever the --config format', async () => {
-    const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'dup');
+    const lumpDir = path.join(projectRoot(), '.lumpcode', 'lumps', 'dup');
     await fs.mkdir(lumpDir, { recursive: true });
     await fs.writeFile(path.join(lumpDir, 'config.ts'), 'export default {};\n', 'utf-8');
 
@@ -207,7 +202,7 @@ describe('lump-create command', () => {
   });
 
   it('fails when config.ts already exists', async () => {
-    const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'dup-ts');
+    const lumpDir = path.join(projectRoot(), '.lumpcode', 'lumps', 'dup-ts');
     await fs.mkdir(lumpDir, { recursive: true });
     await fs.writeFile(path.join(lumpDir, 'config.ts'), 'export default {};\n', 'utf-8');
 
@@ -258,7 +253,7 @@ describe('lump-create command', () => {
     ];
 
     const handle = makeHandler();
-    const localConfigFolderPath = path.join(projectRoot, '.lumpcode');
+    const localConfigFolderPath = path.join(projectRoot(), '.lumpcode');
 
     for (const format of formats) {
       const result = await handle({
@@ -279,18 +274,13 @@ describe('lump-create command', () => {
 });
 
 describe('lump-create command — authoring packages (cli-bundled-authoring-packages)', () => {
-  let root: string;
+  const root = useTempDir('lump-create-authoring-');
   let projectRoot: string;
 
   beforeEach(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'lump-create-authoring-'));
-    projectRoot = path.join(root, 'project');
+    projectRoot = path.join(root(), 'project');
     await fs.mkdir(path.join(projectRoot, '.lumpcode', 'lumps'), { recursive: true });
     initLocalGitRepo({ cwd: projectRoot });
-  });
-
-  afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
   });
 
   function create(lumpName: string, options: { config?: 'ts' | 'js' | 'json' } = {}) {
@@ -322,7 +312,7 @@ describe('lump-create command — authoring packages (cli-bundled-authoring-pack
   });
 
   it('LC3 writes .lumpcode/.types/ from LUMPCODE_LIBRARY_DIR', async () => {
-    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root, 'global'), version: '0.0.9' });
+    const { libraryDir } = await createFakeLumpcodeLibrary({ parentDir: path.join(root(), 'global'), version: '0.0.9' });
 
     await withLumpcodeLibraryDir(libraryDir, async () => {
       expect((await create('typed')).success).toBe(true);
@@ -344,7 +334,7 @@ describe('lump-create command — authoring packages (cli-bundled-authoring-pack
     await fs.writeFile(path.join(projectRoot, '.lumpcode', 'local.json'), `${JSON.stringify({ mode: 'dedicated' })}\n`);
     expect((await create('plan-me')).success).toBe(true);
 
-    const globalConfigFolderPath = path.join(root, 'global-config');
+    const globalConfigFolderPath = path.join(root(), 'global-config');
     await fs.mkdir(globalConfigFolderPath, { recursive: true });
     await withLumpcodeLibraryDir(undefined, async () => {
       const plan = await lumpPlanCommand.handlerMaker({
