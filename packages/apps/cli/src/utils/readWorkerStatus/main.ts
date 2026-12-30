@@ -71,7 +71,9 @@ export type WorkerStatus = {
   executionQueue: { queued: WorkerStatusLumpExecution[]; running: WorkerStatusLumpExecution[] };
 };
 
-async function readProcess(input: { globalConfigFolderPath: string; projectName: string; process: LongLivedProcess }): Promise<WorkerProcessStatus> {
+type WorkerFolder = { globalConfigFolderPath: string; projectName: string };
+
+async function readProcess(input: WorkerFolder & { process: LongLivedProcess }): Promise<WorkerProcessStatus> {
   const [holder] = await listLiveWorkerProcessLockHolders(input);
   if (!holder) return { up: false };
   return {
@@ -87,6 +89,11 @@ function compareDueItems(a: DueItem, b: DueItem): number {
   if (a.dueAt !== b.dueAt) return a.dueAt < b.dueAt ? -1 : 1;
   if (a.groupId !== b.groupId) return a.groupId < b.groupId ? -1 : 1;
   return a.cyclePosition - b.cyclePosition;
+}
+
+function compareLumpExecutions(a: LumpExecution, b: LumpExecution): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id < b.id ? -1 : 1;
 }
 
 function dueItemView(item: DueItem): WorkerStatusDueItem {
@@ -112,6 +119,37 @@ async function ownerView(owner: ProcessOwner | undefined): Promise<{ pid?: numbe
   return { pid: owner.pid, ownerAlive: await isOwnerProcessLive(owner) };
 }
 
+/** Running LumpExecutions show `startedAt` only while their executor is alive and not orphaned. */
+async function runningLumpExecutionView(entry: { item: LumpExecution; owner?: ProcessOwner; orphan?: boolean }): Promise<WorkerStatusLumpExecution> {
+  const { item, owner, orphan } = entry;
+  const view = { ...lumpExecutionView(item), ...(await ownerView(owner)), ...(orphan ? { orphan: true as const } : {}) };
+  const startedAt = view.ownerAlive && owner && !orphan ? await readProcessStartedAt(owner.pid) : undefined;
+  return { ...view, ...(startedAt ? { startedAt } : {}) };
+}
+
+/** Queued items are numbered oldest first; running ones carry their owner. */
+async function readDueQueueView(worker: WorkerFolder): Promise<WorkerStatus['dueQueue']> {
+  const queue = openDueQueue(worker);
+  const queued = (await queue.list('queued')).map((entry) => entry.item).sort(compareDueItems);
+  const running: WorkerStatusDueItem[] = [];
+  for (const { item, owner } of await queue.list('running')) running.push({ ...dueItemView(item), ...(await ownerView(owner)) });
+  return { queued: queued.map((item, index) => ({ ...dueItemView(item), position: index + 1 })), running };
+}
+
+/** Queued items are numbered oldest first; running ones carry their owner and, while it is alive, `startedAt`. */
+async function readExecutionQueueView(worker: WorkerFolder): Promise<WorkerStatus['executionQueue']> {
+  const queue = openExecutionQueue(worker);
+  const queued = (await queue.list('queued')).map((entry) => entry.item).sort(compareLumpExecutions);
+  const running: WorkerStatusLumpExecution[] = [];
+  for (const entry of await queue.list('running')) running.push(await runningLumpExecutionView(entry));
+  return { queued: queued.map((item, index) => ({ ...lumpExecutionView(item), position: index + 1 })), running };
+}
+
+function workerLifecycleState(supervisorUp: boolean, desired: WorkerStatus['desired']): WorkerStatus['state'] {
+  if (supervisorUp) return desired === 'stopped' ? 'draining' : 'running';
+  return desired === 'running' ? 'shouldRunButDoesNot' : 'stopped';
+}
+
 /** The worker's status (see `WorkerStatus`), with the worker running or not. */
 export async function readWorkerStatus(input: {
   globalConfigFolderPath: string;
@@ -122,37 +160,19 @@ export async function readWorkerStatus(input: {
 }): Promise<WorkerStatus> {
   const worker = { globalConfigFolderPath: input.globalConfigFolderPath, projectName: input.projectName };
   const stored = await readWorkerState(worker);
-  const desired = stored.success ? stored.data?.desired : undefined;
+  const storedState = stored.success ? stored.data : undefined;
+  const desired = storedState?.desired;
   const supervisor = await readProcess({ ...worker, process: 'supervisor' });
   const orchestrator = await readProcess({ ...worker, process: 'orchestrator' });
-
-  const state: WorkerStatus['state'] = supervisor.up
-    ? desired === 'stopped' ? 'draining' : 'running'
-    : desired === 'running' ? 'shouldRunButDoesNot' : 'stopped';
+  const state = workerLifecycleState(supervisor.up, desired);
 
   const orchestratorStatus = await readJsonFile<OrchestratorStatus>({ filePath: orchestratorStatusPath(worker), ifMissing: 'undefined' });
   const orchestratorData = orchestratorStatus.success ? orchestratorStatus.data : undefined;
-
-  const dueQueue = openDueQueue(worker);
-  const dueQueued = (await dueQueue.list('queued')).map((entry) => entry.item).sort(compareDueItems);
-  const dueRunning: WorkerStatusDueItem[] = [];
-  for (const { item, owner } of await dueQueue.list('running')) dueRunning.push({ ...dueItemView(item), ...(await ownerView(owner)) });
-
-  const executionQueue = openExecutionQueue(worker);
-  const executionQueued = (await executionQueue.list('queued'))
-    .map((entry) => entry.item)
-    .sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1));
-  const executionRunning: WorkerStatusLumpExecution[] = [];
-  for (const { item, owner, orphan } of await executionQueue.list('running')) {
-    const view = { ...lumpExecutionView(item), ...(await ownerView(owner)), ...(orphan ? { orphan } : {}) };
-    const startedAt = view.ownerAlive && owner && !orphan ? await readProcessStartedAt(owner.pid) : undefined;
-    executionRunning.push({ ...view, ...(startedAt ? { startedAt } : {}) });
-  }
-
-  const { maxParallelRun } = resolveWorkerCapacity({ state: stored.success ? stored.data : undefined, localConfig: input.localConfig });
-  const executorRunning = executionRunning.filter((item) => item.ownerAlive && !item.orphan);
-  const workerRunning = executorRunning.filter((item) => item.origin === 'worker');
   const groups = orchestratorData?.groups ?? [];
+
+  const dueQueue = await readDueQueueView(worker);
+  const executionQueue = await readExecutionQueueView(worker);
+  const executorRunning = executionQueue.running.filter((item) => item.ownerAlive && !item.orphan);
 
   const notes: string[] = [];
   if (state === 'shouldRunButDoesNot') notes.push(WORKER_SHOULD_RUN_MESSAGE);
@@ -169,19 +189,16 @@ export async function readWorkerStatus(input: {
     logFilePath: workerLogFilePath(worker),
     processes: { supervisor, orchestrator },
     capacity: {
-      running: workerRunning.length,
-      queued: executionQueued.filter((item) => item.dueItemId !== undefined).length,
-      maxParallelRun,
+      running: executorRunning.filter((item) => item.origin === 'worker').length,
+      queued: executionQueue.queued.filter((item) => item.origin === 'worker').length,
+      maxParallelRun: resolveWorkerCapacity({ state: storedState, localConfig: input.localConfig }).maxParallelRun,
       runLumpExecutions: executorRunning.filter((item) => item.origin === 'run').length,
     },
     ...(orchestratorData?.updatedAt ? { orchestratorStatusAt: orchestratorData.updatedAt } : {}),
     groups,
     watchedBranches: orchestratorData?.watchedBranches ?? [],
     discoveryWorktreeSlots: orchestratorData?.discoveryWorktreeSlots ?? [],
-    dueQueue: { queued: dueQueued.map((item, index) => ({ ...dueItemView(item), position: index + 1 })), running: dueRunning },
-    executionQueue: {
-      queued: executionQueued.map((item, index) => ({ ...lumpExecutionView(item), position: index + 1 })),
-      running: executionRunning,
-    },
+    dueQueue,
+    executionQueue,
   };
 }

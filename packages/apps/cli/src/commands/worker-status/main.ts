@@ -33,6 +33,11 @@ const STATE_LABEL: Record<WorkerStatus['state'], string> = {
 
 const shortSha = (sha: string | undefined) => (sha ? sha.slice(0, 12) : 'unknown sha');
 
+/** A titled section: its item lines, or one indented placeholder when there are none. */
+function section(title: string, emptyLabel: string, items: string[]): string[] {
+  return [title, ...(items.length > 0 ? items : [`  ${emptyLabel}`])];
+}
+
 function workerHealthLine(processes: WorkerStatus['processes']): string {
   const { supervisor, orchestrator } = processes;
   const version = supervisor.cliVersion ?? orchestrator.cliVersion;
@@ -43,67 +48,56 @@ function workerHealthLine(processes: WorkerStatus['processes']): string {
   return 'Process: down';
 }
 
+function capacityLine({ running, maxParallelRun, queued, runLumpExecutions }: WorkerStatus['capacity']): string {
+  const apart = runLumpExecutions > 0 ? `; ${runLumpExecutions} lumpcode run apart (not counted)` : '';
+  return `Capacity: ${running} / ${maxParallelRun} worker run(s) active, ${queued} queued${apart}`;
+}
+
+function groupLine(group: WorkerStatus['groups'][number]): string {
+  const fire = [group.nextFireAt ? `next fire ${group.nextFireAt}` : '', group.lastFiredAt ? `last fire ${group.lastFiredAt}` : ''].filter(Boolean).join(', ');
+  const where = group.implicit ? `on ${group.discoveryBranch}, implicit` : `on ${group.discoveryBranch}`;
+  return `  ${group.id} (${where}) ${group.cron.expression} ${group.cron.timezone}: ${group.state}${fire ? `, ${fire}` : ''}${group.error ? ` (${group.error})` : ''}`;
+}
+
+function slotLine(slot: WorkerStatus['discoveryWorktreeSlots'][number]): string {
+  const where = slot.branch ? `${slot.branch} at ${shortSha(slot.refreshedSha)}` : 'no branch yet';
+  const error = slot.lastMoveError ? `; last move to ${slot.lastMoveError.branch} failed at ${slot.lastMoveError.at}: ${slot.lastMoveError.error}` : '';
+  return `  ${slot.index}${slot.index === 0 ? ' (main worktree)' : ''}: ${where}, ${slot.held ? 'held' : 'free'}${error}`;
+}
+
+function ownerSuffix(item: WorkerStatusLumpExecution): string {
+  if (item.pid === undefined) return '';
+  if (!item.ownerAlive) return `, pid ${item.pid} gone (orphan: the next recovery ends it)`;
+  if (item.orphan) return `, its process died: the worker is cleaning it up (pid ${item.pid})`;
+  return `, pid ${item.pid}`;
+}
+
 function runLine(item: WorkerStatusLumpExecution): string {
   const head = item.position !== undefined ? `${item.position}.` : '-';
-  const owner = item.pid === undefined
-    ? ''
-    : !item.ownerAlive
-        ? `, pid ${item.pid} gone (orphan: the next recovery ends it)`
-        : item.orphan
-          ? `, its process died: the worker is cleaning it up (pid ${item.pid})`
-          : `, pid ${item.pid}`;
   const since = item.startedAt ? `, since ${item.startedAt}` : '';
   const origin = item.origin === 'run' ? ' [lumpcode run]' : item.groupId ? ` [group ${item.groupId}]` : '';
-  return `  ${head} ${item.id} ${item.lumpName} (${item.contextNames.join(', ')}) on ${item.discoveryBranch} -> ${item.branch}${origin}${since}${owner}`;
+  return `  ${head} ${item.id} ${item.lumpName} (${item.contextNames.join(', ')}) on ${item.discoveryBranch} -> ${item.branch}${origin}${since}${ownerSuffix(item)}`;
 }
 
 /** The human sections of `worker-status`; the first line is the one to act on when the worker should run but does not. */
 export function formatWorkerStatus(status: WorkerStatus): string[] {
-  const lines = [...status.notes.map((note) => (note === status.notes[0] && status.state === 'shouldRunButDoesNot' ? note : `Note: ${note}`))];
-  lines.push(`Worker of "${status.projectName}": ${STATE_LABEL[status.state]}${status.desired ? ` (desired: ${status.desired})` : ''}`);
-
-  lines.push(workerHealthLine(status.processes));
-
-  const { capacity } = status;
-  lines.push(
-    `Capacity: ${capacity.running} / ${capacity.maxParallelRun} worker run(s) active, ${capacity.queued} queued`
-    + (capacity.runLumpExecutions > 0 ? `; ${capacity.runLumpExecutions} lumpcode run apart (not counted)` : ''),
-  );
-
-  lines.push('Groups');
-  if (status.groups.length === 0) lines.push('  none');
-  for (const group of status.groups) {
-    const fire = [group.nextFireAt ? `next fire ${group.nextFireAt}` : '', group.lastFiredAt ? `last fire ${group.lastFiredAt}` : ''].filter(Boolean).join(', ');
-    const where = group.implicit ? `on ${group.discoveryBranch}, implicit` : `on ${group.discoveryBranch}`;
-    lines.push(
-      `  ${group.id} (${where}) ${group.cron.expression} ${group.cron.timezone}: ${group.state}${fire ? `, ${fire}` : ''}${group.error ? ` (${group.error})` : ''}`,
-    );
-  }
-
-  lines.push('Watched branches');
-  if (status.watchedBranches.length === 0) lines.push('  none read yet');
-  for (const branch of status.watchedBranches) lines.push(`  ${branch.branch} at ${shortSha(branch.remoteSha)}`);
-
-  lines.push('Discovery worktrees');
-  if (status.discoveryWorktreeSlots.length === 0) lines.push('  none used yet');
-  for (const slot of status.discoveryWorktreeSlots) {
-    const where = slot.branch ? `${slot.branch} at ${shortSha(slot.refreshedSha)}` : 'no branch yet';
-    const error = slot.lastMoveError ? `; last move to ${slot.lastMoveError.branch} failed at ${slot.lastMoveError.at}: ${slot.lastMoveError.error}` : '';
-    lines.push(`  ${slot.index}${slot.index === 0 ? ' (main worktree)' : ''}: ${where}, ${slot.held ? 'held' : 'free'}${error}`);
-  }
-
-  lines.push('Waiting to plan (oldest first)');
-  if (status.dueQueue.queued.length + status.dueQueue.running.length === 0) lines.push('  empty');
-  for (const item of status.dueQueue.running) lines.push(`  - ${item.id} ${item.lumpName} [group ${item.groupId}] being planned${item.pid ? ` (pid ${item.pid})` : ''}`);
-  for (const item of status.dueQueue.queued) lines.push(`  ${item.position}. ${item.id} ${item.lumpName} [group ${item.groupId}] due ${item.dueAt}`);
-
-  lines.push('Runs');
-  if (status.executionQueue.queued.length + status.executionQueue.running.length === 0) lines.push('  empty');
-  for (const item of status.executionQueue.running) lines.push(runLine(item));
-  for (const item of status.executionQueue.queued) lines.push(runLine(item));
-
-  lines.push(`Log: ${status.logFilePath} (lumpcode worker-log)`);
-  return lines;
+  const { notes, state, processes, dueQueue, executionQueue } = status;
+  const actionable = state === 'shouldRunButDoesNot';
+  return [
+    ...notes.map((note, index) => (index === 0 && actionable ? note : `Note: ${note}`)),
+    `Worker of "${status.projectName}": ${STATE_LABEL[state]}${status.desired ? ` (desired: ${status.desired})` : ''}`,
+    workerHealthLine(processes),
+    capacityLine(status.capacity),
+    ...section('Groups', 'none', status.groups.map(groupLine)),
+    ...section('Watched branches', 'none read yet', status.watchedBranches.map((branch) => `  ${branch.branch} at ${shortSha(branch.remoteSha)}`)),
+    ...section('Discovery worktrees', 'none used yet', status.discoveryWorktreeSlots.map(slotLine)),
+    ...section('Waiting to plan (oldest first)', 'empty', [
+      ...dueQueue.running.map((item) => `  - ${item.id} ${item.lumpName} [group ${item.groupId}] being planned${item.pid ? ` (pid ${item.pid})` : ''}`),
+      ...dueQueue.queued.map((item) => `  ${item.position}. ${item.id} ${item.lumpName} [group ${item.groupId}] due ${item.dueAt}`),
+    ]),
+    ...section('Runs', 'empty', [...executionQueue.running, ...executionQueue.queued].map(runLine)),
+    `Log: ${status.logFilePath} (lumpcode worker-log)`,
+  ];
 }
 
 /** Reads the worker's status, running or not; it never launches anything. */
