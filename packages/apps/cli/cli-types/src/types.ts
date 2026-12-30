@@ -52,6 +52,8 @@ export type {
   ContextsFn,
   ContextsInput,
   ContextStatus,
+  ExtractAnswerFn,
+  ExtractAnswerInput,
   ExtractSuccess,
   FinishBranch,
   FinishContext,

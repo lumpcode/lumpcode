@@ -11,6 +11,14 @@ export type CommandDescriptor = {
   env?: Record<string, string>;
 };
 
+export type ExtractAnswerInput = {
+  stdout: string;
+  stderr: string;
+};
+
+/** Extracts the final assistant answer text from a succeeded prompt's output; undefined falls back to raw output. */
+export type ExtractAnswerFn = (input: ExtractAnswerInput) => string | undefined;
+
 /** What an agent adapter's `command` gets for one prompt call. */
 export interface AgentCommandInput<Options extends JsonObject = JsonObject> {
   prompt: string;

@@ -1,6 +1,6 @@
 import { toolLine } from './presentNdjson.js';
 
-function textFrom(data) {
+export function copilotText(data) {
     if (!data || typeof data !== 'object') return '';
     return data.content || data.delta || data.text || '';
 }
@@ -18,7 +18,7 @@ function toolFrom(event) {
 export function presentCopilotEvent(event, outputDetail) {
     if (!event || typeof event !== 'object') return '';
     if (event.type === 'assistant.message' || event.type === 'assistant.message_delta') {
-        const text = textFrom(event.data);
+        const text = copilotText(event.data);
         return text ? `${text}\n` : '';
     }
     if (outputDetail === 'quiet') return '';

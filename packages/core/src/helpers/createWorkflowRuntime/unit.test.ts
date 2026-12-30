@@ -782,7 +782,7 @@ describe('createWorkflowRuntime agent command input', () => {
     expect(history[0]).toMatchObject({ model: 'm1', extraArgs: ['--x'], options: { tier: 'call' } });
   });
 
-  it.skip('gives extractAnswer unmixed stdout and stderr and returns its answer, while history and chunks stay raw', async () => {
+  it('gives extractAnswer unmixed stdout and stderr and returns its answer, while history and chunks stay raw', async () => {
     const inputs: Array<{ stdout: string; stderr: string }> = [];
     const module = answeringModule((input) => {
       inputs.push(input);
@@ -802,7 +802,7 @@ describe('createWorkflowRuntime agent command input', () => {
     expect(chunks.join('')).toContain('ERR');
   });
 
-  it.skip("keeps an extracted '', and falls back to the raw output on undefined, a non-string or a throw (logged)", async () => {
+  it("keeps an extracted '', and falls back to the raw output on undefined, a non-string, a throw or a rejection (logged)", async () => {
     const warnings: string[] = [];
     const logger: Logger = {
       error: () => {},
@@ -816,6 +816,7 @@ describe('createWorkflowRuntime agent command input', () => {
       () => undefined,
       () => 42 as unknown as string,
       () => { throw new Error('bad ndjson'); },
+      (async () => { throw new Error('async extractor'); }) as unknown as ExtractAnswerFn,
     ];
 
     const outputs: string[] = [];
@@ -826,12 +827,15 @@ describe('createWorkflowRuntime agent command input', () => {
       outputs.push(result.output);
     }
 
-    expect(outputs).toEqual(['', 'OUTERR', 'OUTERR', 'OUTERR']);
-    expect(warnings).toHaveLength(1);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(outputs).toEqual(['', 'OUTERR', 'OUTERR', 'OUTERR', 'OUTERR']);
+    expect(warnings).toHaveLength(2);
     expect(warnings[0]).toContain('bad ndjson');
+    expect(warnings[1]).toContain('async extractor');
   });
 
-  it.skip('calls no extractAnswer on a failed, timed-out or skipped prompt', async () => {
+  it('calls no extractAnswer on a failed, timed-out or skipped prompt', async () => {
     const extract = vi.fn<ExtractAnswerFn>(() => 'ANSWER');
     const failing = createWorkflowRuntime(runtimeInput({ command: answeringModule(extract, 'process.exit(3);') }));
     const hanging = createWorkflowRuntime(runtimeInput({ command: answeringModule(extract, 'setInterval(() => {}, 1000);') }));
@@ -848,7 +852,7 @@ describe('createWorkflowRuntime agent command input', () => {
     expect(extract).not.toHaveBeenCalled();
   });
 
-  it.skip('gives createAgent a runAgentCall that applies the extractAnswer it is passed', async () => {
+  it('gives createAgent a runAgentCall that applies the extractAnswer it is passed', async () => {
     let runAgentCall: CreateAgentInput['runAgentCall'] | undefined;
     createWorkflowRuntime(runtimeInput({
       createAgent: (input) => {

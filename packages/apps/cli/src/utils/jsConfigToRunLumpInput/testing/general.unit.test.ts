@@ -513,7 +513,7 @@ describe('loadWorkflowCommandModule', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it.skip('keeps the extractAnswer a command module exports', async () => {
+  it('keeps the extractAnswer a command module exports', async () => {
     const localConfigFolderPath = path.join(dir, '.lumpcode');
     await fs.mkdir(path.join(localConfigFolderPath, 'commands'), { recursive: true });
     await fs.writeFile(path.join(localConfigFolderPath, 'commands', 'answerer.js'), [

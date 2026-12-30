@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: agent-prompt-answer
 task: >-
   Return the agent's clean final assistant answer in AgentResult.output on
@@ -10,3 +9,4 @@ priority: 14
 stages:
   - testImpl
   - impl
+completedAt: '2026-12-30T08:43:05.642Z'

@@ -44,7 +44,7 @@ describe('AgentCommandModule<Options> (A4)', () => {
     expectTypeOf<AgentCommandModule['command']>().toEqualTypeOf<AgentCommandFn<JsonObject>>();
   });
 
-  it.skip('takes an optional extractAnswer from unmixed stdout and stderr, re-exported by cli-types', () => {
+  it('takes an optional extractAnswer from unmixed stdout and stderr, re-exported by cli-types', () => {
     expect(semanticErrors(`
 import type { ExtractAnswerFn as CoreFn } from '@lumpcode/core';
 import type { ExtractAnswerFn, ExtractAnswerInput } from '@lumpcode/cli-types';

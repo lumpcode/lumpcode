@@ -836,7 +836,7 @@ describe('createCliAgent', () => {
       ]);
     });
 
-    it.skip('forwards extractAnswer of a tag-loaded and an inline module to runAgentCall', async () => {
+    it('forwards extractAnswer of a tag-loaded and an inline module to runAgentCall', async () => {
       const tagged: ExtractAnswerFn = () => 'tagged';
       const inline: ExtractAnswerFn = () => 'inline';
       const module: AgentCommandModule = { command: fixtureCommand('modular'), extractAnswer: inline };

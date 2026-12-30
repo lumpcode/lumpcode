@@ -224,6 +224,7 @@ export function createCliAgent(factoryInput: {
             ...resolveAgentCallSettings({ lump, session: sessionOptions, call: callOptions }),
             ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
             label: resolvePromptLabel(text, sessionOptions, callOptions),
+            ...(state.prepared.extractAnswer !== undefined ? { extractAnswer: state.prepared.extractAnswer } : {}),
           });
         },
         async delete() {

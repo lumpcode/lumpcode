@@ -7,6 +7,7 @@ import type {
   AgentResult,
   AgentSession,
   CreateAgentInput,
+  ExtractAnswerFn,
   JsonObject,
   LumpVariables,
   PromptOptions,
@@ -73,19 +74,20 @@ function readSessionArgs(
   return { command, options };
 }
 
-function resolveCommandFn(
+function resolveCommand(
   explicit: AgentCommand | undefined,
   defaultCommand: AgentCommand | undefined,
-): AgentCommandFn {
+): { commandFn: AgentCommandFn; extractAnswer?: ExtractAnswerFn } {
   const selected = explicit !== undefined ? explicit : defaultCommand;
   if (typeof selected === 'string') {
     throw new Error(
       `Command tags like "${selected}" need a host that resolves them (the Lumpcode CLI); pass a command function or module.`,
     );
   }
-  if (typeof selected === 'function') return selected;
+  if (typeof selected === 'function') return { commandFn: selected };
   if (typeof selected === 'object' && selected !== null && typeof selected.command === 'function') {
-    return selected.command;
+    const { extractAnswer } = selected;
+    return { commandFn: selected.command, ...(typeof extractAnswer === 'function' ? { extractAnswer } : {}) };
   }
   throw new Error('Pass a command function or module. There is no default command for this workflow.');
 }
@@ -109,13 +111,14 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
 
   function makeSession(sessionInput: {
     commandFn: AgentCommandFn;
+    extractAnswer: ExtractAnswerFn | undefined;
     commandName: string;
     sessionId: SessionId;
     sessionOptions: PromptOptions;
     name: string | undefined;
     lifespan: SessionLifespan;
   }): AgentSession {
-    const { commandFn, commandName, sessionId, sessionOptions, name, lifespan } = sessionInput;
+    const { commandFn, extractAnswer, commandName, sessionId, sessionOptions, name, lifespan } = sessionInput;
     let deleted = false;
     const session: AgentSession = {
       command: commandName,
@@ -139,6 +142,7 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
           ...layerCallSettings(sessionOptions, callOptions),
           timeoutMillis: callOptions?.timeoutMillis ?? sessionOptions.timeoutMillis,
           label: resolvePromptLabel(text, sessionOptions, callOptions),
+          ...(extractAnswer !== undefined ? { extractAnswer } : {}),
         });
       },
     };
@@ -150,7 +154,7 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
     maybeOptions?: SessionOptions & { command?: AgentCommand },
   ): Promise<AgentSession> {
     const { command, options } = readSessionArgs(commandOrOptions, maybeOptions);
-    const commandFn = resolveCommandFn(command, defaultCommand);
+    const { commandFn, extractAnswer } = resolveCommand(command, defaultCommand);
     const commandName = typeof commandFn.commandName === 'string' && commandFn.commandName.length > 0
       ? commandFn.commandName
       : 'command';
@@ -174,6 +178,7 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
     }
     const session = makeSession({
       commandFn,
+      extractAnswer,
       commandName,
       sessionId,
       sessionOptions: promptOptionsOnly(options),
