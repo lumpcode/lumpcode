@@ -83,6 +83,8 @@ export async function makeBranchFn(input: {
   mode?: Mode;
   cwd: string;
   branchSuffix?: string;
+  /** Work-branch namespace (default `lump/`). */
+  branchPrefix?: string | undefined;
 }): Promise<Success<BranchFn> | Failure<string>> {
   if (input.mode === 'shared') {
     const headResult = await execAsync('git rev-parse --abbrev-ref HEAD', { cwd: input.cwd });
@@ -92,13 +94,14 @@ export async function makeBranchFn(input: {
     const branchName = headResult.data.stdout.trim();
     return success(async () => branchName);
   }
-  const { lumpName, branchSuffix } = input;
+  const { lumpName, branchSuffix, branchPrefix } = input;
   if (branchSuffix !== undefined) {
-    const branchName = lumpBranchName({ lumpName, branchSuffix });
+    const branchName = lumpBranchName({ lumpName, branchSuffix, branchPrefix });
     return success(() => branchName);
   }
   return success(({ contextList }) => lumpBranchName({
     lumpName,
+    branchPrefix,
     branchSuffix: lumpExecutionBranchSuffix({
       lumpExecutionId: newLumpExecutionId(),
       contextNames: contextList.map((context) => context.name),

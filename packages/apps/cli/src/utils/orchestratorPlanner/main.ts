@@ -10,6 +10,7 @@ import type { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { recoverExecutionOrphans } from '../lumpExecutionPlanning';
 import type { OrchestratorStatusHandle } from '../orchestratorStatus';
 import type { DueQueue, TickState } from '../orchestratorTick';
+import { resolveBranchPrefix } from '../resolveBranchPrefix';
 import { acquireContextReservationLock } from '../workerLocks';
 import {
   branchDiscoveryNeeds,
@@ -186,7 +187,14 @@ async function planClaimedBatch(ctx: PlannerContext, batch: DueItemFile[], resul
       logger,
     };
     await recoverExecutionOrphans({ queue: executionQueue, projectRoot: ctx.projectRoot, gitLock, logger, ...(ctx.killLeftovers ? { killLeftovers: ctx.killLeftovers } : {}) });
-    const batchQueues = await buildBatchQueues({ projectRoot: ctx.projectRoot, executionQueue, tickState, batch, lines: discovered.lines });
+    const batchQueues = await buildBatchQueues({
+      projectRoot: ctx.projectRoot,
+      executionQueue,
+      tickState,
+      batch,
+      lines: discovered.lines,
+      branchPrefix: resolveBranchPrefix(ctx.localConfig),
+    });
     for (const item of batch) {
       const outcome = await planDueItem({ dueQueue, executionQueue, tickState, logger, item, batchQueues, discovered, candidates });
       tallyOutcome(result, outcome);

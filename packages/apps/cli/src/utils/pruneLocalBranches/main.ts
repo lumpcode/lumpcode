@@ -1,16 +1,17 @@
 import { type Failure, failure, type Logger, type Success, success } from '@lumpcode/core';
 
-import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { listExecutionWorktrees } from '../executionWorktree';
 import { listProtectedFollowupWorktrees } from '../followupWorktree';
 import { type GitCommonDirLockContext, withGitCommonDirLock } from '../gitCommonDirLock';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 import { runGitCommand } from '../runGitCommand';
 
 /**
  * Supervisor cleanup, under the git lock and after `cleanDiscoverySlots` (so a
  * slot detached this pass frees its branch): deletes every local branch checked out in no
- * worktree that is `lump/*` (left by a killed executor) or whose upstream is gone. Never a
- * branch without upstream (other than `lump/*`), nor one checked out in any worktree (the main
+ * worktree that is under the project's work-branch prefix (left by a killed executor; resolved
+ * via `resolveBranchPrefixForProject`) or whose upstream is gone. Never a branch without upstream
+ * (other than a work branch), nor one checked out in any worktree (the main
  * worktree, a slot, an execution worktree), nor one a followup record names (its worktree may be
  * awaiting recreation). Returns the deleted branches.
  */
@@ -23,6 +24,7 @@ export async function pruneLocalBranches(input: {
   logger?: Logger;
 }): Promise<Success<string[]> | Failure<string>> {
   const { projectRoot, logger } = input;
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
   const { branches: followupBranches } = await listProtectedFollowupWorktrees({
     globalConfigFolderPath: input.globalConfigFolderPath ?? input.gitLock.globalConfigFolderPath,
     projectName: input.projectName ?? input.gitLock.projectName,
@@ -43,7 +45,7 @@ export async function pruneLocalBranches(input: {
         const branch = ref.replace(/^refs\/heads\//, '');
         if (!branch || checkedOut.has(branch) || followupBranches.has(branch)) continue;
         const gone = upstream !== '' && track.trim() === '[gone]';
-        if (!branch.startsWith(LUMP_BRANCH_PREFIX) && !gone) continue;
+        if (!branch.startsWith(branchPrefix) && !gone) continue;
         const removed = await runGitCommand({ cwd: projectRoot, args: ['branch', '-D', branch] });
         if (removed.success) deleted.push(branch);
         else errors.push(removed.data);

@@ -471,7 +471,7 @@ exit 0
 
     const remoteHeads = () => execGit('for-each-ref "--format=%(refname:short)" refs/heads', bareDir).split('\n').filter(Boolean).sort();
 
-    it.skip('deletes only branches under branchPrefix, locally and on the remote', async () => {
+    it('deletes only branches under branchPrefix, locally and on the remote', async () => {
       const result = await makeHandler()({ options: {}, arguments: {} });
 
       expectSuccess(result);
@@ -480,7 +480,7 @@ exit 0
       expect(execGit('branch --list "auto/*"', projectRoot)).toBe('');
     });
 
-    it.skip('contextName finds the marker on a branchPrefix branch', async () => {
+    it('contextName finds the marker on a branchPrefix branch', async () => {
       const result = await makeHandler()({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
 
       expectSuccess(result);

@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 
 import type { Mode } from '../../types/Mode';
-import { lumpWorktreePath } from '../getLumpWorktreePath';
+import { executionWorktreePath } from '../executionWorktree';
 
 /**
  * Absolute path of the branch workspace for a lump run.
@@ -21,5 +21,5 @@ export function branchWorkspacePath({
   if (mode === 'shared') {
     return resolvedExecution;
   }
-  return lumpWorktreePath({ executionWorkspacePath: resolvedExecution, branchName });
+  return executionWorktreePath({ projectRoot: resolvedExecution, branch: branchName });
 }

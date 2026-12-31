@@ -19,7 +19,7 @@ describe('isNonLumpRemoteTrackingRef', () => {
     expect(isNonLumpRemoteTrackingRef('main')).toBe(false);
   });
 
-  it.skip('classifies against a custom branchPrefix: its heads are lump heads, lump/ heads are not', () => {
+  it('classifies against a custom branchPrefix: its heads are lump heads, lump/ heads are not', () => {
     expect(isNonLumpRemoteTrackingRef('origin/auto/x/y', 'auto/')).toBe(false);
     expect(isNonLumpRemoteTrackingRef('origin/lump/x/y', 'auto/')).toBe(true);
     expect(isNonLumpRemoteTrackingRef('origin/main', 'auto/')).toBe(true);
@@ -84,7 +84,7 @@ describe('isReachableFromNonLumpRemoteHead', () => {
     await expect(isReachableFromNonLumpRemoteHead({ cwd: projectRoot, commitHash: hash })).resolves.toBe(false);
   });
 
-  it.skip('with a custom branchPrefix, a commit only on origin/<branchPrefix>... is not reachable', async () => {
+  it('with a custom branchPrefix, a commit only on origin/<branchPrefix>... is not reachable', async () => {
     const branch = 'auto/my-lump/ctx-a';
     execGit(`checkout -b ${branch}`, projectRoot);
     execGit('commit --allow-empty -m "auto work"', projectRoot);

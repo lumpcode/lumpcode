@@ -19,7 +19,7 @@ describe('lumpWorktreePath', () => {
     ).toThrow(/branchName must start with/);
   });
 
-  it.skip('accepts a branch under a custom branchPrefix and rejects a lump/ branch then', () => {
+  it('accepts a branch under a custom branchPrefix and rejects a lump/ branch then', () => {
     expect(lumpWorktreePath({ executionWorkspacePath: '/repo', branchName: 'auto/migrate-vue/Button.tsx', branchPrefix: 'auto/' })).toBe(
       path.join('/repo', '.lumpcode', 'worktrees', 'auto', 'migrate-vue', 'Button.tsx'),
     );

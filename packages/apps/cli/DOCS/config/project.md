@@ -26,6 +26,7 @@
 | `writeTranscripts` | no | Lump default. Omit means on. |
 | `envFiles` | no | Dedicated only. Globs of ignored files copied into every worktree a run uses. See [Prepare every worktree](#prepare-every-worktree). Local wins. |
 | `refreshCommand` | no | Dedicated only. Shell command run in every worktree a run uses, before lumps load: installs, builds, codegen. See [Prepare every worktree](#prepare-every-worktree). Local wins. |
+| `branchPrefix` | no | Namespace of every work branch. Default `lump/`. Project only: `local.json` rejects it. See [Work branch prefix](#work-branch-prefix). |
 
 Unknown keys fail. Do not put `mode`, `disabled`, `maxParallelRun`, `maxDiscoveryWorktrees`, or `verbose` here. Those are [local](local.md).
 
@@ -55,6 +56,24 @@ What goes where:
 | What only the work needs: seed a database, start a dev server, tear it down after the batch | `prepare()` and `finish()` in `config.ts` ([Prepare and finish a branch](../author/workflows.md#prepare-and-finish-a-branch)) |
 
 `contexts` is never a place for setup: it runs in shared discovery worktrees, before the switch to the work branch. A laptop `run` uses neither field: it works in your checkout as it is.
+
+## Work branch prefix
+
+Every work branch is `<branchPrefix><lumpName>/<suffix>`, `lump/…` by default. Set `branchPrefix` to give Lumpcode's branches a namespace of your own:
+
+```json .lumpcode/project.json
+{
+  "projectName": "my-monorepo",
+  "primaryBranch": "dev",
+  "branchPrefix": "auto/"
+}
+```
+
+- **Format**: one or more git branch-name segments, each ending with `/`: `auto/`, `bots/auto/`. A segment uses letters, digits, `.`, `_` and `-`. It cannot start with `.` or `-`, contain `..`, or end with `.` or `.lock`.
+- **Disjoint from your primary branches**: the prefix may not overlap `primaryBranch`, `projectBaseBranch` or any `primaryBranches` entry, exact or glob, in this file or in `local.json`. `auto/` with `auto/*` fails, and so do `main/` with `main` and `feature/bot/` with `feature/*`, since git cannot hold both. `release/bot/` with `release/v1/*` is fine.
+- **One prefix at a time**: open-branch counting, `clean` and the worker's cleanup only see branches under the current prefix. Merge or [`clean`](../reference/commands.md#lumpcode-clean) the open work branches before you change it.
+
+On a worker, the prefix is read from `project.json` on your remote's primary branch, like every other field here.
 
 ## Merge
 

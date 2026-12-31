@@ -68,7 +68,7 @@ describe('custom branchPrefix (dedicated project, real git)', () => {
     expect(run.success, JSON.stringify(run.data)).toBe(true);
   }
 
-  it.skip('plans, pushes, counts and cleans auto/<lump>/<context> branches, sparing feature/*', async () => {
+  it('plans, pushes, counts and cleans auto/<lump>/<context> branches, sparing feature/*', async () => {
     await project.writeLump(LUMP, writingLumpConfig({
       contexts: [{ name: 'ctx-a' }, { name: 'ctx-b' }],
       extra: '  maximumNumberOfConcurrentBranches: 1,\n',
@@ -93,7 +93,7 @@ describe('custom branchPrefix (dedicated project, real git)', () => {
     expect(project.localBranches()).toEqual(['main']);
   });
 
-  it.skip('removeExecutionWorktree resolves branchPrefix from project.json: deletes the auto/ branch, keeps a lump/ one', async () => {
+  it('removeExecutionWorktree resolves branchPrefix from project.json: deletes the auto/ branch, keeps a lump/ one', async () => {
     const worktreePath = executionWorktreePath({ projectRoot: project.projectRoot, branch: `auto/${LUMP}/x` });
     execGit(`worktree add -q -b auto/${LUMP}/x "${worktreePath}" HEAD`, project.projectRoot);
     execGit(`branch lump/${LUMP}/y`, project.projectRoot);

@@ -24,7 +24,7 @@ describe('lumpBranchName', () => {
     expect(lumpBranchName({ lumpName: 'refactor', branchSuffix: 'abcdefgh' })).toBe(`${LUMP_BRANCH_PREFIX}refactor/abcdefgh`);
   });
 
-  it.skip('builds <branchPrefix><lump>/<branchSuffix> under a custom branchPrefix', () => {
+  it('builds <branchPrefix><lump>/<branchSuffix> under a custom branchPrefix', () => {
     expect(lumpBranchName({ lumpName: 'refactor', branchSuffix: 'header', branchPrefix: 'bots/auto/' })).toBe('bots/auto/refactor/header');
   });
 });
