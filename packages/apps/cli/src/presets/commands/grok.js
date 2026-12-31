@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveGrokArgs } from './utils/resolveGrokArgs.js';
-import { createNdjsonPresenter } from './utils/presentNdjson.js';
+import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { createGrokEventPresenter } from './utils/presentGrokLine.js';
 import { grokSessionExists } from './utils/grokSessionExists.js';
 import { deleteGrokSession } from './utils/deleteGrokSession.js';
@@ -51,3 +51,14 @@ export const command = (async ({
 });
 
 export const presentOutput = () => createNdjsonPresenter(createGrokEventPresenter());
+
+export const extractAnswer = ({ stdout }) => {
+    const events = parseNdjsonEvents(stdout);
+    if (!events) return undefined;
+    let text = '';
+    for (const event of events) {
+        if (event.type === 'tool_call') text = '';
+        else if (event.type === 'text' && typeof event.data === 'string') text += event.data;
+    }
+    return text;
+};

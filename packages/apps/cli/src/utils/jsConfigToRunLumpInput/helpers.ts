@@ -178,6 +178,7 @@ async function loadCommandModule({
     ...(modData.createSession ? { createSession: modData.createSession } : {}),
     ...(modData.sessionExists ? { sessionExists: modData.sessionExists } : {}),
     ...(modData.deleteSession ? { deleteSession: modData.deleteSession } : {}),
+    ...(modData.extractAnswer ? { extractAnswer: modData.extractAnswer } : {}),
   });
   return success(undefined);
 }

@@ -24,6 +24,7 @@ export type PreparedCommand = {
   createSession?: AgentCommandModule['createSession'];
   sessionExists?: AgentCommandModule['sessionExists'];
   deleteSession?: AgentCommandModule['deleteSession'];
+  extractAnswer?: AgentCommandModule['extractAnswer'];
 };
 
 /** What a session handle knows; `sessionId` changes when a deleted context session continues in a new one. */
@@ -55,6 +56,7 @@ export function preparedFrom(mod: AgentCommandModule, commandName: string, loada
     ...(mod.createSession !== undefined ? { createSession: mod.createSession } : {}),
     ...(mod.sessionExists !== undefined ? { sessionExists: mod.sessionExists } : {}),
     ...(mod.deleteSession !== undefined ? { deleteSession: mod.deleteSession } : {}),
+    ...(mod.extractAnswer !== undefined ? { extractAnswer: mod.extractAnswer } : {}),
   };
 }
 

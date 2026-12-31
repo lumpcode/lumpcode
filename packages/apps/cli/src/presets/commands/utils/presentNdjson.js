@@ -30,6 +30,18 @@ export function createNdjsonPresenter(presentEvent) {
     };
 }
 
+/** JSON object events of NDJSON text, skipping blank and non-JSON lines; undefined when there are none. */
+export function parseNdjsonEvents(text) {
+    const events = [];
+    for (const line of String(text ?? '').split('\n')) {
+        const classified = classifyLine(line);
+        if (classified.kind === 'json' && classified.value && typeof classified.value === 'object') {
+            events.push(classified.value);
+        }
+    }
+    return events.length > 0 ? events : undefined;
+}
+
 export function toolLine(name, target) {
     const toolName = name || 'tool';
     return target ? `tool ${toolName} ${target}\n` : `tool ${toolName}\n`;
