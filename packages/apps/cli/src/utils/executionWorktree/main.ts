@@ -166,7 +166,7 @@ export type RemoveExecutionWorktreeOutcome = 'removed' | 'absent' | 'otherOwner'
  * Under the git lock, in one section: reads the worktree at `worktreePath`; when
  * `expectedLumpExecutionId` is set and its lock reason names another LumpExecution, keeps it
  * (`otherOwner`). Else `git worktree remove -f -f` (the second `-f` overrides the lock), then
- * `git branch -D` of its work branch (under `branchPrefix`, default from `resolveBranchPrefixForProject`).
+ * `git branch -D` of its work branch (resolved via `resolveBranchPrefixForProject`).
  * A folder git no longer lists is deleted (`absent`).
  */
 export async function removeExecutionWorktree(input: {
@@ -181,10 +181,9 @@ export async function removeExecutionWorktree(input: {
   onlyIfUnowned?: boolean;
   /** Also deleted when no worktree has it checked out (a branch left by a failed switch). */
   branch?: string;
-  branchPrefix?: string;
 }): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> {
   const { projectRoot, worktreePath, expectedLumpExecutionId } = input;
-  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot });
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
   return withGitCommonDirLock({
     lock: { ...input.gitLock, gitCwd: projectRoot },
     fn: async (): Promise<Success<RemoveExecutionWorktreeOutcome> | Failure<string>> => {

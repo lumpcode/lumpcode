@@ -94,17 +94,6 @@ describe('pruneLocalBranches', () => {
     expect((await prune()).data).toEqual([]);
     expect(branches()).toEqual(['feature/slot', 'lump/l/running', 'main']);
   });
-
-  it('with an explicit branchPrefix, prunes unreferenced branches under it and spares lump/* and local-only branches', async () => {
-    execGit('branch auto/l/killed', project.projectRoot);
-    execGit('branch lump/l/legacy', project.projectRoot);
-    execGit('branch local-only', project.projectRoot);
-
-    const pruned = await pruneLocalBranches({ projectRoot: project.projectRoot, gitLock, branchPrefix: 'auto/' });
-
-    expect(pruned).toEqual({ success: true, data: ['auto/l/killed'] });
-    expect(branches()).toEqual(['local-only', 'lump/l/legacy', 'main']);
-  });
 });
 
 describe('pruneLocalBranches with branchPrefix in the committed project.json', () => {
@@ -118,12 +107,13 @@ describe('pruneLocalBranches with branchPrefix in the committed project.json', (
     await project.cleanup();
   });
 
-  it('resolves branchPrefix from origin/<primaryBranch> when omitted', async () => {
+  it('prunes unreferenced branches under origin/<primaryBranch> branchPrefix and spares lump/* and local-only branches', async () => {
     const gitLock: GitCommonDirLockContext = { globalConfigFolderPath: project.globalConfigFolderPath, gitCwd: project.projectRoot, lumpName: 't', lockMode: 'wait', projectName: EXECUTOR_TEST_PROJECT };
     execGit('branch auto/l/killed', project.projectRoot);
     execGit('branch lump/l/legacy', project.projectRoot);
+    execGit('branch local-only', project.projectRoot);
 
     expect(await pruneLocalBranches({ projectRoot: project.projectRoot, gitLock })).toEqual({ success: true, data: ['auto/l/killed'] });
-    expect(project.localBranches().sort()).toEqual(['lump/l/legacy', 'main']);
+    expect(project.localBranches().sort()).toEqual(['local-only', 'lump/l/legacy', 'main']);
   });
 });

@@ -193,19 +193,7 @@ describePosix('openPr (github, fake gh on PATH)', () => {
     expect((await createdPr()).title).toBe('LUMP: customLump - foo');
   });
 
-  it('infers lumpName from a <branchPrefix><lumpName>/ branch when branchPrefix is passed', async () => {
-    await openPr({
-      provider: 'github',
-      branch: followupBranch('auto/backlog/foo'),
-      contexts: [ctx({ name: 'foo' })],
-      workspacePath,
-      branchPrefix: 'auto/',
-    });
-
-    expect((await createdPr()).title).toBe('LUMP: backlog - foo');
-  });
-
-  it('infers lumpName using branchPrefix from workspacePath/.lumpcode/project.json when omitted', async () => {
+  it('infers lumpName using branchPrefix from workspacePath/.lumpcode/project.json', async () => {
     const lumpcodeDir = path.join(workspacePath, '.lumpcode');
     await fs.mkdir(lumpcodeDir, { recursive: true });
     await fs.writeFile(path.join(lumpcodeDir, 'project.json'), JSON.stringify({ projectName: 'demo', branchPrefix: 'auto/' }));

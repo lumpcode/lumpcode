@@ -39,8 +39,6 @@ export type OpenPrInput<
   workspacePath: WorkspacePath;
   /** Overrides the lump name parsed from `<branchPrefix><lumpName>/...` branches. */
   lumpName?: string;
-  /** Overrides `project.json` `branchPrefix` when parsing `lumpName` from `branch.name`. Default: `project.json` in `workspacePath`, else `'lump/'`. */
-  branchPrefix?: string;
   title?: (input: OpenPrTextInput<CV, RV>) => string;
   body?: (input: OpenPrTextInput<CV, RV>) => string;
   /** Draft when any pushed context has `result.succeeded === false`. Default `true`. */
@@ -94,7 +92,7 @@ export async function openPr<
   const label = pushedNames.length > 0 ? pushedNames.join(', ') : branch.name;
   const lumpName = input.lumpName ?? lumpNameFromBranch(
     branch.name,
-    input.branchPrefix ?? await readProjectBranchPrefix(workspacePath),
+    await readProjectBranchPrefix(workspacePath),
   );
   const textInput = { branch, contexts };
   const resolvedTitle = title?.(textInput) ?? (lumpName ? getGitCommitMessage({ lumpName, contextName: label }) : `LUMP: ${label}`);

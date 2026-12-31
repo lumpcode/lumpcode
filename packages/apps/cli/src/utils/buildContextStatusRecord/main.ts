@@ -25,8 +25,6 @@ export async function buildContextStatusRecord(input: {
   baseBranch: string;
   /** Default `~/.lumpcode`. */
   globalConfigFolderPath?: string;
-  /** Work-branch namespace; default from `resolveBranchPrefixForProject` after the fetch. */
-  branchPrefix?: string;
 }): Promise<Success<ContextStatusRecord> | Failure<string>> {
   const { projectRoot, lumpName, baseBranch } = input;
   const globalConfigFolderPath = input.globalConfigFolderPath ?? defaultGlobalConfigFolderPath;
@@ -38,7 +36,7 @@ export async function buildContextStatusRecord(input: {
   if (!fetchResult.success) {
     return failure(`Failed to fetch from remote: ${fetchResult.data}`);
   }
-  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot });
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
 
   const lumpPrefix = getLumpCommitPrefixForLump({ lumpName });
 

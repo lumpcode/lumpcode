@@ -9,8 +9,8 @@ import { runGitCommand } from '../runGitCommand';
 /**
  * Supervisor cleanup, under the git lock and after `cleanDiscoverySlots` (so a
  * slot detached this pass frees its branch): deletes every local branch checked out in no
- * worktree that is under `branchPrefix` (left by a killed executor; default from
- * `resolveBranchPrefixForProject`) or whose upstream is gone. Never a branch without upstream
+ * worktree that is under the project's work-branch prefix (left by a killed executor; resolved
+ * via `resolveBranchPrefixForProject`) or whose upstream is gone. Never a branch without upstream
  * (other than a work branch), nor one checked out in any worktree (the main
  * worktree, a slot, an execution worktree), nor one a followup record names (its worktree may be
  * awaiting recreation). Returns the deleted branches.
@@ -22,10 +22,9 @@ export async function pruneLocalBranches(input: {
   globalConfigFolderPath?: string;
   projectName?: string;
   logger?: Logger;
-  branchPrefix?: string;
 }): Promise<Success<string[]> | Failure<string>> {
   const { projectRoot, logger } = input;
-  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot });
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
   const { branches: followupBranches } = await listProtectedFollowupWorktrees({
     globalConfigFolderPath: input.globalConfigFolderPath ?? input.gitLock.globalConfigFolderPath,
     projectName: input.projectName ?? input.gitLock.projectName,
