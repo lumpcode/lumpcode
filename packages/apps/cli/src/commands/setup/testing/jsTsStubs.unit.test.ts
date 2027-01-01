@@ -1,12 +1,11 @@
-import { execSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import * as core from '@lumpcode/core';
+import type * as core from '@lumpcode/core';
 import ts from 'typescript';
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useTempDir } from '../../../testing';
 import {
@@ -15,22 +14,13 @@ import {
   withLumpcodeLibraryDir,
 } from '../../../testing/authoringLibraryFixtures';
 import { inProcessBranchInspection } from '../../../testing/inProcessBranchInspection';
-import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
-import {
-  createTempTestDirs,
-  initBareRemoteAndCheckout,
-  removeTempTestDirs,
-} from '../../../utils';
+import { WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
 import { initLocalGitRepo } from '../../../utils/initLocalGitRepo';
-import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
-import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
 import { command as lumpPlanCommand } from '../../lump-plan/main';
 import * as setupMain from '../main';
 import { command, type Injections, type SetupPrompter } from '../main';
+import { useSetupCommandProject } from './useSetupCommandProject';
 
-const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
-const ORIGINAL_PATH = process.env.PATH;
 type GeneratedJsStub = {
   contexts: core.ContextsFn;
   agent?: { command?: string };
@@ -62,46 +52,6 @@ function makeHandler(injections: Injections = {}) {
   return command.handlerMaker({ isInteractive: () => true, ...injections });
 }
 
-function isolatedPath(binDir: string): string {
-  const dirs = [binDir, path.dirname(process.execPath)];
-  try {
-    const git = execSync(process.platform === 'win32' ? 'where git' : 'command -v git', {
-      encoding: 'utf-8',
-    })
-      .split(/\r?\n/)[0]
-      ?.trim();
-    if (git) dirs.push(path.dirname(git));
-  } catch {
-    // keep node + bin dir
-  }
-  return dirs.join(path.delimiter);
-}
-
-async function writeFakeBin(binDir: string, name: string) {
-  await fs.mkdir(binDir, { recursive: true });
-  if (process.platform === 'win32') {
-    await fs.writeFile(path.join(binDir, `${name}.cmd`), '@echo off\r\nexit /b 0\r\n');
-    return;
-  }
-  await fs.writeFile(path.join(binDir, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-}
-
-function planOk(
-  projectRoot: string,
-): Awaited<ReturnType<typeof planLumpFromJsConfigModule.planLumpFromJsConfig>> {
-  return core.success({
-    lumpName: 'myFirstLump',
-    valid: true,
-    disabled: false,
-    discoveryBranch: 'main',
-    baseBranch: 'main',
-    executionWorkspacePath: projectRoot,
-    mode: 'shared',
-    contexts: [README_CONTEXT],
-    todoContextNames: [README_CONTEXT.name],
-  });
-}
-
 function isFormatSelect(choices: { value: string }[]): boolean {
   const values = choices.map((choice) => choice.value);
   return values.includes('js') && values.includes('ts');
@@ -127,91 +77,36 @@ function formatPrompter(format: 'js' | 'ts', extra: Partial<SetupPrompter> = {})
 }
 
 describe('setup command — js/ts stubs', () => {
-  let projectRoot: string;
-  let remoteDir: string;
-  let npmInstallOk: boolean;
-  let execAsyncSpy: MockInstance<typeof core.execAsync>;
-  let globalConfigFolderPath: string;
-
-  beforeEach(async () => {
-    ({ projectRoot, remoteDir } = await createTempTestDirs({
-      prefix: 'lump-setup-js-ts-',
-      global: false,
-      mkdirLocalConfig: false,
-    }));
-    const binDir = path.join(projectRoot, '.setup-bins');
-    initBareRemoteAndCheckout({ projectRoot, remoteDir });
-    await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
-    await writeFakeBin(binDir, 'grok');
-    process.env.PATH = isolatedPath(binDir);
-
-    vi.spyOn(planLumpFromJsConfigModule, 'planLumpFromJsConfig').mockResolvedValue(planOk(projectRoot));
-    vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(
-      core.success({
-        skipped: false,
-        result: {
-          branchName: 'lump/myFirstLump/README',
-          contextNames: ['README'],
-        },
-      }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
-    );
-    globalConfigFolderPath = await fs.mkdtemp(path.join(path.dirname(projectRoot), 'lump-setup-js-ts-global-'));
-    vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
-
-    npmInstallOk = true;
-    const actualExecAsync = core.execAsync;
-    execAsyncSpy = vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
-      if (/npx\s+skills\s+add/.test(String(cmd))) {
-        return core.success({ stdout: '', stderr: '' });
-      }
-      if (isNpmInstallAuthoring(String(cmd))) {
-        if (!npmInstallOk) {
-          return core.failure({
-            message: 'npm failed',
-            reason: 'exit' as const,
-            info: { command: String(cmd), stdout: '', stderr: 'npm failed' },
-          });
-        }
-        return core.success({ stdout: '', stderr: '' });
-      }
-      return actualExecAsync(cmd, opts);
-    });
-  });
+  const { projectRoot, globalConfigFolderPath, execAsyncSpy } = useSetupCommandProject({ prefix: 'lump-setup-js-ts-' });
 
   afterEach(async () => {
-    process.env.PATH = ORIGINAL_PATH;
-    vi.restoreAllMocks();
     // No launch: these stubs never leave a worker (no supervisor lock holder, no state.json).
-    const workers = await workerSnapshot(globalConfigFolderPath);
-    await killWorkerFixtures(globalConfigFolderPath);
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-    await removeTempTestDirs({ projectRoot, remoteDir });
-    expect(workers).toEqual([]);
+    expect(await workerSnapshot(globalConfigFolderPath())).toEqual([]);
   });
 
   async function runSetup(prompter: SetupPrompter) {
-    return makeHandler({ prompter, globalConfigFolderPath, entryScript: WORKER_PROCESS_FIXTURE })({
-      options: { projectPath: projectRoot },
+    return makeHandler({ prompter, globalConfigFolderPath: globalConfigFolderPath(), entryScript: WORKER_PROCESS_FIXTURE })({
+      options: { projectPath: projectRoot() },
       arguments: {},
     });
   }
 
   function lumpConfigPath(fileName: string): string {
-    return path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', fileName);
+    return path.join(projectRoot(), '.lumpcode', 'lumps', 'myFirstLump', fileName);
   }
 
   function npmInstallCalls(): string[] {
-    return execAsyncSpy.mock.calls
-      .filter(([cmd, opts]) => isNpmInstallAuthoring(String(cmd)) && opts?.cwd === projectRoot)
+    return execAsyncSpy().mock.calls
+      .filter(([cmd, opts]) => isNpmInstallAuthoring(String(cmd)) && opts?.cwd === projectRoot())
       .map(([cmd]) => String(cmd));
   }
 
   it.each(['js', 'ts'] as const)(
     'writes a contexts stub for %s over the format default suffix, before workflow',
     async (format) => {
-      await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-      await fs.writeFile(path.join(projectRoot, 'src', 'foo.bar.js'), 'export const n = 1;\n');
-      await fs.writeFile(path.join(projectRoot, 'src', 'foo.bar.ts'), 'export const n = 1;\n');
+      await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+      await fs.writeFile(path.join(projectRoot(), 'src', 'foo.bar.js'), 'export const n = 1;\n');
+      await fs.writeFile(path.join(projectRoot(), 'src', 'foo.bar.ts'), 'export const n = 1;\n');
       const result = await runSetup(formatPrompter(format));
       expect(result.success).toBe(true);
       expect(await fs.access(lumpConfigPath(`config.${format}`)).then(() => true)).toBe(true);
@@ -247,9 +142,9 @@ describe('setup command — js/ts stubs', () => {
   );
 
   it.each(['js', 'ts'] as const)('writes agent: { command: "grok" } into the %s stub', async (format) => {
-    await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-    await fs.writeFile(path.join(projectRoot, 'src', 'foo.js'), 'export const n = 1;\n');
-    await fs.writeFile(path.join(projectRoot, 'src', 'foo.ts'), 'export const n = 1;\n');
+    await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+    await fs.writeFile(path.join(projectRoot(), 'src', 'foo.js'), 'export const n = 1;\n');
+    await fs.writeFile(path.join(projectRoot(), 'src', 'foo.ts'), 'export const n = 1;\n');
     const result = await runSetup(formatPrompter(format));
     expect(result.success).toBe(true);
 
@@ -263,8 +158,8 @@ describe('setup command — js/ts stubs', () => {
   });
 
   it('asks for a suffix when no scanned file ends with .js', async () => {
-    await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-    await fs.writeFile(path.join(projectRoot, 'src', 'app.ts'), 'export {}\n');
+    await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+    await fs.writeFile(path.join(projectRoot(), 'src', 'app.ts'), 'export {}\n');
     let suffixAsks = 0;
     const result = await runSetup(
       formatPrompter('js', {
@@ -287,8 +182,8 @@ describe('setup command — js/ts stubs', () => {
   });
 
   it('offers TypeScript first and JavaScript, never JSON', async () => {
-    await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-    await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+    await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+    await fs.writeFile(path.join(projectRoot(), 'src', 'hello.ts'), 'export {}\n');
     const formatChoices: string[][] = [];
     const result = await runSetup(
       defaultPrompter({
@@ -307,9 +202,9 @@ describe('setup command — js/ts stubs', () => {
   it('skips the stub write when a lump config already exists', async () => {
     const existing = "export default { workflow: async () => ({ message: 'existing' }) };\n";
     await fs.mkdir(path.dirname(lumpConfigPath('config.ts')), { recursive: true });
-    await fs.writeFile(path.join(projectRoot, '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'already', primaryBranch: 'main' }, null, 2)}\n`);
+    await fs.writeFile(path.join(projectRoot(), '.lumpcode', 'project.json'), `${JSON.stringify({ projectName: 'already', primaryBranch: 'main' }, null, 2)}\n`);
     await fs.writeFile(
-      path.join(projectRoot, '.lumpcode', 'local.json'),
+      path.join(projectRoot(), '.lumpcode', 'local.json'),
       `${JSON.stringify({ mode: 'shared', primaryBranch: 'main' }, null, 2)}\n`,
     );
     await fs.writeFile(lumpConfigPath('config.ts'), existing);
@@ -322,7 +217,7 @@ describe('setup command — js/ts stubs', () => {
 
   describe('authoring packages come with lumpcode (cli-bundled-authoring-packages)', () => {
     function packageManagerCalls(): string[] {
-      return execAsyncSpy.mock.calls
+      return execAsyncSpy().mock.calls
         .map(([cmd]) => String(cmd))
         .filter((cmd) => /\b(npm|pnpm|yarn|bun)\b/.test(cmd) && /\b(install|add|i)\b/.test(cmd));
     }
@@ -330,9 +225,9 @@ describe('setup command — js/ts stubs', () => {
     it.each(['js', 'ts'] as const)(
       'never asks to install a package, never runs a package manager, never writes package.json (%s)',
       async (format) => {
-        await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-        await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
-        await fs.writeFile(path.join(projectRoot, 'src', 'hello.js'), 'export {}\n');
+        await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+        await fs.writeFile(path.join(projectRoot(), 'src', 'hello.ts'), 'export {}\n');
+        await fs.writeFile(path.join(projectRoot(), 'src', 'hello.js'), 'export {}\n');
         const confirms: string[] = [];
         const result = await runSetup(
           formatPrompter(format, {
@@ -345,14 +240,14 @@ describe('setup command — js/ts stubs', () => {
         expect(result.success).toBe(true);
         expect(confirms.filter(isAuthoringPkgConfirm)).toEqual([]);
         expect(packageManagerCalls()).toEqual([]);
-        expect(await fs.access(path.join(projectRoot, 'package.json')).then(() => true, () => false)).toBe(false);
-        expect(await fs.access(path.join(projectRoot, 'node_modules')).then(() => true, () => false)).toBe(false);
+        expect(await fs.access(path.join(projectRoot(), 'package.json')).then(() => true, () => false)).toBe(false);
+        expect(await fs.access(path.join(projectRoot(), 'node_modules')).then(() => true, () => false)).toBe(false);
       },
     );
 
     it('writes a TypeScript stub that imports its type from lumpcode', async () => {
-      await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-      await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+      await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+      await fs.writeFile(path.join(projectRoot(), 'src', 'hello.ts'), 'export {}\n');
       const result = await runSetup(formatPrompter('ts'));
       expect(result.success).toBe(true);
 
@@ -362,10 +257,10 @@ describe('setup command — js/ts stubs', () => {
     });
 
     it('writes .lumpcode/tsconfig.json and .lumpcode/.types/ from LUMPCODE_LIBRARY_DIR', async () => {
-      await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-      await fs.writeFile(path.join(projectRoot, 'src', 'hello.ts'), 'export {}\n');
+      await fs.mkdir(path.join(projectRoot(), 'src'), { recursive: true });
+      await fs.writeFile(path.join(projectRoot(), 'src', 'hello.ts'), 'export {}\n');
       const { libraryDir } = await createFakeLumpcodeLibrary({
-        parentDir: path.join(projectRoot, '.setup-global'),
+        parentDir: path.join(projectRoot(), '.setup-global'),
         version: '0.0.9',
       });
 
@@ -373,12 +268,12 @@ describe('setup command — js/ts stubs', () => {
       expect(result.success).toBe(true);
 
       const tsconfig = JSON.parse(
-        await fs.readFile(path.join(projectRoot, '.lumpcode', 'tsconfig.json'), 'utf-8'),
+        await fs.readFile(path.join(projectRoot(), '.lumpcode', 'tsconfig.json'), 'utf-8'),
       ) as { compilerOptions: { paths?: Record<string, string[]> } };
       expect(tsconfig.compilerOptions.paths).toEqual({
         lumpcode: ['../node_modules/lumpcode', './.types/lumpcode'],
       });
-      const typesDir = path.join(projectRoot, '.lumpcode', '.types');
+      const typesDir = path.join(projectRoot(), '.lumpcode', '.types');
       expect((await fs.readFile(path.join(typesDir, '.version'), 'utf-8')).trim()).toBe(CLI_VERSION);
       await expect(
         fs.access(path.join(typesDir, 'lumpcode', 'node_modules', '@lumpcode', 'cli-utils', 'index.d.ts')),

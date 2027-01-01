@@ -3,24 +3,15 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import * as core from '@lumpcode/core';
-import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { expectFailure, expectSuccess } from '../../../testing';
-import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
-import {
-  createTempTestDirs,
-  execGit,
-  initBareRemoteAndCheckout,
-  removeTempTestDirs,
-} from '../../../utils';
-import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
-import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
-import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
+import { WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
+import { execGit } from '../../../utils';
 import { command, type Injections, type SetupPrompter } from '../main';
+import { planOk, pushedFirstRun, useSetupCommandProject, writeFakeBin } from './useSetupCommandProject';
 
 const README_CONTEXT = { name: 'README', variables: { FILE: 'README.md' } };
-const ORIGINAL_PATH = process.env.PATH;
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const AGENTS_DOCS = 'docs/author/agents';
 
@@ -35,55 +26,8 @@ function defaultPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter 
   };
 }
 
-function pushedFirstRun(): Mock<RunIndependentLumpExecutionFn> {
-  return vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
-    core.success({
-      kind: 'executed' as const,
-      lumpExecution: {
-        version: 1 as const,
-        id: 'le-readme0000000000',
-        createdAt: '2026-12-15T00:00:00.000Z',
-        trigger: 'run' as const,
-        lumpName: 'myFirstLump',
-        discoveryBranch: 'main',
-        plannedSha: 'abc',
-        baseBranch: 'main',
-        contextNames: ['README'],
-        contexts: [{ name: 'README', variables: {} }],
-        branchSuffix: 'README',
-      },
-      result: { status: 'pushed' as const, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/myFirstLump/README' },
-      notes: [],
-    }),
-  );
-}
-
 function makeHandler(injections: Injections = {}) {
   return command.handlerMaker({ isInteractive: () => true, runIndependentLumpExecution: pushedFirstRun(), ...injections });
-}
-
-function isolatedPath(binDir: string): string {
-  const dirs = [binDir, path.dirname(process.execPath)];
-  try {
-    const git = execSync(process.platform === 'win32' ? 'where git' : 'command -v git', {
-      encoding: 'utf-8',
-    })
-      .split(/\r?\n/)[0]
-      ?.trim();
-    if (git) dirs.push(path.dirname(git));
-  } catch {
-    // keep node + bin dir
-  }
-  return dirs.join(path.delimiter);
-}
-
-async function writeFakeBin(binDir: string, name: string) {
-  await fs.mkdir(binDir, { recursive: true });
-  if (process.platform === 'win32') {
-    await fs.writeFile(path.join(binDir, `${name}.cmd`), '@echo off\r\nexit /b 0\r\n');
-    return;
-  }
-  await fs.writeFile(path.join(binDir, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 }
 
 function resolveOnPath(name: string): string | undefined {
@@ -117,23 +61,6 @@ async function writeToolShims(binDir: string, names: string[]) {
   }
 }
 
-function planOk(
-  projectRoot: string,
-  contexts: typeof README_CONTEXT[],
-): Awaited<ReturnType<typeof planLumpFromJsConfigModule.planLumpFromJsConfig>> {
-  return core.success({
-    lumpName: 'myFirstLump',
-    valid: true,
-    disabled: false,
-    discoveryBranch: 'main',
-    baseBranch: 'main',
-    executionWorkspacePath: projectRoot,
-    mode: 'shared',
-    contexts,
-    todoContextNames: contexts.map((context) => context.name),
-  });
-}
-
 describe('setup command', () => {
   it('fails when stdin is not a TTY and points at project-setup', async () => {
     const result = await makeHandler({ isInteractive: () => false })({
@@ -151,60 +78,13 @@ describe('setup command', () => {
   });
 
   describe('fresh shared TypeScript drive', () => {
-    let projectRoot: string;
-    let remoteDir: string;
-    let binDir: string;
-    let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
-    let planSpy: MockInstance<typeof planLumpFromJsConfigModule.planLumpFromJsConfig>;
-    let globalConfigFolderPath: string;
-
-    beforeEach(async () => {
-      ({ projectRoot, remoteDir } = await createTempTestDirs({
-        prefix: 'lump-setup-',
-        global: false,
-        mkdirLocalConfig: false,
-      }));
-      binDir = path.join(projectRoot, '.setup-bins');
-      initBareRemoteAndCheckout({ projectRoot, remoteDir });
-      await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
-      await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-      await fs.writeFile(path.join(projectRoot, 'src', 'index.ts'), 'export {};\n');
-      await writeFakeBin(binDir, 'grok');
-      process.env.PATH = isolatedPath(binDir);
-
-      planSpy = vi.spyOn(planLumpFromJsConfigModule, 'planLumpFromJsConfig').mockResolvedValue(
-        planOk(projectRoot, [README_CONTEXT]),
-      );
-      runSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(
-        core.success({
-          skipped: false,
-          result: {
-            branchName: 'lump/myFirstLump/README',
-            contextNames: ['README'],
-          },
-        }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
-      );
-      globalConfigFolderPath = await fs.mkdtemp(path.join(path.dirname(projectRoot), 'lump-setup-global-'));
-      vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
-      const actualExecAsync = core.execAsync;
-      vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
-        if (/npx\s+skills\s+add/.test(String(cmd)) || /npm\s+install\s+@lumpcode\//.test(String(cmd))) {
-          return core.success({ stdout: '', stderr: '' });
-        }
-        return actualExecAsync(cmd, opts);
-      });
-    });
-
-    afterEach(async () => {
-      process.env.PATH = ORIGINAL_PATH;
-      vi.restoreAllMocks();
-      await killWorkerFixtures(globalConfigFolderPath);
-      await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-      await removeTempTestDirs({ projectRoot, remoteDir });
+    const { projectRoot, binDir, planSpy, runSpy, globalConfigFolderPath } = useSetupCommandProject({
+      prefix: 'lump-setup-',
+      files: { 'README.md': '# hi\n', 'src/index.ts': 'export {};\n' },
     });
 
     function stubPath(fileName: string): string {
-      return path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', fileName);
+      return path.join(projectRoot(), '.lumpcode', 'lumps', 'myFirstLump', fileName);
     }
 
     async function readStub(): Promise<string> {
@@ -212,14 +92,14 @@ describe('setup command', () => {
     }
 
     async function runSetup(prompter: SetupPrompter = defaultPrompter()) {
-      return makeHandler({ prompter, globalConfigFolderPath, entryScript: WORKER_PROCESS_FIXTURE })({
-        options: { projectPath: projectRoot },
+      return makeHandler({ prompter, globalConfigFolderPath: globalConfigFolderPath(), entryScript: WORKER_PROCESS_FIXTURE })({
+        options: { projectPath: projectRoot() },
         arguments: {},
       });
     }
 
     it('walks shared TypeScript, cli-commits the allowlist, and runs in place on HEAD', async () => {
-      await fs.writeFile(path.join(projectRoot, 'unrelated.txt'), 'leave me\n');
+      await fs.writeFile(path.join(projectRoot(), 'unrelated.txt'), 'leave me\n');
       const result = await runSetup();
       expectSuccess(result);
 
@@ -229,7 +109,7 @@ describe('setup command', () => {
       expect(source).not.toMatch(/\bprompt:|\bbaseBranch\b/);
       expect(await fs.access(stubPath('config.json')).then(() => true, () => false)).toBe(false);
 
-      const committed = execGit('diff-tree --no-commit-id --name-only -r HEAD', projectRoot);
+      const committed = execGit('diff-tree --no-commit-id --name-only -r HEAD', projectRoot());
       expect(committed.split('\n')).toContain('.lumpcode/.gitignore');
       expect(committed.split('\n')).not.toContain('.gitignore');
       expect(committed).toMatch(/\.lumpcode\/project\.json/);
@@ -237,10 +117,10 @@ describe('setup command', () => {
       expect(committed.split('\n')).toContain('.lumpcode/groups/global.json');
       expect(committed).not.toMatch(/local\.json/);
       expect(committed).not.toMatch(/unrelated\.txt/);
-      expect(execGit('log -1 --pretty=%s', projectRoot)).toBe('Add Lumpcode setup and myFirstLump');
+      expect(execGit('log -1 --pretty=%s', projectRoot())).toBe('Add Lumpcode setup and myFirstLump');
 
-      expect(runSpy).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump' }));
-      expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
+      expect(runSpy()).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump' }));
+      expect(await workerSnapshot(globalConfigFolderPath())).toEqual([]);
       expect(result.data.data?.branchName).toBe('main');
       expect(result.data.messages.join('\n')).toMatch(/main/);
       expect(result.data.messages.join('\n')).toContain('leave a worker running');
@@ -249,7 +129,7 @@ describe('setup command', () => {
     });
 
     it('retries a custom tag until getCommandPath hits a command file', async () => {
-      const emptyBins = path.join(projectRoot, '.empty-bins');
+      const emptyBins = path.join(projectRoot(), '.empty-bins');
       await writeToolShims(emptyBins, ['git', 'node']);
       process.env.PATH = emptyBins;
       let tagAsks = 0;
@@ -259,9 +139,9 @@ describe('setup command', () => {
             if (!/command|tag|agent/i.test(message)) return defaultValue ?? '';
             tagAsks += 1;
             if (tagAsks === 1) return 'missing-agent';
-            await fs.mkdir(path.join(projectRoot, '.lumpcode', 'commands'), { recursive: true });
+            await fs.mkdir(path.join(projectRoot(), '.lumpcode', 'commands'), { recursive: true });
             await fs.writeFile(
-              path.join(projectRoot, '.lumpcode', 'commands', 'my-agent.js'),
+              path.join(projectRoot(), '.lumpcode', 'commands', 'my-agent.js'),
               'export async function command() { return null; }\n',
             );
             return 'my-agent';
@@ -275,7 +155,7 @@ describe('setup command', () => {
     });
 
     it('accepts a shipped preset tag as custom tag before any config load installed the versioned presets folder', async () => {
-      const emptyBins = path.join(projectRoot, '.empty-bins');
+      const emptyBins = path.join(projectRoot(), '.empty-bins');
       await writeToolShims(emptyBins, ['git', 'node']);
       process.env.PATH = emptyBins;
       let tagAsks = 0;
@@ -295,8 +175,8 @@ describe('setup command', () => {
     });
 
     it('selects among several PATH presets instead of silently taking the first', async () => {
-      await writeFakeBin(binDir, 'copilot');
-      await writeFakeBin(binDir, 'claude');
+      await writeFakeBin(binDir(), 'copilot');
+      await writeFakeBin(binDir(), 'claude');
       const selects: { message: string; values: string[] }[] = [];
       const result = await runSetup(
         defaultPrompter({
@@ -313,7 +193,7 @@ describe('setup command', () => {
     });
 
     it('proposes the deepseek-harness tag when the dsh binary is on PATH', async () => {
-      await writeFakeBin(binDir, 'dsh');
+      await writeFakeBin(binDir(), 'dsh');
       const selects: { message: string; choices: { value: string; label?: string }[] }[] = [];
       const result = await runSetup(
         defaultPrompter({
@@ -347,15 +227,15 @@ describe('setup command', () => {
       });
       const result = await runSetup();
       expectSuccess(result);
-      expect(runSpy).toHaveBeenCalled();
+      expect(runSpy()).toHaveBeenCalled();
       const text = `${result.data.messages.join('\n')}\n${warnSpy.mock.calls.map((c) => String(c[0])).join('\n')}`;
       expect(text).toMatch(/skill/i);
     });
 
     it('returns to editLump when the plan has no contexts, then runs after a non-empty plan', async () => {
-      planSpy
-        .mockResolvedValueOnce(planOk(projectRoot, []))
-        .mockResolvedValueOnce(planOk(projectRoot, [README_CONTEXT]));
+      planSpy()
+        .mockResolvedValueOnce(planOk(projectRoot(), []))
+        .mockResolvedValueOnce(planOk(projectRoot(), [README_CONTEXT]));
       let pauses = 0;
       const result = await runSetup(defaultPrompter({
         pause: async () => {
@@ -364,7 +244,7 @@ describe('setup command', () => {
       }));
       expect(result.success).toBe(true);
       expect(pauses).toBeGreaterThanOrEqual(2);
-      expect(runSpy).toHaveBeenCalledTimes(1);
+      expect(runSpy()).toHaveBeenCalledTimes(1);
     });
 
     it('does not run when commitPush cli git fails', async () => {
@@ -381,7 +261,7 @@ describe('setup command', () => {
       });
       const result = await runSetup();
       expect(result.success).toBe(false);
-      expect(runSpy).not.toHaveBeenCalled();
+      expect(runSpy()).not.toHaveBeenCalled();
     });
 
     const dedicated = (confirmWorker: boolean) =>
@@ -393,7 +273,7 @@ describe('setup command', () => {
     it('accepting "Leave a worker running?" launches the worker: a supervisor lock holder and state.json running', async () => {
       const result = await runSetup(dedicated(true));
       expectSuccess(result);
-      const workers = await workerSnapshot(globalConfigFolderPath);
+      const workers = await workerSnapshot(globalConfigFolderPath());
       expect(workers).toEqual([{ projectName: expect.any(String), desired: 'running', supervisors: [expect.any(Number)] }]);
       const messages = result.data.messages.join('\n');
       expect(messages).toContain(`(pid ${workers[0]!.supervisors[0]})`);
@@ -406,35 +286,35 @@ describe('setup command', () => {
     it('declining "Leave a worker running?" launches nothing', async () => {
       const result = await runSetup(dedicated(false));
       expect(result.success).toBe(true);
-      expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
+      expect(await workerSnapshot(globalConfigFolderPath())).toEqual([]);
     });
 
     it('runs the dedicated first run through runIndependentLumpExecution', async () => {
       const firstRun = pushedFirstRun();
       const result = await makeHandler({
-        globalConfigFolderPath,
+        globalConfigFolderPath: globalConfigFolderPath(),
         entryScript: WORKER_PROCESS_FIXTURE,
         runIndependentLumpExecution: firstRun,
         prompter: defaultPrompter({
           select: async ({ message, choices }) => (/mode/i.test(message) ? 'dedicated' : choices[0]!.value),
         }),
-      })({ options: { projectPath: projectRoot }, arguments: {} });
+      })({ options: { projectPath: projectRoot() }, arguments: {} });
       expectSuccess(result);
-      expect(firstRun).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump', projectRoot, signal: expect.any(AbortSignal) }));
-      expect(runSpy).not.toHaveBeenCalled();
+      expect(firstRun).toHaveBeenCalledWith(expect.objectContaining({ lumpName: 'myFirstLump', projectRoot: projectRoot(), signal: expect.any(AbortSignal) }));
+      expect(runSpy()).not.toHaveBeenCalled();
       expect(result.data.data?.branchName).toBe('lump/myFirstLump/README');
     });
 
     it('scaffolds the global group and says to commit and push it', async () => {
       const result = await runSetup();
       expectSuccess(result);
-      const group = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'groups', 'global.json'), 'utf-8'));
+      const group = JSON.parse(await fs.readFile(path.join(projectRoot(), '.lumpcode', 'groups', 'global.json'), 'utf-8'));
       expect(group).toMatchObject({ discoveryBranch: 'main', cron: '*/5 * * * *' });
-      expect(execGit('show origin/main:.lumpcode/groups/global.json', projectRoot)).toContain('"discoveryBranch": "main"');
+      expect(execGit('show origin/main:.lumpcode/groups/global.json', projectRoot())).toContain('"discoveryBranch": "main"');
       const text = result.data.messages.join('\n');
       expect(text).toContain('.lumpcode/groups/global.json');
       expect(text).toMatch(/commit and push/i);
-      expect(await fs.readFile(path.join(projectRoot, '.lumpcode', '.gitignore'), 'utf-8')).toContain('/discovery/');
+      expect(await fs.readFile(path.join(projectRoot(), '.lumpcode', '.gitignore'), 'utf-8')).toContain('/discovery/');
     });
 
     it('dedicated asks no workspace strategy and writes none', async () => {
@@ -455,26 +335,26 @@ describe('setup command', () => {
       expect(result.success).toBe(true);
       expect(selects.some((message) => /strategy/i.test(message))).toBe(false);
       expect(inputs.some((message) => /maxParallelRun/i.test(message))).toBe(false);
-      const local = JSON.parse(await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8'));
+      const local = JSON.parse(await fs.readFile(path.join(projectRoot(), '.lumpcode', 'local.json'), 'utf-8'));
       expect(local).toEqual({ mode: 'dedicated' });
     });
 
     it('dedicated: an edit made after "Plan has no contexts" is pushed before the first run, which runs the edited lump; the main worktree keeps no uncommitted edit', async () => {
-      planSpy
-        .mockResolvedValueOnce(planOk(projectRoot, []))
-        .mockResolvedValueOnce(planOk(projectRoot, [README_CONTEXT]));
+      planSpy()
+        .mockResolvedValueOnce(planOk(projectRoot(), []))
+        .mockResolvedValueOnce(planOk(projectRoot(), [README_CONTEXT]));
       const EDIT = '// edited after an empty plan\n';
       const notes: string[] = [];
       let pauses = 0;
       const atFirstRun: { status?: string; pushedConfig?: string } = {};
       const firstRun = pushedFirstRun();
       firstRun.mockImplementationOnce(async (input) => {
-        atFirstRun.status = execGit('status --porcelain -- .lumpcode', projectRoot);
-        atFirstRun.pushedConfig = execGit('show origin/main:.lumpcode/lumps/myFirstLump/config.ts', projectRoot);
+        atFirstRun.status = execGit('status --porcelain -- .lumpcode', projectRoot());
+        atFirstRun.pushedConfig = execGit('show origin/main:.lumpcode/lumps/myFirstLump/config.ts', projectRoot());
         return pushedFirstRun()(input);
       });
       const result = await makeHandler({
-        globalConfigFolderPath,
+        globalConfigFolderPath: globalConfigFolderPath(),
         entryScript: WORKER_PROCESS_FIXTURE,
         runIndependentLumpExecution: firstRun,
         prompter: defaultPrompter({
@@ -486,14 +366,14 @@ describe('setup command', () => {
             if (pauses === 2) await fs.appendFile(stubPath('config.ts'), EDIT);
           },
         }),
-      })({ options: { projectPath: projectRoot }, arguments: {} });
+      })({ options: { projectPath: projectRoot() }, arguments: {} });
 
       expectSuccess(result);
       expect(result.data.messages.join('\n')).toContain('Plan has no contexts');
       expect(firstRun).toHaveBeenCalledTimes(1);
       expect(atFirstRun.pushedConfig).toContain(EDIT.trim());
       expect(atFirstRun.status).toBe('');
-      expect(execGit('log -1 --pretty=%s origin/main', projectRoot)).toBe('Edit myFirstLump');
+      expect(execGit('log -1 --pretty=%s origin/main', projectRoot())).toBe('Edit myFirstLump');
       expect(result.data.data?.branchName).toBe('lump/myFirstLump/README');
     });
 
