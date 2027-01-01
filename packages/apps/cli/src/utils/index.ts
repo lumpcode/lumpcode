@@ -6,7 +6,6 @@ export * from './assertMinimumGitVersion';
 export * from './assertSharedRunHead';
 export * from './atDirectory';
 export * from './branchMatchesGitGlob';
-export * from './branchWorkspacePath';
 export * from './buildContextStatusRecord';
 export * from './claimExecutionWorktreePath';
 export * from './cleanDiscoverySlots';
