@@ -29,7 +29,7 @@ setInterval(() => {}, 60_000);
   };
 }
 
-describe('runContextList timeout/abort (S1–S5)', () => {
+describe('runContextList timeout/abort (S1–S7)', () => {
   let projectRoot: string;
   const activePids = new Set<number>();
 
@@ -193,5 +193,45 @@ describe('runContextList timeout/abort (S1–S5)', () => {
     }
     expect(order).toEqual([]);
     expect(events).toEqual(['teardownWorkspaceFn']);
+  });
+
+  /** What a `fetch` the user code aborted itself rejects with; the run's signal never fired. */
+  function ownAbortError(): Error {
+    const controller = new AbortController();
+    controller.abort();
+    return controller.signal.reason as Error;
+  }
+
+  it('S6: an AbortError the workflow throws on its own is a thrown error, not a run abort', async () => {
+    const events: string[] = [];
+
+    const result = await runContextList(contextListParams(projectRoot, {
+      ...recordingWorkspaceTeardownAndGit(events),
+      workflow: async () => {
+        throw ownAbortError();
+      },
+    }));
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.data.reason).toBe('workflowThrew');
+      expect(result.data.message).toBe(ownAbortError().message);
+      expect(result.data.contextResults?.[0]?.outcome).toBe('failed');
+    }
+    expect(events).toEqual(['teardownWorkspaceFn']);
+  });
+
+  it('S7: an AbortError prepare throws on its own is prepareThrew, not a run abort', async () => {
+    const result = await runContextList(contextListParams(projectRoot, {
+      prepare: async () => {
+        throw ownAbortError();
+      },
+    }));
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.data.reason).toBe('prepareThrew');
+      expect(result.data.message).toBe(ownAbortError().message);
+    }
   });
 });
