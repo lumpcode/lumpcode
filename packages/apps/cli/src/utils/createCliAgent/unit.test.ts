@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import type { AgentCommandFn, CreateAgentInput, JsonObject, Logger, LumpVariables } from '@lumpcode/core';
+import type { AgentCommandFn, CreateAgentInput, ExtractAnswerFn, JsonObject, Logger, LumpVariables } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
@@ -119,7 +119,7 @@ describe('createCliAgent', () => {
     const loaded: string[] = [];
     const context = { name: 'ctx', variables: {} };
     const lumpVariables = input.lumpVariables ?? {};
-    const calls: Array<{ commandName: string; sessionId: string }> = [];
+    const calls: Array<{ commandName: string; sessionId: string; extractAnswer?: ExtractAnswerFn }> = [];
     const scopeEnd: Array<() => Promise<void>> = [];
     const { logger, lines } = capturingLogger();
     const workspacePath = input.workspacePath ?? dir;
@@ -149,8 +149,8 @@ describe('createCliAgent', () => {
       workspacePath,
       onScopeEnd: (callback) => { scopeEnd.push(callback); },
       runAgentCall: async (call) => {
-        const { commandFn, commandName, timeoutMillis: _timeout, label: _label, ...settings } = call;
-        calls.push({ commandName, sessionId: call.sessionId });
+        const { commandFn, commandName, timeoutMillis: _timeout, label: _label, extractAnswer, ...settings } = call;
+        calls.push({ commandName, sessionId: call.sessionId, ...(extractAnswer !== undefined ? { extractAnswer } : {}) });
         await commandFn({
           context,
           lumpVariables,
@@ -833,6 +833,27 @@ describe('createCliAgent', () => {
       expect(await readArgv()).toMatchObject([
         { command: 'modular', prompt: 'by-arg', sessionId: byArg.sessionId, model: 'session' },
         { command: 'modular', prompt: 'by-option', sessionId: byOption.sessionId },
+      ]);
+    });
+
+    it('forwards extractAnswer of a tag-loaded and an inline module to runAgentCall', async () => {
+      const tagged: ExtractAnswerFn = () => 'tagged';
+      const inline: ExtractAnswerFn = () => 'inline';
+      const module: AgentCommandModule = { command: fixtureCommand('modular'), extractAnswer: inline };
+      const catalog = new Map<string, AgentCommandModule>([
+        ['alpha', { command: fixtureCommand('alpha'), extractAnswer: tagged }],
+        ['plain', { command: fixtureCommand('plain') }],
+      ]);
+      const { agent, calls } = openAgent({ catalog, agent: { command: 'alpha' } });
+
+      await agent.prompt('by-default');
+      await (await agent.session(module)).prompt('by-module');
+      await (await agent.session('plain')).prompt('by-plain-tag');
+
+      expect(calls).toEqual([
+        { commandName: 'alpha', sessionId: expect.any(String), extractAnswer: tagged },
+        { commandName: 'modular', sessionId: expect.any(String), extractAnswer: inline },
+        { commandName: 'plain', sessionId: expect.any(String) },
       ]);
     });
 

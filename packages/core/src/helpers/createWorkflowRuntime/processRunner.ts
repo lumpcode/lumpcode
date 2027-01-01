@@ -8,7 +8,10 @@ import { execBinary, MAX_TIMER_DELAY_MS } from '../execBinary';
 import type { CallStreamController, LiveCall } from './callStream';
 
 export type ProcessOutcome = {
+  /** `stdout + stderr`. */
   output: string;
+  stdout: string;
+  stderr: string;
   succeeded: boolean;
   exitCode: number | null;
   timedOut: boolean;
@@ -90,15 +93,17 @@ export async function runRuntimeBinary(input: {
     },
   });
 
-  const output = `${execResult.data.stdout ?? ''}${execResult.data.stderr ?? ''}`;
+  const stdout = execResult.data.stdout ?? '';
+  const stderr = execResult.data.stderr ?? '';
+  const streams = { output: `${stdout}${stderr}`, stdout, stderr };
   if (signal.aborted || (!execResult.success && execResult.data.reason === 'aborted')) {
-    return { output, succeeded: false, exitCode: null, timedOut: false, aborted: true };
+    return { ...streams, succeeded: false, exitCode: null, timedOut: false, aborted: true };
   }
   if (!execResult.success && execResult.data.reason === 'timeout') {
-    return { output, succeeded: false, exitCode: null, timedOut: true, aborted: false };
+    return { ...streams, succeeded: false, exitCode: null, timedOut: true, aborted: false };
   }
   if (!execResult.success) {
-    return { output, succeeded: false, exitCode: execResult.data.code ?? null, timedOut: false, aborted: false };
+    return { ...streams, succeeded: false, exitCode: execResult.data.code ?? null, timedOut: false, aborted: false };
   }
-  return { output, succeeded: true, exitCode: 0, timedOut: false, aborted: false };
+  return { ...streams, succeeded: true, exitCode: 0, timedOut: false, aborted: false };
 }

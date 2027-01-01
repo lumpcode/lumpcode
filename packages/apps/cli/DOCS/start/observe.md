@@ -18,7 +18,7 @@ lumpcode dashboard
 # Dashboard: http://127.0.0.1:4747
 ```
 
-A read-only page of what `lumpcode worker-status` prints: whether the worker is up, its groups and their next fire, and the runs queued and running. It refreshes every few seconds and warns when its data is stale. Nothing on the page can start or stop anything.
+A read-only page of what `lumpcode worker-status` prints: whether the worker is up, its [Git health](#git-health), its groups and their next fire, and the runs queued and running. It refreshes every few seconds and warns when its data is stale. Nothing on the page can start or stop anything.
 
 It stays in the foreground until Ctrl+C. Change the port with `--port`. On a remote worker, keep the default `127.0.0.1` bind and tunnel to it:
 
@@ -64,16 +64,27 @@ Too noisy? Set `agent: { options: { outputDetail: 'quiet' } }` on the lump to ke
 ## Worker status and log
 
 ```bash
-lumpcode worker-status            # worker state, capacity, groups, branches, runs
+lumpcode worker-status            # worker state, Git health, capacity, groups, branches, runs
 lumpcode worker-status --json     # the same, in full
 lumpcode worker-log               # follow the worker log
 lumpcode worker-log --noFollow --lines 100
 lumpcode worker-log --execution <id>      # every line of one run
 ```
 
-`worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the runs queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
+`worker-status` works whether the worker runs or not. It shows whether the worker is running, draining after `stop`, stopped, or should run but does not (then run `lumpcode start`). It shows its [Git health](#git-health), lists each [group](../config/groups.md) with its next and last fire, the discovery worktrees, the turns waiting to be planned, and the runs queued and running, with the ids `cancel` takes. Finished runs are in `transcript --list`.
 
 The worker log is the story of the worker: groups that fired, what was planned and skipped and why (disabled, too many open branches, a branch not ready), each run's refresh, commit and push, each [followup](../author/followups.md) handed over, and errors. Filter by run id with `--execution`, or by internal worker process with `--process` (see [How Lumpcode works](../reference/how-lumpcode-works.md#worker-logs-and-json-output)). The agent's output is in the transcript, not here.
+
+### Git health
+
+The worker checks that the worker clone can still read and push to `origin`, so an expired token or a read-only key shows up before a run fails at `git push`.
+
+- **Read:** every 30 seconds, from the `ls-remote` the worker already runs.
+- **Write:** at start, then every 5 minutes, a `git push --dry-run` that changes no ref on the remote. It runs again sooner after a failed run, a failed fetch, or when read access comes back. A run that pushes counts as a passing write check.
+
+`worker-status` and the dashboard show a `Health` section with each check's result and time; a failing check also shows its error and when it last passed, and adds a note at the top. With the worker stopped they show the last recorded result. The worker log records a health line when a check first runs, fails, changes error, or recovers, and nothing while it stays the same.
+
+The checks only report: a failing check never pauses the worker's groups or runs.
 
 ## Cancel a run
 

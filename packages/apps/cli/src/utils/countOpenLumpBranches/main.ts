@@ -14,9 +14,10 @@ import {
 } from '../isReachableFromNonLumpRemoteHead';
 import { listRemoteHeadRefs } from '../listRemoteHeadBranches';
 import { lumpBranchGlob } from '../lumpBranchGlob';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 /**
- * Counts remote `lump/<lumpName>/*` heads that are still open.
+ * Counts remote `<branchPrefix><lumpName>/*` heads (default prefix `lump/`) that are still open.
  *
  * A branch on `origin` (`refs/heads/lump/<lumpName>/*`) does not count when
  * either of these is true:
@@ -45,6 +46,8 @@ export async function countOpenLumpBranches(input: {
      * they join the count by name, once, whether or not the remote already has them.
      */
   extraBranchNames?: string[];
+  /** Work-branch namespace (default from `resolveBranchPrefixForProject`). */
+  branchPrefix?: string | undefined;
 }): Promise<number> {
   return (await listOpenLumpBranches(input)).length;
 }
@@ -59,9 +62,11 @@ export async function listOpenLumpBranches(input: {
      * call then. Omitted: one `ls-remote` of the lump's branches.
      */
   remoteHeads?: ReadonlyMap<string, string>;
+  branchPrefix?: string | undefined;
 }): Promise<string[]> {
   const { executionWorkspacePath, lumpName } = input;
-  const branchGlob = lumpBranchGlob({ lumpName });
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: executionWorkspacePath });
+  const branchGlob = lumpBranchGlob({ lumpName, branchPrefix });
   const shortNamePrefix = branchGlob.slice(0, -1);
   const open = new Set<string>();
   const listed = input.remoteHeads
@@ -83,6 +88,7 @@ export async function listOpenLumpBranches(input: {
     const tipLanded = await isReachableFromNonLumpRemoteHead({
       cwd: executionWorkspacePath,
       commitHash: ref.commitHash,
+      branchPrefix,
     });
     if (tipLanded) continue;
 
@@ -100,6 +106,7 @@ export async function listOpenLumpBranches(input: {
       landedNames = await contextNamesOnNonLumpOriginHeads({
         cwd: executionWorkspacePath,
         lumpPrefix,
+        branchPrefix,
       });
     }
     if (landedNames === null || !everyNameLanded(carried, landedNames)) {
@@ -149,8 +156,9 @@ async function contextNamesInRevList(input: {
 async function contextNamesOnNonLumpOriginHeads(input: {
   cwd: string;
   lumpPrefix: string;
+  branchPrefix: string | undefined;
 }): Promise<Set<string> | null> {
-  const { cwd, lumpPrefix } = input;
+  const { cwd, lumpPrefix, branchPrefix } = input;
   let heads: string[];
   try {
     const result = await execAsync(
@@ -161,7 +169,7 @@ async function contextNamesOnNonLumpOriginHeads(input: {
     heads = result.data.stdout
       .split('\n')
       .map((line) => line.trim())
-      .filter((line) => line.length > 0 && isNonLumpRemoteTrackingRef(line));
+      .filter((line) => line.length > 0 && isNonLumpRemoteTrackingRef(line, branchPrefix));
   } catch {
     return null;
   }

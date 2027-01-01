@@ -2,7 +2,7 @@
 
 `.lumpcode/local.json` is per machine and gitignored. It says whether this clone is a laptop (`shared`) or a worker (`dedicated`). `run` and `start` refuse to start without it.
 
-`lumpcode setup` asks which mode this machine uses; `lumpcode project-setup` writes `--mode` (default `shared`). Both gitignore the file. Running `setup` again keeps your other keys, except that choosing `shared` removes `maxParallelRun`. Edit the file on this machine; do not commit it.
+`lumpcode setup` asks which mode this machine uses; `lumpcode project-setup` writes `--mode` (default `shared`). Both gitignore the file. Running `setup` again leaves a valid `local.json` untouched. It asks for the mode only when the file is missing or invalid, then keeps your other keys, except that it drops `workspaceStrategy` and choosing `shared` removes `maxParallelRun`. To switch modes later, edit `mode` by hand. Do not commit the file.
 
 ```json .lumpcode/local.json
 {
@@ -21,6 +21,8 @@ Worker clone. Setup: [Leave a worker running](../start/worker.md).
 ```
 
 There is no `--mode` on `run` or `start`. Change this file instead. The worker reads it once, when it starts: run `lumpcode restart` after an edit (for `maxParallelRun`, see [Capacity](#capacity)).
+
+On a dedicated clone, the worker and `lumpcode run` merge this file with the `project.json` committed on `origin/<primary>`, not the copy in the checkout. A `project.json` change applies there once it is pushed; to change a setting on this machine only, put it here.
 
 ## Modes
 
@@ -52,7 +54,7 @@ Use on a [worker](../start/worker.md) you do not develop in. How it uses its wor
 | Field | Role |
 | --- | --- |
 | `disabled` | Pause **every** lump on this machine’s worker. Its groups still fire, and plan nothing. Manual `run` is unaffected. |
-| `verbose` | Lump default for engine logs. Not valid on `project.json`. |
+| `verbose` | Lump default for engine logs, and the default detail of the worker's `worker.log` when `start` had no `--verbose`. Not valid on `project.json`. |
 | `primaryBranch` / `primaryBranches` | Override the committed primary. Local wins. |
 | `logRetention` | `{ "maxAgeDays": n }`. Omitted: keep 14 days. `0` keeps everything. Deletes old transcript and history files on each `run`, and on the worker about once an hour, when it also trims its log and finished queue records. |
 | `envFiles` | Overrides the [project's `envFiles`](project.md#prepare-every-worktree) on this machine. |

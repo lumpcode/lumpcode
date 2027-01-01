@@ -1,5 +1,6 @@
 import type { Logger } from '@lumpcode/core';
 
+import type { LumpExecutionResult } from '../../types/LumpExecution';
 import type { ExecutionQueue } from '../executionQueue';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { killExecutionLeftovers } from '../killExecutionLeftovers';
@@ -88,6 +89,8 @@ export function runDispatcherLoop(input: {
   entryScript?: string;
   startFailureBackoffMs?: number;
   maxStartFailures?: number;
+  /** Called with the `done/<id>.json` result of each executor that exits after claiming. */
+  onExecutionDone?: (result: LumpExecutionResult) => void;
 }): DispatcherLoop {
   const { executionQueue: queue, logger } = input;
   const start = input.startExecutor ?? defaultStarter(input);
@@ -123,6 +126,16 @@ export function runDispatcherLoop(input: {
     const delay = Math.min(backoffMs * 2 ** (count - 1), MAX_START_FAILURE_BACKOFF_MS);
     startFailures.set(id, { count, retryAt: Date.now() + delay });
     logger.warn(`LumpExecution ${id}: executor exited before claiming (code ${code}), started again in ${delay} ms (${count}/${maxStartFailures})`);
+  }
+  /** Hands the `done/<id>.json` result to `onExecutionDone`, if any. */
+  async function reportDone(id: string): Promise<void> {
+    if (!input.onExecutionDone) return;
+    try {
+      const result = (await queue.list('done')).find(({ item }) => item.id === id)?.item.result;
+      if (result) input.onExecutionDone(result);
+    } catch (error) {
+      logger.warn(`LumpExecution ${id}: reading its result failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   let stopped = false;
   let draining = false;
@@ -193,8 +206,10 @@ export function runDispatcherLoop(input: {
         unclaimed.delete(item.id);
         seenClaimed.delete(item.id);
         logger.info(`LumpExecution ${item.id}: executor pid ${started.pid} exited (code ${code})`);
-        if (claimed) startFailures.delete(item.id);
-        else await onExitBeforeClaim(item.id, code).catch((error: unknown) => logger.error(`LumpExecution ${item.id}: ${String(error)}`));
+        if (claimed) {
+          startFailures.delete(item.id);
+          await reportDone(item.id);
+        } else await onExitBeforeClaim(item.id, code).catch((error: unknown) => logger.error(`LumpExecution ${item.id}: ${String(error)}`));
         wake();
       });
     }

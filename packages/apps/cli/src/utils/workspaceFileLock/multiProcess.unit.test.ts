@@ -45,7 +45,7 @@ describe.skipIf(viteNodeCli === undefined)('workspaceFileLock across processes',
 
     expect(reports.reduce((sum, r) => sum + r.violations, 0)).toBe(0);
     expect(reports.reduce((sum, r) => sum + r.acquired, 0)).toBeGreaterThan(0);
-    const leftovers = (await fs.readdir(path.join(dir(), 'stress-locks'))).filter((f) => f.endsWith('.lock') || f.endsWith('.lock.json'));
+    const leftovers = (await fs.readdir(path.join(dir(), 'stress-locks'))).filter((f) => f.endsWith('.lock'));
     expect(leftovers).toEqual([]);
   }, 120_000);
 });

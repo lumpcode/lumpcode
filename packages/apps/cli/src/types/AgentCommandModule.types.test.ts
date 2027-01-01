@@ -4,8 +4,9 @@
  * Module usage in `agent.command` is covered by `LumpAgentConfig.types.test.ts`.
  */
 import type { AgentCommandFn, JsonObject, SessionId } from '@lumpcode/core';
-import { describe, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import { semanticErrors } from '../testing/semanticErrors';
 import type { AgentCommandModule } from './AgentCommandModule';
 
 type TierOptions = { tier: string; outputDetail?: 'loud' | 'quiet' };
@@ -42,4 +43,20 @@ describe('AgentCommandModule<Options> (A4)', () => {
   it('defaults Options to JsonObject', () => {
     expectTypeOf<AgentCommandModule['command']>().toEqualTypeOf<AgentCommandFn<JsonObject>>();
   });
+
+  it('takes an optional extractAnswer from unmixed stdout and stderr, re-exported by cli-types', () => {
+    expect(semanticErrors(`
+import type { ExtractAnswerFn as CoreFn } from '@lumpcode/core';
+import type { ExtractAnswerFn, ExtractAnswerInput } from '@lumpcode/cli-types';
+import type { AgentCommandModule } from './AgentCommandModule';
+const extractAnswer: ExtractAnswerFn = ({ stdout, stderr }: ExtractAnswerInput) => (stdout || stderr) || undefined;
+const fromCore: CoreFn = extractAnswer;
+export const withAnswer: AgentCommandModule = { command: () => null, extractAnswer };
+export const without: AgentCommandModule = { command: () => null };
+export const fn: ExtractAnswerFn | undefined = withAnswer.extractAnswer;
+// @ts-expect-error extractAnswer returns a string or undefined
+export const wrongReturn: AgentCommandModule = { command: () => null, extractAnswer: () => 42 };
+void fromCore;
+`)).toEqual([]);
+  }, 60_000);
 });

@@ -94,9 +94,11 @@ export async function buildBatchQueues(input: {
   tickState: TickState;
   batch: DueItemFile[];
   lines: DiscoveredBranches['lines'];
+  /** Work-branch namespace (`resolveBranchPrefix` of the project config). */
+  branchPrefix: string;
 }): Promise<BatchQueues> {
-  const { executionQueue, tickState, lines } = input;
-  const reservations = await readReservations(executionQueue);
+  const { executionQueue, tickState, lines, branchPrefix } = input;
+  const reservations = await readReservations(executionQueue, branchPrefix);
   const reserved = new Map([...reservations.contexts].map(([lumpName, held]) => [lumpName, new Set(held.keys())]));
   const demand = dueItemsPerLump(input.batch);
 
@@ -111,6 +113,7 @@ export async function buildBatchQueues(input: {
       listedAt: tickState.lsRemoteAt ?? 0,
       reservations,
       done,
+      branchPrefix,
     });
     openBranches.set(lumpName, open.length);
   }

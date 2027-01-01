@@ -3,7 +3,7 @@
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { createDshSession } from './utils/createDshSession.js';
 import { resolveDshArgs } from './utils/resolveDshArgs.js';
-import { createNdjsonPresenter } from './utils/presentNdjson.js';
+import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { presentDshEvent } from './utils/presentDshLine.js';
 import { dshSessionExists, deleteDshSession } from './utils/dshSession.js';
 
@@ -46,3 +46,16 @@ export const command = (async ({
 });
 
 export const presentOutput = () => createNdjsonPresenter(presentDshEvent);
+
+export const extractAnswer = ({ stdout }) => {
+    const events = parseNdjsonEvents(stdout);
+    if (!events) return undefined;
+    let final;
+    let text = '';
+    for (const event of events) {
+        if (event.type === 'final' && typeof event.text === 'string') final = event.text;
+        else if (event.type === 'tool_call') text = '';
+        else if (event.type === 'text' && typeof event.text === 'string') text = event.text;
+    }
+    return final ?? text;
+};

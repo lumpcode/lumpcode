@@ -3,7 +3,8 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
+import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, resolveBranchPrefixForProject, type WorkerStatus } from '../../utils';
+import type { GitProbeStatus } from '../../utils/orchestratorStatus';
 import type { WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
 
 const inputSchema = z.object({
@@ -79,6 +80,30 @@ function runLine(item: WorkerStatusLumpExecution): string {
   return `  ${head} ${item.id} ${item.lumpName} (${item.contextNames.join(', ')}) on ${item.discoveryBranch} -> ${item.branch}${origin}${since}${ownerSuffix(item)}`;
 }
 
+function probeLabel(probe: GitProbeStatus | undefined): string {
+  return probe ? `${probe.status} ${probe.checkedAt}` : 'not checked';
+}
+
+function failureDetail(name: string, error: string | undefined, lastOkAt: string | undefined): string {
+  return `; ${name} failed: ${error ?? 'unknown error'}, ${lastOkAt ? `last ok ${lastOkAt}` : 'never ok'}`;
+}
+
+function healthLines(health: WorkerStatus['health']): string[] {
+  const { git } = health ?? {};
+  if (!git) return ['  git: not checked yet'];
+  const failures = (['read', 'write'] as const)
+    .map((check) => ({ check, probe: git[check] }))
+    .filter(({ probe }) => probe?.status === 'error')
+    .map(({ check, probe }) => failureDetail(check, probe?.error, probe?.lastOkAt));
+  const lines = [`  git: ${git.status} (read ${probeLabel(git.read)}, write ${probeLabel(git.write)})${failures.join('')}`];
+  for (const agent of health?.agents ?? []) {
+    const text = agent.detail ?? agent.message;
+    const failed = agent.status === 'error' ? failureDetail('check', text, agent.lastOkAt) : text ? `: ${text}` : '';
+    lines.push(`  agent ${agent.command}: ${agent.status} (checked ${agent.checkedAt})${failed}`);
+  }
+  return lines;
+}
+
 /** The human sections of `worker-status`; the first line is the one to act on when the worker should run but does not. */
 export function formatWorkerStatus(status: WorkerStatus): string[] {
   const { notes, state, processes, dueQueue, executionQueue } = status;
@@ -87,6 +112,8 @@ export function formatWorkerStatus(status: WorkerStatus): string[] {
     ...notes.map((note, index) => (index === 0 && actionable ? note : `Note: ${note}`)),
     `Worker of "${status.projectName}": ${STATE_LABEL[state]}${status.desired ? ` (desired: ${status.desired})` : ''}`,
     workerHealthLine(processes),
+    'Health',
+    ...healthLines(status.health),
     capacityLine(status.capacity),
     ...section('Groups', 'none', status.groups.map(groupLine)),
     ...section('Watched branches', 'none read yet', status.watchedBranches.map((branch) => `  ${branch.branch} at ${shortSha(branch.remoteSha)}`)),
@@ -108,7 +135,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
   if (!localConfig.success) return commandFailure(localConfig.data);
 
-  const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: localConfig.data });
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
+  const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: { ...localConfig.data, branchPrefix } });
   const legacyWarning = await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data });
   if (legacyWarning) process.stderr.write(`Warning: ${legacyWarning}\n`);
   return success({ messages: formatWorkerStatus(status), data: status });
@@ -118,6 +146,6 @@ export const command = {
   handlerMaker,
   name: 'worker-status',
   description:
-    'Show the project\'s worker: its health, capacity, groups, watched branches, discovery worktrees, turns waiting to be planned, and queued or running runs (ids for `lumpcode cancel`). Works with the worker stopped. Pass --json for the full shape.',
+    'Show the project\'s worker: its process and Git health, capacity, groups, watched branches, discovery worktrees, turns waiting to be planned, and queued or running runs (ids for `lumpcode cancel`). Works with the worker stopped. Pass --json for the full shape.',
   inputSchema,
 } satisfies Command;

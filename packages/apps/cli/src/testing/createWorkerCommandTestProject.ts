@@ -16,15 +16,14 @@ export type WorkerCommandTestProject = {
 export async function createWorkerCommandTestProject(input: {
   prefix: string;
   projectName: string;
-  lumpName?: string;
 }): Promise<WorkerCommandTestProject> {
-  const { prefix, projectName, lumpName = 'alpha' } = input;
+  const { prefix, projectName } = input;
   const { projectRoot, localConfigFolderPath, globalConfigFolderPath } = await createTempTestDirs({
     prefix,
     remote: false,
   });
   initLocalGitRepo({ cwd: projectRoot });
-  await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName });
+  await writeRunnableLumpConfigTs({ localConfigFolderPath, lumpName: 'alpha' });
   await writeProjectJson(localConfigFolderPath, { projectName });
   await writeLocalJson(localConfigFolderPath, { mode: 'dedicated', primaryBranch: 'main' });
   await fs.writeFile(path.join(projectRoot, 'README.md'), '# test\n', 'utf-8');

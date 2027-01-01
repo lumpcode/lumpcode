@@ -35,6 +35,7 @@ export {
 
 export type RunLumpFromJsConfigSuccess = { skipped: false } & RunLumpOutput;
 
+/** Runs a lump in shared mode on the current checkout; `runLumpFromLumpName` rejects dedicated mode first. */
 export async function runLumpFromJsConfig(input: {
   jsConfig: LumpJsConfig;
   lumpName: string;
@@ -42,7 +43,6 @@ export async function runLumpFromJsConfig(input: {
   globalConfigFolderPath: string;
   /** Project workspace: directory containing `.lumpcode/` and `.git/`. */
   sourceProjectRoot: string;
-  projectName?: string;
   logger: Logger;
   /** When set, skips re-reading project.json and local.json. */
   localConfig?: ResolvedProjectLocalConfig;
@@ -59,7 +59,6 @@ export async function runLumpFromJsConfig(input: {
     localConfigFolderPath,
     globalConfigFolderPath,
     sourceProjectRoot,
-    projectName: projectNameInput,
     logger,
     localConfig: providedLocalConfig,
     signal,
@@ -85,7 +84,7 @@ export async function runLumpFromJsConfig(input: {
     }
     const localConfig = resolvedResult.data;
 
-    if (localConfig.mode === 'shared' && typeof jsConfig.followup === 'function') {
+    if (typeof jsConfig.followup === 'function') {
       logger.warn('Followup is not started in shared mode; continuing without followup.');
     }
 
@@ -96,7 +95,7 @@ export async function runLumpFromJsConfig(input: {
       projectRoot: sourceProjectRoot,
     });
     if (!projectNameResult.success) return failure(toRunLumpMessageFailure(projectNameResult.data));
-    const projectName = projectNameInput ?? projectNameResult.data;
+    const projectName = projectNameResult.data;
 
     const tentativeExecutionWorkspacePath = path.resolve(sourceProjectRoot);
 
@@ -127,18 +126,16 @@ export async function runLumpFromJsConfig(input: {
 
     const resolvedBaseBranch = runLumpInputResult.data.baseBranch;
 
-    if (localConfig.mode === 'shared') {
-      const headResult = await assertSharedRunHead({ cwd: sourceProjectRoot });
-      if (!headResult.success) {
-        return failure(toRunLumpMessageFailure(headResult.data.message, {
-          code: headResult.data.code,
-        }));
-      }
-      if (headResult.data.branchName === resolvedBaseBranch) {
-        logger.warn(
-          `You are on the execution base (${resolvedBaseBranch}). A LUMP commit you accept, then push, will mark contexts finished on origin/${resolvedBaseBranch}.`,
-        );
-      }
+    const headResult = await assertSharedRunHead({ cwd: sourceProjectRoot });
+    if (!headResult.success) {
+      return failure(toRunLumpMessageFailure(headResult.data.message, {
+        code: headResult.data.code,
+      }));
+    }
+    if (headResult.data.branchName === resolvedBaseBranch) {
+      logger.warn(
+        `You are on the execution base (${resolvedBaseBranch}). A LUMP commit you accept, then push, will mark contexts finished on origin/${resolvedBaseBranch}.`,
+      );
     }
 
     const runLumpInput = {
@@ -149,7 +146,6 @@ export async function runLumpFromJsConfig(input: {
         setupWorkspaceFn: runLumpInputResult.data.setupWorkspaceFn!,
         session,
         ctx: {
-          mode: localConfig.mode,
           executionWorkspacePath: tentativeExecutionWorkspacePath,
           globalConfigFolderPath,
           lumpName,

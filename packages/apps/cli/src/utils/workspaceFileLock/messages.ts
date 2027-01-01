@@ -17,7 +17,7 @@ export type WorkspaceFileLockSpec = {
   staleLogNoun: string;
   /**
    * Absolute folder that is itself the lock (worker locks): files are named
-   * `<pid>.<startId>.<token>.lock`, with no path hash and no legacy single-file lock.
+   * `<pid>.<startId>.<token>.lock`, with no path hash.
    */
   locksDirPath?: string;
 };
@@ -54,21 +54,6 @@ export function workspaceLocksDirPath(input: {
 
 export function workspacePathHash(workspacePath: string): string {
   return crypto.createHash('sha256').update(path.resolve(workspacePath)).digest('hex');
-}
-
-/**
- * The single-file lock name used before per-acquisition lock files. Held alongside the new lock
- * for one release so v0.10.x processes still see the path as busy; see `claimLegacyLock`.
- */
-export function workspaceLegacyLockFilePath(input: {
-  globalConfigFolderPath: string;
-  workspacePath: string;
-  spec: WorkspaceFileLockSpec;
-}): string {
-  return path.join(
-    workspaceLocksDirPath({ globalConfigFolderPath: input.globalConfigFolderPath, spec: input.spec }),
-    `${workspacePathHash(input.workspacePath)}.lock.json`,
-  );
 }
 
 export function isWorkspaceFileBusyError(

@@ -45,7 +45,7 @@ Each machine sets a mode in its gitignored `.lumpcode/local.json`:
 - **Primary branch**: your integration branch (`main`, `dev`), set in `project.json` or `local.json`.
 - **Discovery branch**: where the worker finds a lump. The primary unless the lump sets `discoveryBranch` or `discoveryBranches`.
 - **Base branch**: where a lump's work branches off and where `finished` is read. The discovery branch unless the lump sets `baseBranch`.
-- **Work branch**: on a worker, `lump/<lumpName>/<contextName>`, or `lump/<lumpName>/<run id>` when the branch carries several contexts. That is what becomes a PR, opened by you or by `openPr` in the lump's `finish`. See [How a run works](run.md#several-branches).
+- **Work branch**: on a worker, `lump/<lumpName>/<contextName>`, or `lump/<lumpName>/<run id>` when the branch carries several contexts. `lump/` is the default prefix; `project.json` [`branchPrefix`](../config/project.md#work-branch-prefix) replaces it. That is what becomes a PR, opened by you or by `openPr` in the lump's `finish`. See [How a run works](run.md#several-branches).
 
 ## Words you will see on a worker
 

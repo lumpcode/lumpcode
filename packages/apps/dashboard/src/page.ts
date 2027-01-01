@@ -44,6 +44,29 @@ function renderWorkerHealth(status: DashboardStatus): string {
   return section('Worker', `<p><span>Process</span> ${text}</p>`);
 }
 
+type DashboardGitProbe = NonNullable<NonNullable<DashboardStatus['health']>['git']>['read'];
+
+function failedDetail(error: string | undefined, lastOkAt: string | undefined): string {
+  return `: ${escapeHtml(error ?? 'unknown error')}, ${lastOkAt ? `last ok ${escapeHtml(lastOkAt)}` : 'never ok'}`;
+}
+
+function probeItem(name: string, probe: DashboardGitProbe): string {
+  if (!probe) return `${name} not checked`;
+  const failed = probe.status === 'error' ? failedDetail(probe.error, probe.lastOkAt) : '';
+  return `${name} ${escapeHtml(probe.status)} at ${escapeHtml(probe.checkedAt)}${failed}`;
+}
+
+function renderHealth(status: DashboardStatus): string {
+  const git = status.health?.git;
+  const items = [git ? `<span>Git</span> ${escapeHtml(git.status)}: ${probeItem('read', git.read)}; ${probeItem('write', git.write)}` : '<span>Git</span> not checked yet'];
+  for (const agent of status.health?.agents ?? []) {
+    const text = agent.detail ?? agent.message;
+    const detail = agent.status === 'error' ? failedDetail(text, agent.lastOkAt) : text ? `: ${escapeHtml(text)}` : '';
+    items.push(`<span>Agent ${escapeHtml(agent.command)}</span> ${escapeHtml(agent.status)} at ${escapeHtml(agent.checkedAt)}${detail}`);
+  }
+  return section('Health', list(items, ''));
+}
+
 function renderCapacity(status: DashboardStatus): string {
   const { capacity } = status;
   const run = capacity.runLumpExecutions > 0 ? ` ${capacity.runLumpExecutions} lumpcode run apart (not counted).` : '';
@@ -137,6 +160,7 @@ export function renderDashboardView(view: DashboardView, nowMs: number): string 
       <p class="lede">Worker: ${escapeHtml(STATE_LABEL[status.state])}. This page only watches.</p>
       ${notes}
       ${renderWorkerHealth(status)}
+      ${renderHealth(status)}
       ${renderCapacity(status)}
       ${renderGroups(status)}
       ${renderDiscoveryWorktrees(status)}

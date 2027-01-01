@@ -50,21 +50,4 @@ describe('createWorkerCommandTestProject', () => {
 
     expect(await fs.readFile(path.join(result.projectRoot, 'README.md'), 'utf-8')).toBe('# test\n');
   });
-
-  it('honors lumpName', async () => {
-    const result = await createWorkerCommandTestProject({
-      prefix: 'lump-worker-cmd-fixture-',
-      projectName: 'beta-project',
-      lumpName: 'beta',
-    });
-    projectRoot = result.projectRoot;
-    globalConfigFolderPath = result.globalConfigFolderPath;
-
-    await expect(
-      fs.access(path.join(result.localConfigFolderPath, 'lumps', 'beta', 'config.ts')),
-    ).resolves.toBeUndefined();
-    await expect(
-      fs.access(path.join(result.localConfigFolderPath, 'lumps', 'alpha', 'config.ts')),
-    ).rejects.toMatchObject({ code: 'ENOENT' });
-  });
 });

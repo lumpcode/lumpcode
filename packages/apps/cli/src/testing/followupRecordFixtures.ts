@@ -18,8 +18,6 @@ export async function writeFollowupRecord(input: {
   id: string;
   workBranch: string;
   workspacePath: string;
-  pushed?: boolean;
-  lumpName?: string;
 }): Promise<string> {
   const dir = followupsDirForTest(input);
   await fs.mkdir(dir, { recursive: true });
@@ -27,11 +25,11 @@ export async function writeFollowupRecord(input: {
   const record = {
     version: 1,
     id: input.id,
-    lumpName: input.lumpName ?? 'l',
+    lumpName: 'l',
     discoveryBranch: 'main',
     baseBranch: 'main',
     workBranch: input.workBranch,
-    pushed: input.pushed ?? true,
+    pushed: true,
     workspacePath: input.workspacePath,
     lumpVariables: {},
     contexts: [],

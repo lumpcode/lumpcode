@@ -1,3 +1,6 @@
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+
 import { getGitCommitMessage } from '@lumpcode/cli-utils';
 import type { FinishBranch, FollowupContext, JsonObject, WorkspacePath } from '@lumpcode/core';
 
@@ -34,7 +37,7 @@ export type OpenPrInput<
   branch: OpenPrBranch;
   contexts: ReadonlyArray<OpenPrContext<CV, RV>>;
   workspacePath: WorkspacePath;
-  /** Overrides the lump name parsed from `lump/<lumpName>/...` branches. */
+  /** Overrides the lump name parsed from `<branchPrefix><lumpName>/...` branches. */
   lumpName?: string;
   title?: (input: OpenPrTextInput<CV, RV>) => string;
   body?: (input: OpenPrTextInput<CV, RV>) => string;
@@ -87,7 +90,10 @@ export async function openPr<
   } = input;
   const pushedNames = contexts.filter((c) => c.pushed).map((c) => c.context.name).filter((name) => name.length > 0);
   const label = pushedNames.length > 0 ? pushedNames.join(', ') : branch.name;
-  const lumpName = input.lumpName ?? lumpNameFromBranch(branch.name);
+  const lumpName = input.lumpName ?? lumpNameFromBranch(
+    branch.name,
+    await readProjectBranchPrefix(workspacePath),
+  );
   const textInput = { branch, contexts };
   const resolvedTitle = title?.(textInput) ?? (lumpName ? getGitCommitMessage({ lumpName, contextName: label }) : `LUMP: ${label}`);
   const resolvedBody = body?.(textInput) ?? defaultBody({ label, contexts });
@@ -145,9 +151,25 @@ function defaultBody(input: { label: string; contexts: ReadonlyArray<OpenPrConte
   return sections.length > 0 ? sections.join('\n\n') : `LUMP contexts: ${label}`;
 }
 
-function lumpNameFromBranch(branchName: string): string | undefined {
-  if (!branchName.startsWith(LUMP_BRANCH_PREFIX)) return undefined;
-  const rest = branchName.slice(LUMP_BRANCH_PREFIX.length);
+async function readProjectBranchPrefix(workspacePath: string): Promise<string> {
+  try {
+    const raw = await fs.readFile(path.join(workspacePath, '.lumpcode', 'project.json'), 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null && 'branchPrefix' in parsed) {
+      const value = (parsed as { branchPrefix?: unknown }).branchPrefix;
+      if (typeof value === 'string' && value.length > 1 && value.endsWith('/')) {
+        return value;
+      }
+    }
+  } catch {
+    // Missing or unreadable project.json falls back to the default prefix.
+  }
+  return LUMP_BRANCH_PREFIX;
+}
+
+function lumpNameFromBranch(branchName: string, branchPrefix: string): string | undefined {
+  if (!branchName.startsWith(branchPrefix)) return undefined;
+  const rest = branchName.slice(branchPrefix.length);
   const slash = rest.indexOf('/');
   return slash > 0 ? rest.slice(0, slash) : undefined;
 }

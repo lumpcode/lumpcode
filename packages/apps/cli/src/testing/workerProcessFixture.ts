@@ -28,7 +28,6 @@ export async function spawnWorkerProcessFixture(input: {
   mode?: WorkerFixtureMode;
   legacy?: 'daemon' | 'supervisor';
   detached?: boolean;
-  cwd?: string;
 }): Promise<SpawnedWorkerFixture> {
   const readyDir = await fs.mkdtemp(path.join(os.tmpdir(), 'worker-fixture-'));
   const ready = path.join(readyDir, 'ready.json');
@@ -46,7 +45,7 @@ export async function spawnWorkerProcessFixture(input: {
     ready,
     ...(input.legacy ? ['--legacy', input.legacy] : []),
   ];
-  const child = spawn(process.execPath, args, { stdio: 'ignore', detached: input.detached ?? false, cwd: input.cwd ?? process.cwd() });
+  const child = spawn(process.execPath, args, { stdio: 'ignore', detached: input.detached ?? false });
   const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)));
   if (input.detached) child.unref();
   try {

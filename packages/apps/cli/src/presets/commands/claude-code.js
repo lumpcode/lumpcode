@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveClaudeCodeArgs } from './utils/resolveClaudeCodeArgs.js';
-import { createNdjsonPresenter } from './utils/presentNdjson.js';
+import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { presentClaudeCodeEvent } from './utils/presentClaudeCodeLine.js';
 import { claudeCodeSessionExists } from './utils/claudeCodeSessionExists.js';
 import { deleteClaudeCodeSession } from './utils/deleteClaudeCodeSession.js';
@@ -47,3 +47,28 @@ export const command = (async ({
 });
 
 export const presentOutput = () => createNdjsonPresenter(presentClaudeCodeEvent);
+
+function assistantText(content) {
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return undefined;
+    let parts;
+    for (const block of content) {
+        if (block?.type === 'tool_use') parts = [];
+        else if (block?.type === 'text' && typeof block.text === 'string') (parts ??= []).push(block.text);
+    }
+    return parts?.join('');
+}
+
+export const extractAnswer = ({ stdout }) => {
+    const events = parseNdjsonEvents(stdout);
+    if (!events) return undefined;
+    let result;
+    let text = '';
+    for (const event of events) {
+        if (event.type === 'result' && typeof event.result === 'string') result = event.result;
+        if (event.type !== 'assistant') continue;
+        const messageText = assistantText(event.message?.content);
+        if (messageText !== undefined) text = messageText;
+    }
+    return result ?? text;
+};

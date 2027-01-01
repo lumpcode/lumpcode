@@ -45,6 +45,21 @@ describe('createOrchestratorStatus', () => {
     expect(status.get().discoveryWorktreeSlots).toEqual(written.discoveryWorktreeSlots);
   });
 
+  it('setHealth writes health beside the other parts and replaces it whole', async () => {
+    const status = createOrchestratorStatus({ filePath });
+    await status.setBranches([{ branch: 'main', remoteSha: 'a'.repeat(40) }]);
+    const failedRead = { status: 'error' as const, checkedAt: '2026-12-13T10:01:00.000Z', lastOkAt: '2026-12-13T10:00:00.000Z', error: 'Could not resolve host' };
+    await status.setHealth({ git: { status: 'error', read: failedRead }, agents: [] });
+    expect((await read()).health).toEqual({ git: { status: 'error', read: failedRead }, agents: [] });
+
+    const ok = { status: 'ok' as const, checkedAt: '2026-12-13T10:02:00.000Z', lastOkAt: '2026-12-13T10:02:00.000Z' };
+    await status.setHealth({ git: { status: 'ok', read: ok, write: ok }, agents: [] });
+    const written = await read();
+    expect(written.health).toEqual({ git: { status: 'ok', read: ok, write: ok }, agents: [] });
+    expect(written.watchedBranches).toEqual([{ branch: 'main', remoteSha: 'a'.repeat(40) }]);
+    expect(status.get().health).toEqual(written.health);
+  });
+
   it('concurrent patches end with the latest state on disk', async () => {
     const status = createOrchestratorStatus({ filePath });
     await Promise.all(Array.from({ length: 20 }, (_, index) => status.setSlot({ index, held: index % 2 === 0 })));

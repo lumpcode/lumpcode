@@ -152,6 +152,36 @@ describe('readWorkerStatus', () => {
     expect((await read()).notes).toEqual([NO_GROUP_MESSAGE]);
   });
 
+  it('forwards health; a failing git check and each failing agent add a note after the should-run one', async () => {
+    await writeDesired('running');
+    const health = {
+      git: {
+        status: 'error' as const,
+        read: { status: 'ok' as const, checkedAt: '2026-12-16T10:00:30.000Z', lastOkAt: '2026-12-16T10:00:30.000Z' },
+        write: { status: 'error' as const, checkedAt: '2026-12-16T10:00:30.000Z', lastOkAt: '2026-12-16T09:55:00.000Z', error: 'Permission denied (publickey).' },
+      },
+      agents: [
+        { command: 'claude', status: 'ok' as const, checkedAt: '2026-12-16T10:00:00.000Z' },
+        { command: 'codex', status: 'error' as const, checkedAt: '2026-12-16T10:00:00.000Z', message: 'not logged in' },
+      ],
+    };
+    await writeOrchestratorStatus({ groups: [{ id: 'g', discoveryBranch: 'main', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok' }], health });
+
+    const status = await read();
+
+    expect(status.health).toEqual(health);
+    expect(status.notes).toEqual([WORKER_SHOULD_RUN_MESSAGE, 'git write check failed: Permission denied (publickey).', 'agent codex check failed: not logged in']);
+  });
+
+  it('a failing read check is the git note; health is absent when the orchestrator recorded none', async () => {
+    const failedRead = { status: 'error' as const, checkedAt: '2026-12-16T10:00:30.000Z', error: 'Could not resolve host: example.com' };
+    await writeOrchestratorStatus({ groups: [{ id: 'g', discoveryBranch: 'main', cron: { expression: '*/5 * * * *', timezone: 'UTC' }, state: 'ok' }], health: { git: { status: 'error', read: failedRead }, agents: [] } });
+    expect((await read()).notes).toEqual(['git read check failed: Could not resolve host: example.com']);
+
+    await writeOrchestratorStatus({ groups: [] });
+    expect((await read()).health).toBeUndefined();
+  });
+
   it('queued due items and LumpExecutions carry their position, oldest first', async () => {
     const due = openDueQueue(worker());
     await due.enqueue(fixtureDueItem('cron-g-20261216T1005Z-0', { dueAt: '2026-12-16T10:05:00.000Z' }));
