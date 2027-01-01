@@ -29,8 +29,6 @@ export {
   Input as FollowupListInput,
   Output as FollowupListOutput,
 } from './followup-list';
-export { command as login, Injections as LoginInjections, Input as LoginInput, Output as LoginOutput } from './login';
-export { command as logout, Injections as LogoutInjections, Input as LogoutInput, Output as LogoutOutput } from './logout';
 export { command as lumpCreate, Injections as LumpCreateInjections, Input as LumpCreateInput, Output as LumpCreateOutput } from './lump-create';
 export {
   command as lumpPlan,

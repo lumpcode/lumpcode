@@ -1,8 +1,3 @@
-import * as os from 'node:os';
-import * as path from 'node:path';
-
-export const AUTH_FILE_PATH = path.join(os.homedir(), '.lumpcode', 'auth.json');
-
 /** A group's cron when its file sets none, and the scaffolded `global` group's: every 5 minutes. */
 export const DEFAULT_GROUP_CRON = '*/5 * * * *';
 
