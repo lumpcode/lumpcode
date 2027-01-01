@@ -107,7 +107,7 @@ function artifactVariables(input: {
   return variables;
 }
 
-export async function resolveFeatureBacklogItem(input: {
+type ResolveFeatureBacklogItemInput = {
   item: FeatureBacklogItem;
   paths: BacklogPaths;
   projectRoot: string;
@@ -116,125 +116,101 @@ export async function resolveFeatureBacklogItem(input: {
   itemDiscoveryBranchPrefix: string;
   /** When true, read `stages` from parent desc.yml and set the `STAGES` variable. */
   stagesField?: boolean;
-}): Promise<BacklogItemResolution<FeatureBacklogStage>> {
-  const {
-    item,
-    paths,
-    projectRoot,
-    discoveryBranch,
-    primaryDiscoveryBranch,
-    itemDiscoveryBranchPrefix,
-    stagesField = false,
-  } = input;
+};
 
-  if (item.parentName === undefined) {
-    const todoDir = path.join(projectRoot, paths.backlogItemsDir, 'todo');
-    const ticketNames = await listUmbrellaTicketNames({
-      todoDir,
-      parentName: item.name,
+/**
+ * An umbrella with tickets resolves to its `completion` stage, depending on every ticket, but only
+ * on its own campaign branch and while not completed. `undefined` when the item is no umbrella.
+ */
+async function resolveUmbrellaCompletion(
+  input: ResolveFeatureBacklogItemInput,
+): Promise<BacklogItemResolution<FeatureBacklogStage> | undefined> {
+  const { item, paths, projectRoot, discoveryBranch, itemDiscoveryBranchPrefix } = input;
+  if (item.parentName !== undefined) return undefined;
+  const ticketNames = await listUmbrellaTicketNames({
+    todoDir: path.join(projectRoot, paths.backlogItemsDir, 'todo'),
+    parentName: item.name,
+  });
+  if (ticketNames.length === 0) return undefined;
+
+  const onOwnCampaignBranch =
+    classifyDiscoveryScan(discoveryBranch, input.primaryDiscoveryBranch, itemDiscoveryBranchPrefix) === 'itemCampaign'
+    && itemNameFromCampaignBranch(discoveryBranch, itemDiscoveryBranchPrefix) === item.name;
+  if (item.completedAt || !onOwnCampaignBranch) return { ignored: true };
+  return {
+    stage: 'completion',
+    contextName: item.name,
+    additionalDependsOnContexts: ticketNames.map((ticketName) => `${item.name}-${ticketName}`),
+  };
+}
+
+/** Without `requirements.md`, only an agent-written `req` or a `directImpl` workflow with no test stage can run. */
+function stageWithoutRequirements(workflow: FeatureBacklogWorkflow): FeatureBacklogStage | undefined {
+  const wants = (stage: FeatureBacklogWorkflowStage) => workflow.includes(stage);
+  if (wants('manualReq')) return undefined;
+  if (wants('req')) return 'req';
+  if (wants('testPlan') || wants('testImpl')) return undefined;
+  return resolveTerminal(workflow) === 'directImpl' ? 'directImpl' : undefined;
+}
+
+/**
+ * The first workflow stage whose artifact is still missing, or `undefined` while the item waits:
+ * on manual requirements, on requirements a later stage needs, or on a pushed `testImpl` branch.
+ */
+async function nextFeatureStage(
+  input: ResolveFeatureBacklogItemInput & {
+    workflow: FeatureBacklogWorkflow;
+    contextBaseName: string;
+    hasReq: boolean;
+    hasTestPlan: boolean;
+  },
+): Promise<FeatureBacklogStage | undefined> {
+  const { workflow } = input;
+  if (!input.hasReq) return stageWithoutRequirements(workflow);
+  if (workflow.includes('testPlan') && !input.hasTestPlan) return 'testPlan';
+  if (workflow.includes('testImpl')) {
+    const testImplStatus = await getContextStatus({
+      projectRoot: input.projectRoot,
+      contextName: featureContextName(input.contextBaseName, 'testImpl'),
+      lumpName: input.paths.lumpName,
+      baseBranch: input.discoveryBranch,
     });
-    if (ticketNames.length > 0) {
-      if (item.completedAt) {
-        return { ignored: true };
-      }
-      if (
-        classifyDiscoveryScan(
-          discoveryBranch,
-          primaryDiscoveryBranch,
-          itemDiscoveryBranchPrefix,
-        ) !== 'itemCampaign'
-        || itemNameFromCampaignBranch(discoveryBranch, itemDiscoveryBranchPrefix) !== item.name
-      ) {
-        return { ignored: true };
-      }
-      return {
-        stage: 'completion',
-        contextName: item.name,
-        additionalDependsOnContexts: ticketNames.map(
-          (ticketName) => `${item.name}-${ticketName}`,
-        ),
-      };
-    }
+    if (testImplStatus === 'branchPushed') return undefined;
+    if (testImplStatus !== 'finished') return 'testImpl';
   }
+  return resolveTerminal(workflow);
+}
 
-  const contextBaseName = featureItemContextBaseName(item);
+export async function resolveFeatureBacklogItem(
+  input: ResolveFeatureBacklogItemInput,
+): Promise<BacklogItemResolution<FeatureBacklogStage>> {
+  const umbrellaCompletion = await resolveUmbrellaCompletion(input);
+  if (umbrellaCompletion !== undefined) return umbrellaCompletion;
+
+  const { item, paths, projectRoot, stagesField = false } = input;
   const workflow = await resolveItemWorkflow({ item, paths, projectRoot, stagesField });
-
-  if (
-    item.manual === true
-    || !!item.completedAt
-    || !itemIsEligibleForDiscoveryScan({
-      itemName: item.name,
-      parentName: item.parentName,
-      discoveryBranch,
-      workflow,
-      primaryDiscoveryBranch,
-      itemDiscoveryBranchPrefix,
-    })
-  ) {
-    return { ignored: true };
-  }
+  const eligible = itemIsEligibleForDiscoveryScan({
+    itemName: item.name,
+    parentName: item.parentName,
+    discoveryBranch: input.discoveryBranch,
+    workflow,
+    primaryDiscoveryBranch: input.primaryDiscoveryBranch,
+    itemDiscoveryBranchPrefix: input.itemDiscoveryBranchPrefix,
+  });
+  if (item.manual === true || !!item.completedAt || !eligible) return { ignored: true };
 
   const itemDir = path.join(paths.backlogItemsDir, 'todo', item.todoRelativeDir);
   const reqFilePath = path.join(itemDir, 'requirements.md');
   const testPlanFilePath = path.join(itemDir, 'testPlan.md');
   const hasReq = await pathExists(path.join(projectRoot, reqFilePath));
   const hasTestPlan = await pathExists(path.join(projectRoot, testPlanFilePath));
-  const wants = (stage: FeatureBacklogWorkflowStage) => workflow.includes(stage);
-  const terminal = resolveTerminal(workflow);
+  const contextBaseName = featureItemContextBaseName(item);
 
-  const resolveStage = (stage: FeatureBacklogStage): BacklogItemResolution<FeatureBacklogStage> => ({
+  const stage = await nextFeatureStage({ ...input, workflow, contextBaseName, hasReq, hasTestPlan });
+  if (stage === undefined) return { ignored: true };
+  return {
     stage,
     contextName: featureContextName(contextBaseName, stage),
-    variables: artifactVariables({
-      stage,
-      workflow,
-      reqFilePath,
-      testPlanFilePath,
-      hasReq,
-      hasTestPlan,
-      stagesField,
-    }),
-  });
-
-  if (wants('manualReq') && !hasReq) {
-    return { ignored: true };
-  }
-
-  if (wants('req') && !hasReq) {
-    return resolveStage('req');
-  }
-
-  if (!hasReq && (wants('testPlan') || wants('testImpl'))) {
-    return { ignored: true };
-  }
-
-  if (wants('testPlan') && !hasTestPlan) {
-    return resolveStage('testPlan');
-  }
-
-  if (wants('testImpl')) {
-    const testsImplContextName = featureContextName(contextBaseName, 'testImpl');
-    const testsImplStatus = await getContextStatus({
-      projectRoot,
-      contextName: testsImplContextName,
-      lumpName: paths.lumpName,
-      baseBranch: discoveryBranch,
-    });
-
-    if (testsImplStatus === 'branchPushed') {
-      return { ignored: true };
-    }
-    if (testsImplStatus !== 'finished') {
-      return resolveStage('testImpl');
-    }
-  }
-
-  if (terminal === 'directImpl') {
-    return resolveStage('directImpl');
-  }
-  if (!hasReq) {
-    return { ignored: true };
-  }
-  return resolveStage('impl');
+    variables: artifactVariables({ stage, workflow, reqFilePath, testPlanFilePath, hasReq, hasTestPlan, stagesField }),
+  };
 }
