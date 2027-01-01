@@ -12,6 +12,20 @@ import {
 import { resolvePrimaryBranch, resolvePrimaryBranches } from '../resolvePrimaryBranches';
 import { validateLumpDiscoveryBranchAllowlist } from '../validateLumpDiscoveryBranchAllowlist';
 
+type DiscoveryContext = {
+  lumpName: string;
+  localConfigFolderPath: string;
+  mode: LocalConfig['mode'];
+  primaryBranch: string;
+  primaryBranches: string[];
+};
+
+/**
+ * The concrete branch a lump discovers on. Shared mode returns the primary branch (a
+ * `--discoveryBranch` flag is ignored unless `honorDiscoveryBranchOptInShared`). Otherwise a
+ * concrete flag must match the lump's discovery rules, and without a flag the first exact rule
+ * is used; dedicated mode also requires the branch to be allowed by `primaryBranches`.
+ */
 export async function resolveEffectiveDiscoveryBranch(input: {
   discoveryBranchOpt?: string;
   lumpName: string;
@@ -23,20 +37,7 @@ export async function resolveEffectiveDiscoveryBranch(input: {
   /** Inspect commands: honor concrete `--discoveryBranch` in shared (no checkout). */
   honorDiscoveryBranchOptInShared?: boolean;
 }): Promise<Success<string> | Failure<string>> {
-  const {
-    discoveryBranchOpt,
-    lumpName,
-    localConfigFolderPath,
-    localConfig,
-    logger,
-    warnSharedDiscoveryBranchIgnored = false,
-    honorDiscoveryBranchOptInShared = false,
-  } = input;
-
-  const trimmedOpt = discoveryBranchOpt?.trim();
-  const shouldHonorSharedFlag =
-    localConfig.mode === 'shared' && honorDiscoveryBranchOptInShared && !!trimmedOpt;
-
+  const { localConfig, logger } = input;
   let primaryBranch: string;
   try {
     primaryBranch = resolvePrimaryBranch(localConfig, logger);
@@ -44,94 +45,83 @@ export async function resolveEffectiveDiscoveryBranch(input: {
     return failure(err instanceof Error ? err.message : String(err));
   }
 
-  if (trimmedOpt && localConfig.mode === 'shared' && !shouldHonorSharedFlag) {
-    if (warnSharedDiscoveryBranchIgnored) {
+  const flag = input.discoveryBranchOpt?.trim() || undefined;
+  if (localConfig.mode === 'shared' && !(flag && input.honorDiscoveryBranchOptInShared)) {
+    if (flag && input.warnSharedDiscoveryBranchIgnored) {
       logger?.info(
         '--discoveryBranch is ignored in shared mode; discovery workspace state is operator-managed.',
       );
     }
-  }
-
-  if (localConfig.mode === 'shared' && !shouldHonorSharedFlag) {
     return success(primaryBranch);
   }
 
-  const effectivePrimaryBranches = resolvePrimaryBranches(localConfig, logger);
-
-  if (trimmedOpt) {
-    if (isGitRefGlob(trimmedOpt)) {
-      return failure(
-        `--discoveryBranch must be a concrete branch name, not a pattern (got "${trimmedOpt}")`,
-      );
-    }
-
-    const allowlistResult = validateLumpDiscoveryBranchAllowlist({
-      mode: localConfig.mode,
-      lumpName,
-      resolvedDiscoveryBranch: trimmedOpt,
-      effectivePrimaryBranches,
-    });
-    if (!allowlistResult.success) {
-      return failure(allowlistResult.data);
-    }
-
-    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-    if (!jsConfResult.success) {
-      return failure(jsConfResult.data);
-    }
-
-    const rulesResult = normalizeDiscoveryRules({
-      lumpConfig: jsConfResult.data,
-      primaryBranch,
-    });
-    if (!rulesResult.success) {
-      return failure(rulesResult.data);
-    }
-
-    if (
-      !discoveryRulesMatchScanBranch({
-        rules: rulesResult.data,
-        scanBranch: trimmedOpt,
-      })
-    ) {
-      return failure(
-        `Lump "${lumpName}" discovery rules [${rulesResult.data.join(', ')}] `
-        + `do not match --discoveryBranch "${trimmedOpt}"`,
-      );
-    }
-
-    return success(trimmedOpt);
-  }
-
-  const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-  if (!jsConfResult.success) {
-    return failure(jsConfResult.data);
-  }
-
-  const rulesResult = normalizeDiscoveryRules({
-    lumpConfig: jsConfResult.data,
+  const context: DiscoveryContext = {
+    lumpName: input.lumpName,
+    localConfigFolderPath: input.localConfigFolderPath,
+    mode: localConfig.mode,
     primaryBranch,
-  });
-  if (!rulesResult.success) {
-    return failure(rulesResult.data);
-  }
+    primaryBranches: resolvePrimaryBranches(localConfig, logger),
+  };
+  return flag === undefined ? resolveFromLumpRules(context) : resolveFromFlag(context, flag);
+}
 
-  const firstExact = firstExactDiscoveryRule(rulesResult.data);
-  if (firstExact === undefined) {
+/** A concrete `--discoveryBranch`: allowlisted first, then checked against the lump's rules. */
+async function resolveFromFlag(
+  context: DiscoveryContext,
+  flag: string,
+): Promise<Success<string> | Failure<string>> {
+  if (isGitRefGlob(flag)) {
     return failure(
-      `Lump "${lumpName}" discovery rules are pattern-only; pass --discoveryBranch <concrete branch>`,
+      `--discoveryBranch must be a concrete branch name, not a pattern (got "${flag}")`,
     );
   }
+  const allowed = checkAllowlist(context, flag);
+  if (!allowed.success) return allowed;
 
-  const allowlistResult = validateLumpDiscoveryBranchAllowlist({
-    mode: localConfig.mode,
-    lumpName,
-    resolvedDiscoveryBranch: firstExact,
-    effectivePrimaryBranches,
-  });
-  if (!allowlistResult.success) {
-    return failure(allowlistResult.data);
+  const rules = await loadDiscoveryRules(context);
+  if (!rules.success) return rules;
+  if (!discoveryRulesMatchScanBranch({ rules: rules.data, scanBranch: flag })) {
+    return failure(
+      `Lump "${context.lumpName}" discovery rules [${rules.data.join(', ')}] `
+      + `do not match --discoveryBranch "${flag}"`,
+    );
   }
+  return success(flag);
+}
 
+/** No flag: the lump's first exact discovery rule, which must pass the allowlist. */
+async function resolveFromLumpRules(
+  context: DiscoveryContext,
+): Promise<Success<string> | Failure<string>> {
+  const rules = await loadDiscoveryRules(context);
+  if (!rules.success) return rules;
+  const firstExact = firstExactDiscoveryRule(rules.data);
+  if (firstExact === undefined) {
+    return failure(
+      `Lump "${context.lumpName}" discovery rules are pattern-only; `
+      + 'pass --discoveryBranch <concrete branch>',
+    );
+  }
+  const allowed = checkAllowlist(context, firstExact);
+  if (!allowed.success) return allowed;
   return success(firstExact);
+}
+
+async function loadDiscoveryRules({
+  lumpName,
+  localConfigFolderPath,
+  primaryBranch,
+}: DiscoveryContext): Promise<Success<string[]> | Failure<string>> {
+  const jsConfig = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
+  if (!jsConfig.success) return jsConfig;
+  return normalizeDiscoveryRules({ lumpConfig: jsConfig.data, primaryBranch });
+}
+
+function checkAllowlist(context: DiscoveryContext, branch: string) {
+  return validateLumpDiscoveryBranchAllowlist({
+    mode: context.mode,
+    lumpName: context.lumpName,
+    resolvedDiscoveryBranch: branch,
+    effectivePrimaryBranches: context.primaryBranches,
+  });
 }
