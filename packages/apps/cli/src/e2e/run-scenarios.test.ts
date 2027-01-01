@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createLumpWorkBranch } from '../testing';
-import { lumpWorktreePath } from '../utils/getLumpWorktreePath';
+import { executionWorktreePath } from '../utils/executionWorktree';
 import {
   createE2eLoopLumpConfigJs,
   e2eCliInvocation,
@@ -110,7 +110,7 @@ describe('E2E run scenarios', () => {
       filePath: e2eWorktreeCwdProbePath(lumpName),
     });
     expect(e2ePathIncludesWorktreeSegment(branchWorkspaceCwd)).toBe(true);
-    const wt = lumpWorktreePath({ executionWorkspacePath: project.projectRoot, branchName: branch });
+    const wt = executionWorktreePath({ projectRoot: project.projectRoot, branch });
     await expect(fs.access(wt)).rejects.toThrow();
     await expectNoExecutionLeftovers(project.projectRoot, lumpName);
     expect(git('rev-parse --abbrev-ref HEAD', project.projectRoot)).toBe('main');
