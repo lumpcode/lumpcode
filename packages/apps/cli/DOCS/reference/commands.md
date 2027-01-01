@@ -62,7 +62,7 @@ Creates `.lumpcode/` (`project.json`, `local.json`, the `global` group in `group
 
 ### `lumpcode lump-create <lumpName>`
 
-Scaffolds `config.ts` (default) or `config.js` with `--config js`: a `contexts` function plus a one-prompt [`workflow`](../author/workflows.md), with `agent: { command: 'claude-code' }` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` cannot contain `/` or `.` / `..`. Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
+Scaffolds `config.ts` (default) or `config.js` with `--config js`: a `contexts` function plus a one-prompt [`workflow`](../author/workflows.md), with `agent: { command: 'claude-code' }` unless `project.json` or `local.json` already sets a default `command`. `--config` takes `ts` or `js`. Fails if a config already exists in that folder. `lumpName` must be a [valid lump name](../config/lump.md). Like `setup`, it writes `.lumpcode/tsconfig.json` when missing.
 
 ## Worker
 

@@ -19,7 +19,7 @@ export type BranchName = Tagged<string, 'BranchName'>;
 /** Validated context identifier unique within a lump (`[A-Za-z0-9_-]+`). */
 export type ContextName = Tagged<string, 'ContextName'>;
 
-/** Lump folder name under `.lumpcode/lumps/`. */
+/** Lump folder name under `.lumpcode/lumps/` (`[A-Za-z0-9_-]+`). */
 export type LumpName = Tagged<string, 'LumpName'>;
 
 /** Git commit SHA (full or abbreviated hex object id). */

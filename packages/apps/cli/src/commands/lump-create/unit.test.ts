@@ -240,7 +240,7 @@ describe('lump-create command', () => {
     });
 
     expectFailure(result);
-    expect(result.data.messages[0]).toContain('path separators');
+    expect(result.data.messages[0]).toBe('Lump name "bad/name" must use only letters, digits, - and _');
   });
 
   it('names a shipped preset tag as agent.command in every stub format', async () => {

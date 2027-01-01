@@ -1,6 +1,6 @@
 # Lump config
 
-Every field of `config.ts` in `.lumpcode/lumps/<lumpName>/`. Two pieces are required: the `contexts` the work comes from, and the `workflow` that does it. Everything else overrides a default.
+Every field of `config.ts` in `.lumpcode/lumps/<lumpName>/`. The folder name is the lump name: letters, digits, `-` and `_` only (`^[a-zA-Z0-9_-]+$`); commands reject any other name and the worker ignores the folder. Two pieces are required: the `contexts` the work comes from, and the `workflow` that does it. Everything else overrides a default.
 
 Preview with `lumpcode lump-plan <lumpName>` before you spend tokens.
 
