@@ -18,8 +18,6 @@ export async function resolveEffectiveDiscoveryBranch(input: {
   localConfigFolderPath: string;
   localConfig: LocalConfig;
   logger?: Logger;
-  /** When true, log once if discoveryBranchOpt is ignored in shared mode. */
-  warnSharedDiscoveryBranchIgnored?: boolean;
   /** Inspect commands: honor concrete `--discoveryBranch` in shared (no checkout). */
   honorDiscoveryBranchOptInShared?: boolean;
 }): Promise<Success<string> | Failure<string>> {
@@ -29,13 +27,10 @@ export async function resolveEffectiveDiscoveryBranch(input: {
     localConfigFolderPath,
     localConfig,
     logger,
-    warnSharedDiscoveryBranchIgnored = false,
     honorDiscoveryBranchOptInShared = false,
   } = input;
 
   const trimmedOpt = discoveryBranchOpt?.trim();
-  const shouldHonorSharedFlag =
-    localConfig.mode === 'shared' && honorDiscoveryBranchOptInShared && !!trimmedOpt;
 
   let primaryBranch: string;
   try {
@@ -44,15 +39,7 @@ export async function resolveEffectiveDiscoveryBranch(input: {
     return failure(err instanceof Error ? err.message : String(err));
   }
 
-  if (trimmedOpt && localConfig.mode === 'shared' && !shouldHonorSharedFlag) {
-    if (warnSharedDiscoveryBranchIgnored) {
-      logger?.info(
-        '--discoveryBranch is ignored in shared mode; discovery workspace state is operator-managed.',
-      );
-    }
-  }
-
-  if (localConfig.mode === 'shared' && !shouldHonorSharedFlag) {
+  if (localConfig.mode === 'shared' && !(honorDiscoveryBranchOptInShared && trimmedOpt)) {
     return success(primaryBranch);
   }
 
@@ -74,33 +61,6 @@ export async function resolveEffectiveDiscoveryBranch(input: {
     if (!allowlistResult.success) {
       return failure(allowlistResult.data);
     }
-
-    const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
-    if (!jsConfResult.success) {
-      return failure(jsConfResult.data);
-    }
-
-    const rulesResult = normalizeDiscoveryRules({
-      lumpConfig: jsConfResult.data,
-      primaryBranch,
-    });
-    if (!rulesResult.success) {
-      return failure(rulesResult.data);
-    }
-
-    if (
-      !discoveryRulesMatchScanBranch({
-        rules: rulesResult.data,
-        scanBranch: trimmedOpt,
-      })
-    ) {
-      return failure(
-        `Lump "${lumpName}" discovery rules [${rulesResult.data.join(', ')}] `
-        + `do not match --discoveryBranch "${trimmedOpt}"`,
-      );
-    }
-
-    return success(trimmedOpt);
   }
 
   const jsConfResult = await getJsConfigFromLumpName({ lumpName, localConfigFolderPath });
@@ -114,6 +74,16 @@ export async function resolveEffectiveDiscoveryBranch(input: {
   });
   if (!rulesResult.success) {
     return failure(rulesResult.data);
+  }
+
+  if (trimmedOpt) {
+    if (!discoveryRulesMatchScanBranch({ rules: rulesResult.data, scanBranch: trimmedOpt })) {
+      return failure(
+        `Lump "${lumpName}" discovery rules [${rulesResult.data.join(', ')}] `
+        + `do not match --discoveryBranch "${trimmedOpt}"`,
+      );
+    }
+    return success(trimmedOpt);
   }
 
   const firstExact = firstExactDiscoveryRule(rulesResult.data);

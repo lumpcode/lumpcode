@@ -229,7 +229,6 @@ async function runShared(request: RunRequest): Promise<RunResult> {
     lumpName,
     localConfigFolderPath,
     localConfig,
-    warnSharedDiscoveryBranchIgnored: true,
   });
   if (!discoveryResult.success) return commandFailure(discoveryResult.data);
 
