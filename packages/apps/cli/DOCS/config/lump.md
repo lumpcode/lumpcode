@@ -20,7 +20,7 @@ Load precedence: **`config.ts` > `config.js`**. `lump-create` scaffolds `config.
 
 | What | `.ts` |
 | --- | --- |
-| Lump config, the modules it imports, `.lumpcode/commands/<name>` | yes (`.ts` before `.js`) |
+| Lump config, the modules it imports, `.lumpcode/commands/<name>`, `~/.lumpcode/commands/<name>` | yes (`.ts` before `.js`) |
 | Shipped presets | `.js` only |
 
 ## Required
@@ -61,7 +61,7 @@ contexts: tickets,
 Not a file path and not a shell snippet. [Agents](../author/agents.md), [Types](types.md).
 
 ```ts config.ts
-agent: { command: 'claude-code', model: 'gpt-5' },
+agent: { command: 'claude-code', model: 'sonnet' },
 
 agent: { command: myAgent },
 ```
@@ -83,14 +83,14 @@ agent: { command: myAgent },
 | `baseBranch` | Exact execution branch. Omit to use the concrete discovery / primary branch. May be `({ effectiveDiscoveryBranch, contexts }) => string`. |
 | `discoveryBranch` / `discoveryBranches` | Where a dedicated worker finds this lump. Mutually exclusive. Globs allowed. Ignored for `run` in shared mode. |
 | `numberOfContextsPerBranch` | Default `1`. Raise it to group small diffs. |
-| `maximumNumberOfConcurrentBranches` | Skip the run when that many `lump/<name>/*` branches on origin are still open; in `dedicated` mode `lumpcode run` exits with an error naming the cap and the open branches. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a non-lump branch, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
+| `maximumNumberOfConcurrentBranches` | Skip the run when that many `<branchPrefix><name>/*` branches (`lump/<name>/*` by default) on origin are still open; in `dedicated` mode `lumpcode run` exits with an error naming the cap and the open branches. A branch stops counting when every `LUMP: <name> - <context>` line it carries is already on a branch outside that prefix, or when its tip already is. [Day to day](../start/worker.md#day-to-day-on-your-laptop). |
 | `maxParallelRuns` | Dedicated mode only. Positive integer: at most that many runs of this lump queued or running at once, whatever the worker's `maxParallelRun`. Unlike `maximumNumberOfConcurrentBranches`, a pushed branch waiting for review does not count, so with `maximumNumberOfConcurrentBranches: 2` and `maxParallelRuns: 1` the next run can start once the previous one has finished, while its branch waits for review. When it is reached, the worker plans nothing more for the lump and `lumpcode run` exits with an error naming the cap. Omitted: no per-lump limit. |
 | `disabled` | Soft-skip on `run` and on the worker (exit 0). Boolean or function. |
 | `keepHistory` | Write each call's prompt and output as YAML per context. Gitignored. |
 | `writeTranscripts` | Worker clone only. Omit or `true` writes the transcript file. `false` skips it. Lump > local > project. |
 | `verbose` | Extra engine logs. Also on with `lumpcode run --verbose`. |
 
-There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs and no branch-name field: the CLI generates git setup from `local.json` and `baseBranch`, and names branches `lump/<lumpName>/<contexts…>`. `lump-plan` skips the post-teardown hook.
+There are **no** `setupWorkspaceFn` / `teardownWorkspaceFn` knobs and no branch-name field on a lump: the CLI generates git setup from `local.json` and `baseBranch`, and names work branches `lump/<lumpName>/<contextName>`, or `lump/<lumpName>/<run id>` when the branch carries several contexts. To change the `lump/` part for the whole project, set [`branchPrefix`](project.md#work-branch-prefix) in `project.json`. `lump-plan` prints the planned branch and the generated git commands.
 
 ```ts config.ts
 import { defineConfig, fromPathTemplate } from 'lumpcode'
