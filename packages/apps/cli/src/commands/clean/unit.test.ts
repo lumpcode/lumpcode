@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LUMP_BRANCH_PREFIX, REFS_HEADS_PREFIX } from '../../consts';
 import { createLumpWorkBranch, createRemoteTestProject, expectFailure, expectSuccess, gitCurrentBranch, writeLocalJson } from '../../testing';
 import { removeFollowupRecord, writeFollowupRecord } from '../../testing/followupRecordFixtures';
+import { writeProjectJson } from '../../testing/multiBranchFixtures';
 import { execGit, removeTempTestDirs } from '../../utils';
 import { executionWorktreePath } from '../../utils/executionWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
@@ -449,5 +450,42 @@ exit 0
     expect(await fs.readFile(path.join(worktreePath, 'agent-work.txt'), 'utf8')).toBe('in progress');
     expect(execGit(`branch --list ${running}`, projectRoot)).toContain(running);
     expect(execGit('ls-remote --heads origin', projectRoot)).toContain(`${REFS_HEADS_PREFIX}${running}`);
+  });
+
+  describe('custom branchPrefix (project.json not on origin/main: read from disk)', () => {
+    function pushBranch(branch: string, message: string): void {
+      execGit('checkout main', projectRoot);
+      execGit(`checkout -b ${branch}`, projectRoot);
+      execGit(`commit --allow-empty -m "${message}"`, projectRoot);
+      execGit(`push origin ${branch}`, projectRoot);
+      execGit('checkout main', projectRoot);
+    }
+
+    beforeEach(async () => {
+      await writeProjectJson(path.join(projectRoot, '.lumpcode'), { projectName: 'clean-test', branchPrefix: 'auto/' });
+      pushBranch('auto/myLump/button', getGitCommitMessage({ lumpName: 'myLump', contextName: 'button' }));
+      pushBranch('auto/myLump/form', getGitCommitMessage({ lumpName: 'myLump', contextName: 'form' }));
+      pushBranch('feature/keep', 'human work');
+      createLumpWorkBranch({ projectRoot, lumpName: 'myLump', contextName: 'legacy', useMarkerMessage: true });
+    });
+
+    const remoteHeads = () => execGit('for-each-ref "--format=%(refname:short)" refs/heads', bareDir).split('\n').filter(Boolean).sort();
+
+    it('deletes only branches under branchPrefix, locally and on the remote', async () => {
+      const result = await makeHandler()({ options: {}, arguments: {} });
+
+      expectSuccess(result);
+      expect(result.data.data!.deletedBranches.sort()).toEqual(['auto/myLump/button', 'auto/myLump/form']);
+      expect(remoteHeads()).toEqual(['feature/keep', `${LUMP_BRANCH_PREFIX}myLump/legacy`, 'main']);
+      expect(execGit('branch --list "auto/*"', projectRoot)).toBe('');
+    });
+
+    it('contextName finds the marker on a branchPrefix branch', async () => {
+      const result = await makeHandler()({ options: { lumpName: 'myLump', contextName: 'button' }, arguments: {} });
+
+      expectSuccess(result);
+      expect(result.data.data!.deletedBranches).toEqual(['auto/myLump/button']);
+      expect(remoteHeads()).toEqual(['auto/myLump/form', 'feature/keep', `${LUMP_BRANCH_PREFIX}myLump/legacy`, 'main']);
+    });
   });
 });

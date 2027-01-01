@@ -1,5 +1,7 @@
 import * as z from 'zod';
 
+import { LUMP_BRANCH_PREFIX } from '../../consts';
+import { branchMatchesGitGlob } from '../branchMatchesGitGlob';
 import { ignoredJsonSchemaKey } from '../ignoredJsonSchemaKey';
 import { isProjectName } from '../isProjectName';
 import { isCommandFileRef } from '../lumpConfigPathRef';
@@ -40,6 +42,54 @@ const sharedPrimaryFields = {
   primaryBranches: primaryBranchesSchema.optional(),
 } as const;
 
+const BRANCH_PREFIX_SEGMENT = /^[A-Za-z0-9._-]+$/;
+
+function isValidBranchPrefixSegment(segment: string): boolean {
+  return BRANCH_PREFIX_SEGMENT.test(segment)
+    && !segment.includes('..')
+    && !segment.startsWith('.')
+    && !segment.startsWith('-')
+    && !segment.endsWith('.')
+    && !segment.endsWith('.lock');
+}
+
+/** Work-branch namespace: one or more git refname segments, each followed by `/` (e.g. `auto/`). */
+const branchPrefixSchema = z
+  .string()
+  .refine(
+    (value) => value.endsWith('/') && value.slice(0, -1).split('/').every(isValidBranchPrefixSegment),
+    { message: 'branchPrefix must be one or more git refname segments ending with "/" (e.g. "auto/")' },
+  );
+
+/**
+ * Rejects a `branchPrefix` (default `lump/`) whose namespace overlaps a primary source: segment by
+ * segment over the shorter of the two, every primary segment (exact or glob) matches the prefix one.
+ * Covers a primary inside the prefix (`auto/*`) and git D/F collisions (`main` with `main/`).
+ */
+function refineBranchPrefixOverlap(
+  value: { branchPrefix?: string; primaryBranch?: string; projectBaseBranch?: string; primaryBranches?: string[] },
+  ctx: z.RefinementCtx,
+): void {
+  const prefixSegments = (value.branchPrefix ?? LUMP_BRANCH_PREFIX).slice(0, -1).split('/');
+  const primaries = [value.primaryBranch, value.projectBaseBranch, ...(value.primaryBranches ?? [])];
+  for (const primary of primaries) {
+    if (primary === undefined) continue;
+    const primarySegments = primary.split('/');
+    const length = Math.min(primarySegments.length, prefixSegments.length);
+    const overlaps = primarySegments
+      .slice(0, length)
+      .every((pattern, i) => branchMatchesGitGlob({ pattern, branch: prefixSegments[i] ?? '' }));
+    if (overlaps) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `branchPrefix "${value.branchPrefix ?? LUMP_BRANCH_PREFIX}" overlaps primary branch "${primary}": pick a disjoint namespace`,
+        path: ['branchPrefix'],
+      });
+      return;
+    }
+  }
+}
+
 const sharedLumpDefaultFields = {
   command: tagCommandSchema.optional(),
   maximumNumberOfConcurrentBranches: z.number().optional(),
@@ -79,9 +129,10 @@ export const projectJsonConfigSchema = ignoredJsonSchemaKey(
       ...sharedPrimaryFields,
       ...sharedLumpDefaultFields,
       ...sharedRefreshCommandField,
+      branchPrefix: branchPrefixSchema.optional(),
     })
     .strict(),
-);
+).superRefine(refineBranchPrefixOverlap);
 
 export const localJsonConfigSchema = ignoredJsonSchemaKey(
   z
@@ -143,11 +194,13 @@ export const resolvedProjectLocalConfigSchema = z
     ...sharedPrimaryFields,
     ...sharedLumpDefaultFields,
     ...sharedRefreshCommandField,
+    branchPrefix: branchPrefixSchema.optional(),
     verbose: z.boolean().optional(),
     ...logRetentionField,
   })
   .strict()
   .superRefine((value, ctx) => {
+    refineBranchPrefixOverlap(value, ctx);
     if (!hasPrimarySource(value)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

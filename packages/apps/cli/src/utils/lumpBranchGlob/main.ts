@@ -1,6 +1,7 @@
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 
-export function lumpBranchGlob(input: { lumpName?: string } = {}): string {
-  const { lumpName } = input;
-  return lumpName ? `${LUMP_BRANCH_PREFIX}${lumpName}/*` : `${LUMP_BRANCH_PREFIX}*`;
+/** `<branchPrefix><lumpName>/*`, or `<branchPrefix>*` without a lump (default prefix `lump/`). */
+export function lumpBranchGlob(input: { lumpName?: string | undefined; branchPrefix?: string | undefined } = {}): string {
+  const { lumpName, branchPrefix = LUMP_BRANCH_PREFIX } = input;
+  return lumpName ? `${branchPrefix}${lumpName}/*` : `${branchPrefix}*`;
 }

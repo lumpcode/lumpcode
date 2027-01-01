@@ -13,6 +13,7 @@ import {
 } from '../../testing/followupHostProject';
 import { execGit } from '../execGit';
 import { findExecutionWorktree } from '../executionWorktree';
+import { type FollowupCloseReason, openFollowupRegistry } from '../followupRegistry';
 import { pollUntil } from '../pollUntil';
 import { readOwnStartId } from '../processStartId';
 import * as workerLocks from '../workerLocks';
@@ -25,6 +26,12 @@ const { acquireFollowupHostLock } = workerLocks as unknown as {
 
 const ID = 'le-host00001';
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
+
+/** Sets `closeRequest` under the record lock, as `requestFollowupClose` does, so a host update cannot drop it. */
+async function requestClose(p: FollowupHostProject, reason: FollowupCloseReason): Promise<void> {
+  const registry = openFollowupRegistry({ ...p.worker, logger: createSpyLogger() });
+  await registry.update(ID, (record) => ({ ...record, closeRequest: { reason, requestedAt: new Date().toISOString() } }));
+}
 
 /** A `followup` that writes `started` then resolves: the host stays alive until closed or stopped. */
 const startedFollowup = (p: FollowupHostProject) => `  async followup() {
@@ -233,8 +240,7 @@ describePosix('runFollowupHost', () => {
     const host = startHost({ closePollIntervalMs: 100 });
     await waitForMarker('started');
 
-    const record = await p.readRecord(ID);
-    await p.writeRecord(ID, { ...record, closeRequest: { reason: 'closed', requestedAt: new Date().toISOString() } });
+    await requestClose(p, 'closed');
 
     expect(await host.outcome).toBe('closed');
     await expectClosedAndCleaned();
@@ -253,8 +259,7 @@ describePosix('runFollowupHost', () => {
     const host = startHost({ closePollIntervalMs: 100 });
     await waitForMarker('started');
 
-    const record = await p.readRecord(ID);
-    await p.writeRecord(ID, { ...record, closeRequest: { reason: 'closed', requestedAt: new Date().toISOString() } });
+    await requestClose(p, 'closed');
 
     expect(await host.outcome).toBe('closed');
     expect(await p.hasMarker('sawClosed')).toBe(true);
@@ -266,8 +271,7 @@ describePosix('runFollowupHost', () => {
     const host = startHost({ closePollIntervalMs: 600_000 });
     await waitForMarker('started');
 
-    const record = await p.readRecord(ID);
-    await p.writeRecord(ID, { ...record, closeRequest: { reason: 'branchDeleted', requestedAt: new Date().toISOString() } });
+    await requestClose(p, 'branchDeleted');
     host.signals.emit('SIGUSR1');
 
     expect(await host.outcome).toBe('closed');

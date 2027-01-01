@@ -16,7 +16,7 @@ import type {
   CommandConfigPaths,
   LumpJsConfig,
 } from '../../types';
-import type { LocalConfig } from '../../types/LocalConfig';
+import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { createCliAgent } from '../createCliAgent';
 import { createCliGit } from '../createCliGit';
 import { ensurePresetCommandsInstalled } from '../ensurePresetCommandsInstalled';
@@ -84,7 +84,7 @@ export async function jsConfigToRunLumpInput({
   afterExecutionWorktreeSwitch?: () => Promise<void>;
   logger?: Logger;
   /** When set, resolves lump baseBranch via the full discovery/base fallback chain. */
-  localConfig?: LocalConfig;
+  localConfig?: ResolvedProjectLocalConfig;
   /** Concrete discovery branch bound for author context source + baseBranch resolve. */
   effectiveDiscoveryBranch?: string;
   /** When set, workspace setup/teardown and git add+commit/push use the common-dir lock. */
@@ -171,6 +171,7 @@ export async function jsConfigToRunLumpInput({
     mode,
     cwd: resolvedExecutionWorkspacePath,
     branchSuffix,
+    branchPrefix: localConfig?.branchPrefix,
   });
   if (!branchFnResult.success) return branchFnResult;
 

@@ -10,6 +10,7 @@ import type { ProjectJsonConfig } from '../../types/ProjectJsonConfig';
 import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLocalConfig';
 import { runInternalEntry } from '../internalEntry';
 import { noopLogger } from '../noopLogger';
+import { projectJsonConfigSchema } from '../projectLocalConfigSchema';
 import { LOCAL_CONFIG_FILE_NAME } from '../readLocalConfig';
 import { PROJECT_JSON_FILE_NAME } from '../readProjectJson';
 import { resolvePrimaryBranches } from '../resolvePrimaryBranches';
@@ -367,5 +368,76 @@ describe('readProjectLocalConfig — maxDiscoveryWorktrees and projectJsonSource
     } finally {
       await project.cleanup();
     }
+  });
+});
+
+describe('readProjectLocalConfig branchPrefix (custom-branch-prefix)', () => {
+  const dir = useTempDir('lump-project-local-prefix-');
+
+  async function writePair(project: unknown, local: unknown) {
+    await writeJsonFile({ filePath: path.join(dir(), PROJECT_JSON_FILE_NAME), data: project });
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: local });
+  }
+
+  const projectJson = (fields: Record<string, unknown>) =>
+    projectJsonConfigSchema.safeParse({ projectName: 'demo', primaryBranch: 'main', ...fields });
+
+  it('carries a project.json branchPrefix (one or more segments) into the resolved config', async () => {
+    await writePair({ projectName: 'demo', primaryBranch: 'main', branchPrefix: 'bots/auto/' }, { mode: 'dedicated' });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
+    expectSuccess(result);
+    expect(result.data.branchPrefix).toBe('bots/auto/');
+  });
+
+  it.each(['auto', '../', './', 'a..b/', '.hidden/', 'foo.lock/', '-bad/', 'bad./', 'auto//', '/', 'a b/', 'a*/', '@{/', ''])(
+    'rejects branchPrefix %j in project.json',
+    (branchPrefix) => {
+      const parsed = projectJson({ branchPrefix });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues.some((issue) => issue.path.includes('branchPrefix'))).toBe(true);
+    },
+  );
+
+  it('rejects branchPrefix in local.json (project only)', async () => {
+    await writePair({ projectName: 'demo', primaryBranch: 'main' }, { mode: 'dedicated', branchPrefix: 'auto/' });
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
+    expectFailure(result);
+    expect(result.data).toMatch(/branchPrefix/);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['main/', { primaryBranch: 'main' }],
+    ['main/', { primaryBranch: 'dev', projectBaseBranch: 'main' }],
+    ['auto/', { primaryBranch: 'auto/main' }],
+    ['auto/', { primaryBranches: ['main', 'auto/*'] }],
+    ['feature/bot/', { primaryBranches: ['main', 'feature/*'] }],
+    ['feature/', { primaryBranches: ['main', 'feat*/bar'] }],
+    ['auto/', { primaryBranches: ['*'] }],
+  ])('rejects branchPrefix %j overlapping %j in project.json', (branchPrefix, primaries) => {
+    const parsed = projectJson({ branchPrefix, ...primaries });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.some((issue) => issue.path.includes('branchPrefix'))).toBe(true);
+  });
+
+  it('checks the default lump/ prefix when branchPrefix is omitted', () => {
+    expect(projectJson({ primaryBranches: ['main', 'lump/*'] }).success).toBe(false);
+    expect(projectJson({ primaryBranches: ['main', 'feature/*'] }).success).toBe(true);
+  });
+
+  it('allows a sibling namespace under a shared first segment', () => {
+    expect(projectJson({ branchPrefix: 'release/bot/', primaryBranches: ['main', 'release/v1/*'] }).success).toBe(true);
+  });
+
+  it('rejects a project.json branchPrefix overlapping a local.json primaryBranches entry after merge', async () => {
+    await writePair(
+      { projectName: 'demo', primaryBranch: 'main', branchPrefix: 'feature/bot/' },
+      { mode: 'dedicated', primaryBranches: ['main', 'feature/*'] },
+    );
+    const result = await readProjectLocalConfig({ localConfigFolderPath: dir() });
+    expectFailure(result);
+    expect(result.data).toMatch(/branchPrefix/);
+
+    await writeJsonFile({ filePath: path.join(dir(), LOCAL_CONFIG_FILE_NAME), data: { mode: 'dedicated', primaryBranches: ['main', 'release/*'] } });
+    expectSuccess(await readProjectLocalConfig({ localConfigFolderPath: dir() }));
   });
 });

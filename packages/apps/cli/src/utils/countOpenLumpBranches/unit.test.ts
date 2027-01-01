@@ -356,4 +356,53 @@ describe('countOpenLumpBranches', () => {
       expect(count).toBe(1);
     });
   });
+
+  describe('custom branchPrefix', () => {
+    function pushBranch(branch: string): void {
+      execGit('checkout main', projectRoot);
+      execGit(`checkout -b ${branch}`, projectRoot);
+      execGit(`commit --allow-empty -m "work on ${branch}"`, projectRoot);
+      execGit(`push origin ${branch}`, projectRoot);
+      execGit('checkout main', projectRoot);
+    }
+
+    it('lists only heads under branchPrefix, open while their tip sits on origin/<branchPrefix>... alone', async () => {
+      pushBranch('auto/my-lump/ctx-a');
+      pushBranch('auto/my-lump/ctx-b');
+      createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'legacy' });
+      execGit('fetch -q origin', projectRoot);
+
+      const names = await listOpenLumpBranches({ executionWorkspacePath: projectRoot, lumpName: 'my-lump', branchPrefix: 'auto/' });
+      expect(names).toEqual(['auto/my-lump/ctx-a', 'auto/my-lump/ctx-b']);
+    });
+
+    it('does not count a branchPrefix head merged into main', async () => {
+      pushBranch('auto/my-lump/ctx-a');
+      pushBranch('auto/my-lump/ctx-b');
+      execGit('merge --no-ff auto/my-lump/ctx-a -m "merge"', projectRoot);
+      execGit('push origin main', projectRoot);
+      execGit('fetch -q origin', projectRoot);
+
+      const count = await countOpenLumpBranches({ executionWorkspacePath: projectRoot, lumpName: 'my-lump', branchPrefix: 'auto/' });
+      expect(count).toBe(1);
+    });
+
+    it('resolves branchPrefix from project.json when omitted', async () => {
+      const lumpcodeDir = path.join(projectRoot, '.lumpcode');
+      await fs.mkdir(lumpcodeDir, { recursive: true });
+      await fs.writeFile(path.join(lumpcodeDir, 'project.json'), JSON.stringify({ projectName: 'demo', primaryBranch: 'main', branchPrefix: 'auto/' }));
+      await fs.writeFile(path.join(lumpcodeDir, 'local.json'), JSON.stringify({ mode: 'dedicated' }));
+      execGit('add .lumpcode/project.json', projectRoot);
+      execGit('commit -m "add project.json"', projectRoot);
+      execGit('push origin main', projectRoot);
+      execGit('fetch -q origin', projectRoot);
+
+      pushBranch('auto/my-lump/ctx-a');
+      createLumpWorkBranch({ projectRoot, lumpName: 'my-lump', contextName: 'legacy' });
+      execGit('fetch -q origin', projectRoot);
+
+      const names = await listOpenLumpBranches({ executionWorkspacePath: projectRoot, lumpName: 'my-lump' });
+      expect(names).toEqual(['auto/my-lump/ctx-a']);
+    });
+  });
 });

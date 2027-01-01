@@ -27,6 +27,7 @@ import { killExecutionLeftovers } from '../killExecutionLeftovers';
 import { listRemoteHeadRefs } from '../listRemoteHeadBranches';
 import { lumpBranchGlob } from '../lumpBranchGlob';
 import { lumpBranchName } from '../lumpBranchName';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 /**
  * The planning pieces shared by `lumpcode run` and the orchestrator's planner. Every function
@@ -66,7 +67,8 @@ export async function recoverExecutionOrphans(input: {
   });
 }
 
-export async function readReservations(queue: ExecutionQueue): Promise<Reservations> {
+/** `branchPrefix` (default `lump/`) names the reserved work branches. */
+export async function readReservations(queue: ExecutionQueue, branchPrefix?: string): Promise<Reservations> {
   const contexts = new Map<LumpName, Map<ContextName, ContextReservation>>();
   const branches = new Map<LumpName, BranchName[]>();
   const seen = new Set<LumpExecutionId>();
@@ -80,7 +82,7 @@ export async function readReservations(queue: ExecutionQueue): Promise<Reservati
       contexts.set(item.lumpName, held);
       if (seen.has(item.id)) continue;
       seen.add(item.id);
-      const branch = lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix });
+      const branch = lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix, branchPrefix });
       if (isBranchName(branch)) {
         branches.set(item.lumpName, [...(branches.get(item.lumpName) ?? []), branch]);
       }
@@ -89,16 +91,18 @@ export async function readReservations(queue: ExecutionQueue): Promise<Reservati
   return { contexts, branches };
 }
 
-/** The remote `lump/<lump>/*` heads, with a timeout: run it before taking the reservation lock. */
+/** The remote `<branchPrefix><lump>/*` heads, with a timeout: run it before taking the reservation lock. */
 export async function listLumpRemoteHeads(input: {
   projectRoot: string;
   lumpName: string;
   timeoutMs?: number;
+  branchPrefix?: string;
 }): Promise<Success<{ heads: Map<BranchName, CommitSha>; listedAt: number }> | Failure<string>> {
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: input.projectRoot });
   const listedAt = Date.now();
   const listed = await listRemoteHeadRefs({
     cwd: input.projectRoot,
-    branchGlob: lumpBranchGlob({ lumpName: input.lumpName }),
+    branchGlob: lumpBranchGlob({ lumpName: input.lumpName, branchPrefix }),
     timeoutMillis: input.timeoutMs ?? 60_000,
   });
   if (!listed.success) return failure(`cannot list the remote branches of lump ${input.lumpName}: ${listed.data.message}`);
@@ -124,14 +128,17 @@ export async function openLumpBranches(input: {
   listedAt: number;
   reservations: Reservations;
   done: readonly LumpExecutionFile[];
+  branchPrefix?: string;
 }): Promise<string[]> {
   const { lumpName } = input;
+  const branchPrefix = input.branchPrefix ?? await resolveBranchPrefixForProject({ projectRoot: input.projectRoot });
   const pushedSince = input.done
     .filter((item) => item.lumpName === lumpName && item.result?.pushedAt && Date.parse(item.result.pushedAt) >= input.listedAt)
-    .map((item) => item.result?.branch ?? lumpBranchName({ lumpName, branchSuffix: item.branchSuffix }));
+    .map((item) => item.result?.branch ?? lumpBranchName({ lumpName, branchSuffix: item.branchSuffix, branchPrefix }));
   return listOpenLumpBranches({
     executionWorkspacePath: input.projectRoot,
     lumpName,
+    branchPrefix,
     remoteHeads: input.remoteHeads,
     extraBranchNames: [...(input.reservations.branches.get(lumpName) ?? []), ...pushedSince],
   });

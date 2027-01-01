@@ -3,7 +3,7 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, type WorkerStatus } from '../../utils';
+import { commandFailure, getValidatedProjectName, legacyDaemonConfigWarning, readProjectLocalConfig, readWorkerStatus, resolveBranchPrefixForProject, type WorkerStatus } from '../../utils';
 import type { WorkerStatusLumpExecution } from '../../utils/readWorkerStatus';
 
 const inputSchema = z.object({
@@ -108,7 +108,8 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const localConfig = await readProjectLocalConfig({ localConfigFolderPath });
   if (!localConfig.success) return commandFailure(localConfig.data);
 
-  const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: localConfig.data });
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
+  const status = await readWorkerStatus({ globalConfigFolderPath, projectName: nameResult.data, localConfig: { ...localConfig.data, branchPrefix } });
   const legacyWarning = await legacyDaemonConfigWarning({ projectRoot, localConfig: localConfig.data });
   if (legacyWarning) process.stderr.write(`Warning: ${legacyWarning}\n`);
   return success({ messages: formatWorkerStatus(status), data: status });

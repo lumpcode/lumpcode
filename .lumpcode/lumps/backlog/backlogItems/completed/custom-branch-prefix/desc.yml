@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: custom-branch-prefix
 task: >-
   Allow projects to override the default lump/ work-branch prefix via a single
@@ -10,3 +9,4 @@ priority: 12
 stages:
   - testImpl
   - impl
+completedAt: '2026-12-30T08:37:27.979Z'

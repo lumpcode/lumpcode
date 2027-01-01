@@ -1,8 +1,12 @@
 import { LUMP_BRANCH_PREFIX } from '../../consts';
 
-/** Work branch `lump/<lump>/<branchSuffix>`, fixed by the planner. */
-export function lumpBranchName(input: { lumpName: string; branchSuffix: string }): string {
-  return `${LUMP_BRANCH_PREFIX}${input.lumpName}/${input.branchSuffix}`;
+/** Work branch `<branchPrefix><lump>/<branchSuffix>` (default prefix `lump/`), fixed by the planner. */
+export function lumpBranchName(input: {
+  lumpName: string;
+  branchSuffix: string;
+  branchPrefix?: string | undefined;
+}): string {
+  return `${input.branchPrefix ?? LUMP_BRANCH_PREFIX}${input.lumpName}/${input.branchSuffix}`;
 }
 
 /**
