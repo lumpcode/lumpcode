@@ -82,10 +82,6 @@ files:
     symbols:
       RunLumpInput: update
       runLump: update
-  packages/apps/cli/package.json:
-    desc: "Bump zod from ^4.1.12 to ^4.3.0 for z.fromJSONSchema and ~standard.jsonSchema."
-    "-": 1
-    "+": 1
   packages/apps/cli/cli-types/src/types.ts:
     desc: "Re-export AnswerFormat and StandardJsonSchema from @lumpcode/core."
     "-": 0

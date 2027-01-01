@@ -122,7 +122,7 @@ export const projectJsonConfigSchema = ignoredJsonSchemaKey(
         .string()
         .trim()
         .min(1, 'projectName must be a non-empty string')
-        .refine(isProjectName, {
+        .refine((value): boolean => isProjectName(value), {
           message:
             'projectName must use only letters, digits, underscores (_), and hyphens (-), with no spaces',
         }),
@@ -179,7 +179,7 @@ export const resolvedProjectLocalConfigSchema = z
       .string()
       .trim()
       .min(1)
-      .refine(isProjectName, {
+      .refine((value): boolean => isProjectName(value), {
         message:
           'projectName must use only letters, digits, underscores (_), and hyphens (-), with no spaces',
       }),
