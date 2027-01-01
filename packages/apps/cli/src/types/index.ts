@@ -27,4 +27,3 @@ export * from './ProjectConfig';
 export * from './ProjectJsonConfig';
 export * from './ResolvedProjectLocalConfig';
 export * from './TaggedIds';
-export * from './ValidateLumpDiscoveryBranchAllowlistInput';

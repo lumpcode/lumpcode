@@ -1,7 +1,7 @@
 import type { Failure, Success } from '@lumpcode/core';
 import { failure, success } from '@lumpcode/core';
 
-import type { ValidateLumpDiscoveryBranchAllowlistInput } from '../../types/ValidateLumpDiscoveryBranchAllowlistInput';
+import type { Mode } from '../../types/Mode';
 import { branchMatchesGitGlob } from '../branchMatchesGitGlob';
 import { isGitRefGlob } from '../isGitRefGlob';
 
@@ -11,7 +11,7 @@ import { isGitRefGlob } from '../isGitRefGlob';
  * - Exact value: equals an exact primary entry, or matches a primary glob pattern
  * - Pattern value: equals some primaryBranches entry (typically the same glob string)
  */
-export function isDiscoveryBranchAllowedByPrimaries(input: {
+function isDiscoveryBranchAllowedByPrimaries(input: {
   discoveryBranch: string;
   effectivePrimaryBranches: string[];
 }): boolean {
@@ -32,9 +32,12 @@ export function isDiscoveryBranchAllowedByPrimaries(input: {
   );
 }
 
-export function validateLumpDiscoveryBranchAllowlist(
-  input: ValidateLumpDiscoveryBranchAllowlistInput,
-): Success<void> | Failure<string> {
+export function validateLumpDiscoveryBranchAllowlist(input: {
+  mode: Mode;
+  lumpName: string;
+  resolvedDiscoveryBranch: string;
+  effectivePrimaryBranches: string[];
+}): Success<void> | Failure<string> {
   if (input.mode === 'shared') {
     return success(undefined);
   }

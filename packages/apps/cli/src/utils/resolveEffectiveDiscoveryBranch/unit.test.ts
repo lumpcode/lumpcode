@@ -161,27 +161,23 @@ describe('resolveEffectiveDiscoveryBranch (dynamic-discovery-branch E*)', () => 
     expect(result.success).toBe(false);
   });
 
-  it('E6: shared mode warn-and-ignores flag', async () => {
+  it('E6: shared mode ignores flag', async () => {
     await writeLocalJson(localConfigFolderPath, {
       mode: 'shared',
       primaryBranch: 'main',
     });
     await writeMinimalLump(projectRoot, 'sharedLump', {});
     gitCommitAllAndPush({ cwd: projectRoot, message: 'shared lump' });
-    const logger = createSpyLogger();
 
     const result = await resolveEffectiveDiscoveryBranch({
       discoveryBranchOpt: 'feature/a',
       lumpName: 'sharedLump',
       localConfigFolderPath,
       localConfig: { mode: 'shared', primaryBranch: 'main' },
-      logger,
-      warnSharedDiscoveryBranchIgnored: true,
     });
 
     expectSuccess(result);
     expect(result.data).toBe('main');
-    expect(logger.info).toHaveBeenCalled();
   });
 
   it('E7: dedicated flag not covered by primaries fails allowlist', async () => {
