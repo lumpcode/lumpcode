@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTempTestDirs, removeTempTestDirs } from '../createTempTestDirs';
 import { execGit } from '../execGit';
-import { lumpWorktreePath } from '../getLumpWorktreePath';
+import { executionWorktreePath } from '../executionWorktree';
 import { initBareRemoteAndCheckout } from '../initBareRemoteAndCheckout';
 import { makeLumpWorkspaceFns } from './main';
 
@@ -47,7 +47,7 @@ describe('makeLumpWorkspaceFns', () => {
         branchName,
         contextList: [{ name: 'ctx', variables: {} }],
       });
-      const expected = lumpWorktreePath({ executionWorkspacePath: path.resolve(executionWorkspacePath), branchName });
+      const expected = executionWorktreePath({ projectRoot: path.resolve(executionWorkspacePath), branch: branchName });
       expect(out.workspacePath).toBe(expected);
       expect(out.command).toBe(`cd ${shellSingleQuote(expected)} && git switch -C ${shellSingleQuote(branchName)} ${shellSingleQuote('origin/main')}`);
       expect(out.command).not.toContain('worktree add');
