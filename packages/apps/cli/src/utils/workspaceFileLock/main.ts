@@ -56,7 +56,11 @@ const FAIL_MODE_ATTEMPTS = 3;
 const FAIL_MODE_RETRY_MIN_MS = 20;
 const FAIL_MODE_RETRY_JITTER_MS = 60;
 
-type TryAcquireResult = { status: 'acquired' } | { status: 'busy'; holder?: WorkspaceLockHolder };
+type LockAttemptPayload = Record<string, unknown> & { pid: number; startId: string; token: string };
+
+type TryAcquireResult =
+  | { status: 'acquired'; release: ReleaseWorkspaceFileLockFn }
+  | { status: 'busy'; holder?: WorkspaceLockHolder };
 
 /*
  * Locking protocol. Every attempt creates its own file, `<pathHash>.<pid>.<startId>.<token>.lock`
@@ -68,31 +72,44 @@ type TryAcquireResult = { status: 'acquired' } | { status: 'busy'; holder?: Work
 async function tryAcquireWorkspaceFileLockOnce(input: {
   locksDir: string;
   pathHash: string | undefined;
-  ownFileName: string;
-  payload: Record<string, unknown> & { token: string };
+  payload: LockAttemptPayload;
   spec: WorkspaceFileLockSpec;
   logger?: Logger;
 }): Promise<TryAcquireResult> {
-  const { locksDir, pathHash, ownFileName, payload, spec, logger } = input;
+  const { locksDir, pathHash, payload, spec, logger } = input;
+  const ownFileName = `${pathHash === undefined ? '' : `${pathHash}.`}${payload.pid}.${payload.startId}.${payload.token}.lock`;
   const ownPath = path.join(locksDir, ownFileName);
-  const content = formatJsonFileContent({ data: payload, trailingNewline: true });
+  const release = releaseOwnLockFile(ownPath, payload.token);
 
   heldTokens.add(payload.token);
-  let acquired = false;
   try {
-    await writeOwnLockFile(locksDir, ownPath, content);
+    await writeOwnLockFile(locksDir, ownPath, formatJsonFileContent({ data: payload, trailingNewline: true }));
     const other = await findOtherLiveHolder({ locksDir, pathHash, ownFileName, spec, logger });
-    if (other) {
-      return { status: 'busy', holder: other.holder };
-    }
-    acquired = true;
-    return { status: 'acquired' };
-  } finally {
-    if (!acquired) {
-      await fs.unlink(ownPath).catch(() => {});
-      heldTokens.delete(payload.token);
-    }
+    if (!other) return { status: 'acquired', release };
+    await release();
+    return { status: 'busy', holder: other.holder };
+  } catch (error) {
+    await release();
+    throw error;
   }
+}
+
+/** Backing off and releasing are the same step: delete the attempt's own file, forget its token. */
+function releaseOwnLockFile(ownPath: string, token: string): ReleaseWorkspaceFileLockFn {
+  const release = async () => {
+    await fs.unlink(ownPath).catch(() => {});
+    heldTokens.delete(token);
+  };
+  return Object.assign(release, {
+    sync: () => {
+      try {
+        fsSync.unlinkSync(ownPath);
+      } catch {
+        // Already gone: the token is forgotten all the same.
+      }
+      heldTokens.delete(token);
+    },
+  });
 }
 
 /** A pruned (empty, per-id) lock folder is recreated: pruning never crashes a waiting contender. */
@@ -151,10 +168,7 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
 }): Promise<
     Success<ReleaseWorkspaceFileLockFn> | Failure<WorkspaceFileBusyError<S>>
 > {
-  const { spec, globalConfigFolderPath, workspacePath, lumpName = '', mode, projectName, logger } = input;
-  const waitTimeoutMs = input.waitTimeoutMs ?? WORKSPACE_LOCK_WAIT_TIMEOUT_MS;
-  const waitLogIntervalMs = input.waitLogIntervalMs ?? WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS;
-
+  const { spec, globalConfigFolderPath, workspacePath, lumpName = '', projectName, logger } = input;
   const locksDir = workspaceLocksDirPath({ globalConfigFolderPath, spec });
   const lockedPath = workspacePath ?? spec.locksDirPath;
   if (lockedPath === undefined) {
@@ -166,118 +180,75 @@ export async function acquireWorkspaceFileLock<S extends WorkspaceFileLockSpec>(
   const pathHash = spec.locksDirPath === undefined ? workspacePathHash(normalizedWorkspacePath) : undefined;
   const startId = await ownStartId();
   const startedAt = new Date().toISOString();
+  const attemptPayload = (token: string): LockAttemptPayload => (input.payload
+    ? { ...input.payload, pid: process.pid, startId, token }
+    : {
+        pid: process.pid,
+        startId,
+        token,
+        lumpName,
+        startedAt,
+        [spec.workspacePathField]: normalizedWorkspacePath,
+        ...(projectName !== undefined ? { projectName } : {}),
+      });
 
-  let loggedWait = false;
-  let lastWaitLogAt = 0;
-  let failModeAttempts = 0;
+  return retryUntilAcquired({
+    spec,
+    workspacePath: normalizedWorkspacePath,
+    mode: input.mode,
+    logger,
+    waitTimeoutMs: input.waitTimeoutMs ?? WORKSPACE_LOCK_WAIT_TIMEOUT_MS,
+    waitLogIntervalMs: input.waitLogIntervalMs ?? WORKSPACE_LOCK_WAIT_LOG_INTERVAL_MS,
+    tryOnce: () => tryAcquireWorkspaceFileLockOnce({ locksDir, pathHash, payload: attemptPayload(crypto.randomUUID()), spec, logger }),
+  });
+}
+
+/**
+ * Fail mode reports busy after `FAIL_MODE_ATTEMPTS` quick looks; wait mode polls with jitter,
+ * logs at once and then every `waitLogIntervalMs`, and gives up after `waitTimeoutMs`.
+ */
+async function retryUntilAcquired<S extends WorkspaceFileLockSpec>(input: {
+  spec: S;
+  workspacePath: string;
+  mode: WorkspaceLockMode;
+  logger: Logger | undefined;
+  waitTimeoutMs: number;
+  waitLogIntervalMs: number;
+  tryOnce: () => Promise<TryAcquireResult>;
+}): Promise<Success<ReleaseWorkspaceFileLockFn> | Failure<WorkspaceFileBusyError<S>>> {
+  const { spec, workspacePath, mode, logger, waitTimeoutMs, waitLogIntervalMs, tryOnce } = input;
   const waitStartedAt = Date.now();
+  let nextWaitLogMs = 0;
+  for (let busyAttempts = 1; ; busyAttempts++) {
+    const attempt = await tryOnce();
+    if (attempt.status === 'acquired') return success(attempt.release);
 
-  for (;;) {
-    const token = crypto.randomUUID();
-    const ownFileName = `${pathHash === undefined ? '' : `${pathHash}.`}${process.pid}.${startId}.${token}.lock`;
-    const ownPath = path.join(locksDir, ownFileName);
-    const payload = input.payload
-      ? { ...input.payload, pid: process.pid, startId, token }
-      : {
-          pid: process.pid,
-          startId,
-          token,
-          lumpName,
-          startedAt,
-          [spec.workspacePathField]: normalizedWorkspacePath,
-          ...(projectName !== undefined ? { projectName } : {}),
-        };
-    const attempt = await tryAcquireWorkspaceFileLockOnce({
-      locksDir,
-      pathHash,
-      ownFileName,
-      payload,
-      spec,
-      logger,
-    });
-
-    if (attempt.status === 'acquired') {
-      const releaseAsync = async () => {
-        await fs.unlink(ownPath).catch(() => {});
-        heldTokens.delete(token);
-      };
-      const release = Object.assign(releaseAsync, {
-        sync: () => {
-          try {
-            fsSync.unlinkSync(ownPath);
-          } catch {
-            heldTokens.delete(token);
-            return;
-          }
-          heldTokens.delete(token);
-        },
-      }) satisfies ReleaseWorkspaceFileLockFn;
-      return success(release);
-    }
-
+    const busy = { spec, workspacePath, holder: attempt.holder };
     if (mode === 'fail') {
-      // Another contender's file may only be an attempt about to back off; look again
-      // briefly before reporting busy.
-      if (++failModeAttempts < FAIL_MODE_ATTEMPTS) {
-        const delayMs = FAIL_MODE_RETRY_MIN_MS + Math.floor(Math.random() * FAIL_MODE_RETRY_JITTER_MS);
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-        continue;
-      }
-      return failure(
-        toBusyError({
-          spec,
-          workspacePath: normalizedWorkspacePath,
-          holder: attempt.holder,
-          message: formatBusyMessage({
-            spec,
-            workspacePath: normalizedWorkspacePath,
-            holder: attempt.holder,
-          }),
-        }),
-      );
+      if (busyAttempts >= FAIL_MODE_ATTEMPTS) return failure(toBusyError({ ...busy, message: formatBusyMessage(busy) }));
+      await sleep(FAIL_MODE_RETRY_MIN_MS + jitterMs(FAIL_MODE_RETRY_JITTER_MS));
+      continue;
     }
 
-    const now = Date.now();
-    const elapsedMs = now - waitStartedAt;
+    const elapsedMs = Date.now() - waitStartedAt;
     if (elapsedMs >= waitTimeoutMs) {
-      return failure(
-        toBusyError({
-          spec,
-          workspacePath: normalizedWorkspacePath,
-          holder: attempt.holder,
-          reason: 'waitTimedOut',
-          message: formatWaitTimeoutMessage({
-            spec,
-            workspacePath: normalizedWorkspacePath,
-            holder: attempt.holder,
-            waitTimeoutMs,
-          }),
-        }),
-      );
+      return failure(toBusyError({ ...busy, reason: 'waitTimedOut', message: formatWaitTimeoutMessage({ ...busy, waitTimeoutMs }) }));
     }
-
-    if (!loggedWait || now - lastWaitLogAt >= waitLogIntervalMs) {
-      logger?.info(
-        loggedWait
-          ? formatWorkspaceFileStillWaitingMessage({
-              spec,
-              workspacePath: normalizedWorkspacePath,
-              holder: attempt.holder,
-              elapsedMs,
-            })
-          : formatWorkspaceFileWaitMessage({
-              spec,
-              workspacePath: normalizedWorkspacePath,
-              holder: attempt.holder,
-            }),
-      );
-      loggedWait = true;
-      lastWaitLogAt = now;
+    if (elapsedMs >= nextWaitLogMs) {
+      logger?.info(busyAttempts === 1
+        ? formatWorkspaceFileWaitMessage(busy)
+        : formatWorkspaceFileStillWaitingMessage({ ...busy, elapsedMs }));
+      nextWaitLogMs = elapsedMs + waitLogIntervalMs;
     }
-
     // Jitter so contenders that collided do not retry in lockstep.
-    const pollMs = WAIT_POLL_MS + Math.floor(Math.random() * BACKOFF_JITTER_MS);
-    const remainingMs = waitTimeoutMs - elapsedMs;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, Math.max(0, remainingMs))));
+    await sleep(Math.min(WAIT_POLL_MS + jitterMs(BACKOFF_JITTER_MS), waitTimeoutMs - elapsedMs));
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function jitterMs(maxMs: number): number {
+  return Math.floor(Math.random() * maxMs);
 }
