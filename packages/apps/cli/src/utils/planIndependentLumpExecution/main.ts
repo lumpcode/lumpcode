@@ -15,6 +15,7 @@ import {
   readReservations,
   recoverExecutionOrphans,
 } from '../lumpExecutionPlanning';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 import { acquireContextReservationLock } from '../workerLocks';
 
 export type PlanIndependentLumpExecutionResult =
@@ -137,9 +138,10 @@ export async function planIndependentLumpExecution(input: {
 
   const lines = input.lines.filter((line) => line.lumpName === lumpName && line.error === undefined);
   const scoped = input.discoveryBranch ? lines.filter((line) => line.discoveryBranch === input.discoveryBranch) : lines;
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
   // The one network call (the branch cap's ls-remote) runs before the lock, with a timeout.
   const remote = scoped.some((line) => line.maximumNumberOfConcurrentBranches !== undefined)
-    ? await listLumpRemoteHeads({ projectRoot, lumpName })
+    ? await listLumpRemoteHeads({ projectRoot, lumpName, branchPrefix })
     : undefined;
   if (remote && !remote.success) return remote;
 
@@ -152,7 +154,7 @@ export async function planIndependentLumpExecution(input: {
   if (!lock.success) return failure(lock.data.message);
   try {
     await recoverExecutionOrphans({ queue, projectRoot, gitLock, logger, ...(input.killLeftovers ? { killLeftovers: input.killLeftovers } : {}) });
-    const reservations = await readReservations(queue);
+    const reservations = await readReservations(queue, branchPrefix);
     const reserved = reservations.contexts.get(lumpName) ?? new Map<ContextName, ContextReservation>();
 
     const selected = selectCandidates({ lines: scoped, lumpName, contextName, discoveryBranch: input.discoveryBranch, reserved });
@@ -168,6 +170,7 @@ export async function planIndependentLumpExecution(input: {
           listedAt: remote.data.listedAt,
           reservations,
           done: (await queue.list('done')).map(({ item }) => item),
+          branchPrefix,
         })
       : [];
     const picked = pickEntry({ candidates: selected.candidates, lumpName, reserved, open, active: reservations.branches.get(lumpName) ?? [] });

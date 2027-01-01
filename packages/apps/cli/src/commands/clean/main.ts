@@ -1,11 +1,9 @@
-import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
 import {
   commitMessageIncludesMarker,
   execAsync,
-  type ExecAsyncFailure,
   failure,
   GIT_LOG_HASH_BODY_FORMAT,
   parseGitLogHashBodyRecords,
@@ -14,16 +12,14 @@ import {
 } from '@lumpcode/core';
 import * as z from 'zod';
 
-import { LUMP_BRANCH_PREFIX } from '../../consts';
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
 import type { WorktreeLockReason } from '../../types/LumpExecution';
 import { commandFailure } from '../../utils/commandFailure';
 import { createCliLogger } from '../../utils/createCliLogger';
-import { listExecutionWorktrees } from '../../utils/executionWorktree';
+import { executionWorktreePath, listExecutionWorktrees } from '../../utils/executionWorktree';
 import { listProtectedFollowupWorktrees, normalizeWorktreePath, protectingFollowupId } from '../../utils/followupWorktree';
 import { getGitCommitMessage } from '../../utils/getGitCommitMessage';
-import { lumpWorktreePath } from '../../utils/getLumpWorktreePath';
 import { getValidatedProjectName } from '../../utils/getValidatedProjectName';
 import { isNonLumpRemoteTrackingRef } from '../../utils/isReachableFromNonLumpRemoteHead';
 import { listRemoteHeadBranches } from '../../utils/listRemoteHeadBranches';
@@ -32,7 +28,8 @@ import { lumpBranchGlob } from '../../utils/lumpBranchGlob';
 import { isOwnerProcessLive } from '../../utils/processStartId';
 import { readProjectLocalConfig } from '../../utils/readProjectLocalConfig';
 import { refreshRemoteTrackingRefs } from '../../utils/refreshRemoteTrackingRefs';
-import { shellBestEffort } from '../../utils/shellBestEffort';
+import { resolveBranchPrefixForProject } from '../../utils/resolveBranchPrefix';
+import { deletedBranchNames, deleteRefs, type DiscoveredRefs, formatDeleteFailure, isDeleteFailure } from './deleteRefs';
 
 const inputSchema = z.object({
   options: baseCommandOptionsSchema.extend({
@@ -67,17 +64,12 @@ async function discoverLocalBranches(projectRoot: string, branchPattern: string)
   return parseLocalRefs(result.data.stdout);
 }
 
-interface DiscoveredRefs {
-  remoteBranches: string[];
-  localBranches: string[];
-}
-
-async function discoverByGlob(projectRoot: string, branchPattern: string): Promise<DiscoveredRefs> {
+async function discoverByGlob(projectRoot: string, branchPattern: string, branchPrefix: string): Promise<DiscoveredRefs> {
   const [remoteListed, localBranches] = await Promise.all([
     listRemoteHeadBranches({
       cwd: projectRoot,
       branchGlob: branchPattern,
-      postFilterBranchShortName: (shortName) => shortName.startsWith(LUMP_BRANCH_PREFIX),
+      postFilterBranchShortName: (shortName) => shortName.startsWith(branchPrefix),
     }),
     discoverLocalBranches(projectRoot, branchPattern),
   ]);
@@ -87,15 +79,21 @@ async function discoverByGlob(projectRoot: string, branchPattern: string): Promi
   };
 }
 
-/** `lump/<lumpName>/` from `lumpBranchGlob`, so `lump/other` is not a candidate. */
-function lumpNameBranchPrefix(lumpName: string): string {
-  const glob = lumpBranchGlob({ lumpName });
+/** `<branchPrefix><lumpName>/` from `lumpBranchGlob`, so `<branchPrefix>other` is not a candidate. */
+function lumpNameBranchPrefix(lumpName: string, branchPrefix: string): string {
+  const glob = lumpBranchGlob({ lumpName, branchPrefix });
   return glob.endsWith('*') ? glob.slice(0, -1) : glob;
 }
 
-async function discoverByContext(projectRoot: string, lumpName: string, contextName: string): Promise<DiscoveredRefs> {
+async function discoverByContext(input: {
+  projectRoot: string;
+  lumpName: string;
+  contextName: string;
+  branchPrefix: string;
+}): Promise<DiscoveredRefs> {
+  const { projectRoot, lumpName, contextName } = input;
   const commitMessage = getGitCommitMessage({ contextName, lumpName });
-  const branchPrefix = lumpNameBranchPrefix(lumpName);
+  const branchPrefix = lumpNameBranchPrefix(lumpName, input.branchPrefix);
 
   const logResult = await execAsync(
     `git log --remotes=origin --branches -F --grep=${shellSingleQuote(commitMessage)} --format=${shellSingleQuote(GIT_LOG_HASH_BODY_FORMAT)}`,
@@ -118,7 +116,7 @@ async function discoverByContext(projectRoot: string, lumpName: string, contextN
       execAsync(`git branch --contains ${hash} --format=${shellSingleQuote('%(refname:short)')}`, { cwd: projectRoot }),
     ]);
     const remoteRefs = remoteResult.success ? parseLocalRefs(remoteResult.data.stdout) : [];
-    const mergedIntoBaseBranch = remoteRefs.some(isNonLumpRemoteTrackingRef);
+    const mergedIntoBaseBranch = remoteRefs.some((ref) => isNonLumpRemoteTrackingRef(ref, input.branchPrefix));
     if (mergedIntoBaseBranch) continue;
 
     for (const b of remoteRefs) {
@@ -139,30 +137,6 @@ async function discoverByContext(projectRoot: string, lumpName: string, contextN
     remoteBranches: [...remoteBranchSet],
     localBranches: [...localBranchSet],
   };
-}
-
-async function removeWorktreesForBranches(executionWorkspacePath: string, branchNames: string[]): Promise<void> {
-  const resolvedExecutionWorkspace = path.resolve(executionWorkspacePath);
-  for (const branchName of branchNames) {
-    if (!branchName.startsWith(LUMP_BRANCH_PREFIX)) continue;
-    let absWorktreePath: string;
-    try {
-      absWorktreePath = lumpWorktreePath({ executionWorkspacePath: resolvedExecutionWorkspace, branchName });
-    } catch {
-      continue;
-    }
-    const quotedWorktree = shellSingleQuote(absWorktreePath);
-    await execAsync(
-      // The second --force overrides the lock of a worktree left by a dead executor.
-      shellBestEffort(`git worktree remove --force --force ${quotedWorktree}`),
-      { cwd: resolvedExecutionWorkspace },
-    );
-    try {
-      await fs.rm(absWorktreePath, { recursive: true, force: true });
-    } catch {
-      continue;
-    }
-  }
 }
 
 type LiveWorktree = { path: string; branch?: string; owner: WorktreeLockReason };
@@ -194,7 +168,12 @@ async function withoutHeldBranches(input: {
   const held = new Set<string>();
   const messages: string[] = [];
   for (const branch of new Set([...refs.remoteBranches, ...refs.localBranches])) {
-    const worktreePath = branch.startsWith(LUMP_BRANCH_PREFIX) ? lumpWorktreePath({ executionWorkspacePath: projectRoot, branchName: branch }) : undefined;
+    let worktreePath: string | undefined;
+    try {
+      worktreePath = executionWorktreePath({ projectRoot, branch });
+    } catch {
+      worktreePath = undefined;
+    }
     const followupId = await protectingFollowupId({ protectedSet, branch, ...(worktreePath ? { worktreePath } : {}) });
     const normalizedPath = worktreePath ? await normalizeWorktreePath(worktreePath) : undefined;
     const running = liveWorktrees.find((worktree) => worktree.branch === branch || worktree.path === normalizedPath);
@@ -210,76 +189,6 @@ async function withoutHeldBranches(input: {
   }
   const keep = (branch: string) => !held.has(branch);
   return { refs: { remoteBranches: refs.remoteBranches.filter(keep), localBranches: refs.localBranches.filter(keep) }, messages };
-}
-
-type DeleteSide = 'origin' | 'local';
-
-type RefDeleteResult =
-  | { branch: string; side: DeleteSide; ok: true }
-  | { branch: string; side: DeleteSide; ok: false; error: string };
-
-/** Git's own stderr from an `execAsync` failure, trimmed. */
-function gitDeleteError(execFailure: ExecAsyncFailure): string {
-  const raw = execFailure.info.stderr;
-  if (typeof raw === 'object' && raw !== null && 'stderr' in raw) {
-    const stderr = String((raw as { stderr?: unknown }).stderr ?? '').trim();
-    if (stderr.length > 0) return stderr;
-  }
-  return execFailure.message.trim();
-}
-
-async function deleteOneRef(input: {
-  cwd: string;
-  branch: string;
-  side: DeleteSide;
-}): Promise<RefDeleteResult> {
-  const { cwd, branch, side } = input;
-  const command = side === 'origin'
-    ? `git push --delete origin ${shellSingleQuote(branch)}`
-    : `git branch -D ${shellSingleQuote(branch)}`;
-  const result = await execAsync(command, { cwd });
-  if (result.success) {
-    return { branch, side, ok: true };
-  }
-  return { branch, side, ok: false, error: gitDeleteError(result.data) };
-}
-
-/**
- * Deletes one ref per command. A batched `git push --delete` or `git branch -D`
- * can remove some refs and still exit non-zero, which hides which branch failed.
- */
-async function deleteRefs(executionWorkspacePath: string, refs: DiscoveredRefs): Promise<RefDeleteResult[]> {
-  const remoteBranches = [...new Set(refs.remoteBranches)];
-  const localBranches = [...new Set(refs.localBranches)];
-  const allBranches = [...new Set([...remoteBranches, ...localBranches])];
-
-  await removeWorktreesForBranches(executionWorkspacePath, allBranches);
-
-  const results: RefDeleteResult[] = [];
-  for (const branch of remoteBranches) {
-    results.push(await deleteOneRef({ cwd: executionWorkspacePath, branch, side: 'origin' }));
-  }
-  for (const branch of localBranches) {
-    results.push(await deleteOneRef({ cwd: executionWorkspacePath, branch, side: 'local' }));
-  }
-  return results;
-}
-
-/** A branch is deleted only when every copy `clean` targeted was removed. */
-function deletedBranchNames(refs: DiscoveredRefs, results: RefDeleteResult[]): string[] {
-  const ordered = [...new Set([...refs.remoteBranches, ...refs.localBranches])];
-  return ordered.filter((branch) => {
-    const attempts = results.filter((result) => result.branch === branch);
-    return attempts.length > 0 && attempts.every((result) => result.ok);
-  });
-}
-
-function isDeleteFailure(result: RefDeleteResult): result is Extract<RefDeleteResult, { ok: false }> {
-  return !result.ok;
-}
-
-function formatDeleteFailure(result: Extract<RefDeleteResult, { ok: false }>): string {
-  return `Could not delete ${result.side} branch "${result.branch}": ${result.error}`;
 }
 
 const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections) => async (input) => {
@@ -310,12 +219,10 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
   const refreshed = await refreshRemoteTrackingRefs({ projectRoot: executionWorkspacePath, gitLock });
   if (!refreshed.success) return commandFailure(`cannot read the remote state, nothing deleted: ${refreshed.data}`);
 
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot: executionWorkspacePath });
   const discovered = contextName && lumpName
-    ? await discoverByContext(executionWorkspacePath, lumpName, contextName)
-    : await discoverByGlob(
-        executionWorkspacePath,
-        lumpBranchGlob({ lumpName }),
-      );
+    ? await discoverByContext({ projectRoot: executionWorkspacePath, lumpName, contextName, branchPrefix })
+    : await discoverByGlob(executionWorkspacePath, lumpBranchGlob({ lumpName, branchPrefix }), branchPrefix);
 
   const { refs, messages: skipped } = await withoutHeldBranches({
     projectRoot: executionWorkspacePath,
@@ -323,7 +230,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     globalConfigFolderPath: gitLock.globalConfigFolderPath,
     projectName: nameResult.data,
   });
-  const deleteResults = await deleteRefs(executionWorkspacePath, refs);
+  const deleteResults = await deleteRefs({ executionWorkspacePath, refs, branchPrefix });
   const deletedBranches = deletedBranchNames(refs, deleteResults);
   const failures = deleteResults.filter(isDeleteFailure);
 

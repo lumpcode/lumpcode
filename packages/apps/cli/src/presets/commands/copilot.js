@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { resolveCopilotToolArgs } from './utils/resolveCopilotToolArgs.js';
-import { createNdjsonPresenter } from './utils/presentNdjson.js';
-import { presentCopilotEvent } from './utils/presentCopilotLine.js';
+import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
+import { copilotText, presentCopilotEvent } from './utils/presentCopilotLine.js';
 import { copilotSessionExists, deleteCopilotSession } from './utils/copilotSession.js';
 
 export const createSession = async () => randomUUID();
@@ -48,3 +48,18 @@ export const command = (async ({
 });
 
 export const presentOutput = () => createNdjsonPresenter(presentCopilotEvent);
+
+export const extractAnswer = ({ stdout }) => {
+    const events = parseNdjsonEvents(stdout);
+    if (!events) return undefined;
+    let message;
+    let deltas = '';
+    for (const event of events) {
+        if (event.type === 'tool.execution_start') {
+            message = undefined;
+            deltas = '';
+        } else if (event.type === 'assistant.message') message = copilotText(event.data);
+        else if (event.type === 'assistant.message_delta') deltas += copilotText(event.data);
+    }
+    return message ?? deltas;
+};

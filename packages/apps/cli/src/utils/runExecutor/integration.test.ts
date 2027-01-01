@@ -97,6 +97,20 @@ describe('runExecutor', () => {
     expect((await p.queue.list('running')).length).toBe(0);
   });
 
+  it('pushes under the committed branchPrefix and removes its worktree and branch', async () => {
+    const p = await setup({
+      lumpConfig: writingLumpConfig({ contexts: [{ name: 'alpha', variables: { v: '1' } }] }),
+      projectJson: { branchPrefix: 'auto/' },
+    });
+    await enqueue(p, 'le-auto00001', ['alpha'], { contexts: [{ name: 'alpha', variables: { v: '1' } }] });
+
+    expect((await execute(p, 'le-auto00001')).success).toBe(true);
+
+    expect(await doneResult(p, 'le-auto00001')).toMatchObject({ status: 'pushed', branch: `auto/${LUMP}/alpha` });
+    expect(p.remoteBranches().filter((b) => b.includes(`${LUMP}/`))).toEqual([`auto/${LUMP}/alpha`]);
+    expect(p.localBranches().filter((b) => b.includes(`${LUMP}/`))).toEqual([]);
+  });
+
   it('drops a context finished on the remote after planning and runs the others', async () => {
     const p = await setup({ lumpConfig: writingLumpConfig({ contexts: [{ name: 'a' }, { name: 'b' }] }) });
     const lumpExecution = await enqueue(p, 'le-drop00001', ['a', 'b']);

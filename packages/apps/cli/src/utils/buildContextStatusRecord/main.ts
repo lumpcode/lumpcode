@@ -12,12 +12,12 @@ import {
 } from '@lumpcode/core';
 
 import { globalConfigFolderPath as defaultGlobalConfigFolderPath } from '../../constants/globalConfigFolderPath';
-import { LUMP_BRANCH_PREFIX } from '../../consts';
 import type { ContextStatusRecord } from '../../types';
 import { contextNamesAfterLumpPrefix } from '../contextNamesAfterLumpPrefix';
 import { getContextStatuses } from '../getContextStatus';
 import { getGitCommitMessage, getLumpCommitPrefixForLump } from '../getGitCommitMessage';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { resolveBranchPrefixForProject } from '../resolveBranchPrefix';
 
 export async function buildContextStatusRecord(input: {
   projectRoot: string;
@@ -36,6 +36,7 @@ export async function buildContextStatusRecord(input: {
   if (!fetchResult.success) {
     return failure(`Failed to fetch from remote: ${fetchResult.data}`);
   }
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot });
 
   const lumpPrefix = getLumpCommitPrefixForLump({ lumpName });
 
@@ -76,7 +77,7 @@ export async function buildContextStatusRecord(input: {
       { cwd: projectRoot },
     );
 
-    const remoteBranchPrefix = `origin/${LUMP_BRANCH_PREFIX}`;
+    const remoteBranchPrefix = `origin/${branchPrefix}`;
     const branchName = branchesResult.success
       ? branchesResult.data.stdout
         .split('\n')

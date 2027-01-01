@@ -75,7 +75,7 @@ export async function runExecutor(input: RunExecutorInput): Promise<Success<RunE
     logger,
   };
   const state: ExecutorState = { worktreeAdded: false };
-  const branch = lumpBranchName({ lumpName: lumpExecution.lumpName, branchSuffix: lumpExecution.branchSuffix });
+  const branch = lumpBranchName({ lumpName: lumpExecution.lumpName, branchSuffix: lumpExecution.branchSuffix, branchPrefix: resolved.branchPrefix });
   let result: LumpExecutionResult;
   let worktreePath: string | undefined;
   let worktreeHandedOver = false;

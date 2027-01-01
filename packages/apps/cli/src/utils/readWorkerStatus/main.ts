@@ -100,13 +100,13 @@ function dueItemView(item: DueItem): WorkerStatusDueItem {
   return { id: item.id, groupId: item.groupId, lumpName: item.lumpName, dueAt: item.dueAt, cyclePosition: item.cyclePosition };
 }
 
-function lumpExecutionView(item: LumpExecution): WorkerStatusLumpExecution {
+function lumpExecutionView(item: LumpExecution, branchPrefix: string | undefined): WorkerStatusLumpExecution {
   return {
     id: item.id,
     lumpName: item.lumpName,
     contextNames: item.contextNames,
     discoveryBranch: item.discoveryBranch,
-    branch: lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix }),
+    branch: lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix, branchPrefix }),
     trigger: item.trigger,
     origin: item.dueItemId !== undefined ? 'worker' : 'run',
     createdAt: item.createdAt,
@@ -120,9 +120,12 @@ async function ownerView(owner: ProcessOwner | undefined): Promise<{ pid?: numbe
 }
 
 /** Running LumpExecutions show `startedAt` only while their executor is alive and not orphaned. */
-async function runningLumpExecutionView(entry: { item: LumpExecution; owner?: ProcessOwner; orphan?: boolean }): Promise<WorkerStatusLumpExecution> {
+async function runningLumpExecutionView(
+  entry: { item: LumpExecution; owner?: ProcessOwner; orphan?: boolean },
+  branchPrefix: string | undefined,
+): Promise<WorkerStatusLumpExecution> {
   const { item, owner, orphan } = entry;
-  const view = { ...lumpExecutionView(item), ...(await ownerView(owner)), ...(orphan ? { orphan: true as const } : {}) };
+  const view = { ...lumpExecutionView(item, branchPrefix), ...(await ownerView(owner)), ...(orphan ? { orphan: true as const } : {}) };
   const startedAt = view.ownerAlive && owner && !orphan ? await readProcessStartedAt(owner.pid) : undefined;
   return { ...view, ...(startedAt ? { startedAt } : {}) };
 }
@@ -137,12 +140,15 @@ async function readDueQueueView(worker: WorkerFolder): Promise<WorkerStatus['due
 }
 
 /** Queued items are numbered oldest first; running ones carry their owner and, while it is alive, `startedAt`. */
-async function readExecutionQueueView(worker: WorkerFolder): Promise<WorkerStatus['executionQueue']> {
+async function readExecutionQueueView(
+  worker: WorkerFolder,
+  branchPrefix: string | undefined,
+): Promise<WorkerStatus['executionQueue']> {
   const queue = openExecutionQueue(worker);
   const queued = (await queue.list('queued')).map((entry) => entry.item).sort(compareLumpExecutions);
   const running: WorkerStatusLumpExecution[] = [];
-  for (const entry of await queue.list('running')) running.push(await runningLumpExecutionView(entry));
-  return { queued: queued.map((item, index) => ({ ...lumpExecutionView(item), position: index + 1 })), running };
+  for (const entry of await queue.list('running')) running.push(await runningLumpExecutionView(entry, branchPrefix));
+  return { queued: queued.map((item, index) => ({ ...lumpExecutionView(item, branchPrefix), position: index + 1 })), running };
 }
 
 function workerLifecycleState(supervisorUp: boolean, desired: WorkerStatus['desired']): WorkerStatus['state'] {
@@ -154,8 +160,11 @@ function workerLifecycleState(supervisorUp: boolean, desired: WorkerStatus['desi
 export async function readWorkerStatus(input: {
   globalConfigFolderPath: string;
   projectName: string;
-  /** `maxParallelRun` / `maxDiscoveryWorktrees` from the project config, used when `state.json` stores none. */
-  localConfig: Pick<ResolvedProjectLocalConfig, 'maxParallelRun' | 'maxDiscoveryWorktrees'>;
+  /**
+   * `maxParallelRun` / `maxDiscoveryWorktrees` from the project config, used when `state.json` stores none;
+   * `branchPrefix` names the work branches (default `lump/`).
+   */
+  localConfig: Pick<ResolvedProjectLocalConfig, 'maxParallelRun' | 'maxDiscoveryWorktrees' | 'branchPrefix'>;
   now?: () => Date;
 }): Promise<WorkerStatus> {
   const worker = { globalConfigFolderPath: input.globalConfigFolderPath, projectName: input.projectName };
@@ -171,7 +180,7 @@ export async function readWorkerStatus(input: {
   const groups = orchestratorData?.groups ?? [];
 
   const dueQueue = await readDueQueueView(worker);
-  const executionQueue = await readExecutionQueueView(worker);
+  const executionQueue = await readExecutionQueueView(worker, input.localConfig.branchPrefix);
   const executorRunning = executionQueue.running.filter((item) => item.ownerAlive && !item.orphan);
 
   const notes: string[] = [];

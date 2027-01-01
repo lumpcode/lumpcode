@@ -201,6 +201,14 @@ export const deleteSession = async ({ sessionId }: { sessionId: string; workspac
 | --- | --- | --- |
 | `sessionExists` | `{ sessionId, workspacePath }`, the folder the session was created in. Resolve `true` only when the agent can resume the session. | A `'context'` session is never picked up: each run replaces it with a new one. |
 | `deleteSession` | The same. Delete the agent's own data for the session; resolve for an unknown id, throw on a real failure. | The record is removed and the agent's data is left, with one warning. |
+| `extractAnswer` | `{ stdout, stderr }` of a succeeded prompt. Return the agent's final answer, or `undefined` when the output is not what you expected. | The prompt's `output` is the raw stdout and stderr. |
+
+`extractAnswer` sets what `prompt()` returns as `output` ([Talk to the agent](workflows.md#talk-to-the-agent)). It is not called on a failed or timed-out prompt. A throw is logged as a warning and the raw output is returned. Every preset exports one:
+
+```ts .lumpcode/commands/my-agent.ts
+export const extractAnswer = ({ stdout }: { stdout: string; stderr: string }) =>
+  stdout.split('\n').filter((line) => line.startsWith('answer: ')).pop()?.slice('answer: '.length)
+```
 
 Lumpcode deletes a session's data with the module that ran it. On a worker, a project command (`.lumpcode/commands/`) is loaded from the latest commit of the discovery branch the run used; after a laptop `lumpcode run`, from your checkout. A global command is loaded from `~/.lumpcode/commands/`. A module passed inline to `agent.session(module)` cannot be loaded again: its sessions are still deleted at the end of the workflow, but one cleaned up later (after a killed process, an idle `'context'` session, `session-delete`) keeps its data, with a warning.
 

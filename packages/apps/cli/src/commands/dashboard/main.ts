@@ -4,7 +4,7 @@ import * as z from 'zod';
 
 import { baseCommandOptionsSchema } from '../../schemas/baseCommandOptions';
 import type { Command, CommandHandlerMaker } from '../../types';
-import { assertDedicatedWorkerRequired, createCliLogger, getValidatedProjectName, readProjectLocalConfig, readWorkerStatus, sharedModeNoWorkerMessage, type WorkerStatus } from '../../utils';
+import { assertDedicatedWorkerRequired, createCliLogger, getValidatedProjectName, readProjectLocalConfig, readWorkerStatus, resolveBranchPrefixForProject, sharedModeNoWorkerMessage, type WorkerStatus } from '../../utils';
 import { commandFailure } from '../../utils/commandFailure';
 
 const DASHBOARD_DEFAULT_PORT = 4747;
@@ -86,7 +86,7 @@ const handlerMaker: CommandHandlerMaker<Injections, Input, Output> = (injections
     return failure({ messages: [dedicatedRequired.data.message], data: { code: dedicatedRequired.data.code } });
   }
   const projectName = nameResult.data;
-  const localConfig = localConfigResult.data;
+  const localConfig = { ...localConfigResult.data, branchPrefix: await resolveBranchPrefixForProject({ projectRoot }) };
 
   const { port, bind } = resolveDashboardListen(input.options);
 

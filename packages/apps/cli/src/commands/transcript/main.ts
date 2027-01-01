@@ -14,6 +14,7 @@ import {
   lumpBranchName,
   type LumpTranscriptFile,
   openExecutionQueue,
+  resolveBranchPrefixForProject,
 } from '../../utils';
 import { commandFailure } from '../../utils/commandFailure';
 
@@ -67,6 +68,7 @@ async function listRows(input: { projectRoot: string; globalConfigFolderPath: st
   if (!transcripts.success) return transcripts.data;
   const byId = new Map<string, LumpTranscriptFile>(transcripts.data.map((file) => [file.lumpExecutionId, file]));
   const queue = openExecutionQueue({ globalConfigFolderPath: input.globalConfigFolderPath, projectName: input.projectName });
+  const branchPrefix = await resolveBranchPrefixForProject({ projectRoot: input.projectRoot });
   const rows = new Map<string, TranscriptListRow>();
   const add = (item: LumpExecutionFile, result: string) => {
     if (input.lumpName !== undefined && item.lumpName !== input.lumpName) return;
@@ -76,7 +78,7 @@ async function listRows(input: { projectRoot: string; globalConfigFolderPath: st
       lumpName: item.lumpName,
       contextNames: item.contextNames,
       discoveryBranch: item.discoveryBranch,
-      branch: lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix }),
+      branch: lumpBranchName({ lumpName: item.lumpName, branchSuffix: item.branchSuffix, branchPrefix }),
       createdAt: item.createdAt,
       result,
       ...(file ? { transcriptFilePath: file.filePath } : {}),

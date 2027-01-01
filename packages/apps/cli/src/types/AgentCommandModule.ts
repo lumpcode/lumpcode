@@ -1,4 +1,4 @@
-import type { AgentCommandFn, JsonObject, LumpVariables, SessionId, WorkspacePath } from '@lumpcode/core';
+import type { AgentCommandFn, ExtractAnswerFn, JsonObject, LumpVariables, SessionId, WorkspacePath } from '@lumpcode/core';
 
 import type { PresentOutputFnFactory } from './PresentOutputFn';
 
@@ -24,4 +24,6 @@ export interface AgentCommandModule<Options extends JsonObject = JsonObject> {
   deleteSession?: (input: SessionRefInput) => Promise<void>;
   /** Factory so parallel lump lines do not share a parse buffer. */
   presentOutput?: PresentOutputFnFactory<Options>;
+  /** Final assistant answer of a succeeded prompt, for `AgentResult.output`. Absent or undefined: raw output. */
+  extractAnswer?: ExtractAnswerFn;
 }

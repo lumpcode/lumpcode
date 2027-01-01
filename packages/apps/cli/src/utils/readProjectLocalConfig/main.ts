@@ -68,6 +68,7 @@ export function mergeProjectAndLocalConfig(input: {
     mode: local.mode,
   };
 
+  if (project.branchPrefix !== undefined) merged.branchPrefix = project.branchPrefix;
   if (local.disabled !== undefined) merged.disabled = local.disabled;
   if (local.maxParallelRun !== undefined) merged.maxParallelRun = local.maxParallelRun;
   if (local.maxDiscoveryWorktrees !== undefined) merged.maxDiscoveryWorktrees = local.maxDiscoveryWorktrees;
