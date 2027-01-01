@@ -1,10 +1,8 @@
 import type { LumpName } from '../../types';
 
-/** True when `value` is a valid lump folder name (non-empty, trimmed, no path separators, not `.` or `..`). */
+const VALID_LUMP_NAME = /^[A-Za-z0-9_-]+$/;
+
+/** True when `value` is a valid lump folder name (`[A-Za-z0-9_-]+`). */
 export function isLumpName(value: unknown): value is LumpName {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed !== value) return false;
-  if (value.includes('/') || value.includes('\\') || value.includes('\0')) return false;
-  return value !== '.' && value !== '..';
+  return typeof value === 'string' && VALID_LUMP_NAME.test(value);
 }

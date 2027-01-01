@@ -133,6 +133,17 @@ describe('runOrchestratorTick', () => {
     expect(state.watchedBranches).toEqual(['main', 'feature/x']);
   });
 
+  it('a folder under .lumpcode/lumps/ whose name is not a lump name is not in the cycle', async () => {
+    await project.lump('a', LUMP);
+    await project.lump('café', LUMP);
+    await project.lump('my.lump', LUMP);
+    await project.group('g', { discoveryBranch: 'main' });
+    await tick('2026-12-13T10:02:00Z');
+    await tick('2026-12-13T10:05:10Z');
+    expect(state.branchReads.get('main')?.lumpNames).toEqual(['a']);
+    expect((await project.dueQueue.list('queued')).map(({ item }) => item.lumpName)).toEqual(['a']);
+  });
+
   it('after a restart during a fetch outage, reads each branch at its local tracking ref and keeps its groups', async () => {
     await project.lump('a', LUMP);
     await project.lump('c', LUMP, 'feature/x');

@@ -26,7 +26,7 @@ describe('discoverLoadableLumps', () => {
     expect(lumps.map((l) => l.lumpName)).toEqual(['alpha']);
     expect(lumps[0]?.jsConfig.contexts).toBeDefined();
     expect(logger.warnings).toEqual([
-      `lump "v0.0.9": No config.ts or config.js in ${path.join(localConfigFolderPath(), 'lumps', 'v0.0.9')}; skipping`,
+      'lump "v0.0.9": Lump name "v0.0.9" must use only letters, digits, - and _; skipping',
     ]);
   });
 

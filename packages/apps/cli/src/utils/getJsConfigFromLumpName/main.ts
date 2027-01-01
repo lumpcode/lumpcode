@@ -4,6 +4,7 @@ import type { Failure, Success } from '@lumpcode/core';
 import { failure, pathExists } from '@lumpcode/core';
 
 import type { LumpJsConfig } from '../../types';
+import { assertValidLumpName } from '../isValidLumpName';
 import { lumpDirPath } from '../lumpDirPath';
 import { resolveImportable } from '../resolveImportable';
 import { validateLumpJsConfigFields } from '../validateLumpJsConfigFields';
@@ -16,6 +17,8 @@ export async function getJsConfigFromLumpName(input: {
   localConfigFolderPath: string;
 }): Promise<Success<LumpJsConfig> | Failure<string>> {
   const { lumpName, localConfigFolderPath } = input;
+  const nameCheck = assertValidLumpName(lumpName);
+  if (!nameCheck.ok) return failure(nameCheck.message);
   const lumpDir = lumpDirPath({ localConfigFolderPath, lumpName });
   const lumpConfigJsonPath = path.join(lumpDir, 'config.json');
   const lumpConfigJsPath = path.join(lumpDir, 'config.js');

@@ -1,6 +1,6 @@
 # Lump
 
-One campaign folder `.lumpcode/lumps/<lumpName>/`: which units of work exist (`contexts`), what runs on each (`workflow`), and which agent (`agent`, usually via a template). Type: `LumpJsConfig` (`packages/apps/cli/src/types/LumpJsConfig.ts`); core input after adaptation: `RunLumpInput` (`packages/core/src/usages/runLump/main.ts`).
+One campaign folder `.lumpcode/lumps/<lumpName>/` (`lumpName` is `[A-Za-z0-9_-]+`, checked by core `isLumpName`): which units of work exist (`contexts`), what runs on each (`workflow`), and which agent (`agent`, usually via a template). Type: `LumpJsConfig` (`packages/apps/cli/src/types/LumpJsConfig.ts`); core input after adaptation: `RunLumpInput` (`packages/core/src/usages/runLump/main.ts`).
 
 - **Library first, TypeScript first**: `workflow` (`WorkflowFn` in `packages/core/src/types/Workflow.ts`) is the API; public examples use TypeScript only (`config.ts` > `config.js`; `config.json` fails load). Group files under `.lumpcode/groups/` are committed JSON/YAML by design (`ontology/worker.md`), not a lump config precedent.
 - **Shape**: a lump needs `contexts` and `workflow`, with optional `prepare` (runs once per batch, returns `prepareResult`), `finish` (runs once per batch in `finally`, returns optional JSON `finishResult`), and `followup` (long-lived post-push host). Per-context state is a workflow local, per-context cleanup a `try/finally`, and returned `variables` the trace. `push: false` discards only that context; a throw or abort stops the branch.

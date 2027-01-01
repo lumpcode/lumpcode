@@ -7,15 +7,11 @@ describe('isValidLumpName', () => {
     expect(isValidLumpName('add-tests')).toBe(true);
   });
 
-  it('rejects empty names', () => {
+  it('rejects names outside [A-Za-z0-9_-]', () => {
     expect(isValidLumpName('')).toBe(false);
-    expect(isValidLumpName('   ')).toBe(false);
-  });
-
-  it('rejects path separators and reserved names', () => {
     expect(isValidLumpName('a/b')).toBe(false);
-    expect(isValidLumpName('.')).toBe(false);
     expect(isValidLumpName('..')).toBe(false);
+    expect(isValidLumpName('café')).toBe(false);
   });
 });
 
@@ -25,9 +21,10 @@ describe('assertValidLumpName', () => {
   });
 
   it('returns a message for invalid names', () => {
-    expect(assertValidLumpName(' bad')).toEqual({
+    expect(assertValidLumpName('')).toEqual({ ok: false, message: 'Lump name must not be empty' });
+    expect(assertValidLumpName('my lump')).toEqual({
       ok: false,
-      message: 'Lump name must not have leading or trailing whitespace',
+      message: 'Lump name "my lump" must use only letters, digits, - and _',
     });
   });
 });

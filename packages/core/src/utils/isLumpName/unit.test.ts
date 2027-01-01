@@ -12,18 +12,13 @@ describe('isLumpName', () => {
     }
     expect(isLumpName('ideasToBacklog')).toBe(true);
     expect(isLumpName('add-tests')).toBe(true);
+    expect(isLumpName('add_tests_2')).toBe(true);
   });
 
-  it('rejects empty, padded, path-traversal, separator-containing, or non-string values', () => {
-    expect(isLumpName('')).toBe(false);
-    expect(isLumpName('   ')).toBe(false);
-    expect(isLumpName(' backlog')).toBe(false);
-    expect(isLumpName('backlog ')).toBe(false);
-    expect(isLumpName('a/b')).toBe(false);
-    expect(isLumpName('a\\b')).toBe(false);
-    expect(isLumpName('a\0b')).toBe(false);
-    expect(isLumpName('.')).toBe(false);
-    expect(isLumpName('..')).toBe(false);
+  it('rejects anything outside [A-Za-z0-9_-] and non-string values', () => {
+    for (const value of ['', '   ', ' backlog', 'my lump', 'a/b', 'a\\b', 'a\0b', '.', '..', 'my.lump', 'café', 'a"b']) {
+      expect(isLumpName(value)).toBe(false);
+    }
     expect(isLumpName(null)).toBe(false);
     expect(isLumpName(undefined)).toBe(false);
   });

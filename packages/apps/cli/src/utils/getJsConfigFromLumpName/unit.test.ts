@@ -111,6 +111,17 @@ describe('getJsConfigFromLumpName', () => {
     });
   });
 
+  it('G5a fails a lump name outside [A-Za-z0-9_-] before reading its folder', async () => {
+    await withTsLumpProject(async ({ localConfigFolderPath }) => {
+      const lumpDir = path.join(localConfigFolderPath, 'lumps', 'my.lump');
+      await fs.mkdir(lumpDir, { recursive: true });
+      await writeLumpConfigTs(lumpDir, `export default { contexts: [], agent: { command: 'claude' }, workflow: async () => ({}) };`);
+
+      const result = await getJsConfigFromLumpName({ lumpName: 'my.lump', localConfigFolderPath });
+      expect(result).toEqual({ success: false, data: 'Lump name "my.lump" must use only letters, digits, - and _' });
+    });
+  });
+
   it('G5b fails a JSON-only lump folder with the removal message', async () => {
     await withTsLumpProject(async ({ lumpDir, localConfigFolderPath, lumpName }) => {
       await fs.writeFile(path.join(lumpDir, 'config.json'), minimalJsonConfig, 'utf-8');
