@@ -100,6 +100,16 @@ describe('execBinary', () => {
     expect(result.data.stderr).toBe(stderr);
   });
 
+  it('keeps a multi-byte character whole when its bytes arrive in two reads', async () => {
+    const splitWrite = (stream: string) =>
+      `{ const b = Buffer.from('café ✓'); process.${stream}.write(b.subarray(0, 4)); setTimeout(() => process.${stream}.write(b.subarray(4)), 200); }`;
+    const streamed = { stdout: '', stderr: '' };
+    const script = `${splitWrite('stdout')} ${splitWrite('stderr')}`;
+    const result = await execBinary({ binaryPath: 'node', args: ['-e', script], onChunk: ({ stream, chunk }) => (streamed[stream] += chunk) });
+    expect(result.success && [result.data.stdout, result.data.stderr]).toEqual(['café ✓', 'café ✓']);
+    expect(streamed).toEqual({ stdout: 'café ✓', stderr: 'café ✓' });
+  });
+
   it('should return failure for a non-zero exit code', async () => {
     const stderrBody = `session output\n${'x'.repeat(400)}`;
     const result = await execBinary({

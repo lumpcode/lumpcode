@@ -205,6 +205,9 @@ export function execBinary(
       else stderr += chunk;
       onChunk?.({ stream, chunk });
     };
+    // A stream decoder keeps a multi-byte character whole when its bytes span two reads.
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', (data) => {
       appendChunk('stdout', data);
     });
