@@ -20,7 +20,7 @@ function polisherReviewPrompt({ reportPath, skill }: { reportPath: string; skill
 
 export default defineLump({
     discoveryBranch: 'dev',
-    maximumNumberOfConcurrentBranches: 2,
+    maximumNumberOfConcurrentBranches: 1,
     verbose: true,
     keepHistory: true,
     agent: { extraArgs: ['--effort', 'high'] },
