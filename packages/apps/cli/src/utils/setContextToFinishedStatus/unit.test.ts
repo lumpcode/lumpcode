@@ -143,6 +143,22 @@ describe('setContextToFinishedStatus', () => {
     expect(headAndLocalBranches(tmpDir)).toBe(refsBefore);
   });
 
+  it.each(['button.v2', 'button v2', 'otherLump/button'])(
+    'refuses the invalid context name "%s" without pushing a marker that finishes another context',
+    async (contextName) => {
+      const remoteBefore = execGit(`rev-parse ${baseBranch}`, remoteDir);
+
+      const result = await setContextToFinishedStatus({ projectRoot: tmpDir, contextName, lumpName, baseBranch });
+
+      expect(result.success).toBe(false);
+      if (result.success) throw new Error('unreachable');
+      expect(result.data).toContain(`Invalid context name "${contextName}"`);
+      expect(execGit(`rev-parse ${baseBranch}`, remoteDir)).toBe(remoteBefore);
+      expect(await getContextStatus({ projectRoot: tmpDir, contextName: 'button', lumpName, baseBranch })).toBe('toDo');
+      expect(await getContextStatus({ projectRoot: tmpDir, contextName: 'otherLump', lumpName, baseBranch })).toBe('toDo');
+    },
+  );
+
   it('no-ops when context is already finished', async () => {
     await setContextToFinishedStatus({
       projectRoot: tmpDir,

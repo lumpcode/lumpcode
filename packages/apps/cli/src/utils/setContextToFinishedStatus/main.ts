@@ -1,5 +1,5 @@
 import type { Failure, Success } from '@lumpcode/core';
-import { execAsync, failure, shellSingleQuote, success } from '@lumpcode/core';
+import { execAsync, failure, isContextName, shellSingleQuote, success } from '@lumpcode/core';
 
 import { getContextStatus } from '../getContextStatus';
 import { getGitCommitMessage } from '../getGitCommitMessage';
@@ -14,6 +14,10 @@ export async function setContextToFinishedStatus(input: {
   gitLock?: GitCommonDirLockContext;
 }): Promise<Success<void> | Failure<string>> {
   const { projectRoot, contextName, lumpName, baseBranch } = input;
+  // The marker match stops at the first character outside `[A-Za-z0-9_-]`: `LUMP: l - a.b` would finish context `a`.
+  if (!isContextName(contextName)) {
+    return failure(`Invalid context name "${contextName}": use only letters, digits, underscores (_), and hyphens (-).`);
+  }
 
   const currentStatus = await getContextStatus({ contextName, projectRoot, lumpName, baseBranch });
   if (currentStatus === 'finished') {
