@@ -15,11 +15,6 @@ import { LOCAL_CONFIG_FILE_NAME } from '../utils/readLocalConfig';
 import { PROJECT_JSON_FILE_NAME } from '../utils/readProjectJson';
 import { writeRunnableLumpConfigTs } from './runnableLumpConfigTs';
 
-export type MultiBranchLumpSpec = {
-  name: string;
-  configOverrides?: Record<string, unknown>;
-};
-
 export async function writeLocalJson(
   localConfigFolderPath: string,
   config: Partial<LocalConfig> & Pick<LocalConfig, 'mode'>,
@@ -58,14 +53,8 @@ export function gitCurrentBranch(cwd: string): string {
   return execGit('rev-parse --abbrev-ref HEAD', cwd);
 }
 
-export async function createIntegrationBranch(input: {
-  projectRoot: string;
-  remoteDir: string;
-  branchName: string;
-  lumpSpecs?: MultiBranchLumpSpec[];
-  extraFiles?: Record<string, string>;
-}): Promise<void> {
-  const { projectRoot, remoteDir, branchName, lumpSpecs = [], extraFiles = {} } = input;
+export async function createIntegrationBranch(input: { projectRoot: string; branchName: string }): Promise<void> {
+  const { projectRoot, branchName } = input;
 
   const lumpcodeDir = path.join(projectRoot, '.lumpcode');
   const localJsonPath = path.join(lumpcodeDir, LOCAL_CONFIG_FILE_NAME);
@@ -79,23 +68,6 @@ export async function createIntegrationBranch(input: {
   execGit('fetch origin main', projectRoot);
   execGit(`checkout -b ${branchName} origin/main`, projectRoot);
 
-  for (const [rel, content] of Object.entries(extraFiles)) {
-    const filePath = path.join(projectRoot, rel);
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, content, 'utf-8');
-  }
-
-  for (const spec of lumpSpecs) {
-    await writeMinimalLump(projectRoot, spec.name, spec.configOverrides);
-  }
-
-  const pathsToStage = [
-    ...Object.keys(extraFiles),
-    ...lumpSpecs.map((spec) => `.lumpcode/lumps/${spec.name}`),
-  ];
-  if (pathsToStage.length > 0) {
-    execGit(`add -- ${pathsToStage.join(' ')}`, projectRoot);
-  }
   gitCommitAllAndPush({
     cwd: projectRoot,
     message: `integration branch ${branchName}`,
@@ -112,8 +84,6 @@ export async function createIntegrationBranch(input: {
   if (savedLocalJson !== null) {
     await fs.writeFile(localJsonPath, savedLocalJson, 'utf-8');
   }
-
-  void remoteDir;
 }
 
 async function commitMainLumpsIfPresent(projectRoot: string): Promise<void> {

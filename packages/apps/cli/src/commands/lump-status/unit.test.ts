@@ -237,7 +237,7 @@ describe('lump-status command — dynamic-discovery-branch (F*)', () => {
 
   it('F3: discoveryBranch feature/a option succeeds for multi-rule lump', async () => {
     await setupMultiRuleDedicated();
-    await createIntegrationBranch({ projectRoot, remoteDir: bareDir, branchName: 'feature/a' });
+    await createIntegrationBranch({ projectRoot, branchName: 'feature/a' });
 
     const result = await makeHandler()({
       options: { lumpName: 'multi', discoveryBranch: 'feature/a' } as Record<string, unknown>,

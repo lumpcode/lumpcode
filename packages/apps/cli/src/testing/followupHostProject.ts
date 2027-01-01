@@ -91,8 +91,8 @@ export async function createFollowupHostProject(input: {
     /** Absolute path of a file the lump's `followup` writes (embed with `JSON.stringify`). */
     marker: (name: string) => path.join(filesDir, name),
     hasMarker: async (name: string) => fs.access(path.join(filesDir, name)).then(() => true, () => false),
-    async writeLumpWithFollowup(followupSource: string | undefined, lumpName = 'fl'): Promise<void> {
-      await project.writeLump(lumpName, followupLumpConfig(followupSource));
+    async writeLumpWithFollowup(followupSource: string | undefined): Promise<void> {
+      await project.writeLump('fl', followupLumpConfig(followupSource));
     },
     async writeRecord(id: string, overrides: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
       const record = followupRecordForTest({ id, lumpName: 'fl', workBranch, workspacePath, pushed: false, overrides });

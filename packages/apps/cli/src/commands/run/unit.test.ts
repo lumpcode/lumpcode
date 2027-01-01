@@ -306,7 +306,7 @@ describe('run command — shared mode', () => {
 
   it('leaves the source checkout on main after run', async () => {
     await writeLocalJson(localConfigFolderPath, { mode: 'shared', primaryBranch: 'main', primaryBranches: ['main', 'ver/0.0.9'] });
-    await createIntegrationBranch({ projectRoot, remoteDir, branchName: 'ver/0.0.9' });
+    await createIntegrationBranch({ projectRoot, branchName: 'ver/0.0.9' });
     await writeMinimalLump(projectRoot, 'releaseLine', { discoveryBranch: 'ver/0.0.9', baseBranch: 'ver/0.0.9' });
 
     const result = await makeHandler()({ options: {}, arguments: { lumpName: 'releaseLine' } });
