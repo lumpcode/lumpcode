@@ -1,11 +1,13 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { failure } from '@lumpcode/core';
+import { failure, success } from '@lumpcode/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createSpyLogger } from '../../testing/createSpyLogger';
 import { EXECUTOR_TEST_PROJECT } from '../../testing/executorProject';
 import { contextsLumpConfig, createOrchestratorProject, type OrchestratorProject } from '../../testing/orchestratorProject';
+import type { LumpExecutionResult } from '../../types/LumpExecution';
 import { CLI_VERSION } from '../cliVersion';
 import { discoverBranch } from '../discoverBranch';
 import { execGit } from '../execGit';
@@ -13,6 +15,7 @@ import type { ProcessOwner } from '../fileQueue';
 import { readLiveOrchestratorPid } from '../launchOrchestrator';
 import type { OrchestratorStatus } from '../orchestratorStatus';
 import { readProcessStartId } from '../processStartId';
+import type { GitWriteProbe } from '../workerHealth';
 import { orchestratorStatusPath, workerLocksDirPath } from '../workerPaths';
 import { writeWorkerState } from '../workerState';
 import { runOrchestrator, type RunOrchestratorInput } from './main';
@@ -142,6 +145,122 @@ describe('runOrchestrator', () => {
     release();
     expect((await done).success).toBe(true);
     expect(childDone).toBe(true);
+  });
+
+  describe('Git health (report-only)', () => {
+    const readStatus = async () =>
+      JSON.parse(
+        await fs.readFile(orchestratorStatusPath({ globalConfigFolderPath: project.globalConfigFolderPath, projectName: EXECUTOR_TEST_PROJECT }), 'utf8').catch(() => '{}'),
+      ) as Partial<OrchestratorStatus>;
+    const countingProbe = () => vi.fn<GitWriteProbe>(async () => success(undefined));
+
+    /** Executors claim their file, finish it with `result`, then exit. */
+    const finishingExecutor = (result: () => LumpExecutionResult): RunOrchestratorInput['startExecutor'] => ({ lumpExecutionId }) => ({
+      pid: process.pid,
+      exited: (async () => {
+        await project.queue.claim(lumpExecutionId, { pid: process.pid, startId: (await readProcessStartId(process.pid)) ?? 'x' });
+        await project.queue.complete(lumpExecutionId, result());
+        return 0;
+      })(),
+    });
+
+    it('records git read and write ok at startup in orchestrator.json, logged once under orchestrator:health', async () => {
+      const logger = createSpyLogger();
+      let ticks = 0;
+      start({ logger, tickIntervalMs: 200, onTick: () => void ticks++ });
+
+      await vi.waitFor(async () => expect((await readStatus()).health?.git?.status).toBe('ok'), { timeout: 30_000 });
+      await vi.waitFor(() => expect(ticks).toBeGreaterThan(3), { timeout: 30_000 });
+
+      expect((await readStatus()).health).toMatchObject({
+        git: { status: 'ok', read: { status: 'ok', checkedAt: expect.any(String) }, write: { status: 'ok', checkedAt: expect.any(String) } },
+        agents: [],
+      });
+      const healthLines = logger.info.mock.calls.map(([message]) => message).filter((message) => message.startsWith('[orchestrator:health]'));
+      expect(healthLines).toEqual(['[orchestrator:health] git: ok (read + write)']);
+    });
+
+    it('a failing write probe records git error and warns, while due items are still planned and dispatched', async () => {
+      await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
+      const item = project.dueItem({ lumpName: 'a' });
+      await project.dueQueue.enqueue(item);
+      const logger = createSpyLogger();
+      const started: string[] = [];
+      const denied = 'remote: Permission to acme/app.git denied to deploy-key.';
+
+      start({
+        logger,
+        probeGitWrite: async () => failure(denied),
+        startExecutor: ({ lumpExecutionId }) => {
+          started.push(lumpExecutionId);
+          return { pid: process.pid, exited: new Promise(() => undefined) };
+        },
+      });
+
+      await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 30_000 });
+      expect((await project.dueQueue.list('done')).map(({ item: done }) => [done.id, done.result?.status])).toEqual([[item.id, 'planned']]);
+      expect((await readStatus()).health?.git).toMatchObject({ status: 'error', read: { status: 'ok' }, write: { status: 'error', error: denied } });
+      expect(logger.warnings).toContain(`[orchestrator:health] git write check failed: ${denied}`);
+    });
+
+    it('a write probe that hangs does not hold planning nor dispatch', async () => {
+      await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
+      await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
+      const started: string[] = [];
+
+      start({
+        probeGitWrite: ({ signal }) => new Promise((resolve) => signal?.addEventListener('abort', () => resolve(failure('aborted')))),
+        startExecutor: ({ lumpExecutionId }) => {
+          started.push(lumpExecutionId);
+          return { pid: process.pid, exited: new Promise(() => undefined) };
+        },
+      });
+
+      await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 30_000 });
+    });
+
+    it("an executor finishing 'pushed' records write ok at its pushedAt without probing again", async () => {
+      await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
+      await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
+      const probe = countingProbe();
+      let pushedAt = '';
+      let ticks = 0;
+
+      start({
+        tickIntervalMs: 200,
+        onTick: () => void ticks++,
+        probeGitWrite: probe,
+        startExecutor: finishingExecutor(() => {
+          pushedAt = new Date().toISOString();
+          return { status: 'pushed', finishedAt: pushedAt, pushedAt, branch: 'lump/a/a1' };
+        }),
+      });
+
+      await vi.waitFor(async () => {
+        expect(pushedAt).not.toBe('');
+        expect((await readStatus()).health?.git?.write?.lastOkAt).toBe(pushedAt);
+      }, { timeout: 30_000 });
+      const ticksAfterPush = ticks;
+      await vi.waitFor(() => expect(ticks).toBeGreaterThan(ticksAfterPush + 3), { timeout: 30_000 });
+      expect((await readStatus()).health?.git?.write).toMatchObject({ status: 'ok', checkedAt: pushedAt, lastOkAt: pushedAt });
+      expect(probe).toHaveBeenCalledTimes(1);
+    });
+
+    it("an executor finishing 'failed' makes the next tick run the write probe, inside the 5 minutes", async () => {
+      await project.lump('a', contextsLumpConfig({ contexts: [['a1', 1]] }));
+      await project.dueQueue.enqueue(project.dueItem({ lumpName: 'a' }));
+      const probe = countingProbe();
+
+      start({
+        tickIntervalMs: 200,
+        probeGitWrite: probe,
+        startExecutor: finishingExecutor(() => ({ status: 'failed', finishedAt: new Date().toISOString(), message: '! [rejected] main -> main (non-fast-forward)' })),
+      });
+
+      await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(2), { timeout: 30_000 });
+      expect(probe.mock.calls[1]?.[0]).toMatchObject({ cwd: project.projectRoot });
+      expect((await readStatus()).health?.git?.status).toBe('ok');
+    });
   });
 
   it.each(['at start', 'in a tick'] as const)('stops within seconds while a git network call hangs %s', async (when) => {

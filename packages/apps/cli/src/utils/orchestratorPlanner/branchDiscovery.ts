@@ -59,6 +59,8 @@ export type BranchDiscoveryContext = {
   readyDelayMs?: number;
   runBranchDiscovery?: BranchDiscoveryRunner;
   signal?: AbortSignal;
+  /** Called when a slot move fails at `stage: 'fetch'`. */
+  onFetchFailure?: () => void;
 };
 
 export function createPlannerState(): PlannerState {
@@ -226,6 +228,7 @@ function collect({ batch, branch, outcome, wanted }: OnBranch & { outcome: Child
   if (!outcome.data.ok) {
     batch.notReady.push(branch);
     batch.moveErrors.set(branch, `${outcome.data.stage}: ${outcome.data.error}`);
+    if (outcome.data.stage === 'fetch') batch.ctx.onFetchFailure?.();
     logger.warn(`branch ${branch} not ready: ${outcome.data.stage} failed: ${outcome.data.error}`);
     return;
   }

@@ -95,7 +95,7 @@ Restarts the worker so a new CLI version or a `local.json` edit applies. Active 
 
 ### `lumpcode worker-status`
 
-The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its health (pid and CLI version), its capacity (worker runs active out of `maxParallelRun`; manual `lumpcode run` apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the turns waiting to be planned (oldest first), and the runs queued and running (with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
+The worker's state, whether it runs or not: running, draining, stopped, or "should run but does not" (run `lumpcode start`). Then its health (pid, CLI version, and [Git health](../start/observe.md#git-health): read and write access to `origin`, with the error and last success when a check fails), its capacity (worker runs active out of `maxParallelRun`; manual `lumpcode run` apart), each group (branch, cron, next and last fire, `ok` / `disabled` / `invalidFile` / `duplicateId`), the watched branches, the discovery worktrees (branch, commit, last error), the turns waiting to be planned (oldest first), and the runs queued and running (with lump, contexts, branch and id). Finished runs are not shown: see `transcript --list`. `--json` prints the full shape.
 
 With no group files on any watched branch (and no legacy `.lumpcode/daemons/`), it shows the implicit `default` group; when no group applies (for example legacy daemon files or only inert group copies), it says the worker schedules nothing and only `lumpcode run` starts work.
 
@@ -129,7 +129,7 @@ Cancelling does not remove the work: a later run can plan it again. To stop for 
 
 ### `lumpcode dashboard`
 
-One read-only page of what `worker-status` prints. Dedicated-only (`sharedModeNoWorker` on a shared checkout). Stays in the foreground until Ctrl+C or SIGTERM. Does not open a browser.
+One read-only page of what `worker-status` prints, `Health` card included. Dedicated-only (`sharedModeNoWorker` on a shared checkout). Stays in the foreground until Ctrl+C or SIGTERM. Does not open a browser.
 
 | Option | Default | Role |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ import type { ResolvedProjectLocalConfig } from '../../types/ResolvedProjectLoca
 import { openExecutionQueue } from '../executionQueue';
 import type { ProcessOwner } from '../fileQueue';
 import { lumpBranchName } from '../lumpBranchName';
-import type { OrchestratorStatus } from '../orchestratorStatus';
+import type { OrchestratorStatus, WorkerHealthStatus } from '../orchestratorStatus';
 import { openDueQueue } from '../orchestratorTick';
 import { isOwnerProcessLive, readProcessStartedAt } from '../processStartId';
 import { readJsonFile } from '../readJsonFile';
@@ -67,6 +67,8 @@ export type WorkerStatus = {
   groups: OrchestratorStatus['groups'];
   watchedBranches: OrchestratorStatus['watchedBranches'];
   discoveryWorktreeSlots: OrchestratorStatus['discoveryWorktreeSlots'];
+  /** The last recorded Git (and agent) health; absent until the orchestrator records one. */
+  health?: WorkerHealthStatus;
   dueQueue: { queued: WorkerStatusDueItem[]; running: WorkerStatusDueItem[] };
   executionQueue: { queued: WorkerStatusLumpExecution[]; running: WorkerStatusLumpExecution[] };
 };
@@ -156,6 +158,20 @@ function workerLifecycleState(supervisorUp: boolean, desired: WorkerStatus['desi
   return desired === 'running' ? 'shouldRunButDoesNot' : 'stopped';
 }
 
+/** One note per failing check: the Git read check before the write one, then each agent. */
+function healthNotes(health: WorkerHealthStatus | undefined): string[] {
+  const notes: string[] = [];
+  const git = health?.git;
+  if (git?.status === 'error') {
+    const failed = git.read?.status === 'error' ? { check: 'read', probe: git.read } : git.write?.status === 'error' ? { check: 'write', probe: git.write } : undefined;
+    if (failed) notes.push(`git ${failed.check} check failed: ${failed.probe.error ?? 'unknown error'}`);
+  }
+  for (const agent of health?.agents ?? []) {
+    if (agent.status === 'error') notes.push(`agent ${agent.command} check failed: ${agent.message ?? agent.detail ?? 'unknown error'}`);
+  }
+  return notes;
+}
+
 /** The worker's status (see `WorkerStatus`), with the worker running or not. */
 export async function readWorkerStatus(input: {
   globalConfigFolderPath: string;
@@ -185,6 +201,7 @@ export async function readWorkerStatus(input: {
 
   const notes: string[] = [];
   if (state === 'shouldRunButDoesNot') notes.push(WORKER_SHOULD_RUN_MESSAGE);
+  notes.push(...healthNotes(orchestratorData?.health));
   if (!stored.success) notes.push(stored.data);
   if (orchestratorData !== undefined && groups.length === 0) notes.push(NO_GROUP_MESSAGE);
 
@@ -207,6 +224,7 @@ export async function readWorkerStatus(input: {
     groups,
     watchedBranches: orchestratorData?.watchedBranches ?? [],
     discoveryWorktreeSlots: orchestratorData?.discoveryWorktreeSlots ?? [],
+    ...(orchestratorData?.health ? { health: orchestratorData.health } : {}),
     dueQueue,
     executionQueue,
   };

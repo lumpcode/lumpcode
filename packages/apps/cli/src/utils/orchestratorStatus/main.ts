@@ -26,6 +26,39 @@ export type OrchestratorGroupStatus = {
   error?: string;
 };
 
+export type HealthStatus = 'ok' | 'error' | 'unknown';
+
+/** One Git check (the tick's `ls-remote`, or the dry-run push write probe). */
+export type GitProbeStatus = {
+  status: 'ok' | 'error';
+  checkedAt: string;
+  /** Kept across later `error` results: when the check last succeeded. */
+  lastOkAt?: string;
+  error?: string;
+};
+
+export type GitHealthStatus = {
+  /** `error` if read or write failed; `ok` when both succeeded; `unknown` until both have run. */
+  status: HealthStatus;
+  read?: GitProbeStatus;
+  write?: GitProbeStatus;
+};
+
+export type AgentHealthStatus = {
+  command: string;
+  status: HealthStatus;
+  checkedAt: string;
+  lastOkAt?: string;
+  detail?: string;
+  message?: string;
+};
+
+/** Report-only connectivity checks of the worker; never blocks scheduling. */
+export type WorkerHealthStatus = {
+  git?: GitHealthStatus;
+  agents: AgentHealthStatus[];
+};
+
 /** `status/orchestrator.json`: written by the orchestrator alone, read by `worker-status` and the dashboard. */
 export type OrchestratorStatus = {
   version: 1;
@@ -35,6 +68,7 @@ export type OrchestratorStatus = {
   /** The discovery worktree pool. */
   discoveryWorktreeSlots: OrchestratorSlotStatus[];
   groups: OrchestratorGroupStatus[];
+  health?: WorkerHealthStatus;
 };
 
 export type OrchestratorStatusHandle = {
@@ -43,6 +77,7 @@ export type OrchestratorStatusHandle = {
   /** Patches one slot (created when new); fields left out keep their value. */
   setSlot(slot: Partial<OrchestratorSlotStatus> & { index: number }): Promise<void>;
   setGroups(groups: OrchestratorGroupStatus[]): Promise<void>;
+  setHealth(health: WorkerHealthStatus): Promise<void>;
   /** Rewrites the whole file now. */
   write(): Promise<void>;
 };
@@ -85,6 +120,10 @@ export function createOrchestratorStatus(input: { filePath: string; now?: () => 
     },
     setGroups(groups) {
       state = { ...state, groups: groups.map((group) => ({ ...group, cron: { ...group.cron } })) };
+      return write();
+    },
+    setHealth(health) {
+      state = { ...state, health: structuredClone(health) };
       return write();
     },
     write,
