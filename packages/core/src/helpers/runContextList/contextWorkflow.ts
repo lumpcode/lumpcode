@@ -45,15 +45,6 @@ export function abortedContextOutcome<RV extends JsonObject>(): ContextWorkflowO
   };
 }
 
-export function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object'
-    && error !== null
-    && 'name' in error
-    && (error as { name: string }).name === 'AbortError'
-  );
-}
-
 function normalizeWorkflowResult<RV extends JsonObject>(
   value: WorkflowResult<RV> | void,
 ): ContextResult<RV>['result'] {
@@ -192,7 +183,9 @@ export async function runContextWorkflow<
       await settleWorkflow(normalized);
     }
   } catch (error) {
-    if (isAbortError(error)) {
+    // Only the run's abort or the deadline: an AbortError of the workflow's own (a `fetch` it
+    // aborted) is a thrown error like any other.
+    if (runtime.signal.aborted) {
       await settleWorkflow(record.result);
       contextFailure = abortedFailure();
     } else {

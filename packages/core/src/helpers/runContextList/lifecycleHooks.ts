@@ -15,7 +15,7 @@ import type {
 } from '../../types';
 import type { RunLumpInput } from '../../usages';
 import { createWorkflowRuntime } from '../createWorkflowRuntime/main';
-import { abortedFailure, isAbortError } from './contextWorkflow';
+import { abortedFailure } from './contextWorkflow';
 
 export const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
@@ -127,7 +127,7 @@ export async function runPrepare<
     );
     return { value };
   } catch (error) {
-    if (isAbortError(error) || signal?.aborted) {
+    if (runtime.signal.aborted) {
       return { failure: abortedFailure() };
     }
     const message = error instanceof Error ? error.message : String(error);
@@ -212,7 +212,7 @@ export async function runFinish<
     }
     return value;
   } catch (error) {
-    const message = isAbortError(error)
+    const message = runtime.signal.aborted
       ? `timed out after ${finishTimeoutMillis ?? FIVE_MINUTES_MS} ms`
       : error instanceof Error ? error.message : String(error);
     logger.error(`finish hook failed: ${message}`);
