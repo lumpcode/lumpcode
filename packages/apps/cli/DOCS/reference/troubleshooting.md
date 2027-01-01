@@ -55,7 +55,7 @@ The worker reads `local.json`, and `project.json` from your git remote's primary
 2. No group covers it: check `include` / `exclude` in your [groups](../config/groups.md). With no group file at all, the implicit `default` group covers every lump, but any group file, or a 0.11 file left in `.lumpcode/daemons/`, turns it off. `lumpcode worker-status` lists the groups it read. See [A group never fires](#a-group-never-fires).
 3. Lump `"disabled": true` soft-skips (exit 0). Local `"disabled": true` pauses every lump on that machine (after `lumpcode restart`).
 4. The lump's `maxParallelRuns` is reached: its earlier runs are still queued or running.
-5. `maximumNumberOfConcurrentBranches` can skip while older `lump/<name>/*` branches are still open. A branch stops counting when its `LUMP:` lines are already on a non-lump branch, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
+5. `maximumNumberOfConcurrentBranches` can skip while older `<branchPrefix><name>/*` branches (`lump/<name>/*` by default, see [`branchPrefix`](../config/project.md#work-branch-prefix)) are still open. A branch stops counting when its `LUMP:` lines are already on a branch outside that prefix, or when its tip is. Keep the line if you squash. Otherwise delete the branch or run `lumpcode clean --lumpName <name>`. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
 6. Dedicated discovery allowlist: the lump’s `discoveryBranch` must match configured `primaryBranches`. Check `lumpcode worker-log`.
 7. The lump fails to load in the worker's worktrees: a missing `.env` file or dependency needs [`envFiles` or `refreshCommand`](../config/project.md#prepare-every-worktree); a missing package, see [Cannot import a package](#cannot-import-a-package). A failed `refreshCommand` shows in `worker-status` under the discovery worktrees.
 
@@ -107,7 +107,7 @@ Names must match `^[a-zA-Z0-9_-]+$` and be unique. No `/` in a context `name`. U
 
 ## Too many open branches
 
-The cap is **per lump name**, across every discovery branch. A dedicated worker picks the highest-`priority` batch first, so a hotter `feature/*` branch is not stuck behind the primary. A run can still be skipped when the cap is already full of open `lump/<name>/*` branches. Keeping the `LUMP:` line is what frees a squashed branch. Merge, raise the cap, or split lumps. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
+The cap is **per lump name**, across every discovery branch. A dedicated worker picks the highest-`priority` batch first, so a hotter `feature/*` branch is not stuck behind the primary. A run can still be skipped when the cap is already full of open `<branchPrefix><name>/*` branches (`lump/<name>/*` by default). Keeping the `LUMP:` line is what frees a squashed branch. Merge, raise the cap, or split lumps. See [Day to day](../start/worker.md#day-to-day-on-your-laptop).
 
 ## A group never fires
 
@@ -125,6 +125,10 @@ Follow one run with `lumpcode worker-log --execution <id>`, the id from `worker-
 ## A branch was not pushed
 
 The workflow returned `push: false`, threw, or ran past the lump's `timeoutMillis` (2 hours by default). The context stays `toDo` and runs again on a later run. With several contexts per branch, `push: false` holds back that context only, while a throw holds back the whole batch. The last line of that context in the transcript (`══ <context> · workflow: …, not pushed · "<message>" ══`) says why. See [How a run works](../start/run.md#when-a-context-is-not-pushed).
+
+## Worker cannot fetch or push
+
+`worker-status` and the dashboard show a note such as `git read check failed: …` or `git write check failed: …`, with the error and when the check last passed. The worker clone lost read or push access to `origin`: an expired token, a revoked or read-only deploy key, or a network problem. Fix the credentials for the user that runs the worker; the checks recover on their own (write is retried every 5 minutes, sooner after a failed run or fetch). The checks only report, so groups keep firing and runs keep failing at `git push` until access is back. See [Git health](../start/observe.md#git-health).
 
 ## A branch was pushed, but the checks were red
 
