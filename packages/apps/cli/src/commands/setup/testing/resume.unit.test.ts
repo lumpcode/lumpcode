@@ -2,22 +2,13 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import * as core from '@lumpcode/core';
-import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { killWorkerFixtures, WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
-import {
-  createTempTestDirs,
-  execGit,
-  initBareRemoteAndCheckout,
-  removeTempTestDirs,
-} from '../../../utils';
-import * as installRunAbortHandlersModule from '../../../utils/installRunAbortHandlers';
-import * as planLumpFromJsConfigModule from '../../../utils/planLumpFromJsConfig';
-import type { RunIndependentLumpExecutionFn } from '../../../utils/runIndependentLumpExecution';
-import * as runLumpFromLumpNameModule from '../../../utils/runLumpFromLumpName';
+import { WORKER_PROCESS_FIXTURE, workerSnapshot } from '../../../testing/workerProcessFixture';
+import { execGit } from '../../../utils';
 import { command, type Injections, type SetupPrompter } from '../main';
+import { useSetupCommandProject } from './useSetupCommandProject';
 
-const ORIGINAL_PATH = process.env.PATH;
 const WORKER_URL = 'https://www.lumpcode.com/docs/start/worker';
 const KEEP_PROJECT = { projectName: 'keep-this-name', primaryBranch: 'main' };
 const KEEP_STUB = `export default {
@@ -41,95 +32,21 @@ function defaultPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter 
 }
 
 describe('setup resume and dedicated worker', () => {
-  let projectRoot: string;
-  let remoteDir: string;
-  let runSpy: MockInstance<typeof runLumpFromLumpNameModule.runLumpFromLumpName>;
-  let independentRunner: Mock<RunIndependentLumpExecutionFn>;
-  let globalConfigFolderPath: string;
+  const { projectRoot, globalConfigFolderPath, runSpy, independentRunner } = useSetupCommandProject({
+    prefix: 'lump-setup-resume-',
+    context: { name: 'KEEP', variables: { FILE: 'KEEP.md' } },
+    files: { 'README.md': '# hi\n', 'src/index.ts': 'export {};\n' },
+  });
   let pauses = 0;
   const selects: string[] = [];
   const confirms: string[] = [];
   const inputs: string[] = [];
 
-  beforeEach(async () => {
-    ({ projectRoot, remoteDir } = await createTempTestDirs({
-      prefix: 'lump-setup-resume-',
-      global: false,
-      mkdirLocalConfig: false,
-    }));
-    initBareRemoteAndCheckout({ projectRoot, remoteDir });
-    await fs.writeFile(path.join(projectRoot, 'README.md'), '# hi\n');
-    await fs.mkdir(path.join(projectRoot, 'src'), { recursive: true });
-    await fs.writeFile(path.join(projectRoot, 'src', 'index.ts'), 'export {};\n');
-    const binDir = path.join(projectRoot, '.setup-bins');
-    await fs.mkdir(binDir, { recursive: true });
-    const bin = process.platform === 'win32' ? 'grok.cmd' : 'grok';
-    await fs.writeFile(
-      path.join(binDir, bin),
-      process.platform === 'win32' ? '@echo off\r\nexit /b 0\r\n' : '#!/bin/sh\nexit 0\n',
-      process.platform === 'win32' ? undefined : { mode: 0o755 },
-    );
-    process.env.PATH = `${binDir}${path.delimiter}${ORIGINAL_PATH}`;
+  beforeEach(() => {
     pauses = 0;
     selects.length = 0;
     confirms.length = 0;
     inputs.length = 0;
-    vi.spyOn(planLumpFromJsConfigModule, 'planLumpFromJsConfig').mockResolvedValue(
-      core.success({
-        lumpName: 'myFirstLump',
-        valid: true,
-        disabled: false,
-        discoveryBranch: 'main',
-        baseBranch: 'main',
-        executionWorkspacePath: projectRoot,
-        mode: 'shared',
-        contexts: [{ name: 'KEEP', variables: { FILE: 'KEEP.md' } }],
-        todoContextNames: ['KEEP'],
-      }),
-    );
-    runSpy = vi.spyOn(runLumpFromLumpNameModule, 'runLumpFromLumpName').mockResolvedValue(
-      core.success({
-        skipped: false,
-        result: { branchName: 'lump/myFirstLump/KEEP', contextNames: ['KEEP'] },
-      }) as Awaited<ReturnType<typeof runLumpFromLumpNameModule.runLumpFromLumpName>>,
-    );
-    independentRunner = vi.fn<RunIndependentLumpExecutionFn>().mockResolvedValue(
-      core.success({
-        kind: 'executed' as const,
-        lumpExecution: {
-          version: 1 as const,
-          id: 'le-keepkeep00000000',
-          createdAt: '2026-12-15T00:00:00.000Z',
-          trigger: 'run' as const,
-          lumpName: 'myFirstLump',
-          discoveryBranch: 'main',
-          plannedSha: 'abc',
-          baseBranch: 'main',
-          contextNames: ['KEEP'],
-          contexts: [{ name: 'KEEP', variables: {} }],
-          branchSuffix: 'KEEP',
-        },
-        result: { status: 'pushed' as const, finishedAt: '2026-12-15T00:01:00.000Z', branch: 'lump/myFirstLump/KEEP' },
-        notes: [],
-      }),
-    );
-    globalConfigFolderPath = await fs.mkdtemp(path.join(path.dirname(projectRoot), 'lump-setup-resume-global-'));
-    vi.spyOn(installRunAbortHandlersModule, 'installRunAbortHandlers').mockReturnValue(() => {});
-    const actualExecAsync = core.execAsync;
-    vi.spyOn(core, 'execAsync').mockImplementation(async (cmd, opts) => {
-      if (/npx\s+skills\s+add/.test(String(cmd)) || /npm\s+install\s+@lumpcode\//.test(String(cmd))) {
-        return core.success({ stdout: '', stderr: '' });
-      }
-      return actualExecAsync(cmd, opts);
-    });
-  });
-
-  afterEach(async () => {
-    process.env.PATH = ORIGINAL_PATH;
-    vi.restoreAllMocks();
-    await killWorkerFixtures(globalConfigFolderPath);
-    await fs.rm(globalConfigFolderPath, { recursive: true, force: true });
-    await removeTempTestDirs({ projectRoot, remoteDir });
   });
 
   async function seedExisting(input: {
@@ -140,7 +57,7 @@ describe('setup resume and dedicated worker', () => {
     const writeLocal = input.local !== false;
     const writeLump = input.lump !== false;
     const mode = input.mode ?? 'dedicated';
-    const dir = path.join(projectRoot, '.lumpcode');
+    const dir = path.join(projectRoot(), '.lumpcode');
     await fs.mkdir(path.join(dir, 'lumps', 'myFirstLump'), { recursive: true });
     await fs.writeFile(path.join(dir, 'project.json'), `${JSON.stringify(KEEP_PROJECT, null, 2)}\n`);
     if (writeLocal) {
@@ -152,8 +69,8 @@ describe('setup resume and dedicated worker', () => {
         KEEP_STUB,
       );
     }
-    execGit('add -- .lumpcode/project.json .lumpcode/lumps', projectRoot);
-    execGit('commit -m seed-lumpcode', projectRoot);
+    execGit('add -- .lumpcode/project.json .lumpcode/lumps', projectRoot());
+    execGit('commit -m seed-lumpcode', projectRoot());
   }
 
   function trackingPrompter(overrides: Partial<SetupPrompter> = {}): SetupPrompter {
@@ -182,21 +99,21 @@ describe('setup resume and dedicated worker', () => {
     return command.handlerMaker({
       isInteractive: () => true,
       prompter,
-      runIndependentLumpExecution: independentRunner,
-      globalConfigFolderPath,
+      runIndependentLumpExecution: independentRunner(),
+      globalConfigFolderPath: globalConfigFolderPath(),
       entryScript: WORKER_PROCESS_FIXTURE,
     } satisfies Injections)({
-      options: { projectPath: projectRoot },
+      options: { projectPath: projectRoot() },
       arguments: {},
     });
   }
 
   it('is a no-op when local.json is valid and a lump already exists', async () => {
     await seedExisting({ mode: 'dedicated' });
-    const beforeLocal = await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8');
+    const beforeLocal = await fs.readFile(path.join(projectRoot(), '.lumpcode', 'local.json'), 'utf-8');
     const result = await runSetup(trackingPrompter());
     expect(result.success).toBe(true);
-    const lumpcode = path.join(projectRoot, '.lumpcode');
+    const lumpcode = path.join(projectRoot(), '.lumpcode');
     expect(JSON.parse(await fs.readFile(path.join(lumpcode, 'project.json'), 'utf-8'))).toEqual(KEEP_PROJECT);
     expect(await fs.readFile(path.join(lumpcode, 'lumps', 'myFirstLump', 'config.ts'), 'utf-8')).toBe(KEEP_STUB);
     expect(await fs.readFile(path.join(lumpcode, 'local.json'), 'utf-8')).toBe(beforeLocal);
@@ -204,8 +121,8 @@ describe('setup resume and dedicated worker', () => {
     expect(selects).toEqual([]);
     expect(confirms).toEqual([]);
     expect(inputs).toEqual([]);
-    expect(runSpy).not.toHaveBeenCalled();
-    expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
+    expect(runSpy()).not.toHaveBeenCalled();
+    expect(await workerSnapshot(globalConfigFolderPath())).toEqual([]);
     expect(result.data.messages.join('\n')).toMatch(/already set up/i);
     expect(result.data.messages.join('\n')).not.toContain(WORKER_URL);
   });
@@ -219,18 +136,18 @@ describe('setup resume and dedicated worker', () => {
     );
     expect(result.success).toBe(true);
     const local = JSON.parse(
-      await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8'),
+      await fs.readFile(path.join(projectRoot(), '.lumpcode', 'local.json'), 'utf-8'),
     ) as Record<string, unknown>;
     expect(local).toMatchObject({ mode: 'dedicated' });
-    expect(await fs.readFile(path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump', 'config.ts'), 'utf-8')).toBe(KEEP_STUB);
+    expect(await fs.readFile(path.join(projectRoot(), '.lumpcode', 'lumps', 'myFirstLump', 'config.ts'), 'utf-8')).toBe(KEEP_STUB);
     expect(pauses).toBe(0);
     expect(selects.some((m) => /commit|push/i.test(m))).toBe(false);
     expect(inputs.some((m) => /lump name/i.test(m))).toBe(false);
     expect(confirms.some((m) => /reset|wipe|this checkout/i.test(m))).toBe(true);
     expect(selects.some((m) => /strategy/i.test(m))).toBe(false);
     expect(confirms.some((m) => /worker|running/i.test(m))).toBe(true);
-    expect(runSpy).not.toHaveBeenCalled();
-    const workers = await workerSnapshot(globalConfigFolderPath);
+    expect(runSpy()).not.toHaveBeenCalled();
+    const workers = await workerSnapshot(globalConfigFolderPath());
     expect(workers).toEqual([{ projectName: KEEP_PROJECT.projectName, desired: 'running', supervisors: [expect.any(Number)] }]);
     expect((result.data.data as { startedWorker?: boolean }).startedWorker).toBe(true);
     const messages = result.data.messages.join('\n');
@@ -243,7 +160,7 @@ describe('setup resume and dedicated worker', () => {
   it('merges extra local.json keys when the file exists but is not yet valid', async () => {
     await seedExisting({ local: false });
     await fs.writeFile(
-      path.join(projectRoot, '.lumpcode', 'local.json'),
+      path.join(projectRoot(), '.lumpcode', 'local.json'),
       `${JSON.stringify(EXTRA_LOCAL, null, 2)}\n`,
     );
     const result = await runSetup(
@@ -253,21 +170,21 @@ describe('setup resume and dedicated worker', () => {
     );
     expect(result.success).toBe(true);
     const local = JSON.parse(
-      await fs.readFile(path.join(projectRoot, '.lumpcode', 'local.json'), 'utf-8'),
+      await fs.readFile(path.join(projectRoot(), '.lumpcode', 'local.json'), 'utf-8'),
     ) as Record<string, unknown>;
     expect(local).toMatchObject({ mode: 'shared', ...EXTRA_LOCAL });
     expect(local).not.toHaveProperty('workspaceStrategy');
     expect(local).not.toHaveProperty('maxParallelRun');
     expect(pauses).toBe(0);
-    expect(runSpy).not.toHaveBeenCalled();
-    expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
+    expect(runSpy()).not.toHaveBeenCalled();
+    expect(await workerSnapshot(globalConfigFolderPath())).toEqual([]);
     expect(result.data.messages.join('\n')).toContain('leave a worker running');
     expect(result.data.messages.join('\n')).toContain(WORKER_URL);
   });
 
   it('does not count a lump folder with only config.json as an existing config', async () => {
     await seedExisting({ mode: 'dedicated', lump: false });
-    const lumpDir = path.join(projectRoot, '.lumpcode', 'lumps', 'myFirstLump');
+    const lumpDir = path.join(projectRoot(), '.lumpcode', 'lumps', 'myFirstLump');
     const legacy = `${JSON.stringify({ contexts: [{ name: 'README', variables: { FILE: 'README.md' } }] }, null, 2)}\n`;
     await fs.writeFile(path.join(lumpDir, 'config.json'), legacy);
 
@@ -281,11 +198,11 @@ describe('setup resume and dedicated worker', () => {
 
   it('launches no worker when the dedicated run fails', async () => {
     await seedExisting({ mode: 'dedicated', lump: false });
-    independentRunner.mockResolvedValue(core.failure('agent failed'));
+    independentRunner().mockResolvedValue(core.failure('agent failed'));
     const result = await runSetup(trackingPrompter());
     expect(result.success).toBe(false);
-    expect(independentRunner).toHaveBeenCalledTimes(1);
-    expect(runSpy).not.toHaveBeenCalled();
-    expect(await workerSnapshot(globalConfigFolderPath)).toEqual([]);
+    expect(independentRunner()).toHaveBeenCalledTimes(1);
+    expect(runSpy()).not.toHaveBeenCalled();
+    expect(await workerSnapshot(globalConfigFolderPath())).toEqual([]);
   });
 });

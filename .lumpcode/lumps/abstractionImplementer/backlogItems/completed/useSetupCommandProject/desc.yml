@@ -1,8 +1,8 @@
 name: useSetupCommandProject
 task: >-
   The three `setup` command test files (commands/setup/testing/general,
-  jsTsStubs and resume .unit.test.ts) each build the same 40–80 line fixture
-  in their own beforeEach/afterEach. Each one creates a temp project and bare
+  jsTsStubs and resume .unit.test.ts) each build the same 40–80 line fixture in
+  their own beforeEach/afterEach. Each one creates a temp project and bare
   remote, runs `initBareRemoteAndCheckout`, seeds README.md, puts a fake `grok`
   bin on PATH, spies `planLumpFromJsConfig` and `runLumpFromLumpName` with a
   one-context success, creates a sibling global config folder, stubs
@@ -18,3 +18,4 @@ task: >-
   `writeFakeBin`, `planOk` and `pushedFirstRun`. Refactor all three files to use
   it.
 priority: 7
+completedAt: '2027-01-01T09:29:35.421Z'
