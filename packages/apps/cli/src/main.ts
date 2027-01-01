@@ -25,7 +25,7 @@ type HandlerMakersInjections = {
  * the worker themselves), `worker-status` (it says so on its first line) and the ones that
  * resolve no project.
  */
-const NO_WORKER_WARNING_COMMANDS = new Set(['start', 'restart', 'stop', 'setup', 'worker-status', 'login', 'logout', 'reset-presets', 'project-setup']);
+const NO_WORKER_WARNING_COMMANDS = new Set(['start', 'restart', 'stop', 'setup', 'worker-status', 'reset-presets', 'project-setup']);
 
 /**
  * Before a command that resolves a project: one line on stderr (so `--json` stays parseable)
@@ -57,12 +57,7 @@ async function makeProgram(input: {
     await warnWhenWorkerShouldRun({ commandName: actionCommand.name(), projectRoot: process.cwd(), globalConfigFolderPath: input.globalConfigFolderPath });
   });
 
-  const unregisteredCommandNames = new Set(['login', 'logout']);
-
   for (const [commandExportKey, commandInfo] of Object.entries(commands)) {
-    if (unregisteredCommandNames.has(commandInfo.name)) {
-      continue;
-    }
     const { handlerMaker, name, inputSchema, description } = commandInfo;
     const handler = handlerMaker(injections[commandExportKey as keyof HandlerMakersInjections] as never);
     await addCommand(inputSchema, handler as never, name, description)(program);
@@ -91,14 +86,6 @@ export async function main() {
     injections: {
       clean: {
         projectRoot: process.cwd(),
-      },
-      login: {
-        authFilePath: undefined,
-        isAuthenticatedFn: undefined,
-        loginApiFn: undefined,
-      },
-      logout: {
-        authFilePath: undefined,
       },
       projectSetup: {},
       setup: {},

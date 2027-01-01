@@ -9,8 +9,6 @@ dist
 .cursor/
 *.dupes.json
 
-# Auto-generated at build time
-generated-env.ts
 .DS_Store
 .worktrees/
 ._gitmodules
