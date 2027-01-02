@@ -135,6 +135,7 @@ interface Agent<AO extends JsonObject = JsonObject> {
   session<Options>(command: AgentCommand, options?: SessionOptions<Options>): Promise<AgentSession<Options>>
   session(options?: SessionOptions<AO>): Promise<AgentSession<AO>> // agent.command
   prompt(text: string, options?: PromptOptions<AO>): Promise<AgentResult> // agent.command, default session
+  prompt<T>(text: string, options: PromptOptions<AO> & { answerFormat: AnswerFormat }): Promise<AgentResult<T>> // T: the schema's type
 }
 
 interface AgentSession<Options extends JsonObject = JsonObject> {
@@ -144,6 +145,7 @@ interface AgentSession<Options extends JsonObject = JsonObject> {
   readonly lifespan: 'ephemeral' | 'context'
   readonly resumed: boolean // true: picked up from an earlier run of the context
   prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>
+  prompt<T>(text: string, options: PromptOptions<Options> & { answerFormat: AnswerFormat }): Promise<AgentResult<T>>
   delete(): Promise<void> // the record and the agent's data, now
 }
 
@@ -155,21 +157,29 @@ interface PromptOptions<Options extends JsonObject = JsonObject> {
   options?: Partial<Options> // per top-level key, e.g. { permissions, outputDetail } for a preset
   timeoutMillis?: number // this call only
   label?: string // transcript and history; default: first prompt line
+  answerFormat?: AnswerFormat // this call only: the answer must be JSON matching this schema
 }
 
-interface SessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
+// a plain JSON Schema or a Standard JSON Schema v1 (Zod ≥4.2, Valibot, ArkType)
+type AnswerFormat = JsonObject | StandardJsonSchema | { schema: JsonObject | StandardJsonSchema; retries?: number } // retries default 2
+
+interface StandardJsonSchema<T = unknown> {
+  '~standard': { version: 1; validate(value: unknown): ...; jsonSchema: { input(options: { target: 'draft-2020-12' }): Record<string, unknown> } }
+}
+
+// every PromptOptions key but answerFormat, which is call-only
+interface SessionOptions<Options extends JsonObject = JsonObject> extends Omit<PromptOptions<Options>, 'answerFormat'> {
   name?: string // get or create; 'default' is agent.prompt()'s session. Omitted: a new anonymous session
   lifespan?: 'ephemeral' | 'context' // needs name; applies at creation; default 'ephemeral'
   maxIdleDays?: number // 'context' only; default 30
   fresh?: boolean // needs name; delete any session with this name first
 }
 
-interface AgentResult {
-  output: string // succeeded: the final answer when the command extracts one; else stdout and stderr together
-  succeeded: boolean
-  exitCode: number | null
-  timedOut: boolean
-}
+type AgentResult<T = string> =
+  // output: the final answer when the command extracts one, else stdout and stderr together; with answerFormat, the validated value
+  | { output: T; succeeded: true; exitCode: number | null; timedOut: false }
+  // output: the raw last answer; error: why it did not match answerFormat
+  | { output: string; error?: string; succeeded: false; exitCode: number | null; timedOut: boolean }
 
 interface Shell {
   (command: string | CommandDescriptor, options?: ShellOptions): Promise<ShellResult>
@@ -189,7 +199,12 @@ interface ShellResult {
   timedOut: boolean
 }
 
-type CommandDescriptor = { executable: string; args: string[]; env?: Record<string, string> }
+type CommandDescriptor = {
+  executable: string
+  args: string[]
+  env?: Record<string, string>
+  cleanup?: () => MaybePromise<void> // runs once the process settles, whatever the outcome; a throw is logged
+}
 type JsonObject = { [key: string]: JsonValue } // JsonValue: string, number, boolean, null, arrays, objects
 ```
 
@@ -282,6 +297,7 @@ interface AgentCommandInput<Options extends JsonObject = JsonObject> {
   model?: string // layered: the call, the session, agent.model
   extraArgs?: string[] // layered like model
   options: Partial<Options> // layered per top-level key; {} when none is set
+  answerSchema?: JsonObject // the prompt's answerFormat as JSON Schema: pass it to the harness or append it to the prompt
   context: Context
   lumpVariables: LumpVariables
   projectRoot: string

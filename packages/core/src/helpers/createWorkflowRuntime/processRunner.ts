@@ -32,6 +32,19 @@ export function mergeEnv(
   return { ...process.env, ...descriptorEnv, ...optionEnv };
 }
 
+/** Runs a descriptor's `cleanup` once its process settled; a throw is logged, never rethrown. */
+export async function runDescriptorCleanup(
+  descriptor: CommandDescriptor | null | undefined | void,
+  logger: Logger | undefined,
+): Promise<void> {
+  if (!descriptor?.cleanup) return;
+  try {
+    await descriptor.cleanup();
+  } catch (error) {
+    logger?.warn(`Cleaning up after ${descriptor.executable} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export function shellCommandText(command: string | CommandDescriptor): string {
   if (typeof command === 'string') return command;
   return [command.executable, ...command.args].join(' ');

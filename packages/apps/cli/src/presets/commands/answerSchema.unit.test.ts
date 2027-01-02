@@ -31,7 +31,7 @@ async function callWithSchema(command: AgentCommandFn): Promise<CommandDescripto
   return descriptor;
 }
 
-describe.skip('preset answerSchema', () => {
+describe('preset answerSchema', () => {
   it.each([
     { name: 'claude-code', command: claudeCode },
     { name: 'antigravity', command: antigravity },

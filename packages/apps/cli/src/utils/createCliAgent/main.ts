@@ -30,9 +30,9 @@ import {
   moduleOf,
   type PreparedCommand,
   preparedFrom,
+  promptCallInput,
   promptOptionsOnly,
   readSessionArgs,
-  resolvePromptLabel,
   type SessionArgs,
   validateSessionOptions,
 } from './helpers';
@@ -211,22 +211,11 @@ export function createCliAgent(factoryInput: {
         name: state.name,
         lifespan: state.lifespan,
         resumed,
-        async prompt(text, callOptions) {
+        prompt: (async (text: string, callOptions?: PromptOptions) => {
           if (state.deleted) throw new Error(`Session "${state.name ?? state.sessionId}" was deleted.`);
           await checkContextRecord(state);
-          const { sessionOptions } = state;
-          const timeoutMillis = callOptions?.timeoutMillis ?? sessionOptions.timeoutMillis;
-          return runAgentCall({
-            commandFn: state.prepared.commandFn,
-            commandName: state.prepared.commandName,
-            prompt: text,
-            sessionId: state.sessionId,
-            ...resolveAgentCallSettings({ lump, session: sessionOptions, call: callOptions }),
-            ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
-            label: resolvePromptLabel(text, sessionOptions, callOptions),
-            ...(state.prepared.extractAnswer !== undefined ? { extractAnswer: state.prepared.extractAnswer } : {}),
-          });
-        },
+          return runAgentCall(promptCallInput({ state, text, callOptions, lump }));
+        }) as AgentSession['prompt'],
         async delete() {
           if (state.deleted) return;
           state.deleted = true;
@@ -312,7 +301,7 @@ export function createCliAgent(factoryInput: {
       }
     }
 
-    async function prompt(text: string, options?: PromptOptions): Promise<AgentResult> {
+    async function prompt(text: string, options?: PromptOptions): Promise<AgentResult<unknown>> {
       const session = await openSession({ name: 'default' });
       return session.prompt(text, options);
     }

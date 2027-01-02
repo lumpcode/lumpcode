@@ -2,6 +2,7 @@ import type {
   AgentCommand,
   AgentCommandFn,
   AgentSession,
+  CreateAgentInput,
   PromptOptions,
   SessionId,
   SessionLifespan,
@@ -9,6 +10,7 @@ import type {
 } from '@lumpcode/core';
 
 import type { AgentCommandModule } from '../../types/AgentCommandModule';
+import { type AgentCallSettingsLayer, resolveAgentCallSettings } from '../resolveAgentCallSettings';
 
 export type LoadCliCommandModule = (commandName: string) => Promise<AgentCommandModule>;
 
@@ -78,6 +80,29 @@ export function resolvePromptLabel(
   return firstLine.slice(0, PROMPT_LABEL_MAX);
 }
 
+/** One prompt's `runAgentCall` input: settings layered lump → session → call; `answerFormat` is the call's only. */
+export function promptCallInput(input: {
+  state: HandleState;
+  text: string;
+  callOptions: PromptOptions | undefined;
+  lump: AgentCallSettingsLayer;
+}): Parameters<CreateAgentInput['runAgentCall']>[0] {
+  const { state, text, callOptions, lump } = input;
+  const { prepared, sessionOptions } = state;
+  const timeoutMillis = callOptions?.timeoutMillis ?? sessionOptions.timeoutMillis;
+  return {
+    commandFn: prepared.commandFn,
+    commandName: prepared.commandName,
+    prompt: text,
+    sessionId: state.sessionId,
+    ...resolveAgentCallSettings({ lump, session: sessionOptions, call: callOptions }),
+    ...(timeoutMillis !== undefined ? { timeoutMillis } : {}),
+    label: resolvePromptLabel(text, sessionOptions, callOptions),
+    ...(prepared.extractAnswer !== undefined ? { extractAnswer: prepared.extractAnswer } : {}),
+    ...(callOptions?.answerFormat !== undefined ? { answerFormat: callOptions.answerFormat } : {}),
+  };
+}
+
 export function readSessionArgs(
   commandOrOptions?: AgentCommand | SessionArgs,
   maybeOptions?: SessionArgs,
@@ -100,12 +125,16 @@ export function readSessionArgs(
 
 /** The mixes the types forbid, from untyped code: one message per rule. */
 export function validateSessionOptions(options: SessionOptions): void {
-  const { name, lifespan, maxIdleDays, fresh } = options as {
+  const { name, lifespan, maxIdleDays, fresh, answerFormat } = options as {
     name?: unknown;
     lifespan?: unknown;
     maxIdleDays?: unknown;
     fresh?: unknown;
+    answerFormat?: unknown;
   };
+  if (answerFormat !== undefined) {
+    throw new Error('answerFormat is call-only: pass it to session.prompt(), not agent.session().');
+  }
   if (name === undefined) {
     if (lifespan !== undefined || maxIdleDays !== undefined || fresh !== undefined) {
       throw new Error('lifespan, maxIdleDays and fresh need a name: agent.session({ name, ... }).');

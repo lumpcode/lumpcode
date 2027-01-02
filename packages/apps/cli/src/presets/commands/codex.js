@@ -1,5 +1,10 @@
 // PRESET COMMAND : DO NOT MODIFY THIS FILE
 
+import { randomUUID } from 'node:crypto';
+import { rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { resolvePresetExtraArgs } from './utils/resolvePresetExtraArgs.js';
 import { createCodexSession } from './utils/createCodexSession.js';
 import { resolveCodexArgs } from './utils/resolveCodexArgs.js';
@@ -20,6 +25,7 @@ export const command = (async ({
     model,
     extraArgs,
     options = {},
+    answerSchema,
 }) => {
     const trimmedPrompt = (prompt ?? '').trim();
     if (!trimmedPrompt) return null;
@@ -27,6 +33,9 @@ export const command = (async ({
     const agentPermissions = options.permissions ?? {};
     const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
     const optionArgs = resolveCodexArgs({ agentPermissions, model });
+    // Codex reads --output-schema from a file: one per call, removed once the process settles.
+    const schemaPath = answerSchema !== undefined ? join(tmpdir(), `lumpcode-codex-schema-${randomUUID()}.json`) : undefined;
+    if (schemaPath !== undefined) await writeFile(schemaPath, JSON.stringify(answerSchema));
 
     return {
         executable: 'codex',
@@ -34,10 +43,12 @@ export const command = (async ({
             'exec',
             ...optionArgs,
             ...presetExtraArgs,
+            ...(schemaPath !== undefined ? ['--output-schema', schemaPath] : []),
             'resume',
             sessionId,
             trimmedPrompt,
         ],
+        ...(schemaPath !== undefined ? { cleanup: () => rm(schemaPath, { force: true }) } : {}),
     };
 });
 

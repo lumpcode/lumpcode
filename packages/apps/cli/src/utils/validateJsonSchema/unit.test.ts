@@ -13,7 +13,7 @@ const PR_SCHEMA: JsonObject = {
   required: ['title'],
 };
 
-describe.skip('validateJsonSchema', () => {
+describe('validateJsonSchema', () => {
   it('returns the parsed data for a value that matches the schema', async () => {
     const value = { title: 'Fix', meta: { tag: 'bug' } };
 

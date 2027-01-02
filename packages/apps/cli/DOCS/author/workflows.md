@@ -72,6 +72,28 @@ On a succeeded prompt, `output` is the agent's final answer: with every preset, 
 
 Presets load the first time a workflow uses them.
 
+## Structured answers
+
+Pass `answerFormat` to a prompt when you need data, not text. It takes a plain JSON Schema or a Standard JSON Schema such as a Zod (4.2 or later), Valibot or ArkType schema. On success, `output` is the parsed and validated value, typed by the schema:
+
+```ts
+import { z } from 'zod'
+import { mustSucceed } from 'lumpcode'
+
+const Pr = z.object({ title: z.string(), body: z.string() })
+
+async workflow({ agent }) {
+  const { output } = mustSucceed(await agent.prompt('Describe the uncommitted diff as a PR.', { answerFormat: Pr }))
+  output.title // string
+}
+```
+
+With a plain JSON Schema, name the type yourself: `agent.prompt<{ title: string }>(text, { answerFormat: schema })`. Without one, `output` is a `JsonValue`.
+
+Presets that have a schema flag (`claude-code`, `codex`, `antigravity`, `grok`) pass the schema to the agent; the others add it to the prompt ([Agents](agents.md#structured-answers)). Lumpcode always parses the answer as JSON, with one surrounding markdown code fence allowed, and validates it. When a prompt exits 0 but the answer does not match, Lumpcode asks again in the same session, 2 times by default. `{ schema, retries }` changes that; `retries: 0` asks once. A failed, timed-out or aborted prompt is never asked again.
+
+When every answer mismatches, the prompt returns `succeeded: false` with the raw last answer in `output` and the reason in `error`. `mustSucceed` throws with both. `answerFormat` applies to one call: `agent.session()` does not take it.
+
 ## Sessions
 
 A session is one conversation with the agent. Lumpcode records every session it opens and deletes it (the record and the agent's own data) when its life ends, so sessions do not pile up on the machine.
@@ -244,7 +266,7 @@ Two sessions can work in parallel. One session takes one prompt at a time. The c
 | --- | --- |
 | `retryUntilGreen` | Runs a check. On failure, prompts the session with the output and checks again, 3 fixes by default. Returns `{ succeeded, attempts, lastCheck }` and does not throw. |
 | `requireArtifact` | Prompts until a file exists in the workspace, 2 prompts by default. |
-| `mustSucceed` | Returns a succeeded prompt or `shell` result, or throws with the output. |
+| `mustSucceed` | Returns a succeeded prompt or `shell` result, or throws with the output (and the `answerFormat` error). A succeeded `answerFormat` prompt keeps its typed `output`. |
 | `setTaskDone` | Moves a finished ticket from `todo/` to `completed/`. |
 
 ```ts .lumpcode/lumps/writeSpecs/config.ts

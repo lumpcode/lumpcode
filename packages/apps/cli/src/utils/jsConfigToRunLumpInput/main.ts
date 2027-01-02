@@ -25,6 +25,7 @@ import { createLiveStepOutput } from '../lumpTranscriptFilePath';
 import { makeGitCommitMessageFnFromLumpName } from '../makeGitCommitMessageFnFromLumpName';
 import { makeLumpWorkspaceFns } from '../makeLumpWorkspaceFns';
 import { noopLogger } from '../noopLogger';
+import { validateJsonSchema } from '../validateJsonSchema';
 import { resolveConcreteDiscoveryBranch, resolveRunBaseBranch } from './branches';
 import {
   loadWorkflowCommandModule,
@@ -225,6 +226,7 @@ export async function jsConfigToRunLumpInput({
       logger,
       loadCommandModule: (commandName) => loadWorkflowCommandModule({ commandName, commandModules, configPaths }),
     }),
+    validateJsonSchema,
     createGit: (gitInput) => createCliGit({
       ...gitInput,
       ...(gitLock ? { gitLock } : {}),

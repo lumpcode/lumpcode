@@ -83,6 +83,7 @@ export type ContextWorkflowInput<
   logger: Logger;
   createAgent: RunLumpInput<V, RV>['createAgent'];
   createGit: RunLumpInput<V, RV>['createGit'];
+  validateJsonSchema?: RunLumpInput<V, RV>['validateJsonSchema'];
   workBranch: BranchName;
   lumpName: string | undefined;
   getKeepHistoryFilePathFn: NonNullable<RunLumpInput<V, RV>['getKeepHistoryFilePathFn']>;
@@ -106,6 +107,7 @@ export async function runContextWorkflow<
     logger,
     createAgent,
     createGit = createUnlockedGit,
+    validateJsonSchema,
     workBranch,
     lumpName,
     getKeepHistoryFilePathFn,
@@ -162,6 +164,7 @@ export async function runContextWorkflow<
     createAgent,
     lumpName,
     onHistoryEntry: writeHistory,
+    ...(validateJsonSchema !== undefined ? { validateJsonSchema } : {}),
   });
 
   try {

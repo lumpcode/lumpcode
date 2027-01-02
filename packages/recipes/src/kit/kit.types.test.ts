@@ -37,7 +37,7 @@ describe('kit workflow types', () => {
       })).toEqualTypeOf<Promise<{ succeeded: boolean; attempts: number; lastCheck: ShellResult }>>();
 
       const shellResult = null as unknown as ShellResult;
-      expectTypeOf(mustSucceed(shellResult, 'lint failed')).toEqualTypeOf<ShellResult>();
+      expectTypeOf(mustSucceed(shellResult, 'lint failed')).toEqualTypeOf<ShellResult & { succeeded: true }>();
 
       expectTypeOf(requireArtifact({
         session,

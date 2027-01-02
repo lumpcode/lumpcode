@@ -54,7 +54,7 @@ describe('mustSucceed', () => {
     expect(thrown.message.startsWith('timed out')).toBe(true);
   });
 
-  it.skip('includes the format error of a failed agent result next to its raw output', () => {
+  it('includes the format error of a failed agent result next to its raw output', () => {
     const result = {
       output: 'Sure! The verdict is keep.',
       error: 'Unexpected token S in JSON',
@@ -71,7 +71,7 @@ describe('mustSucceed', () => {
     expect(thrown.message).toContain('Sure! The verdict is keep.');
   });
 
-  it.skip('narrows AgentResult<T> to output: T and ShellResult to its succeeded branch', () => {
+  it('narrows AgentResult<T> to output: T and ShellResult to its succeeded branch', () => {
     expect(semanticErrors(`import type { AgentResult, ShellResult } from '@lumpcode/core';
 import { mustSucceed } from './mustSucceed';
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;

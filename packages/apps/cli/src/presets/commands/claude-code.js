@@ -21,6 +21,7 @@ export const command = (async ({
     model,
     extraArgs,
     options = {},
+    answerSchema,
 }) => {
     const trimmedPrompt = (prompt ?? '').trim();
     if (!trimmedPrompt) return null;
@@ -41,6 +42,7 @@ export const command = (async ({
             (await claudeCodeSessionExists(sessionId)) ? '--resume' : '--session-id',
             sessionId,
             ...permissionArgs,
+            ...(answerSchema !== undefined ? ['--json-schema', JSON.stringify(answerSchema)] : []),
             ...presetExtraArgs,
         ],
     };
@@ -65,7 +67,9 @@ export const extractAnswer = ({ stdout }) => {
     let result;
     let text = '';
     for (const event of events) {
-        if (event.type === 'result' && typeof event.result === 'string') result = event.result;
+        // --json-schema puts the validated answer in structured_output; result stays the prose.
+        if (event.type === 'result' && event.structured_output !== undefined) result = JSON.stringify(event.structured_output);
+        else if (event.type === 'result' && typeof event.result === 'string') result = event.result;
         if (event.type !== 'assistant') continue;
         const messageText = assistantText(event.message?.content);
         if (messageText !== undefined) text = messageText;

@@ -5,7 +5,7 @@ import {
   type RefreshRemoteTrackingRefsFn,
   runContextList,
 } from '../../helpers';
-import type { Agent, BranchFn, CommandOutputEvent, Context, ContextResult, Contexts, CreateAgentInput, CreateGitInput, Failure, FinishFn, Git, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, JsonObject, JsonValue, Logger, LumpTrigger, LumpVariables, PrepareFn, RunLumpFailureData, SetupWorkspaceFn, Success, TeardownWorkspaceFn, WorkflowFn } from '../../types';
+import type { Agent, BranchFn, CommandOutputEvent, Context, ContextResult, Contexts, CreateAgentInput, CreateGitInput, Failure, FinishFn, Git, GitAddCommitFn, GitCommitMessageFn, GitDiscardFn, GitPushFn, JsonObject, JsonSchemaValidatorFn, JsonValue, Logger, LumpTrigger, LumpVariables, PrepareFn, RunLumpFailureData, SetupWorkspaceFn, Success, TeardownWorkspaceFn, WorkflowFn } from '../../types';
 import { createConsoleLogger, failure, set, success } from '../../utils';
 import { defaultGitAddCommitFn, defaultGitCommitMessageFn, defaultGitDiscardFn, defaultGitPushFn, defaultSetupWorkspaceFn, defaultTeardownWorkspaceFn } from './defaultInjectedFns';
 
@@ -50,6 +50,7 @@ export async function runLump<
     finishTimeoutMillis,
     createAgent,
     createGit,
+    validateJsonSchema,
   } = input;
 
   if (typeof workflow !== 'function') {
@@ -136,6 +137,7 @@ export async function runLump<
     signal,
     onCommandOutput,
     lumpName,
+    ...(validateJsonSchema !== undefined ? { validateJsonSchema } : {}),
   });
 
   if (!runResult.success) {
@@ -178,6 +180,8 @@ export interface RunLumpInput<
   finish?: FinishFn<V, RV, CV, P, FR>;
   /** Host-supplied agent. Omitted: core's default agent. */
   createAgent?: (input: CreateAgentInput<V>) => Agent;
+  /** Validates plain JSON Schema `answerFormat`s in workflows (the CLI injects one). Omitted: only Standard JSON Schemas. */
+  validateJsonSchema?: JsonSchemaValidatorFn;
   /** Host-supplied `WorkflowInput.git` (the CLI's locked one). Omitted: core's unlocked fallback. */
   createGit?: (input: CreateGitInput) => Git<never>;
   /**

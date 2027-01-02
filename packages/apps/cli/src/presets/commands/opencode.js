@@ -6,6 +6,7 @@ import { resolveOpenCodeArgs } from './utils/resolveOpenCodeArgs.js';
 import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { presentOpenCodeEvent } from './utils/presentOpenCodeLine.js';
 import { openCodeSessionExists, deleteOpenCodeSession } from './utils/openCodeSession.js';
+import { appendAnswerSchemaPrompt } from './utils/appendAnswerSchemaPrompt.js';
 
 export const createSession = async ({ model, workspacePath } = {}) =>
     createOpenCodeSession({ model, workspacePath });
@@ -20,9 +21,11 @@ export const command = (async ({
     model,
     extraArgs,
     options = {},
+    answerSchema,
 }) => {
     const trimmedPrompt = (prompt ?? '').trim();
     if (!trimmedPrompt) return null;
+    const promptText = appendAnswerSchemaPrompt(trimmedPrompt, answerSchema);
 
     const agentPermissions = options.permissions ?? {};
     const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
@@ -34,7 +37,7 @@ export const command = (async ({
             'run',
             '--format',
             'json',
-            trimmedPrompt,
+            promptText,
             '-s',
             sessionId,
             ...optionArgs,

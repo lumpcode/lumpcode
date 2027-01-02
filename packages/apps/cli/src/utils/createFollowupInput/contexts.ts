@@ -23,6 +23,7 @@ import type { FollowupRecord } from '../followupRegistry';
 import type { GitCommonDirLockContext } from '../gitCommonDirLock';
 import { loadWorkflowCommandModule } from '../jsConfigToRunLumpInput/helpers';
 import { refreshRemoteTrackingRefs } from '../refreshRemoteTrackingRefs';
+import { validateJsonSchema } from '../validateJsonSchema';
 import { gitStdout } from './git';
 
 type Track = <T>(promise: Promise<T>) => Promise<T>;
@@ -84,6 +85,7 @@ export function createFollowupRuntimes(input: FollowupRuntimesInput): { contexts
       signal: input.signal,
       logger,
       lumpName: record.lumpName,
+      validateJsonSchema,
       ...(input.onCommandOutput ? { onCommandOutput: input.onCommandOutput } : {}),
       ...(withAgent ? { createAgent: (agentInput) => trackAgent(cliAgent(agentInput), input.track) } : {}),
     });

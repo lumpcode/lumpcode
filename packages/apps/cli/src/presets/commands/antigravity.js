@@ -20,6 +20,7 @@ export const command = (async ({
     model,
     extraArgs,
     options = {},
+    answerSchema,
 }) => {
     const trimmedPrompt = (prompt ?? '').trim();
     if (!trimmedPrompt) return null;
@@ -38,6 +39,7 @@ export const command = (async ({
             '--conversation',
             sessionId,
             ...optionArgs,
+            ...(answerSchema !== undefined ? ['--json-schema', JSON.stringify(answerSchema)] : []),
             ...presetExtraArgs,
         ],
     };
