@@ -227,6 +227,31 @@ The agent `cwd` is the **branch workspace** (`workspacePath`). `projectRoot` is 
 
 Signatures: [types](../config/types.md).
 
+## Structured answers
+
+A prompt with an [`answerFormat`](workflows.md#structured-answers) gives `command` an `answerSchema`: the JSON Schema the answer must match. Pass it to the agent when it has a schema flag, or add it to the prompt:
+
+```ts .lumpcode/commands/my-agent.ts
+import { defineCommand } from 'lumpcode'
+
+export const command = defineCommand(({ prompt, sessionId, answerSchema }) => ({
+  executable: 'my-agent',
+  args: ['--chat', sessionId, '--message', answerSchema ? `${prompt}\n\nReply with ONLY JSON matching this schema: ${JSON.stringify(answerSchema)}` : prompt],
+}))
+```
+
+Lumpcode parses and validates the answer either way. A command that needs a file, such as a schema file, returns `cleanup` with the process: it runs once the process ends, whatever the outcome, and a throw is logged as a warning.
+
+| Preset | How the schema reaches the agent |
+| --- | --- |
+| `claude-code` | `--json-schema`; the answer is read from the structured output |
+| `codex` | `--output-schema` with a temporary file, removed after the prompt |
+| `antigravity` | `--json-schema` |
+| `grok` | `--json-schema` |
+| `copilot` | added to the prompt |
+| `opencode` | added to the prompt |
+| `deepseek-harness` | added to the prompt |
+
 ## Skill versus the agent inside a lump
 
 `npx skills add lumpcode/skills` helps the agent **in your editor** write lumps. It is not invoked when a lump runs. The lump’s `agent` is.

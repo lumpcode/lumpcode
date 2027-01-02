@@ -213,7 +213,7 @@ export const typedWorkflow: WorkflowFn<{}, JsonObject, JsonObject, TierOptions> 
 });
 
 describe('answerFormat types (agent-answer-format)', () => {
-  it.skip('infers T from a Standard JSON Schema, takes prompt<T>() for a plain schema, and keeps the raw string on failure', () => {
+  it('infers T from a Standard JSON Schema, takes prompt<T>() for a plain schema, and keeps the raw string on failure', () => {
     expect(semanticErrors(`${probeHeader}
 import type { AgentResult, JsonValue, PromptOptions, StandardJsonSchema } from './index';
 type Triage = { verdict: 'keep' | 'drop' };
@@ -258,7 +258,7 @@ export const timedOutSuccess: AgentResult<number> = { output: 1, succeeded: true
 `)).toEqual([]);
   }, 60_000);
 
-  it.skip('rejects answerFormat on agent.session(): it is call-only', () => {
+  it('rejects answerFormat on agent.session(): it is call-only', () => {
     expect(semanticErrors(`${probeHeader}
 declare const plain: JsonObject;
 export async function check() {

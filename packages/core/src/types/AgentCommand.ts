@@ -9,6 +9,8 @@ export type CommandDescriptor = {
   executable: string;
   args: string[];
   env?: Record<string, string>;
+  /** Runs once after the process settles (exit, timeout, abort, spawn error); a throw is logged. */
+  cleanup?: () => MaybePromise<void>;
 };
 
 export type ExtractAnswerInput = {
@@ -30,6 +32,8 @@ export interface AgentCommandInput<Options extends JsonObject = JsonObject> {
   extraArgs?: string[];
   /** Layered per top-level key. `{}` when none is set. */
   options: Partial<Options>;
+  /** Set when the prompt has an `answerFormat`: enforce it natively or append it to the prompt. */
+  answerSchema?: JsonObject;
   context: Context;
   lumpVariables: LumpVariables;
   projectRoot: ProjectRoot;

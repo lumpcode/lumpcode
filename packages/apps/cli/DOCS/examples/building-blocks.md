@@ -99,10 +99,10 @@ export default defineConfig({
   async workflow({ context, agent }) {
     const PKG = context.variables.PKG
     const triage = await agent.session({ model: 'fast-cheap-model' })
-    const answer = await triage.prompt(
-      `Is any dependency in @${PKG} more than two majors behind? Reply NEEDS_BUMP or OK. Do not edit.`,
-    )
-    if (!answer.output.includes('NEEDS_BUMP')) return { message: 'Nothing to bump.' }
+    const answer = await triage.prompt<{ needsBump: boolean }>(`Is any dependency in @${PKG} more than two majors behind? Do not edit.`, {
+      answerFormat: { type: 'object', properties: { needsBump: { type: 'boolean' } }, required: ['needsBump'] },
+    })
+    if (!answer.succeeded || !answer.output.needsBump) return { message: 'Nothing to bump.' }
 
     await agent.prompt(`Bump outdated dependencies in @${PKG} to the latest minor, run the tests, fix what breaks.`)
     return { message: 'Dependencies bumped.' }
@@ -110,7 +110,7 @@ export default defineConfig({
 })
 ```
 
-`model` on the session overrides the lump's `agent.model` for that session only. The decision is an ordinary `if`, so any result can steer the rest: a prompt's output, a command's exit code, a file the agent wrote.
+`model` on the session overrides the lump's `agent.model` for that session only. `answerFormat` makes the answer JSON matching the schema ([Structured answers](../author/workflows.md#structured-answers)). The decision is an ordinary `if`, so any result can steer the rest: a prompt's output, a command's exit code, a file the agent wrote.
 
 ## Start a dev server for the agent
 

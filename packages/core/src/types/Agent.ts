@@ -1,6 +1,7 @@
 import type { AgentCommandFn, ExtractAnswerFn } from './AgentCommand';
+import type { AnswerFormat, StandardJsonSchema } from './AnswerFormat';
 import type { Context } from './Context';
-import type { JsonObject } from './Json';
+import type { JsonObject, JsonValue } from './Json';
 import type { LumpVariables } from './LumpVariables';
 import type { SessionId } from './SessionId';
 import type { ProjectRoot, WorkspacePath } from './Tagged';
@@ -25,13 +26,18 @@ export interface PromptOptions<Options extends JsonObject = JsonObject> {
   timeoutMillis?: number;
   /** Logs, history, transcript. Default: first prompt line, 60 chars. */
   label?: string;
+  /** This call only: parse the answer as JSON, validate it, and repair mismatches in-session. */
+  answerFormat?: AnswerFormat;
 }
+
+/** What a session fixes for its prompts: every prompt option but the call-only `answerFormat`. */
+type BasePromptOptions<Options extends JsonObject = JsonObject> = Omit<PromptOptions<Options>, 'answerFormat'>;
 
 /** How long a session lives. 'global' is reserved for a later version. */
 export type SessionLifespan = 'ephemeral' | 'context';
 
 /** Get or create a session by name. */
-export interface NamedSessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
+export interface NamedSessionOptions<Options extends JsonObject = JsonObject> extends BasePromptOptions<Options> {
   /** Unique per (lump, context). 'default' is the agent.prompt() session. */
   name: string;
   /** Used when the session is created. Default 'ephemeral'. Another value than an existing session's fails. */
@@ -43,7 +49,7 @@ export interface NamedSessionOptions<Options extends JsonObject = JsonObject> ex
 }
 
 /** A new ephemeral session on every call. */
-export interface AnonymousSessionOptions<Options extends JsonObject = JsonObject> extends PromptOptions<Options> {
+export interface AnonymousSessionOptions<Options extends JsonObject = JsonObject> extends BasePromptOptions<Options> {
   name?: undefined;
   lifespan?: never;
   maxIdleDays?: never;
@@ -54,12 +60,10 @@ export type SessionOptions<Options extends JsonObject = JsonObject> =
   | NamedSessionOptions<Options>
   | AnonymousSessionOptions<Options>;
 
-export interface AgentResult {
-  output: string;
-  succeeded: boolean;
-  exitCode: number | null;
-  timedOut: boolean;
-}
+/** `output` is `T` on success; on failure the raw last answer, with `error` when it did not match `answerFormat`. */
+export type AgentResult<T = string> =
+  | { output: T; succeeded: true; exitCode: number | null; timedOut: false }
+  | { output: string; error?: string; succeeded: false; exitCode: number | null; timedOut: boolean };
 
 export interface AgentSession<Options extends JsonObject = JsonObject> {
   /** Preset tag, or the command function's commandName. */
@@ -74,8 +78,14 @@ export interface AgentSession<Options extends JsonObject = JsonObject> {
   /**
      * Settings layer: (host lump level →) session → this call.
      * Throws when the context name now belongs to a newer session, or after delete().
+     * An `answerFormat` types the succeeded `output`.
      */
-  prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
+  prompt<T = JsonValue>(
+    text: string,
+    options: BasePromptOptions<Options> & { answerFormat: AnswerFormat<StandardJsonSchema<T> | JsonObject> },
+  ): Promise<AgentResult<T>>;
+  prompt(text: string, options?: BasePromptOptions<Options> & { answerFormat?: undefined }): Promise<AgentResult>;
+  prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult<unknown>>;
   /** Deletes the session now: record and agent data. */
   delete(): Promise<void>;
 }
@@ -103,7 +113,12 @@ export interface Agent<Options extends JsonObject = JsonObject> {
   /** Default command: typed by the agent's Options. */
   session(options?: SessionOptions<Options> & { command?: undefined }): Promise<AgentSession<Options>>;
   /** The default command's default session, typed by the agent's Options. */
-  prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult>;
+  prompt<T = JsonValue>(
+    text: string,
+    options: BasePromptOptions<Options> & { answerFormat: AnswerFormat<StandardJsonSchema<T> | JsonObject> },
+  ): Promise<AgentResult<T>>;
+  prompt(text: string, options?: BasePromptOptions<Options> & { answerFormat?: undefined }): Promise<AgentResult>;
+  prompt(text: string, options?: PromptOptions<Options>): Promise<AgentResult<unknown>>;
 }
 
 export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
@@ -125,7 +140,8 @@ export interface CreateAgentInput<V extends LumpVariables = LumpVariables> {
     label?: string;
     /** Applied to a succeeded call's stdout / stderr to fill `AgentResult.output`. */
     extractAnswer?: ExtractAnswerFn;
-  }): Promise<AgentResult>;
+    answerFormat?: AnswerFormat;
+  }): Promise<AgentResult<unknown>>;
   /**
      * Registers a callback run once when the agent's scope ends. Core ends a workflow's scope
      * after the workflow settles (return, throw, abort, timeout), before commit and push;

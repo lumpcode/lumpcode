@@ -56,6 +56,7 @@ export type RunContextListParams<
   lumpName?: string;
   createAgent?: RunLumpInput<V, RV, CV, P, FR>['createAgent'];
   createGit?: RunLumpInput<V, RV, CV, P, FR>['createGit'];
+  validateJsonSchema?: RunLumpInput<V, RV, CV, P, FR>['validateJsonSchema'];
   /** Runs for a `push: false` context, where its commit would. Omitted: `defaultGitDiscardFn`. */
   gitDiscardFn?: GitDiscardFn;
 };
@@ -91,6 +92,7 @@ export async function runContextList<
   lumpName,
   createAgent,
   createGit,
+  validateJsonSchema,
 }: RunContextListParams<V, RV, CV, P, FR>) {
   const logger = loggerInput ?? createConsoleLogger({});
   const contextNames = contextList.map((context) => context.name);
@@ -168,6 +170,7 @@ export async function runContextList<
             signal,
             createAgent,
             createGit,
+            validateJsonSchema,
             workBranch: branchName,
             getKeepHistoryFilePathFn,
             prepareResult,

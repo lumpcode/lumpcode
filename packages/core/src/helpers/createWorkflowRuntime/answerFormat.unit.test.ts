@@ -28,7 +28,7 @@ function stepDescriptor(step: Exclude<Step, 'skip'>, onCleanup: () => void): Com
   const script = 'hang' in step
     ? `require('node:fs').writeFileSync(${JSON.stringify(step.hang)}, JSON.stringify({ pids: [process.pid] })); setInterval(() => {}, 1000);`
     : `process.stdout.write(${JSON.stringify(step.answer)}); process.exitCode = ${step.exitCode ?? 0};`;
-  return { executable: process.execPath, args: ['-e', script], cleanup: onCleanup } as CommandDescriptor;
+  return { executable: process.execPath, args: ['-e', script], cleanup: onCleanup };
 }
 
 /** A command that plays `steps` in order, recording what each call received and each cleanup. */
@@ -37,7 +37,7 @@ function scriptedCommand(steps: Step[]) {
   const log: string[] = [];
   const commandFn: AgentCommandFn = (input) => {
     const index = seen.length;
-    seen.push({ prompt: input.prompt, sessionId: input.sessionId, answerSchema: (input as { answerSchema?: unknown }).answerSchema });
+    seen.push({ prompt: input.prompt, sessionId: input.sessionId, answerSchema: input.answerSchema });
     log.push(`command ${index}`);
     const step = steps[index];
     if (step === undefined) throw new Error(`Unexpected call ${index}`);
@@ -80,7 +80,7 @@ const verdictSchema = (options?: { async?: boolean }) => standardSchema<{ verdic
   options,
 );
 
-describe.skip('createWorkflowRuntime answerFormat', () => {
+describe('createWorkflowRuntime answerFormat', () => {
   let projectRoot: string;
   let events: CommandOutputEvent[];
   let history: HistoryEntry[];
@@ -159,6 +159,18 @@ describe.skip('createWorkflowRuntime answerFormat', () => {
     },
   );
 
+  it('accepts a callable Standard Schema (ArkType types are functions), bare or wrapped', async () => {
+    const { commandFn } = scriptedCommand([{ answer: '{"verdict":"a"}' }, { answer: '{"verdict":"b"}' }]);
+    const { schema } = verdictSchema();
+    const callable = Object.assign(() => {}, schema);
+    const session = await runtimeWith(commandFn).agent.session();
+
+    const bare = await promptWith(session, 'one', { answerFormat: callable });
+    const wrapped = await promptWith(session, 'two', { answerFormat: { schema: callable, retries: 0 } });
+
+    expect([bare.output, wrapped.output]).toEqual([{ verdict: 'a', checked: true }, { verdict: 'b', checked: true }]);
+  });
+
   it('strips one outer markdown fence but never extracts JSON from prose', async () => {
     const { schema } = verdictSchema();
     const answers = ['```json\n{"verdict":"a"}\n```', '```\n{"verdict":"b"}\n```', 'Here it is: {"verdict":"c"}'];
@@ -183,7 +195,7 @@ describe.skip('createWorkflowRuntime answerFormat', () => {
       return (value as { verdict?: unknown }).verdict === 'keep' ? success({ verdict: 'KEEP' }) : failure('verdict: must be keep');
     };
     const { commandFn } = scriptedCommand([{ answer: '{"verdict":"keep"}' }, { answer: '{"verdict":"drop"}' }]);
-    const session = await runtimeWith(commandFn, { validateJsonSchema } as Partial<CreateWorkflowRuntimeInput>).agent.session();
+    const session = await runtimeWith(commandFn, { validateJsonSchema }).agent.session();
 
     const kept = await promptWith(session, 'one', { answerFormat: TRIAGE_SCHEMA });
     const dropped = await promptWith(session, 'two', { answerFormat: { schema: TRIAGE_SCHEMA, retries: 0 } });
@@ -298,6 +310,23 @@ describe.skip('createWorkflowRuntime answerFormat', () => {
     expect(result).toEqual({ output: 'late', error: expect.any(String), succeeded: false, exitCode: 0, timedOut: false });
   });
 
+  it('gives a repair turn only the rest of the call timeoutMillis', async () => {
+    const { commandFn: quick, seen } = scriptedCommand([{ answer: 'nope' }, { hang: join(projectRoot, 'ready.json') }]);
+    const slowFirstCall: AgentCommandFn = async (input) => {
+      if (seen.length === 0) await new Promise((resolve) => setTimeout(resolve, 800));
+      return quick(input);
+    };
+    const { schema } = verdictSchema();
+    const startedAt = Date.now();
+
+    const result = await promptWith(await runtimeWith(slowFirstCall).agent.session(), 'x', { answerFormat: schema, timeoutMillis: 1500 });
+
+    expect(seen).toHaveLength(2);
+    expect(result).toMatchObject({ succeeded: false, timedOut: true });
+    // The full 1500 ms again would end near 2300 ms.
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  }, 10_000);
+
   it('never repairs an abort; the prompt rejects and the descriptor is cleaned up', async () => {
     const ready = join(projectRoot, 'ready.json');
     const { commandFn, seen, log } = scriptedCommand([{ hang: ready }]);
@@ -349,7 +378,7 @@ describe.skip('createWorkflowRuntime answerFormat', () => {
   });
 });
 
-describe.skip('CommandDescriptor.cleanup', () => {
+describe('CommandDescriptor.cleanup', () => {
   let projectRoot: string;
   let warnings: string[];
 
@@ -391,11 +420,11 @@ describe.skip('CommandDescriptor.cleanup', () => {
     const throwing = () => {
       throw new Error('rm failed');
     };
-    const commandFn: AgentCommandFn = () => ({ executable: 'echo', args: ['ok'], cleanup: throwing } as CommandDescriptor);
+    const commandFn: AgentCommandFn = () => ({ executable: 'echo', args: ['ok'], cleanup: throwing });
     const rt = runtime({ command: commandFn });
 
     const prompted = await rt.agent.prompt('x');
-    const shelled = await rt.shell({ executable: 'echo', args: ['ok'], cleanup: throwing } as CommandDescriptor);
+    const shelled = await rt.shell({ executable: 'echo', args: ['ok'], cleanup: throwing });
 
     expect(prompted).toEqual({ output: 'ok\n', succeeded: true, exitCode: 0, timedOut: false });
     expect(shelled).toEqual({ output: 'ok\n', succeeded: true, exitCode: 0, timedOut: false });
@@ -407,7 +436,7 @@ describe.skip('CommandDescriptor.cleanup', () => {
     const cleaned: string[] = [];
     const rt = runtime();
 
-    const ok = await rt.shell({ executable: 'sh', args: ['-c', 'exit 0'], cleanup: () => void cleaned.push('ok') } as CommandDescriptor);
+    const ok = await rt.shell({ executable: 'sh', args: ['-c', 'exit 0'], cleanup: () => void cleaned.push('ok') });
     const failed = await rt.shell({
       executable: 'sh',
       args: ['-c', 'exit 5'],
@@ -415,7 +444,7 @@ describe.skip('CommandDescriptor.cleanup', () => {
         await Promise.resolve();
         cleaned.push('failed');
       },
-    } as CommandDescriptor);
+    });
 
     expect([ok.succeeded, failed.exitCode]).toEqual([true, 5]);
     expect(cleaned).toEqual(['ok', 'failed']);

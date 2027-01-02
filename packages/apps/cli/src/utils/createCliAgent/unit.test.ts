@@ -862,7 +862,7 @@ describe('createCliAgent', () => {
       ]);
     });
 
-    it.skip('forwards a call-only answerFormat to runAgentCall and rejects it on agent.session()', async () => {
+    it('forwards a call-only answerFormat to runAgentCall and rejects it on agent.session()', async () => {
       const schema = { type: 'object', properties: { verdict: { type: 'string' } } };
       const { agent, calls } = openAgent({
         catalog: new Map([['alpha', { command: fixtureCommand('alpha') }]]),

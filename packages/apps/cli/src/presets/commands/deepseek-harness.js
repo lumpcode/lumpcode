@@ -6,6 +6,7 @@ import { resolveDshArgs } from './utils/resolveDshArgs.js';
 import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { presentDshEvent } from './utils/presentDshLine.js';
 import { dshSessionExists, deleteDshSession } from './utils/dshSession.js';
+import { appendAnswerSchemaPrompt } from './utils/appendAnswerSchemaPrompt.js';
 
 /**
  * DeepSeek Harness (`dsh`), one-shot headless profile. The model comes from the dsh profile:
@@ -22,9 +23,11 @@ export const command = (async ({
     sessionId,
     extraArgs,
     options = {},
+    answerSchema,
 }) => {
     const trimmedPrompt = (prompt ?? '').trim();
     if (!trimmedPrompt) return null;
+    const promptText = appendAnswerSchemaPrompt(trimmedPrompt, answerSchema);
 
     const agentPermissions = options.permissions ?? {};
     const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
@@ -40,7 +43,7 @@ export const command = (async ({
             ...presetExtraArgs,
             // Ends option parsing, so a prompt starting with `-` stays task text.
             '--',
-            trimmedPrompt,
+            promptText,
         ],
     };
 });

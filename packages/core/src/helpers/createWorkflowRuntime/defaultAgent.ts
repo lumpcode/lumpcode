@@ -130,7 +130,7 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
         deleted = true;
         if (name !== undefined && namedSessions.get(name) === session) namedSessions.delete(name);
       },
-      prompt(text, callOptions) {
+      prompt: ((text: string, callOptions?: PromptOptions) => {
         if (deleted) {
           return Promise.reject(new Error(`Session "${name ?? sessionId}" was deleted.`));
         }
@@ -143,8 +143,9 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
           timeoutMillis: callOptions?.timeoutMillis ?? sessionOptions.timeoutMillis,
           label: resolvePromptLabel(text, sessionOptions, callOptions),
           ...(extractAnswer !== undefined ? { extractAnswer } : {}),
+          ...(callOptions?.answerFormat !== undefined ? { answerFormat: callOptions.answerFormat } : {}),
         });
-      },
+      }) as AgentSession['prompt'],
     };
     return session;
   }
@@ -189,10 +190,10 @@ export function createDefaultAgent<V extends LumpVariables>(input: {
     return session;
   }
 
-  async function prompt(text: string, options?: PromptOptions): Promise<AgentResult> {
+  async function prompt(text: string, options?: PromptOptions): Promise<AgentResult<unknown>> {
     const session = await openSession({ name: 'default' });
     return session.prompt(text, options);
   }
 
-  return { session: openSession, prompt };
+  return { session: openSession, prompt: prompt as Agent['prompt'] };
 }

@@ -7,6 +7,7 @@ import type {
   CreateAgentInput,
   HistoryEntry,
   JsonObject,
+  JsonSchemaValidatorFn,
   Logger,
   LumpVariables,
   ProjectRoot,
@@ -24,6 +25,7 @@ import {
   mergeEnv,
   type ProcessOutcome,
   recordedSettings,
+  runDescriptorCleanup,
   runRuntimeBinary,
   shellCommandText,
 } from './processRunner';
@@ -56,6 +58,8 @@ export type CreateWorkflowRuntimeInput<
   /** Names the per-call systemd scope when one is available. */
   lumpName?: string;
   onHistoryEntry?: (entry: HistoryEntry<V, RV>) => Promise<void> | void;
+  /** Validates a plain JSON Schema `answerFormat`; without it only Standard JSON Schemas are accepted. */
+  validateJsonSchema?: JsonSchemaValidatorFn;
 };
 
 export type WorkflowRuntime = {
@@ -86,6 +90,7 @@ export function createWorkflowRuntime<
     createTimeoutSignal,
     lumpName,
     onHistoryEntry,
+    validateJsonSchema,
   } = input;
 
   const timeoutSignal = timeoutMillis === null
@@ -169,6 +174,7 @@ export function createWorkflowRuntime<
         stream,
       });
     } finally {
+      if (typeof command !== 'string') await runDescriptorCleanup(command, logger);
       stream.finishCall(call);
       emitEnd(call, outcome);
     }
@@ -196,6 +202,7 @@ export function createWorkflowRuntime<
     emit,
     emitEnd,
     recordCall,
+    validateJsonSchema,
   });
 
   const shell: Shell = (command, options) => runShell(command, options);

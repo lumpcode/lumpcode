@@ -140,7 +140,7 @@ describe('featureBacklog workflow run', () => {
                 await mkdir(path.dirname(path.join(projectRoot, REQ_RELATIVE)), { recursive: true });
                 await writeFile(path.join(projectRoot, REQ_RELATIVE), '# Requirements\n');
               }
-              return { output: text, succeeded: true, exitCode: 0, timedOut: false };
+              return { output: text, succeeded: true as const, exitCode: 0, timedOut: false as const };
             },
           };
         },

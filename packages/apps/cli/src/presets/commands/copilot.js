@@ -7,6 +7,7 @@ import { resolveCopilotToolArgs } from './utils/resolveCopilotToolArgs.js';
 import { createNdjsonPresenter, parseNdjsonEvents } from './utils/presentNdjson.js';
 import { copilotText, presentCopilotEvent } from './utils/presentCopilotLine.js';
 import { copilotSessionExists, deleteCopilotSession } from './utils/copilotSession.js';
+import { appendAnswerSchemaPrompt } from './utils/appendAnswerSchemaPrompt.js';
 
 export const createSession = async () => randomUUID();
 
@@ -20,10 +21,12 @@ export const command = (async ({
     model: inputModel,
     extraArgs,
     options = {},
+    answerSchema,
 }) => {
     const model = inputModel ?? 'auto';
     const trimmedPrompt = (prompt ?? '').trim();
     if (!trimmedPrompt) return null;
+    const promptText = appendAnswerSchemaPrompt(trimmedPrompt, answerSchema);
 
     const agentPermissions = options.permissions ?? {};
     const presetExtraArgs = resolvePresetExtraArgs({ extraArgs });
@@ -33,7 +36,7 @@ export const command = (async ({
         executable: 'copilot',
         args: [
             '-p',
-            trimmedPrompt,
+            promptText,
             '--output-format',
             'json',
             '--no-ask-user',

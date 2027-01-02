@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=https://lumpcode.com/schemas/featureBacklogDesc.schema.json
 name: agent-answer-format
 task: >-
   Add optional call-only answerFormat (plain JSON Schema or Standard JSON Schema
@@ -13,3 +12,4 @@ dependsOn:
 stages:
   - testImpl
   - impl
+completedAt: '2027-01-02T01:21:23.714Z'

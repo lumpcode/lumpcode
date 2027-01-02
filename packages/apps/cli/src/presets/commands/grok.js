@@ -22,6 +22,7 @@ export const command = (async ({
     model,
     extraArgs,
     options = {},
+    answerSchema,
     workspacePath,
 }) => {
     const trimmedPrompt = (prompt ?? '').trim();
@@ -45,6 +46,7 @@ export const command = (async ({
             (await grokSessionExists(sessionId)) ? '--resume' : '--session-id',
             sessionId,
             ...resolveGrokArgs({ agentPermissions, model }),
+            ...(answerSchema !== undefined ? ['--json-schema', JSON.stringify(answerSchema)] : []),
             ...presetExtraArgs,
         ],
     };
