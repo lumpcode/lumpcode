@@ -119,7 +119,7 @@ describe('createCliAgent', () => {
     const loaded: string[] = [];
     const context = { name: 'ctx', variables: {} };
     const lumpVariables = input.lumpVariables ?? {};
-    const calls: Array<{ commandName: string; sessionId: string; extractAnswer?: ExtractAnswerFn }> = [];
+    const calls: Array<{ commandName: string; sessionId: string; extractAnswer?: ExtractAnswerFn; answerFormat?: unknown }> = [];
     const scopeEnd: Array<() => Promise<void>> = [];
     const { logger, lines } = capturingLogger();
     const workspacePath = input.workspacePath ?? dir;
@@ -149,8 +149,13 @@ describe('createCliAgent', () => {
       workspacePath,
       onScopeEnd: (callback) => { scopeEnd.push(callback); },
       runAgentCall: async (call) => {
-        const { commandFn, commandName, timeoutMillis: _timeout, label: _label, extractAnswer, ...settings } = call;
-        calls.push({ commandName, sessionId: call.sessionId, ...(extractAnswer !== undefined ? { extractAnswer } : {}) });
+        const { commandFn, commandName, timeoutMillis: _timeout, label: _label, extractAnswer, answerFormat, ...settings } = call as typeof call & { answerFormat?: unknown };
+        calls.push({
+          commandName,
+          sessionId: call.sessionId,
+          ...(extractAnswer !== undefined ? { extractAnswer } : {}),
+          ...(answerFormat !== undefined ? { answerFormat } : {}),
+        });
         await commandFn({
           context,
           lumpVariables,
@@ -855,6 +860,23 @@ describe('createCliAgent', () => {
         { commandName: 'modular', sessionId: expect.any(String), extractAnswer: inline },
         { commandName: 'plain', sessionId: expect.any(String) },
       ]);
+    });
+
+    it.skip('forwards a call-only answerFormat to runAgentCall and rejects it on agent.session()', async () => {
+      const schema = { type: 'object', properties: { verdict: { type: 'string' } } };
+      const { agent, calls } = openAgent({
+        catalog: new Map([['alpha', { command: fixtureCommand('alpha') }]]),
+        agent: { command: 'alpha' },
+      });
+      const untypedSession = agent.session as (options: Record<string, unknown>) => Promise<unknown>;
+
+      await agent.prompt('by-default', { answerFormat: schema });
+      await (await agent.session({ name: 'triage' })).prompt('by-session', { answerFormat: { schema, retries: 0 } });
+      await agent.prompt('plain');
+
+      expect(calls.map((call) => call.answerFormat)).toEqual([schema, { schema, retries: 0 }, undefined]);
+      await expect(untypedSession({ name: 'x', answerFormat: schema })).rejects.toThrow(/answerFormat/);
+      await expect(untypedSession({ answerFormat: schema })).rejects.toThrow(/answerFormat/);
     });
 
     it('creates the sessions of a module object with its createSession', async () => {

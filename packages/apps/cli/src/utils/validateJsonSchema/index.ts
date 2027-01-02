@@ -1,0 +1,1 @@
+export { validateJsonSchema } from './main';

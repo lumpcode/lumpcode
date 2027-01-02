@@ -211,3 +211,64 @@ export const typedWorkflow: WorkflowFn<{}, JsonObject, JsonObject, TierOptions> 
 `)).toEqual([]);
   }, 60_000);
 });
+
+describe('answerFormat types (agent-answer-format)', () => {
+  it.skip('infers T from a Standard JSON Schema, takes prompt<T>() for a plain schema, and keeps the raw string on failure', () => {
+    expect(semanticErrors(`${probeHeader}
+import type { AgentResult, JsonValue, PromptOptions, StandardJsonSchema } from './index';
+type Triage = { verdict: 'keep' | 'drop' };
+declare const triage: StandardJsonSchema<Triage>;
+declare const options: PromptOptions<TierOptions>;
+const zodLike = {
+    '~standard': {
+        version: 1 as const,
+        vendor: 'zod',
+        validate: (value: unknown) => ({ value: value as Triage }),
+        jsonSchema: { input: (_: { target: 'draft-2020-12' }): Record<string, unknown> => ({ type: 'object' }) },
+    },
+};
+const plain = { type: 'object', properties: { n: { type: 'number' } } };
+export async function check(session: AgentSession<TierOptions>) {
+    const res = await agent.prompt('hi', { answerFormat: triage, options: { tier: 'a' } });
+    if (res.succeeded) {
+        const typed: Equal<typeof res.output, Triage> = true;
+        void typed;
+    } else {
+        const raw: Equal<typeof res.output, string> = true;
+        const reason: Equal<typeof res.error, string | undefined> = true;
+        void [raw, reason];
+    }
+    const inferred = await session.prompt('hi', { answerFormat: { schema: zodLike, retries: 1 } });
+    const explicit = await agent.prompt<{ n: number }>('hi', { answerFormat: plain });
+    const unannotated = await bare.prompt('hi', { answerFormat: { schema: plain } });
+    const none = await agent.prompt('hi');
+    const variable = await agent.prompt('hi', options);
+    return [
+        inferred.succeeded && (true satisfies Equal<typeof inferred.output, Triage>),
+        explicit.succeeded && (true satisfies Equal<typeof explicit.output, { n: number }>),
+        unannotated.succeeded && (true satisfies Equal<typeof unannotated.output, JsonValue>),
+        true satisfies Equal<typeof none, AgentResult>,
+        true satisfies Equal<AgentResult, AgentResult<string>>,
+        true satisfies Equal<typeof variable, AgentResult<unknown>>,
+        true satisfies Equal<Parameters<Agent<TierOptions>['prompt']>[1], PromptOptions<TierOptions> | undefined>,
+    ];
+}
+// @ts-expect-error a succeeded result never timed out
+export const timedOutSuccess: AgentResult<number> = { output: 1, succeeded: true, exitCode: 0, timedOut: true };
+`)).toEqual([]);
+  }, 60_000);
+
+  it.skip('rejects answerFormat on agent.session(): it is call-only', () => {
+    expect(semanticErrors(`${probeHeader}
+declare const plain: JsonObject;
+export async function check() {
+    // @ts-expect-error answerFormat is call-only
+    await agent.session({ name: 'triage', answerFormat: plain });
+    // @ts-expect-error answerFormat is call-only
+    await bare.session('codex', { answerFormat: plain });
+    // @ts-expect-error answerFormat is call-only
+    await agent.session({ answerFormat: { schema: plain, retries: 1 } });
+}
+`)).toEqual([]);
+  }, 60_000);
+});
